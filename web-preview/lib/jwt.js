@@ -1,8 +1,44 @@
 'use strict';
-/** 极简 HS256 JWT（与后端 com.fresh.common.JwtUtils 的 claims 结构保持一致） */
+/**
+ * 极简 HS256 JWT（与后端 com.fresh.common.JwtUtils 的 claims 结构保持一致）。
+ *
+ * 安全约束（修复：已知硬编码密钥可被匿名伪造管理员令牌接管平台）：
+ *  - 优先使用外部注入的强密钥 process.env.JWT_SECRET（长度 ≥ 16）。
+ *  - 未注入时，生成一次性随机密钥并持久化到数据目录（与 state.json 同生命周期），
+ *    既保证跨重启稳定，又绝不包含任何源码内硬编码常量 —— 攻击者无法预知。
+ *  - 极端情况下（连数据目录都不可写）才退化为进程内一次性随机（重启即失效）。
+ */
 const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
 
-const DEMO_SECRET = process.env.JWT_SECRET || 'fresh-ecommerce-mock-jwt-secret-2026-do-not-use-in-prod';
+function resolveSecret() {
+  if (process.env.JWT_SECRET && process.env.JWT_SECRET.length >= 16) {
+    return process.env.JWT_SECRET;
+  }
+  const candidates = [
+    process.env.STATE_DIR,
+    path.join(__dirname, '..', '..', 'app-data'),
+    path.join(__dirname, '..', 'data')
+  ].filter(Boolean);
+  for (const dir of candidates) {
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      const f = path.join(dir, '.jwt-secret');
+      if (fs.existsSync(f)) return fs.readFileSync(f, 'utf8').trim();
+      const s = crypto.randomBytes(48).toString('hex');
+      fs.writeFileSync(f, s, { mode: 0o600 });
+      console.warn('[jwt] 未注入 JWT_SECRET，已生成并持久化一次性随机密钥（位于 ' + f + '）。生产环境建议显式注入强密钥。');
+      return s;
+    } catch (e) {
+      // 尝试下一个候选目录
+    }
+  }
+  console.warn('[jwt] 无任何可写目录，JWT_SECRET 退化为进程内一次性随机（重启失效）。');
+  return crypto.randomBytes(48).toString('hex');
+}
+
+const DEMO_SECRET = resolveSecret();
 const EXPIRATION = parseInt(process.env.JWT_EXPIRATION || '86400000', 10); // 24h
 
 function b64url(buf) {

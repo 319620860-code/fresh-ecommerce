@@ -274,24 +274,30 @@ module.exports = function register(app) {
     ctx.ok(`/products/${name}`);
   });
 
-  /* ================= 内部告警分发（X-Alert-Token） ================= */  app.post('/api/internal/alerts/dispatch', (ctx) => {
+  /* ================= 内部告警分发（X-Alert-Token，须外部注入强令牌，缺省禁用） ================= */
+  app.post('/api/internal/alerts/dispatch', (ctx) => {
+    // 安全约束（修复：原先硬编码默认令牌 + 公开白名单 → 匿名可伪造站内信/短信轰炸）：
+    // 必须显式注入长度 ≥ 16 的 ALERT_INTERNAL_TOKEN，否则该内部通道视为未启用并直接拒绝。
+    const expect = process.env.ALERT_INTERNAL_TOKEN;
+    if (!expect || expect.length < 16) throw unauth('内部告警通道未启用');
     const token = ctx.req.headers['x-alert-token'];
-    const expect = process.env.ALERT_INTERNAL_TOKEN || 'fresh-demo-alert-token';
     if (token !== expect) throw unauth('无效的告警令牌');
-    const { eventKey, title, content, channels, userIds } = ctx.body;
+    const { eventKey, title, content, channels, userIds } = ctx.body || {};
     if (!title || !content) throw biz('缺少告警标题或内容');
+    if (String(title).length > 100 || String(content).length > 1000) throw biz('告警标题/内容过长');
     const targets = Array.isArray(userIds) && userIds.length
       ? db.state.users.filter((u) => userIds.includes(u.id))
       : db.state.users.filter((u) => u.role === 'ADMIN');
     let dispatched = 0;
     for (const u of targets) {
-      D.pushNotification(u.id, 'SYSTEM', title, content, null, eventKey ? `ALERT:${eventKey}:${u.id}` : null);
+      D.pushNotification(u.id, 'SYSTEM', String(title).slice(0, 100), String(content).slice(0, 1000), null, eventKey ? `ALERT:${eventKey}:${u.id}` : null);
       dispatched++;
     }
     // 邮件通道（演示环境为 mock provider，记录日志）
     if (!channels || channels.includes('email')) {
       console.log(`[alert][email-mock] ${title} -> ${targets.map((u) => u.email).join(', ') || '(无接收人)'}`);
     }
+    console.log(`[alert] 已分发内部告警 ${dispatched} 条，eventKey=${eventKey || '(无)'}，操作方=${ctx.req.headers['x-forwarded-for'] || ctx.req.socket.remoteAddress || 'unknown'}`);
     ctx.ok({ eventKey: eventKey || null, dispatched, channels: channels || ['inbox', 'email'] });
   });
 };

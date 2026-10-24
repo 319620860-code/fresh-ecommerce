@@ -4,6 +4,7 @@ const db = require('../lib/store');
 const jwt = require('../lib/jwt');
 const U = require('../lib/util');
 const D = require('../lib/domain');
+const pwd = require('../lib/password');
 const { biz } = require('../lib/core');
 
 const CAPTCHA_CHARS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -68,7 +69,7 @@ module.exports = function register(app) {
     const r = role === 'MERCHANT' ? 'MERCHANT' : 'USER';
     const id = db.nextId('users');
     const user = {
-      id, username, password, nickname: nickname || username, phone: phone || null,
+      id, username, password: pwd.hashPassword(password), nickname: nickname || username, phone: phone || null,
       email: `${username}@fresh.local`, avatar: null, role: r, status: 1,
       points: 0, growth: 0, memberLevelId: 1, createdAt: Date.now(), revokedAt: null
     };
@@ -96,7 +97,7 @@ module.exports = function register(app) {
     if (!u && /^1[3-9]\d{9}$/.test(username || '')) {
       u = db.state.users.find((x) => x.phone === username);
     }
-    if (!u || u.password !== password) throw biz('用户名或密码错误');
+    if (!u || !pwd.verifyPassword(password, u.password)) throw biz('用户名或密码错误');
     if (u.status === 0) throw biz('账号已被禁用，请联系平台');
     if (u.status === 2) throw biz('该账号已注销，请使用其他账号');
     replyWithToken(ctx, u);
@@ -161,7 +162,7 @@ module.exports = function register(app) {
       const id = db.nextId('users');
       const username = `sms_${phone}`;
       const user = {
-        id, username, password: U.randDigits(10), nickname: `用户${phone.slice(-4)}`, phone,
+        id, username, password: pwd.hashPassword(U.randDigits(10)), nickname: `用户${phone.slice(-4)}`, phone,
         email: `${username}@fresh.local`, avatar: null, role: 'USER', status: 1,
         points: 0, growth: 0, memberLevelId: 1, createdAt: Date.now(), revokedAt: null
       };
@@ -206,7 +207,7 @@ module.exports = function register(app) {
       return;
     }
     consumeSmsCode(phone, 'RESET', code);
-    users[0].password = newPassword;
+    users[0].password = pwd.hashPassword(newPassword);
     users[0].revokedAt = Date.now();
     db.save();
     ctx.ok({ reset: true });
@@ -225,7 +226,7 @@ module.exports = function register(app) {
       if (list.length !== 1) throw biz('账号与手机号不匹配');
       u = list[0];
     }
-    u.password = newPassword;
+    u.password = pwd.hashPassword(newPassword);
     u.revokedAt = Date.now();
     db.save();
     ctx.ok({ reset: true });
@@ -238,8 +239,9 @@ module.exports = function register(app) {
     if (!newPassword || newPassword.length < 6 || newPassword.length > 20) throw biz('新密码长度须为 6-20 位');
     if (!u.phone) throw biz('当前账号未绑定手机号');
     consumeSmsCode(u.phone, 'CHANGE', code);
-    if (u.password === newPassword) throw biz('新密码不能与旧密码相同');
-    u.password = newPassword;
+    if (pwd.isHashed(u.password) && pwd.verifyPassword(newPassword, u.password)) throw biz('新密码不能与旧密码相同');
+    if (!pwd.isHashed(u.password) && u.password === newPassword) throw biz('新密码不能与旧密码相同');
+    u.password = pwd.hashPassword(newPassword);
     u.revokedAt = Date.now();
     db.save();
     ctx.ok({ changed: true });
@@ -269,7 +271,7 @@ module.exports = function register(app) {
     const { password } = ctx.body;
     // 凭证二选一：登录密码，或「登录密码」卡片发出的 CHANGE 短信验证码——
     // 验证码注册账号的初始密码是随机的，若只认密码则此类账号永远无法注销（死胡同）
-    const byPwd = !!password && u.password === password;
+    const byPwd = !!password && pwd.verifyPassword(password, u.password);
     let bySms = false;
     if (!byPwd && password && u.phone) {
       try { consumeSmsCode(u.phone, 'CHANGE', password); bySms = true; } catch (e) { bySms = false; }

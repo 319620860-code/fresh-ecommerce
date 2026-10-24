@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { buildSeed } = require('../data/seed');
+const { hashPassword, isHashed } = require('./password');
 
 /**
  * 数据落盘目录。默认放部署目录之外（../../app-data）：重新发布只覆盖部署目录，
@@ -100,6 +101,24 @@ function load() {
 }
 
 const state = load();
+
+/**
+ * 密码哈希迁移：存量 / 种子中的明文密码在首次加载时就地哈希，杜绝明文落盘与导出泄露。
+ * 幂等：已哈希的密码（scrypt$ 前缀）跳过，故重新加载不会重复哈希导致登录失败。
+ */
+(function migratePasswords() {
+  let n = 0;
+  for (const u of state.users) {
+    if (u && u.password && !isHashed(u.password)) {
+      u.password = hashPassword(u.password);
+      n++;
+    }
+  }
+  if (n) {
+    try { save(); } catch (e) { /* 保存失败不阻断启动 */ }
+    console.log(`[store] 已将 ${n} 个明文密码迁移为 scrypt 哈希`);
+  }
+})();
 
 function nextId(table) {
   state.seq[table] = (state.seq[table] || 0) + 1;
