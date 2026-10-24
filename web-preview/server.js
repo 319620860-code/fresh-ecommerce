@@ -86,7 +86,8 @@ function serveStatic(res, pathname, search) {
     const fp = safeJoin(ROOT, 'promo/index.html');
     if (fp && fs.existsSync(fp)) {
       // 宣传页按商家多实例：?shop=<商家id> 决定页头店名与页尾导流（data-link/data-qr）；
-      // 无参时回退第一家已配置商家（现有分享链接保持可用），未配置时保持占位
+      // 无参时回退第一家已配置商家（现有分享链接保持可用）；
+      // 商家未配置链接/二维码时 daoliu.js 自行回落到本站商城首页并即时生成二维码
       let html = fs.readFileSync(fp, 'utf8');
       const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
       const q = new URLSearchParams(search || '');
