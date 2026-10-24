@@ -172,6 +172,22 @@ jobs:
       - name: 供应商资质准入与冷链订单绑定回归
         run: node tests/preview_phase24_regression.cjs http://127.0.0.1:3121
 
+      # 未覆盖接口套件会取消订单/审批商家/红冲发票等，必须单独起全新种子实例，避免污染上面的旅程用例
+      - name: 启动未覆盖接口专用实例（3122，独立种子）
+        run: |
+          (cd web-preview && PORT=3122 PERSIST=0 node server.js > /tmp/preview-3122.log 2>&1 &)
+          code=000
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3122/api/products/hot || true)
+            if [ "$code" = "200" ]; then break; fi
+            sleep 1
+          done
+          echo "preview-3122 health=$code"
+          [ "$code" = "200" ] || tail -40 /tmp/preview-3122.log
+
+      - name: 未覆盖接口 e2e（地址/购物车/通知/供应商/采购/预警/审核/SLA）
+        run: node tests/uncovered_endpoints_e2e.cjs http://127.0.0.1:3122
+
   # ---------- 离线预审引擎：纯 Python 确定性规则，不连库不联网不调模型 ----------
   # tools/ 下两个引擎是采购侧的准入/比价闸，判据阈值写在 quote_rules_config.json 里；
   # 归一化矩阵与 fail-closed 行为一旦退化，这里直接变红（业务回归套件覆盖不到它们）。

@@ -1,0 +1,1 @@
+import{r as e}from"./index-J73c_yfz.js";function s(t){return e.get("/stock-alerts",{params:t})}function o(t){return e.post(`/stock-alerts/${t}/handle`)}function a(t){return e.get("/stock-alerts/restock-advice",{params:{productId:t}})}export{o as h,a as r,s};

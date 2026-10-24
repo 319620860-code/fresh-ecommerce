@@ -1,0 +1,1 @@
+import{r as e}from"./index-J73c_yfz.js";function s(){return e.get("/repurchase/reminders")}function a(){return e.post("/repurchase/reminders/notify")}function t(r=4){return e.get("/cart/recommend",{params:{limit:r}})}function m(r=30){return e.get("/admin/stats/recommend-funnel",{params:{days:r}})}export{m as a,t as c,a as p,s as r};

@@ -72,10 +72,11 @@ def main() -> int:
     parser.add_argument("--force", action="store_true", help="规格已达标也重出")
     args = parser.parse_args()
 
-    backup = SRC_DIR.parent / "products_backup_20261024"
+    backup = ROOT / "backups" / "products_backup_20261024"
     if not backup.exists() and not args.dry_run:
+        backup.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(SRC_DIR, backup)
-        print(f"[backup] {backup.name}/")
+        print(f"[backup] backups/{backup.name}/")
 
     print("\n== 1. 扩展名与内容不符 ==")
     fixed = 0

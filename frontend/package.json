@@ -5,8 +5,10 @@
   "type": "module",
   "description": "B2C生鲜电商平台前端（毕业设计）：用户端 / 商家管理端 / 平台管理端",
   "scripts": {
+    "predev": "node scripts/sync-product-images.mjs",
     "dev": "vite",
     "build": "vite build",
+    "prebuild": "node scripts/sync-product-images.mjs",
     "preview": "vite preview",
     "lint": "eslint . --ext .js,.vue --max-warnings 200",
     "lint:fix": "eslint . --ext .js,.vue --fix",

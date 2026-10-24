@@ -1,0 +1,49 @@
+{
+  "base": "http://localhost:3130",
+  "concurrency": 32,
+  "readDurationMs": 20000,
+  "node": "v24.14.0",
+  "startedAt": "2026-10-24T23:09:19.879Z",
+  "finishedAt": "2026-10-24T23:10:41.331Z",
+  "read": {
+    "首页": {
+      "link": "首页",
+      "requests": 61956,
+      "errors": 0,
+      "errorRate": 0,
+      "avgMs": 10.31,
+      "p50Ms": 9.68,
+      "p95Ms": 14.3,
+      "p99Ms": 17.43,
+      "maxMs": 94.34,
+      "sampleErrors": [],
+      "qps": 3097.8
+    },
+    "搜索": {
+      "link": "搜索",
+      "requests": 245458,
+      "errors": 0,
+      "errorRate": 0,
+      "avgMs": 2.6,
+      "p50Ms": 2.35,
+      "p95Ms": 3.98,
+      "p99Ms": 7.46,
+      "maxMs": 10.45,
+      "sampleErrors": [],
+      "qps": 12272.9
+    },
+    "商品详情": {
+      "link": "商品详情",
+      "requests": 224862,
+      "errors": 0,
+      "errorRate": 0,
+      "avgMs": 2.84,
+      "p50Ms": 2.54,
+      "p95Ms": 4.6,
+      "p99Ms": 7.77,
+      "maxMs": 12.95,
+      "sampleErrors": [],
+      "qps": 11243.1
+    }
+  }
+}

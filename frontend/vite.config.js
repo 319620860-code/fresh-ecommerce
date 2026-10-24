@@ -8,12 +8,12 @@ import { fileURLToPath, URL } from 'node:url'
 export default defineConfig({
   plugins: [
     vue(),
-    // Element Plus 组件按需引入（维度6）：模板中的 <el-xxx> 自动按需注册，
+    // Element Plus 组件按需引入（维度6）：模板中的 <el-xxx> 与 v-loading 指令自动按需注册，
     // 未使用的组件不进入产物，显著减小首屏 JS。
-    // importStyle: false —— 样式仍由 main.js 全量引入 dist/index.css，
-    // 保证函数式组件（ElMessage / ElMessageBox / ElLoading）样式稳定。
+    // importStyle: 'css' —— 每个组件/指令附带自身 theme-chalk 样式，不再全量引入 dist/index.css；
+    // 函数式 API（ElMessage / ElMessageBox）不经过模板解析，样式在 main.js 单独引入。
     Components({
-      resolvers: [ElementPlusResolver({ importStyle: false })],
+      resolvers: [ElementPlusResolver({ importStyle: 'css' })],
       dts: false
     })
   ],

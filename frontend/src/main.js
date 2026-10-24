@@ -1,7 +1,8 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
-// 样式全量引入（函数式 ElMessage/ElMessageBox/ElLoading 的样式由此保证）
-import 'element-plus/dist/index.css'
+// 组件样式由 unplugin-vue-components 按需注入；函数式 API 不经过模板解析，需显式引入
+import 'element-plus/es/components/message/style/css'
+import 'element-plus/es/components/message-box/style/css'
 import * as ElementPlusIconsVue from '@element-plus/icons-vue'
 
 import App from './App.vue'

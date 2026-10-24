@@ -1,0 +1,56 @@
+{
+  "base": "http://localhost:3130",
+  "concurrency": 32,
+  "node": "v24.14.0",
+  "startedAt": "2026-10-24T23:09:19.879Z",
+  "finishedAt": "2026-10-24T23:10:41.331Z",
+  "write": {
+    "accounts": 7,
+    "products": [
+      7,
+      1,
+      3,
+      9
+    ],
+    "orderIds": 21,
+    "orders": {
+      "link": "下单（POST /api/orders）",
+      "requests": 21,
+      "errors": 0,
+      "errorRate": 0,
+      "avgMs": 4.81,
+      "p50Ms": 5.17,
+      "p95Ms": 6.8,
+      "p99Ms": 7.02,
+      "maxMs": 7.02,
+      "sampleErrors": [],
+      "qps": null
+    },
+    "payments": {
+      "link": "支付创建（POST /api/payments/create）",
+      "requests": 21,
+      "errors": 0,
+      "errorRate": 0,
+      "avgMs": 7.88,
+      "p50Ms": 8.45,
+      "p95Ms": 9.41,
+      "p99Ms": 9.59,
+      "maxMs": 9.59,
+      "sampleErrors": [],
+      "qps": null
+    },
+    "confirms": {
+      "link": "支付确认（POST /api/payments/:payNo/confirm）",
+      "requests": 21,
+      "errors": 0,
+      "errorRate": 0,
+      "avgMs": 3.96,
+      "p50Ms": 4.06,
+      "p95Ms": 5.4,
+      "p99Ms": 5.64,
+      "maxMs": 5.64,
+      "sampleErrors": [],
+      "qps": null
+    }
+  }
+}
