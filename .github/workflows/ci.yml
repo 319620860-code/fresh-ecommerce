@@ -95,6 +95,23 @@ jobs:
             [ -f "$f" ] && mysql -h127.0.0.1 -uroot -p123456 fresh_ecommerce < "$f"
           done
 
+      - name: 安装 Node 20（schema 漂移对账用）
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      # 实体（backend/.../entity/*.java）与刚导入的库表列做全量对账：
+      # 加字段只改实体或只改 schema.sql 时，运行期才炸的「Unknown column」在这里就变红，
+      # 不必等下单/报废接口 500 才发现（payment.user_id 漂移即此形态）。
+      - name: 实体↔库表 schema 漂移对账
+        env:
+          MYSQL_PWD: 123456
+        run: |
+          mysql -h127.0.0.1 -uroot -p123456 information_schema -N -B -e \
+            "select table_name,column_name from columns where table_schema='fresh_ecommerce' order by table_name,ordinal_position;" \
+            > tests/db_columns.tsv
+          node tests/schema_drift_audit.cjs
+
       - name: 启动后端（后台）
         working-directory: backend
         run: |
