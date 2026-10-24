@@ -7,6 +7,7 @@
   S3 过期供应商采购入库被拦截（单据保持 PENDING，可修资质后重试）
   S4 更新资质后同一采购单可正常入库
   S5 资质巡检任务：过期/临期供应商生成幂等站内信并回写状态
+  S6 主体四要素（法定代表人/开户行）建档、更新与落库——离线核验工具的台账来源
 依赖：后端 8081（`supplier.qualification.scan-interval-ms` 建议 10000 便于观察 S5）、MySQL。
 """
 import urllib.request, urllib.error, urllib.parse, json, sys, os, subprocess, time, datetime
@@ -160,6 +161,28 @@ def main():
           db("SELECT qualification_status FROM supplier WHERE id=%d;" % watch_sid) == "EXPIRED")
     check("S5d 站内信跳转商家供应商页",
           db("SELECT link FROM notification WHERE biz_no='%s';" % exp_biz) == "/merchant/suppliers")
+
+    # ---------- S6 主体四要素（供 tools/supplier_identity_vet.py 台账侧导出） ----------
+    d = create_supplier(shop, "主体四要素-" + STAMP, creditCode="91310115MA1K4X8N7Y",
+                        legalRepresentative="陈建国", bankName="中国银行福州鼓楼支行")
+    ident = d.get("data") or {}
+    check("S6a 建档可写法定代表人与开户行", d.get("code") == 200
+          and ident.get("legalRepresentative") == "陈建国"
+          and ident.get("bankName") == "中国银行福州鼓楼支行", d.get("message"))
+    ident_sid = ident.get("id")
+    check("S6b 四要素落库（与 schema/实体列名一致）",
+          db("SELECT CONCAT(IFNULL(legal_representative,'|'),'#',IFNULL(bank_name,'|')) "
+             "FROM supplier WHERE id=%s;" % ident_sid) == "陈建国#中国银行福州鼓楼支行")
+    st, d = req("PUT", "/api/merchant/suppliers/%s" % ident_sid, {
+        "name": "主体四要素-" + STAMP, "contact": "资质测试", "phone": "13800000000",
+        "creditCode": "91310115MA1K4X8N7Y", "legalRepresentative": "陈建斌",
+        "bankName": "招商银行深圳分行"}, shop)
+    check("S6c 换法人/换开户行可更新", d.get("code") == 200
+          and (d.get("data") or {}).get("legalRepresentative") == "陈建斌", d.get("message"))
+    check("S6d 更新后开户行同步",
+          db("SELECT bank_name FROM supplier WHERE id=%s;" % ident_sid) == "招商银行深圳分行")
+    check("S6e 四要素齐全不影响资质状态推导",
+          db("SELECT qualification_status FROM supplier WHERE id=%s;" % ident_sid) == "UNVERIFIED")
 
     ok = sum(1 for _, c, _ in results if c)
     print("\n===== %d/%d PASS =====" % (ok, len(results)))

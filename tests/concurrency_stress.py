@@ -18,6 +18,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -91,14 +92,33 @@ def ensure_addr(token):
 
 
 def build_order(token, addr_id, pid):
-    """确保购物车有该商品并下单，返回 (order_no, order_id, pid)。"""
+    """确保购物车里该商品恰好 1 件并下单，返回 (order_no, order_id, pid, qty, 最后一条错误)。
+
+    数量必须钉死为 1：加购接口是「累加」语义（quantity + qty），购物车里若残留
+    同商品（上一套件的测试尾巴），下单数量会变成 2、3，销量/库存断言就被污染成假阳性。
+    下单有每用户 10 秒频控（OrderServiceImpl），频控命中属预期业务护栏，重试等窗口过去即可。
+    """
+    rg, _ = req("GET", "/cart", token)
+    for it in rg.get("data") or []:
+        if it.get("productId") == pid:
+            req("DELETE", "/cart/%s" % it["id"], token)
     req("POST", "/cart", token, {"productId": pid, "quantity": 1})
     rg, _ = req("GET", "/cart", token)
-    items = rg.get("data") or []
-    cid = next((it["id"] for it in items if it.get("productId") == pid), None)
-    ro, _ = req("POST", "/orders", token, {"addressId": addr_id, "cartItemIds": [cid]})
-    order = ro.get("data") or {}
-    return order.get("orderNo"), order.get("id"), pid
+    cid = next((it["id"] for it in rg.get("data") or [] if it.get("productId") == pid), None)
+    qty = next((it["quantity"] for it in rg.get("data") or [] if it.get("productId") == pid), 0)
+    order = {}
+    err = ""
+    for attempt in range(4):
+        ro, _ = req("POST", "/orders", token, {"addressId": addr_id, "cartItemIds": [cid]})
+        order = ro.get("data") or {}
+        if order.get("orderNo"):
+            break
+        err = ro.get("message") or str(ro)[:120]
+        if "频繁" not in err:
+            break
+        print("  \033[33mWAIT\033[0m  下单频控，等待 5s 后重试（%d/4）：%s" % (attempt + 1, err))
+        time.sleep(5)
+    return order.get("orderNo"), order.get("id"), pid, qty, err
 
 
 def main():
@@ -117,8 +137,8 @@ def main():
 
     # ---------- BUG-03：支付确认并发幂等 ----------
     banner("BUG-03 支付确认并发幂等（防销量双累加）")
-    order_no, order_id, pid = build_order(tok, addr_id, pid)
-    check("创建订单", bool(order_no), "orderNo=%s" % order_no)
+    order_no, order_id, pid, qty, err = build_order(tok, addr_id, pid)
+    check("创建订单", bool(order_no), "orderNo=%s%s" % (order_no, "" if order_no else " 原因=" + err))
     if order_no:
         rpay, _ = req("POST", "/payments/create", tok, {"orderId": order_id})
         pay_no = (rpay.get("data") or {}).get("payNo")
@@ -137,8 +157,8 @@ def main():
         st = db("SELECT status FROM `order` WHERE order_no='%s';" % order_no)
         # 核心不变量：无论并发多少请求，销量只累加一次、订单最终已支付（幂等无重复置态）。
         # 「全部返回 200」受本地瞬时连接波动影响，仅作信息性观察（ok 计数打印）。
-        check("并发确认无重复累加（销量仅 +1）", sales_after == sales_before + 1,
-              "delta=%d ok=%d/%d" % (sales_after - sales_before, ok, N))
+        check("并发确认无重复累加（销量增量 == 下单数量 %d）" % qty, sales_after - sales_before == qty,
+              "delta=%d qty=%d ok=%d/%d" % (sales_after - sales_before, qty, ok, N))
         check("订单最终已支付（幂等无重复置态）", st in ("PAID", "SHIPPED"), "status=%s" % st)
         # 清理：删除订单/支付单（销量 +1 为演示可接受的轻微污染，这里精确还原）
         CLEANUP_SQL.append("UPDATE product SET sales = %d WHERE id=%s;" % (sales_before, pid))
@@ -148,8 +168,9 @@ def main():
 
     # ---------- BUG-04：订单取消并发 CAS ----------
     banner("BUG-04 订单取消并发 CAS（防库存双回补）")
-    order_no2, order_id2, _ = build_order(tok, addr_id, pid)
-    check("创建待取消订单", bool(order_no2), "orderNo=%s" % order_no2)
+    order_no2, order_id2, _, qty2, err2 = build_order(tok, addr_id, pid)
+    check("创建待取消订单", bool(order_no2),
+          "orderNo=%s%s" % (order_no2, "" if order_no2 else " 原因=" + err2))
     if order_no2:
         # 指标在取消前读取（此时库存已因下单扣减 qty）
         stock_before = int(db("SELECT stock FROM product WHERE id=%s;" % pid) or 0)
@@ -167,8 +188,8 @@ def main():
         # 库存断言：stock_before 为「下单扣减后」的值；取消仅回补一次 => after == before + 1。
         # 若为 0 次回补 after==before；若被并发双回补 after==before+2（本题已修复，不应出现）。
         check("至少一次取消成功", cok >= 1, "ok=%d/%d" % (cok, N))
-        check("库存仅回补一次（after=%d == before+1=%d）" % (stock_after, stock_before + 1),
-              stock_after == stock_before + 1, "delta=%d" % (stock_after - stock_before))
+        check("库存仅回补一次（回补量 == 下单数量 %d）" % qty2,
+              stock_after - stock_before == qty2, "delta=%d qty=%d" % (stock_after - stock_before, qty2))
         check("订单最终为 CANCELLED（无重复置态）", st2 == "CANCELLED", "status=%s" % st2)
         CLEANUP_SQL.append("DELETE oi FROM order_item oi JOIN `order` o ON oi.order_id=o.id WHERE o.order_no='%s';" % order_no2)
         CLEANUP_SQL.append("DELETE FROM `order` WHERE order_no='%s';" % order_no2)

@@ -349,6 +349,8 @@ CREATE TABLE `supplier` (
   `remark` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `credit_code` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '缁熶竴绀句細淇＄敤浠ｇ爜',
+  `legal_representative` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '法定代表人',
+  `bank_name` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '开户行（供应商主体一致性核验四要素之二）',
   `license_no` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '钀ヤ笟鎵х収缂栧彿',
   `license_expiry` date DEFAULT NULL COMMENT '钀ヤ笟鎵х収鏈夋晥鏈',
   `food_license_no` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '椋熷搧缁忚惀璁稿彲璇佺紪鍙',

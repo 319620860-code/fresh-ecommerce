@@ -33,6 +33,12 @@ public class Supplier {
     /** 统一社会信用代码（18 位） */
     private String creditCode;
 
+    /** 法定代表人（主体一致性核验四要素之一） */
+    private String legalRepresentative;
+
+    /** 开户行（主体一致性核验四要素之一） */
+    private String bankName;
+
     /** 营业执照编号 */
     private String licenseNo;
 

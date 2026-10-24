@@ -91,7 +91,7 @@ jobs:
         env:
           MYSQL_PWD: 123456
         run: |
-          for f in sql/schema.sql sql/migration_seckill_presale_limit.sql; do
+          for f in sql/schema.sql sql/migration_supplier_identity.sql sql/migration_seckill_presale_limit.sql; do
             [ -f "$f" ] && mysql -h127.0.0.1 -uroot -p123456 fresh_ecommerce < "$f"
           done
 
@@ -171,3 +171,36 @@ jobs:
 
       - name: 供应商资质准入与冷链订单绑定回归
         run: node tests/preview_phase24_regression.cjs http://127.0.0.1:3121
+
+  # ---------- 离线预审引擎：纯 Python 确定性规则，不连库不联网不调模型 ----------
+  # tools/ 下两个引擎是采购侧的准入/比价闸，判据阈值写在 quote_rules_config.json 里；
+  # 归一化矩阵与 fail-closed 行为一旦退化，这里直接变红（业务回归套件覆盖不到它们）。
+  offline-tools:
+    name: 离线规则引擎（主体核验 / 报价预审）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 确定性单测
+        run: python3 -m unittest discover -s tools -p "test_*.py"
+
+      - name: 随包样例自检（六条判据全部命中、扫描件事转人工）
+        run: |
+          python3 tools/quote_precheck.py --input-dir tools/examples/quotes --out-dir /tmp/qp --json > /tmp/qp.json
+          python3 tools/supplier_identity_vet.py \
+            --ledger tools/examples/supplier/台账导出_样例.csv \
+            --cert tools/examples/supplier/证照录入_样例.txt --out-dir /tmp/sv --json > /tmp/sv.json
+          python3 - <<'PY'
+          import json
+          q = json.load(open("/tmp/qp.json", encoding="utf-8"))
+          rules = {f["rule"] for f in q["findings"]}
+          assert rules == {"q11", "q13", "q14", "q15", "q16", "q17"}, rules
+          assert q["state"] == "REVIEW_REQUIRED", q["state"]
+          assert any("pdf" in str(u).lower() for ff in q["file_facts"] for u in ff["unparsed"])
+          s = json.load(open("/tmp/sv.json", encoding="utf-8"))
+          assert [r["verdict"] for r in s["results"]] == \
+              ["PASS", "PASS", "CONFLICT", "MISSING_FIELD", "MISSING_FIELD"], s["results"]
+          assert len(s["unresolved"]) == 1, s["unresolved"]
+          assert s["state"] == "REVIEW_REQUIRED", s["state"]
+          print("offline engines OK")
+          PY

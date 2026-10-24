@@ -16,6 +16,11 @@
           </template>
         </el-table-column>
         <el-table-column prop="creditCode" label="统一社会信用代码" width="180" show-overflow-tooltip />
+        <el-table-column label="主体要素（法人 / 开户行）" min-width="180" show-overflow-tooltip>
+          <template #default="{ row }">
+            {{ row.legalRepresentative || '—' }} / {{ row.bankName || '—' }}
+          </template>
+        </el-table-column>
         <el-table-column label="资质有效期（执照 / 食品许可）" min-width="210">
           <template #default="{ row }">
             <span :class="{ 'expiry-warn': row.qualificationStatus === 'EXPIRED' }">
@@ -55,6 +60,12 @@
         </el-form-item>
         <el-form-item label="统一社会信用代码" prop="creditCode">
           <el-input v-model="form.creditCode" maxlength="18" placeholder="18 位数字或大写字母（选填）" />
+        </el-form-item>
+        <el-form-item label="法定代表人">
+          <el-input v-model="form.legalRepresentative" maxlength="50" placeholder="与营业执照一致（选填）" />
+        </el-form-item>
+        <el-form-item label="开户行">
+          <el-input v-model="form.bankName" maxlength="100" placeholder="开户行名称，与开票信息一致（选填）" />
         </el-form-item>
         <el-form-item label="营业执照编号">
           <el-input v-model="form.licenseNo" maxlength="64" placeholder="选填" />
@@ -120,6 +131,8 @@ const form = reactive({
   contact: '',
   phone: '',
   creditCode: '',
+  legalRepresentative: '',
+  bankName: '',
   licenseNo: '',
   licenseExpiry: '',
   foodLicenseNo: '',
@@ -172,7 +185,8 @@ async function load() {
 function openCreate() {
   editingId.value = null
   Object.assign(form, {
-    name: '', contact: '', phone: '', creditCode: '', licenseNo: '', licenseExpiry: '',
+    name: '', contact: '', phone: '', creditCode: '', legalRepresentative: '', bankName: '',
+    licenseNo: '', licenseExpiry: '',
     foodLicenseNo: '', foodLicenseExpiry: '', remark: ''
   })
   dialogVisible.value = true
@@ -185,6 +199,8 @@ function openEdit(row) {
     contact: row.contact,
     phone: row.phone,
     creditCode: row.creditCode || '',
+    legalRepresentative: row.legalRepresentative || '',
+    bankName: row.bankName || '',
     licenseNo: row.licenseNo || '',
     licenseExpiry: row.licenseExpiry || '',
     foodLicenseNo: row.foodLicenseNo || '',

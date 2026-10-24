@@ -109,6 +109,8 @@ public class SupplierServiceImpl implements SupplierService {
         target.setContact(trim(input.getContact()));
         target.setPhone(trim(input.getPhone()));
         target.setCreditCode(creditCode);
+        target.setLegalRepresentative(trim(input.getLegalRepresentative()));
+        target.setBankName(trim(input.getBankName()));
         target.setLicenseNo(trim(input.getLicenseNo()));
         target.setLicenseExpiry(input.getLicenseExpiry());
         target.setFoodLicenseNo(trim(input.getFoodLicenseNo()));

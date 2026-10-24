@@ -458,6 +458,8 @@ supplier	phone
 supplier	remark
 supplier	created_at
 supplier	credit_code
+supplier	legal_representative
+supplier	bank_name
 supplier	license_no
 supplier	license_expiry
 supplier	food_license_no

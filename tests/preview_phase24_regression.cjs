@@ -96,6 +96,28 @@ const fmtDate = (offsetDays) => {
   check('存在「资质齐全」样本', !!verifiedSup, verifiedSup ? verifiedSup.name : '无');
   check('齐全供应商信用代码为 18 位', !verifiedSup || /^[0-9A-Z]{18}$/.test(verifiedSup.creditCode || ''));
 
+  group('供应商主体四要素（离线核验工具的台账来源）');
+  const ident = await req('POST', '/api/merchant/suppliers', 'shop', {
+    name: '主体四要素回归-' + Date.now(), contact: '回归', phone: '13900000000',
+    legalRepresentative: '陈建国', bankName: '中国银行福州鼓楼支行'
+  });
+  check('建档写入法定代表人与开户行',
+    ident.code === 200 && ident.data && ident.data.legalRepresentative === '陈建国'
+      && ident.data.bankName === '中国银行福州鼓楼支行', ident.message);
+  if (ident.data) {
+    const upd = await req('PUT', `/api/merchant/suppliers/${ident.data.id}`, 'shop', {
+      name: ident.data.name, contact: '回归', phone: '13900000000',
+      legalRepresentative: '陈建斌', bankName: '招商银行深圳分行'
+    });
+    check('换法人/开户行更新生效',
+      upd.code === 200 && upd.data.legalRepresentative === '陈建斌'
+        && upd.data.bankName === '招商银行深圳分行', upd.message);
+    const again = (await req('GET', '/api/merchant/suppliers', 'shop')).data || [];
+    check('列表回显四要素',
+      again.some((s) => s.id === ident.data.id && s.bankName === '招商银行深圳分行'));
+    await req('DELETE', `/api/merchant/suppliers/${ident.data.id}`, 'shop');
+  }
+
   const target = expiredSup || verifiedSup;
   if (target) {
     const bad = await req('PUT', `/api/merchant/suppliers/${target.id}`, 'shop',

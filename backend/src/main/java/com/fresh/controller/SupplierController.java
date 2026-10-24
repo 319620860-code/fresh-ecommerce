@@ -72,6 +72,10 @@ public class SupplierController {
         private String phone;
         /** 统一社会信用代码（18 位） */
         private String creditCode;
+        /** 法定代表人 */
+        private String legalRepresentative;
+        /** 开户行 */
+        private String bankName;
         /** 营业执照编号 */
         private String licenseNo;
         /** 营业执照有效期（空=长期有效） */
@@ -88,6 +92,8 @@ public class SupplierController {
             s.setContact(contact);
             s.setPhone(phone);
             s.setCreditCode(creditCode);
+            s.setLegalRepresentative(legalRepresentative);
+            s.setBankName(bankName);
             s.setLicenseNo(licenseNo);
             s.setLicenseExpiry(licenseExpiry);
             s.setFoodLicenseNo(foodLicenseNo);

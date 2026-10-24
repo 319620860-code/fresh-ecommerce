@@ -1,0 +1,34 @@
+{
+  "rules_config_version": "fresh-ecommerce-quote-precheck-1",
+  "_governance": "判据阈值与治理态的唯一事实源：confirmed=false，或需要阈值而 threshold 缺失（q11/q15/q17）的规则一律只记 UNKNOWN 转人工，不得硬判；q13/q14/q16 是相等性与倍数内生判定，不需要阈值。改口径=改本文件，不改代码。",
+  "q11": {
+    "threshold": 1.5,
+    "confirmed": true,
+    "source": "同品项跨供应商单价 max/min 超 1.5 倍视为报价离散异常（采购比价常识缺省）；币种/含税/包装单位口径不一致时不做跨口径比价（记 UNKNOWN 转人工），改在同口径子组内各自比价。"
+  },
+  "q13": {
+    "threshold": null,
+    "confirmed": true,
+    "source": "同一份报价单内同供应商同品项出现多个单价——相等性判定内生，无需阈值。"
+  },
+  "q14": {
+    "threshold": null,
+    "confirmed": true,
+    "source": "起订量/包装异常内生判定：未报起订量记 UNKNOWN 转人工；起订量高于报价量记 low，否则报价量非起订量整倍数记 info（同行只出一条，不重复堆叠）。"
+  },
+  "q15": {
+    "threshold": 0.8,
+    "confirmed": true,
+    "source": "字段完整度=实填格/(声明列数×数据行)，只惩罚「表头声明了却没填」的格；未声明列不折损完整度（缺 qty/moq 的后果由 Q14 行级 UNKNOWN 承接，不双重惩罚）。低于 0.8 记 medium。"
+  },
+  "q16": {
+    "threshold": null,
+    "confirmed": true,
+    "source": "同一归一键下出现多种写法：写法仅在标点/全半角/空白/大小写上不同，引擎已合并参与比较，info 留痕交人工确认确为同一物料。标点消融为确定性变换，字符差异绝不碰撞。"
+  },
+  "q17": {
+    "threshold": 3.0,
+    "confirmed": true,
+    "source": "同品项跨供应商交期（归一为天）max/min 超 3 倍记 medium；交期缺失或不可解析记 UNKNOWN 转人工，不猜天数。"
+  }
+}

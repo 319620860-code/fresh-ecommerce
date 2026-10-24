@@ -30,6 +30,8 @@ function qualificationFields(body) {
   };
   return {
     creditCode,
+    legalRepresentative: trim(body.legalRepresentative),
+    bankName: trim(body.bankName),
     licenseNo: trim(body.licenseNo),
     foodLicenseNo: trim(body.foodLicenseNo),
     licenseExpiry: date(body.licenseExpiry, '营业执照到期日'),
