@@ -121,6 +121,10 @@ async function load() {
     })
     rows.value = res.data?.records || []
     total.value = res.data?.total || 0
+  } catch (e) {
+    console.warn('[admin/Users] 用户列表加载失败', e)
+    rows.value = []
+    total.value = 0
   } finally {
     loading.value = false
   }

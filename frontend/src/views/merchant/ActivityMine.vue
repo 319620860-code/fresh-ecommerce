@@ -32,7 +32,7 @@
           <template #default="{ row }">
             <div class="cell-prod">
               <LazyImg v-if="isImageRef(row.productImage)" :src="row.productImage" class="cell-img" />
-              <span v-else class="cell-emoji">{{ row.productImage || '📦' }}</span>
+              <span v-else class="cell-emoji"><el-icon><Box /></el-icon></span>
               <span class="cell-name">{{ row.productName }}</span>
             </div>
           </template>

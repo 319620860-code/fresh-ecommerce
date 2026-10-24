@@ -46,8 +46,51 @@ public class AuthController {
     private String smsProvider;
 
     /** 密码登录连续失败计数（P1-3）：达到阈值后要求图形验证码，登录成功即清零 */
-    private static final ConcurrentHashMap<String, Integer> LOGIN_FAIL_COUNT = new ConcurrentHashMap<>();
     private static final int LOGIN_CAPTCHA_THRESHOLD = 3;
+    /**
+     * 失败计数必须是有界 + 会过期的：原实现只在登录成功时 remove，
+     * 随机用户名刷失败即可让 Map 无限增长（内存泄漏型 DoS），
+     * 且「换一个用户名就绕过图形验证码阈值」。现在用户名与来源 IP 各记一份：
+     * 单账号计数防撞库，IP 计数防换号刷；TTL 到期自动失效，超上限强制清理。
+     */
+    private static final long LOGIN_FAIL_TTL_MS = 30L * 60_000L;
+    private static final int LOGIN_FAIL_MAX_ENTRIES = 10_000;
+    private static final ConcurrentHashMap<String, LoginFail> LOGIN_FAIL_BY_USER = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, LoginFail> LOGIN_FAIL_BY_IP = new ConcurrentHashMap<>();
+
+    private record LoginFail(int count, long at) {
+    }
+
+    private static void recordLoginFail(ConcurrentHashMap<String, LoginFail> map, String key) {
+        long now = System.currentTimeMillis();
+        map.merge(key, new LoginFail(1, now), (old, add) -> new LoginFail(old.count() + 1, now));
+        if (map.size() > LOGIN_FAIL_MAX_ENTRIES) {
+            map.entrySet().removeIf(e -> now - e.getValue().at() > LOGIN_FAIL_TTL_MS);
+            if (map.size() > LOGIN_FAIL_MAX_ENTRIES) {
+                map.clear(); // 极端刷量下保内存，不保计数
+            }
+        }
+    }
+
+    private static int loginFailCount(ConcurrentHashMap<String, LoginFail> map, String key) {
+        LoginFail r = map.get(key);
+        if (r == null) {
+            return 0;
+        }
+        if (System.currentTimeMillis() - r.at() > LOGIN_FAIL_TTL_MS) {
+            map.remove(key, r);
+            return 0;
+        }
+        return r.count();
+    }
+
+    private static String clientIp(jakarta.servlet.http.HttpServletRequest request) {
+        String xff = request.getHeader("X-Forwarded-For");
+        if (xff != null && !xff.isBlank()) {
+            return xff.split(",")[0].trim();
+        }
+        return request.getRemoteAddr();
+    }
 
     /** 注册 */
     /** 注册（支持消费者 / 商家入驻；商家入驻自动创建待审核店铺档案） */
@@ -61,13 +104,16 @@ public class AuthController {
 
     /** 登录：返回 JWT + 脱敏后的用户信息 */
     @PostMapping("/login")
-    public Result<Map<String, Object>> login(@RequestBody @Valid LoginForm form) {
+    public Result<Map<String, Object>> login(@RequestBody @Valid LoginForm form,
+                                             jakarta.servlet.http.HttpServletRequest request) {
         boolean mock = "mock".equals(smsProvider);
         String un = form.getUsername() == null ? "" : form.getUsername();
+        String ip = clientIp(request);
         // P1-3：连续失败达到阈值后要求图形验证码（防撞库）；成功即清零。仅真实短信模式强制。
         if (!mock) {
-            Integer fails = LOGIN_FAIL_COUNT.get(un);
-            if (fails != null && fails >= LOGIN_CAPTCHA_THRESHOLD) {
+            int byUser = loginFailCount(LOGIN_FAIL_BY_USER, un);
+            int byIp = loginFailCount(LOGIN_FAIL_BY_IP, ip);
+            if (byUser >= LOGIN_CAPTCHA_THRESHOLD || byIp >= LOGIN_CAPTCHA_THRESHOLD) {
                 if (!captchaService.verify(form.getCaptchaKey(), form.getCaptchaCode())) {
                     throw new com.fresh.common.BizException("图形验证码错误，请重新输入");
                 }
@@ -78,11 +124,12 @@ public class AuthController {
             token = userService.login(form.getUsername(), form.getPassword());
         } catch (RuntimeException e) {
             if (!mock) {
-                LOGIN_FAIL_COUNT.merge(un, 1, Integer::sum);
+                recordLoginFail(LOGIN_FAIL_BY_USER, un);
+                recordLoginFail(LOGIN_FAIL_BY_IP, ip);
             }
             throw e;
         }
-        LOGIN_FAIL_COUNT.remove(un);
+        LOGIN_FAIL_BY_USER.remove(un);
         User user = userService.getByUsername(form.getUsername());
         Map<String, Object> data = new HashMap<>();
         data.put("token", token);

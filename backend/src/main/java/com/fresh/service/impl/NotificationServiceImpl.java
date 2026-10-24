@@ -23,7 +23,12 @@ public class NotificationServiceImpl implements NotificationService {
     @Autowired
     private NotificationMapper notificationMapper;
 
+    /**
+     * 5 参版本同样标注事务：外部调用走代理进入本方法，随后 self-invocation 调 6 参版本会加入
+     * 当前事务；原先只有 6 参标注，经 5 参进入的调用事务注解被自调用吞掉。
+     */
     @Override
+    @Transactional
     public void create(Long userId, String type, String title, String content, String bizNo) {
         create(userId, type, title, content, bizNo, null);
     }

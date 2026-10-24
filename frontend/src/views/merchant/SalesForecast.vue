@@ -121,7 +121,7 @@
               <el-table-column label="商品" min-width="220">
                 <template #default="{ row }">
                   <img v-if="isImageRef(row.productImage)" :src="row.productImage" class="prod-img" alt="" />
-                  <span v-else class="emoji">{{ row.productImage || '📦' }}</span
+                  <span v-else class="emoji"><el-icon><Box /></el-icon></span
                   >{{ row.productName }}
                 </template>
               </el-table-column>
@@ -155,7 +155,7 @@ import { computed, ref, reactive, onMounted, nextTick, onBeforeUnmount } from 'v
 import { initBrandChart } from '@/utils/echartsTheme'
 import { salesForecast } from '@/api/salesForecast'
 import { isImageRef } from '@/utils/productImage'
-import { STATUS } from '@/utils/brandPalette'
+import { STATUS, ALPHA } from '@/utils/brandPalette'
 
 const horizon = ref(7)
 // 分析表页签：外生因子 / 候选模型 / 补货建议，默认展示外生因子
@@ -254,7 +254,7 @@ function renderChart(d) {
         stack: 'band',
         symbol: 'none',
         lineStyle: { opacity: 0 },
-        areaStyle: { color: 'rgba(217,119,6,0.14)' },
+        areaStyle: { color: ALPHA.warningArea },
         silent: true,
         tooltip: { show: false }
       },

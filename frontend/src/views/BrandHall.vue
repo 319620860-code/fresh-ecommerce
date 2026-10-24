@@ -17,7 +17,8 @@
       <el-col :xs="24" :sm="12" v-for="s in shops" :key="s.id">
         <el-card class="shop-card custom-card" shadow="hover">
           <div class="shop-inner">
-            <span class="shop-logo">{{ s.logo || '🏪' }}</span>
+            <img v-if="isImageRef(s.logo)" :src="s.logo" class="shop-logo" alt="" />
+            <span v-else class="shop-logo"><el-icon><Shop /></el-icon></span>
             <div class="shop-body">
               <h3 class="shop-name">{{ s.shopName }}</h3>
               <p class="shop-desc">{{ s.description || '产地直供，全程冷链' }}</p>
@@ -41,6 +42,7 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { publicPromoShops } from '@/api/promo'
+import { isImageRef } from '@/utils/productImage'
 
 const loading = ref(true)
 const shops = ref([])
@@ -97,6 +99,7 @@ function openPromo(s) {
   display: flex;
   align-items: center;
   justify-content: center;
+  object-fit: cover;
   font-size: 30px;
 }
 .shop-body {

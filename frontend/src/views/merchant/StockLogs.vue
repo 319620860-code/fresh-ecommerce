@@ -258,6 +258,10 @@ async function load() {
     const res = await stockLogList(params)
     rows.value = res.data?.records || []
     total.value = res.data?.total || 0
+  } catch (e) {
+    console.warn('[merchant/StockLogs] 库存流水加载失败', e)
+    rows.value = []
+    total.value = 0
   } finally {
     loading.value = false
   }

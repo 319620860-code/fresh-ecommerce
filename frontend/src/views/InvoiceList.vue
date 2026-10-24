@@ -64,7 +64,7 @@
 import { nextTick, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { invoiceMine } from '@/api/invoice'
-import { INVOICE } from '@/utils/brandPalette'
+import { INVOICE, ALPHA } from '@/utils/brandPalette'
 
 const rows = ref([])
 const loading = ref(false)
@@ -226,7 +226,7 @@ function drawInvoice(canvas, inv) {
   ctx.translate(W / 2, H / 2)
   ctx.rotate(-0.3)
   ctx.font = 'bold 90px "Microsoft YaHei", sans-serif'
-  ctx.fillStyle = 'rgba(47, 123, 208, 0.06)'
+  ctx.fillStyle = ALPHA.stampInk
   ctx.fillText('演示发票', 0, 30)
   ctx.restore()
 }
@@ -253,6 +253,9 @@ onMounted(async () => {
   try {
     const res = await invoiceMine()
     rows.value = res.data || []
+  } catch (e) {
+    console.warn('[InvoiceList] 发票列表加载失败', e)
+    rows.value = []
   } finally {
     loading.value = false
   }

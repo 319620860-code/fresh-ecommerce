@@ -1082,37 +1082,40 @@ public class OrderServiceImpl implements OrderService {
         List<OrderRefundItem> items = orderRefundItemMapper.selectList(
                 new LambdaQueryWrapper<OrderRefundItem>().eq(OrderRefundItem::getRefundId, refund.getId()));
 
-        // 1. 支付单：累计退款额（多次部分退款累加），到顶才置 REFUNDED
+        // 1. 支付单：退款额在 SQL 内自增（并发两笔部分退款各自基于旧值时，读改写会丢一笔）
         Payment pay = paymentMapper.selectOne(new LambdaQueryWrapper<Payment>()
                 .eq(Payment::getOrderId, order.getId())
                 .in(Payment::getStatus, "SUCCESS", "PARTIALLY_REFUNDED")
                 .last("limit 1"));
         if (pay == null) {
-            // 无成功支付单：把退款单退回 APPROVED，避免留下「已退款但没退到钱」的假记录
-            orderRefundMapper.update(null, new LambdaUpdateWrapper<OrderRefund>()
-                    .eq(OrderRefund::getId, refund.getId())
-                    .set(OrderRefund::getStatus, "APPROVED"));
-            orderMapper.update(null, new LambdaUpdateWrapper<Order>()
-                    .eq(Order::getId, order.getId())
-                    .set(Order::getRefundStatus, "APPROVED"));
             throw new BizException("未找到该订单的成功支付记录，无法退款");
         }
-        BigDecimal totalRefunded = nz(pay.getRefundAmount()).add(amount);
+        int payUpdated = paymentMapper.update(null, new LambdaUpdateWrapper<Payment>()
+                .eq(Payment::getId, pay.getId())
+                .in(Payment::getStatus, "SUCCESS", "PARTIALLY_REFUNDED")
+                .set(Payment::getRefundNo, refund.getRefundNo())
+                .set(Payment::getRefundTime, now)
+                .setSql("refund_amount = COALESCE(refund_amount, 0) + " + amount.toPlainString()));
+        if (payUpdated == 0) {
+            throw new BizException("支付单状态已变更，请刷新后重试");
+        }
+        Payment paidAfter = paymentMapper.selectById(pay.getId());
+        BigDecimal totalRefunded = nz(paidAfter.getRefundAmount());
+        // 状态更新以「刚写入的累计额」为 CAS 条件：若期间又有退款累加，交给那一笔决定终态
         paymentMapper.update(null, new LambdaUpdateWrapper<Payment>()
                 .eq(Payment::getId, pay.getId())
-                .set(Payment::getRefundNo, refund.getRefundNo())
-                .set(Payment::getRefundAmount, totalRefunded)
-                .set(Payment::getRefundTime, now)
+                .eq(Payment::getRefundAmount, totalRefunded)
                 .set(Payment::getStatus,
                         totalRefunded.compareTo(nz(pay.getAmount())) >= 0 ? "REFUNDED" : "PARTIALLY_REFUNDED"));
 
-        // 2. 订单：状态不动，累计部分退款额
-        BigDecimal orderPartial = nz(order.getPartialRefundAmount()).add(amount);
+        // 2. 订单：状态不动，累计部分退款额同样是 SQL 自增
         orderMapper.update(null, new LambdaUpdateWrapper<Order>()
                 .eq(Order::getId, order.getId())
+                .ne(Order::getStatus, "CANCELLED")
                 .set(Order::getRefundStatus, "PARTIAL_REFUNDED")
-                .set(Order::getPartialRefundAmount, orderPartial)
-                .set(Order::getRefundTime, now));
+                .set(Order::getRefundTime, now)
+                .setSql("partial_refund_amount = COALESCE(partial_refund_amount, 0) + "
+                        + amount.toPlainString()));
 
         // 3. 库存回补 + 销量回退（只动退款明细里的行；GREATEST 防风控口径出现负销量）
         for (OrderRefundItem ri : items) {
@@ -1194,18 +1197,14 @@ public class OrderServiceImpl implements OrderService {
         // P3-1 兼容：同一订单可能先做过部分退款（支付单已是 PARTIALLY_REFUNDED），
         // 此时剩余金额的全额退款仍须能执行，故 CAS 同时接受两种前态；
         // 退款额按「已退 + 本次」累加，支付单上始终是累计退款总额。
-        Payment paying = paymentMapper.selectOne(new LambdaQueryWrapper<Payment>()
-                .eq(Payment::getOrderId, order.getId())
-                .in(Payment::getStatus, "SUCCESS", "PARTIALLY_REFUNDED")
-                .last("limit 1"));
-        BigDecimal priorRefunded = paying == null ? BigDecimal.ZERO : nz(paying.getRefundAmount());
+        // 退款额按「已退 + 本次」在 SQL 内累加：并发部分退款先提交时，读到的旧值不能覆盖其增量
         int refunded = paymentMapper.update(null, new LambdaUpdateWrapper<Payment>()
                 .eq(Payment::getOrderId, order.getId())
                 .in(Payment::getStatus, "SUCCESS", "PARTIALLY_REFUNDED")
                 .set(Payment::getStatus, "REFUNDED")
                 .set(Payment::getRefundNo, refundNo)
-                .set(Payment::getRefundAmount, priorRefunded.add(refundAmount))
-                .set(Payment::getRefundTime, now));
+                .set(Payment::getRefundTime, now)
+                .setSql("refund_amount = COALESCE(refund_amount, 0) + " + refundAmount.toPlainString()));
         if (refunded == 0) {
             // 无成功支付单（理论异常：未支付订单不应进入退款）——回退审核抢占，交还用户侧
             orderMapper.update(null, new LambdaUpdateWrapper<Order>()

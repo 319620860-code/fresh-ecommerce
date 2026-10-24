@@ -38,7 +38,7 @@ const EXACT_ROUTES = new Set([
   '/home', '/profile', '/products', '/promotion', '/cart', '/order/confirm', '/orders', '/invoices', '/login',
   '/admin/dashboard', '/admin/users', '/admin/merchants', '/admin/stock-alerts', '/admin/analytics', '/admin/finance', '/admin/coupons',
   '/merchant/dashboard', '/merchant/products', '/merchant/marketing-templates', '/merchant/orders', '/merchant/funds',
-  '/merchant/cold-chain', '/merchant/stock-alerts', '/merchant/sales-forecast', '/merchant/dynamic-pricing',
+  '/merchant/cold-chain', '/merchant/stock-alerts', '/merchant/sla-alerts', '/merchant/sales-forecast', '/merchant/dynamic-pricing',
   '/merchant/activity-recommend', '/merchant/activity-recommend/detail', '/merchant/activity-mine',
   '/merchant/reviews', '/merchant/purchases', '/merchant/suppliers', '/merchant/stock-logs'
 ]);

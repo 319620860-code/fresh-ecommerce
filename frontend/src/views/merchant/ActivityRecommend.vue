@@ -96,7 +96,7 @@
               <span class="type-ribbon">秒杀</span>
               <div class="row-thumb">
                 <LazyImg v-if="isImageRef(item.productImage)" :src="item.productImage" class="thumb-img" />
-                <span v-else class="prod-emoji">{{ item.productImage || '📦' }}</span>
+                <span v-else class="prod-emoji"><el-icon><Box /></el-icon></span>
               </div>
               <div class="row-main">
                 <div class="row-name">
@@ -134,7 +134,7 @@
               <span class="type-ribbon">预售</span>
               <div class="row-thumb">
                 <LazyImg v-if="isImageRef(item.productImage)" :src="item.productImage" class="thumb-img" />
-                <span v-else class="prod-emoji">{{ item.productImage || '📦' }}</span>
+                <span v-else class="prod-emoji"><el-icon><Box /></el-icon></span>
               </div>
               <div class="row-main">
                 <div class="row-name">

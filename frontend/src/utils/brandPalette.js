@@ -70,6 +70,34 @@ export const CHART_PALETTE = [
 export const CHART_HISTORY = '#0d8036'
 export const CHART_FORECAST = '#b45309'
 
+/**
+ * 半透明语义色（ECharts areaStyle / Canvas 叠加层）。
+ * 透明度同样属于设计令牌治理：rgba 只在此登记，页面侧用常量引用。
+ */
+export const ALPHA = {
+  /** 超温/风险区域填充（对应 STATUS.danger 的 10%） */
+  dangerArea: 'rgba(245,108,108,0.10)',
+  /** 正常温区填充（品牌绿 8%） */
+  successArea: 'rgba(15,138,60,0.08)',
+  /** 预测置信区间填充（琥珀 14%） */
+  warningArea: 'rgba(217,119,6,0.14)',
+  /** 电子发票水印（信息蓝 6%） */
+  stampInk: 'rgba(47,123,208,0.06)',
+  /** 海报图片白描边 */
+  posterStroke: 'rgba(255,255,255,0.85)',
+  /** 海报底部信息条 */
+  posterBar: 'rgba(255,255,255,0.16)'
+}
+
+/** 图片编辑器色温罩色（soft-light 叠加，透明度随滑值计算） */
+export const TEMPERATURE_WARM_RGB = '255,164,64'
+export const TEMPERATURE_COOL_RGB = '64,150,255'
+
+/** 组装带透明度的颜色；调用方只传语义 RGB 三元组，避免散落 rgba 字面量 */
+export function alphaColor(rgb, alpha) {
+  return `rgba(${rgb},${alpha})`
+}
+
 /** 物流地图语义色：配送路线 / 收货地址标记（浅色瓦片上的图形元素，均 ≥3:1） */
 export const MAP_ROUTE = '#0f766e'
 export const MAP_PIN_ADDRESS = '#b45309'

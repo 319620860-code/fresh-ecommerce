@@ -88,7 +88,7 @@ echarts.registerTheme('freshBrand', {
     borderColor: BORDER_1,
     borderWidth: 1,
     textStyle: { color: TEXT_2, fontSize: 12 },
-    extraCssText: 'box-shadow: 0 8px 24px rgba(16, 24, 20, 0.12); border-radius: 10px; padding: 10px 14px;'
+    extraCssText: 'box-shadow: var(--shadow-lg); border-radius: 10px; padding: 10px 14px;'
   },
   categoryAxis: {
     axisLine: { lineStyle: { color: BORDER_1 } },

@@ -100,6 +100,10 @@ async function load(p) {
     const res = await stockAlertPage(params)
     rows.value = res.data.records || []
     total.value = res.data.total || 0
+  } catch (e) {
+    console.warn('[admin/StockAlerts] 库存预警加载失败', e)
+    rows.value = []
+    total.value = 0
   } finally {
     loading.value = false
   }

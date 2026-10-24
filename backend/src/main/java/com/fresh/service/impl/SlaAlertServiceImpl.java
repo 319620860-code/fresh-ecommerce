@@ -78,8 +78,14 @@ public class SlaAlertServiceImpl implements SlaAlertService {
             alert.setExpectedArrivalTime(o.getExpectedArrivalTime());
             alert.setOverdueMinutes(Duration.between(o.getExpectedArrivalTime(), now).toMinutes());
             alert.setStatus("PENDING");
+            // 是否首次判定超时（告警落库成功）——只有首次才触发主动赔，
+            // 幂等由「告警一单一条」保证：existed>0 提前 continue；
+            // DuplicateKey 分支说明并发实例已先生成告警，必须跳过赔付，
+            // 否则并发扫描（多实例定时任务 + 管理员手动 scan）会重复退配送费。
+            boolean firstDetected = false;
             try {
                 slaAlertMapper.insert(alert);
+                firstDetected = true;
                 created++;
                 // 经告警派发器扇出（站内信为底座；短信/邮件通道启用后随白名单扇出，联系方式取自账号档案）
                 // 旁路能力：任何异常都不影响告警生成
@@ -104,12 +110,11 @@ public class SlaAlertServiceImpl implements SlaAlertService {
                     // 通知失败不影响告警
                 }
             } catch (DuplicateKeyException ignored) {
-                // 并发扫描下唯一键兜底，重复插入忽略
+                // 并发扫描下唯一键兜底（他实例已生成告警）：不重复告警，也不重复赔付
             }
 
-            // D4 超时主动赔：首次判定超时（告警落库成功）即自动退配送费，无需用户申请。
-            // 幂等由「告警一单一条」保证——existed>0 或 DuplicateKey 分支都不会走到这里。
-            if (autoCompensate) {
+            // D4 超时主动赔：仅首次判定超时（告警落库成功）时自动退配送费，无需用户申请
+            if (firstDetected && autoCompensate) {
                 compensateFreight(o, alert.getOverdueMinutes());
             }
         }
@@ -159,6 +164,24 @@ public class SlaAlertServiceImpl implements SlaAlertService {
     public void handle(Long alertId) {
         int rows = slaAlertMapper.update(null, new LambdaUpdateWrapper<SlaAlert>()
                 .eq(SlaAlert::getId, alertId)
+                .eq(SlaAlert::getStatus, "PENDING")
+                .set(SlaAlert::getStatus, "HANDLED")
+                .set(SlaAlert::getHandledAt, LocalDateTime.now()));
+        if (rows == 0) {
+            throw new BizException("告警不存在或已处理");
+        }
+    }
+
+    /**
+     * 商家处理自己的告警。id 来自路径参数，必须叠加 merchantId 归属条件，
+     * 否则商家 A 可以拿 B 的告警 id 直接处置（IDOR）。
+     */
+    @Override
+    @Transactional
+    public void handleForMerchant(Long alertId, Long userId) {
+        int rows = slaAlertMapper.update(null, new LambdaUpdateWrapper<SlaAlert>()
+                .eq(SlaAlert::getId, alertId)
+                .eq(SlaAlert::getMerchantId, merchantIdOf(userId))
                 .eq(SlaAlert::getStatus, "PENDING")
                 .set(SlaAlert::getStatus, "HANDLED")
                 .set(SlaAlert::getHandledAt, LocalDateTime.now()));

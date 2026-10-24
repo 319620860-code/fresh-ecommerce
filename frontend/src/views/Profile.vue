@@ -320,6 +320,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useUserStore } from '@/stores/user'
 import { maskPhone } from '@/utils/phone'
+import { isSafeInternalPath } from '@/utils/nav'
 import {
   addressList,
   addressAdd,
@@ -532,8 +533,10 @@ async function onSaveAddress() {
     if (route.query.addAddress === '1' && route.query.from) {
       const back = String(route.query.from)
       router.replace({ path: '/profile', query: {} })
-      ElMessage.success('即将返回活动页继续下单')
-      setTimeout(() => router.push(back), 600)
+      if (isSafeInternalPath(back)) {
+        ElMessage.success('即将返回活动页继续下单')
+        setTimeout(() => router.push(back), 600)
+      }
     }
   } finally {
     savingAddress.value = false

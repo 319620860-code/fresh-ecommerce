@@ -1,5 +1,14 @@
 <template>
   <div class="admin-dashboard">
+    <el-alert
+      v-if="loadFailed"
+      type="error"
+      show-icon
+      :closable="false"
+      title="平台数据加载失败，请刷新重试"
+      style="margin-bottom: 16px"
+    />
+    <template v-else>
     <el-row :gutter="16">
       <el-col :span="6"
         ><el-card shadow="hover" class="stat-card">
@@ -63,6 +72,7 @@
         </el-card></el-col
       >
     </el-row>
+    </template>
 
     <el-card shadow="never" style="margin-top: 16px" header="快捷入口">
       <el-button type="primary" @click="$router.push('/admin/users')">用户管理</el-button>
@@ -74,7 +84,7 @@
 </template>
 
 <script setup>
-import { reactive, onMounted } from 'vue'
+import { reactive, ref, onMounted } from 'vue'
 import { User, Shop, Goods, Tickets, Wallet, Coin } from '@element-plus/icons-vue'
 import { adminOverview } from '@/api/admin'
 
@@ -94,9 +104,16 @@ function formatMoney(v) {
   return v == null ? '0.00' : Number(v).toFixed(2)
 }
 
+const loadFailed = ref(false)
+
 onMounted(async () => {
-  const res = await adminOverview()
-  Object.assign(ov, res.data)
+  try {
+    const res = await adminOverview()
+    Object.assign(ov, res.data)
+  } catch (e) {
+    console.warn('[admin/Dashboard] 平台概览加载失败', e)
+    loadFailed.value = true
+  }
 })
 </script>
 

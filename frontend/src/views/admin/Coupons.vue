@@ -211,6 +211,9 @@ async function searchProducts(keyword) {
   try {
     const res = await productList({ keyword: keyword || '', page: 1, size: 20 })
     productOptions.value = (res.data && res.data.records) || []
+  } catch (e) {
+    console.warn('[admin/Coupons] 商品搜索失败', e)
+    productOptions.value = []
   } finally {
     productSearching.value = false
   }
@@ -221,6 +224,9 @@ async function load() {
   try {
     const res = await adminCouponList()
     list.value = res.data || []
+  } catch (e) {
+    console.warn('[admin/Coupons] 优惠券列表加载失败', e)
+    list.value = []
   } finally {
     loading.value = false
   }

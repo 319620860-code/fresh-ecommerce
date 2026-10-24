@@ -12,6 +12,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import javax.imageio.ImageIO;
+import java.io.ByteArrayInputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -64,13 +66,34 @@ public class AfterSaleController {
             return Result.error("仅支持 JPG / PNG / WebP 格式的凭证图片");
         }
         try {
+            byte[] bytes = file.getBytes();
+            if (!isRealImage(bytes, ext)) {
+                return Result.error("无法识别图片内容，请更换图片");
+            }
             Path dir = Paths.get(uploadDir, "evidence").toAbsolutePath().normalize();
             Files.createDirectories(dir);
             String filename = "e_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16) + ext;
-            Files.copy(file.getInputStream(), dir.resolve(filename));
+            Files.write(dir.resolve(filename), bytes);
             return Result.success("/evidence/" + filename);
         } catch (Exception e) {
             return Result.error("凭证保存失败，请稍后重试");
+        }
+    }
+
+    /**
+     * 按内容而不只按 Content-Type 判断：伪装成 image/png 的任意文件不应落盘成可访问资源。
+     * WebP 无内置 ImageIO 解码器，退回校验 RIFF/WEBP 文件头。
+     */
+    private boolean isRealImage(byte[] bytes, String ext) {
+        if (".webp".equals(ext)) {
+            return bytes.length >= 12
+                    && bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'F'
+                    && bytes[8] == 'W' && bytes[9] == 'E' && bytes[10] == 'B' && bytes[11] == 'P';
+        }
+        try (ByteArrayInputStream in = new ByteArrayInputStream(bytes)) {
+            return ImageIO.read(in) != null;
+        } catch (Exception e) {
+            return false;
         }
     }
 

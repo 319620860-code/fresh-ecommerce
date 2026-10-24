@@ -21,6 +21,9 @@ public interface SlaAlertService {
     /** 商家视角：待处理告警数 */
     int merchantPendingCount(Long userId);
 
-    /** 处理告警（PENDING → HANDLED） */
+    /** 平台视角：处理任意告警（PENDING → HANDLED） */
     void handle(Long alertId);
+
+    /** 商家视角：处理本店告警（PENDING → HANDLED），非本店告警一律按「不存在」拒绝 */
+    void handleForMerchant(Long alertId, Long userId);
 }

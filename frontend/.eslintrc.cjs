@@ -40,6 +40,17 @@ module.exports = {
         selector: 'Literal[value=/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/]',
         message:
           '禁止硬编码颜色字面量：CSS 场景请使用 var(--token)（styles/index.css），Canvas/ECharts 场景请使用 @/utils/brandPalette'
+      },
+      {
+        // rgba()/hsla() 是 hex 之外的另一条绕过通道（透明度色值同样属于设计令牌治理范围）
+        selector: 'Literal[value=/^(rgba?|hsla?)\\(/]',
+        message:
+          '禁止硬编码 rgba()/hsla() 颜色：请使用 var(--token) 或 @/utils/brandPalette 的语义色（含透明度）常量'
+      },
+      {
+        selector: 'TemplateElement[value.raw=/^(rgba?|hsla?)\\(/]',
+        message:
+          '禁止在模板字符串中硬编码 rgba()/hsla() 颜色：请使用 var(--token) 或 @/utils/brandPalette 的语义色常量'
       }
     ]
   },

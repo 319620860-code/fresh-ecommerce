@@ -178,7 +178,7 @@
         <el-divider>商品明细</el-divider>
         <div v-for="it in detail.items" :key="it.id" class="order-item">
           <img v-if="isImageRef(it.productImage)" :src="it.productImage" class="oi-img" alt="" />
-          <span v-else class="oi-emoji">{{ it.productImage || '📦' }}</span>
+          <span v-else class="oi-emoji"><el-icon><Box /></el-icon></span>
           <div class="oi-info">
             <div>{{ it.productName }}</div>
             <div class="oi-meta">

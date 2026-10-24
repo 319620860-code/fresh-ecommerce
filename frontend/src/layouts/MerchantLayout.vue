@@ -31,6 +31,7 @@
           <el-menu-item index="/merchant/funds">资金中心</el-menu-item>
           <el-menu-item index="/merchant/cold-chain">冷链监控</el-menu-item>
           <el-menu-item index="/merchant/stock-alerts">库存预警</el-menu-item>
+          <el-menu-item index="/merchant/sla-alerts">履约告警</el-menu-item>
           <el-menu-item index="/merchant/stock-logs">库存流水</el-menu-item>
         </el-sub-menu>
         <el-sub-menu index="g-marketing">

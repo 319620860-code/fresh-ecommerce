@@ -21,7 +21,7 @@
                   effect="dark"
                   round
                   style="margin-left: 6px"
-                  >⚡半小时达</el-tag
+                  ><el-icon><Zap /></el-icon> 半小时达</el-tag
                 >
               </div>
               <div class="status-sub">
@@ -43,7 +43,7 @@
                 v-if="order.deliveryMode === 'HALF_HOUR' && order.expectedArrivalTime && ['CREATED', 'PAID', 'SHIPPED'].includes(order.status)"
                 class="arrival-line"
               >
-                ⚡ 预计送达：<b>{{ formatArrival(order.expectedArrivalTime) }}</b>
+                <el-icon><Zap /></el-icon> 预计送达：<b>{{ formatArrival(order.expectedArrivalTime) }}</b>
               </div>
               <div v-if="order.refundStatus && order.refundStatus !== 'NONE'" class="refund-line">
                 <b>{{ order.refundStatusText }}</b>
@@ -63,10 +63,10 @@
                 class="sla-badge"
                 :class="'sla-' + order.slaStatus.toLowerCase()"
               >
-                <template v-if="order.slaStatus === 'ON_TIME'">✓ 履约准时</template>
-                <template v-else-if="order.slaStatus === 'LATE'">⚠ 迟到 {{ order.delayMinutes }} 分钟送达</template>
+                <template v-if="order.slaStatus === 'ON_TIME'"><el-icon><CircleCheckFilled /></el-icon> 履约准时</template>
+                <template v-else-if="order.slaStatus === 'LATE'"><el-icon><WarningFilled /></el-icon> 迟到 {{ order.delayMinutes }} 分钟送达</template>
                 <template v-else-if="order.slaStatus === 'AT_RISK'"
-                  >⚠ 在途已超预计送达 {{ order.delayMinutes }} 分钟</template
+                  ><el-icon><WarningFilled /></el-icon> 在途已超预计送达 {{ order.delayMinutes }} 分钟</template
                 >
               </div>
             </div>

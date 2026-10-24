@@ -6,7 +6,7 @@
  * - 商家可改的槽位：badge（角标）、slogan（副标语）、cta（行动号召）
  * 输出 750×1000（3:4），适配社群 / 朋友圈 / 详情页顶部
  */
-import { POSTER_THEMES, POSTER_THEMES_EXT, WHITE } from '@/utils/brandPalette'
+import { POSTER_THEMES, POSTER_THEMES_EXT, WHITE, ALPHA } from '@/utils/brandPalette'
 
 export const POSTER_W = 750
 export const POSTER_H = 1000
@@ -170,7 +170,7 @@ function drawProductImage(ctx, img, x, y, w, h, radius, theme) {
   ctx.restore()
   // 图片白描边，提升精致度
   roundRectPath(ctx, x, y, w, h, radius)
-  ctx.strokeStyle = 'rgba(255,255,255,0.85)'
+  ctx.strokeStyle = ALPHA.posterStroke
   ctx.lineWidth = 6
   ctx.stroke()
 }
@@ -244,7 +244,7 @@ function drawPrice(ctx, product, cx, y, theme) {
 /** 底部信息条：店铺名 + CTA 按钮 */
 function drawFooter(ctx, product, options, theme) {
   const barY = POSTER_H - 132
-  ctx.fillStyle = 'rgba(255,255,255,0.16)'
+  ctx.fillStyle = ALPHA.posterBar
   roundRectPath(ctx, 0, barY, POSTER_W, 132, 0)
   ctx.fill()
   ctx.textAlign = 'left'

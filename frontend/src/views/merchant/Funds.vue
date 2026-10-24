@@ -121,7 +121,7 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   merchantFunds,
   merchantSettlements,
@@ -164,14 +164,18 @@ function wdTagType(s) {
 async function load() {
   loading.value = true
   try {
-    const [f, s, w] = await Promise.all([
+    // allSettled：余额/结算/提现三个接口互不依赖，任一失败不应清空另外两组数据
+    const [f, s, w] = await Promise.allSettled([
       merchantFunds(),
       merchantSettlements(100),
       merchantWithdrawals()
     ])
-    funds.value = f.data || funds.value
-    settlements.value = s.data || []
-    withdrawals.value = w.data || []
+    if (f.status === 'fulfilled') funds.value = f.value.data || funds.value
+    settlements.value = s.status === 'fulfilled' ? s.value.data || [] : []
+    withdrawals.value = w.status === 'fulfilled' ? w.value.data || [] : []
+    if ([f, s, w].some((r) => r.status === 'rejected')) {
+      console.warn('[merchant/Funds] 部分资金数据加载失败', f, s, w)
+    }
   } finally {
     loading.value = false
   }
@@ -188,6 +192,16 @@ async function submitWithdraw() {
     ElMessage.warning('提现金额至少 0.01 元')
     return
   }
+  // 资金出账属破坏性操作：二次确认明确金额与到账账户，避免误触全额提现
+  try {
+    await ElMessageBox.confirm(
+      `确认申请提现 ¥${Number(withdrawAmount.value).toFixed(2)}？款项将退回店铺绑定的结算账户，提交后需平台审核。`,
+      '确认提现',
+      { type: 'warning', confirmButtonText: '确认提现', cancelButtonText: '再想想' }
+    )
+  } catch (e) {
+    return
+  }
   submitting.value = true
   try {
     await merchantWithdraw({ amount: withdrawAmount.value, remark: withdrawRemark.value })
@@ -195,6 +209,8 @@ async function submitWithdraw() {
     withdrawVisible.value = false
     tab.value = 'withdraw'
     await load()
+  } catch (e) {
+    console.warn('[merchant/Funds] 提现申请失败', e)
   } finally {
     submitting.value = false
   }

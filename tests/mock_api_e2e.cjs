@@ -4,6 +4,8 @@
  * 用法: node tests/mock_api_e2e.cjs [baseUrl]
  */
 const BASE = process.argv[2] || 'http://127.0.0.1:8081';
+const fs = require('fs');
+const path = require('path');
 
 let PASS = 0;
 let FAIL = 0;
@@ -104,7 +106,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
     const detail = await api('GET', '/api/products/1');
     ok(detail.json.data.id === 1 && detail.json.data.images.length >= 1 && detail.json.data.relatedProducts.length > 0, '商品详情（含图集与相关推荐）');
-    ok(detail.json.data.mainImage === '/products/apple-matte.png', '主图为抠图成品');
+    ok(/^\/products\/.+\.(jpg|png|webp)$/.test(detail.json.data.mainImage || ''), '主图为已优化成品图');
 
     const hot = await api('GET', '/api/products/hot?limit=5');
     ok(hot.json.data.length === 5 && hot.json.data[0].sales >= hot.json.data[4].sales, '热销榜');
@@ -454,7 +456,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
     const stockPre = (await api('GET', '/api/products/7')).json.data.stock;
     const purCreate = await api('POST', '/api/merchant/purchases', {
-      token: global.shopToken, body: { productId: 7, quantity: 50, supplierId: 2, unitPrice: 0.8, remark: '回归补货' }
+      token: global.shopToken, body: { productId: 7, quantity: 50, supplierId: 1, unitPrice: 0.8, remark: '回归补货' }
     });
     ok(purCreate.json.code === 200 && purCreate.json.data.status === 'PENDING', '创建采购单');
     const purReceive = await api('POST', '/api/merchant/purchases/' + purCreate.json.data.id + '/receive', { token: global.shopToken });
@@ -608,10 +610,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   /* ========== 10. 上传 / 内部告警 / 越权 ========== */
   section('上传 / 内部告警 / 越权');
   {
-    // 构造 1x1 PNG
+    // 上传用真实商品图：Mock 会校验短边 ≥600px，1×1 占位图会被硬拒
+    const sample = fs.readFileSync(path.join(__dirname, '..', 'web-preview', 'products', 'apple.jpg'));
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
     const form = new FormData();
-    form.append('file', new Blob([png], { type: 'image/png' }), 'test.png');
+    form.append('file', new Blob([sample], { type: 'image/jpeg' }), 'test.jpg');
     const up = await fetch(BASE + '/api/upload/image', { method: 'POST', headers: { Authorization: `Bearer ${global.shopToken}` }, body: form });
     const upJson = await up.json();
     ok(up.status === 200 && upJson.code === 200 && upJson.data.startsWith('/products/p_'), '商家上传图片');
@@ -634,11 +637,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const roleJson = await roleUp.json();
     ok(roleJson.code === 500, '消费者无权上传图片');
 
+    // 内部告警通道默认禁用：只有显式注入 ALERT_INTERNAL_TOKEN（≥16 位）才开放
+    const alertToken = process.env.ALERT_INTERNAL_TOKEN || '';
     const alert = await api('POST', '/api/internal/alerts/dispatch', {
-      headers: { 'X-Alert-Token': 'fresh-demo-alert-token' },
+      headers: { 'X-Alert-Token': alertToken || 'fresh-demo-alert-token' },
       body: { eventKey: 'e2e-test', title: '回归测试告警', content: '这是一条端到端测试告警', channels: ['inbox'] }
     });
-    ok(alert.json.code === 200 && alert.json.data.dispatched >= 1, '内部告警分发（带令牌）');
+    if (alertToken) {
+      ok(alert.json.code === 200 && alert.json.data.dispatched >= 1, '内部告警分发（带令牌）');
+    } else {
+      ok(alert.status === 401, '未配置令牌时内部告警通道禁用');
+    }
     const alertBad = await api('POST', '/api/internal/alerts/dispatch', {
       headers: { 'X-Alert-Token': 'wrong-token' },
       body: { title: 'x', content: 'y' }

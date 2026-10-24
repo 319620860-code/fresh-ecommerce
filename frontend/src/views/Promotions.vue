@@ -293,6 +293,10 @@ async function load() {
     const [sk, ps] = await Promise.all([seckillList(), presaleList()])
     seckillItems.value = sk.data || []
     presaleItems.value = ps.data || []
+  } catch (e) {
+    console.warn('[Promotions] 活动场次加载失败', e)
+    seckillItems.value = []
+    presaleItems.value = []
   } finally {
     loading.value = false
   }

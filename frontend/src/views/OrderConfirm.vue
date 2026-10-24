@@ -168,12 +168,12 @@
         </div>
         <!-- 满额免运费凑单提示（驱动客单价与结算转化） -->
         <div v-if="freeFreightEnabled" class="free-freight-hint" :class="{ reached: freeFreightReached }">
-          <template v-if="freeFreightReached">🎉 已享满 ¥{{ format(freeFreightThreshold) }} 免运费</template>
+          <template v-if="freeFreightReached"><el-icon><Present /></el-icon> 已享满 ¥{{ format(freeFreightThreshold) }} 免运费</template>
           <template v-else>再买 <b>¥{{ format(freeFreightThreshold - totalAmount) }}</b> 即可免运费（满 ¥{{ format(freeFreightThreshold) }}）</template>
         </div>
         <!-- 配送时效预判（半小时达：门店覆盖区 + 营业时段内） -->
         <div v-if="halfHourPreview" class="arrival-hint half-hour">
-          ⚡ 预计 30 分钟内送达（{{ arrivalPreviewTime }} 前）
+          <el-icon><Zap /></el-icon> 预计 30 分钟内送达（{{ arrivalPreviewTime }} 前）
         </div>
         <div v-else-if="matchedZone" class="arrival-hint">标准配送，下单后尽快发出</div>
         <div class="amount-row total">
@@ -266,7 +266,11 @@ const cartItemIds = computed(() =>
   route.query.cartItemIds ? String(route.query.cartItemIds).split(',') : []
 )
 const directProductId = computed(() => (route.query.productId ? Number(route.query.productId) : null))
-const directQuantity = computed(() => (route.query.quantity ? Number(route.query.quantity) : 1))
+// 数量只信任 1~999 的整数：URL 可被手工改成 0/-5/1e9/abc，未经限幅会造出 0 价单或 NaN 单
+const directQuantity = computed(() => {
+  const n = Math.floor(Number(route.query.quantity))
+  return Number.isFinite(n) ? Math.min(Math.max(n, 1), 999) : 1
+})
 
 const addresses = ref([])
 const selectedAddressId = ref(null)

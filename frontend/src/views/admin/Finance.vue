@@ -156,6 +156,9 @@ async function loadWithdrawals() {
   try {
     const res = await adminWithdrawals(withdrawStatus.value || undefined)
     withdrawals.value = res.data || []
+  } catch (e) {
+    console.warn('[admin/Finance] 提现申请加载失败', e)
+    withdrawals.value = []
   } finally {
     withdrawLoading.value = false
   }
@@ -166,6 +169,9 @@ async function loadInvoices() {
   try {
     const res = await adminInvoices(invoiceStatus.value || undefined)
     invoices.value = res.data || []
+  } catch (e) {
+    console.warn('[admin/Finance] 发票列表加载失败', e)
+    invoices.value = []
   } finally {
     invoiceLoading.value = false
   }

@@ -67,6 +67,15 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         put("REFUNDED", "已退款");
         put("CLOSED", "已关闭");
     }};
+    /**
+     * 凭证地址白名单：只接受凭证上传接口签发的 /evidence/<安全文件名>。
+     * 不校验则客户端可写入任意 URL（外链追踪、javascript: 协议、data: 内联脚本），
+     * 工单在商家/平台端渲染图片时即成为注入入口。
+     */
+    private static final java.util.regex.Pattern EVIDENCE_URL_PATTERN =
+            java.util.regex.Pattern.compile(
+                    "^/evidence/[A-Za-z0-9._-]+\\.(jpg|jpeg|png|webp)$",
+                    java.util.regex.Pattern.CASE_INSENSITIVE);
 
     @Autowired
     private AfterSaleTicketMapper ticketMapper;
@@ -259,12 +268,19 @@ public class AfterSaleServiceImpl implements AfterSaleService {
             }
         }
 
-        // 4. 凭证规整（去空、限长）
+        // 4. 凭证规整：白名单校验 + 去重 + 限长（仅接受上传接口签发的路径）
         List<String> evidence = new ArrayList<>();
         if (form.getEvidenceUrls() != null) {
             for (String u : form.getEvidenceUrls()) {
-                if (u != null && !u.isBlank() && evidence.size() < 6) {
-                    evidence.add(u.trim());
+                if (u == null || u.isBlank()) {
+                    continue;
+                }
+                String url = u.trim();
+                if (!EVIDENCE_URL_PATTERN.matcher(url).matches()) {
+                    throw new BizException("凭证图片地址非法，请通过售后凭证上传接口获取");
+                }
+                if (evidence.size() < 6 && !evidence.contains(url)) {
+                    evidence.add(url);
                 }
             }
         }
@@ -493,7 +509,10 @@ public class AfterSaleServiceImpl implements AfterSaleService {
     }
 
     private static String genTicketNo() {
-        return "AS" + System.currentTimeMillis() % 10000000000L;
+        // AS + 毫秒时间戳 + 4 位随机大写：纯时间戳在并发同毫秒提交时会撞 uk_ticket_no，
+        // 随机后缀保证并发插入唯一（售后申请为登录用户公开入口，高并发下必须可用）
+        return "AS" + System.currentTimeMillis() % 10000000000L
+                + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 4).toUpperCase();
     }
 
     private AfterSaleTicketVO toVO(AfterSaleTicket t) {

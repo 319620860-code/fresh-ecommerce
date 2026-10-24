@@ -132,10 +132,15 @@ public class ImageAuditServiceImpl implements ImageAuditService {
 
     /** 读取图片尺寸与体积：先查上传目录（文件系统），再查 classpath static（内置图 / jar 内）。 */
     private Dim readDimension(String img) {
-        String rel = img.startsWith("/") ? img.substring(1) : img;
+        // 库内图片地址只应是绝对路径；含 .. 或反斜杠的值不得参与文件系统/classpath 拼接
+        if (img == null || !img.startsWith("/") || img.contains("..") || img.contains("\\")) {
+            return null;
+        }
+        String rel = img.substring(1);
         try {
-            Path uploaded = Paths.get(uploadDir, rel).toAbsolutePath().normalize();
-            if (Files.exists(uploaded)) {
+            Path root = Paths.get(uploadDir).toAbsolutePath().normalize();
+            Path uploaded = root.resolve(rel).normalize();
+            if (uploaded.startsWith(root) && Files.exists(uploaded)) {
                 try (InputStream in = Files.newInputStream(uploaded)) {
                     BufferedImage b = ImageIO.read(in);
                     return b == null ? null : new Dim(b.getWidth(), b.getHeight(), Files.size(uploaded));

@@ -6,7 +6,7 @@
         <div class="sidebar-title">商品分类</div>
         <nav class="cat-list">
           <button class="cat-item" :class="{ active: !activeCategoryId }" @click="onCategorySelect(null)">
-            <span class="ci-icon">🛒</span><span>全部商品</span>
+            <span class="ci-icon"><el-icon><ShoppingCart /></el-icon></span><span>全部商品</span>
           </button>
           <template v-if="activeParent && activeParent.children && activeParent.children.length">
             <!-- 父类「全部」：直接挂在父类下的商品从这里进 -->
@@ -95,8 +95,8 @@
               <el-radio-group v-model="sort" size="small" @change="reload">
                 <el-radio-button label="">综合</el-radio-button>
                 <el-radio-button label="sales">销量</el-radio-button>
-                <el-radio-button label="price_asc">价格 ↑</el-radio-button>
-                <el-radio-button label="price_desc">价格 ↓</el-radio-button>
+                <el-radio-button label="price_asc">价格 <el-icon><Top /></el-icon></el-radio-button>
+                <el-radio-button label="price_desc">价格 <el-icon><Bottom /></el-icon></el-radio-button>
               </el-radio-group>
             </div>
           </div>

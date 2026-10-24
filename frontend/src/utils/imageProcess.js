@@ -3,7 +3,14 @@
  * 纯前端 Canvas 实现：裁剪 → 基础调色（brightness/contrast/saturate）→ 色温 → 锐化 → WebP 压缩
  * 注：颜色一律从 @/utils/brandPalette 取，本文件不定义色值
  */
-import { WHITE, CANVAS_BG_GRAY, PRESET_SWATCH } from '@/utils/brandPalette'
+import {
+  WHITE,
+  CANVAS_BG_GRAY,
+  PRESET_SWATCH,
+  TEMPERATURE_WARM_RGB,
+  TEMPERATURE_COOL_RGB,
+  alphaColor
+} from '@/utils/brandPalette'
 
 /** 编辑器视口边长（px，交互几何基准） */
 export const STAGE = 340
@@ -168,7 +175,9 @@ function applyWarmth(ctx, size, w) {
   const a = Math.min(0.35, (Math.abs(w) / 50) * 0.3)
   ctx.save()
   ctx.globalCompositeOperation = 'soft-light'
-  ctx.fillStyle = w > 0 ? `rgba(255,164,64,${a})` : `rgba(64,150,255,${a})`
+  ctx.fillStyle = w > 0
+    ? alphaColor(TEMPERATURE_WARM_RGB, a)
+    : alphaColor(TEMPERATURE_COOL_RGB, a)
   ctx.fillRect(0, 0, size, size)
   ctx.restore()
 }

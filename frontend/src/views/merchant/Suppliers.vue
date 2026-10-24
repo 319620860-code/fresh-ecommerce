@@ -177,6 +177,9 @@ async function load() {
   try {
     const res = await supplierList()
     rows.value = res.data || []
+  } catch (e) {
+    console.warn('[merchant/Suppliers] 供应商列表加载失败', e)
+    rows.value = []
   } finally {
     loading.value = false
   }

@@ -38,6 +38,11 @@ mybatis-plus.configuration.map-underscore-to-camel-case: true
 # 允许循环依赖
 spring.main.allow-circular-references: true
 
+# 定时任务调度线程池：Spring Boot 默认 pool.size=1，~10 个 @Scheduled 串行，
+# 任一长事务（SLA 派发/批量结算）会把订单超时取消、到期报废、库存预警一起堵住，
+# 生鲜场景下直接放大损耗。4 个线程足以隔离关键任务，且不会再引入并发写竞争（任务本身有 @ScheduledLocked）。
+spring.task.scheduling.pool.size: ${SCHEDULING_POOL_SIZE:4}
+
 # JWT 配置（HS256 密钥至少 32 字节）。
 # P0-2：生产必须通过环境变量 JWT_SECRET 注入强随机密钥（缺失即启动失败，避免源码内置默认密钥被伪造令牌）。
 # 本地一键演示由 demo.bat / 启动脚本注入随机 JWT_SECRET；请勿在此处回填明文默认值。
@@ -189,7 +194,13 @@ payment.mq.consumer-group: ${PAYMENT_MQ_CONSUMER_GROUP:payment-confirm-consumer}
 # JSON {"productId":1,"temp":3.2,"zone":"COLD"} 写入 temperature_record（source=MQTT）。
 # 前端冷链监控页用 WSS 直连同一 Broker 实时渲染；Broker 不可用时自动降级，不影响主流程。
 # 客户端为自实现最小 MQTT 3.1.1（MinimalMqttClient，零依赖，公网镜像缺 Paho 制品）。
-iot.mqtt.enabled: true
+#
+# 默认关闭（2026-10-25 安全修复）：公共 broker 无认证、无速率限制，任何第三方都能往
+# fresh/iot/temperature/+ 发温区外温度。而 ColdChainServiceImpl 判定「最近 3 条任一超温即禁发货」，
+# 等于把核心履约的开关交给了互联网上任意人（拒绝服务 + temperature_record 无上限写入）。
+# 演示需要真实 MQTT 时显式设 IOT_MQTT_ENABLED=true，并自行承担上述风险；
+# 生产必须换私有 broker + ACL/设备证书 + 入站主题限速 + 超温连续性校验。
+iot.mqtt.enabled: ${IOT_MQTT_ENABLED:false}
 iot.mqtt.host: test.mosquitto.org
 iot.mqtt.port: 1883
 iot.mqtt.topic: fresh/iot/temperature/+

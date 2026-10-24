@@ -48,26 +48,16 @@ public class GlobalExceptionHandler {
     /**
      * 请求体无法解析（JSON 语法错误、字段类型不匹配）：属于调用方入参问题，
      * 返回 400 语义而非「系统繁忙」500，便于外部对接方定位。
+     *
+     * <p>对外只给通用提示：Jackson 的原始消息里带实体类名、字段路径甚至取值片段
+     * （如 {@code Cannot deserialize value of type `java.lang.Integer` from String "abc"}），
+     * 属于内部实现细节，只写日志不外泄。</p>
      */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public Result<Void> handleUnreadable(HttpMessageNotReadableException e) {
         Throwable root = e.getMostSpecificCause();
-        String detail = root == null ? null : root.getMessage();
-        if (detail != null) {
-            // Jackson 会在消息尾部追加 "at [Source: ...]"，对外无意义，截到此处
-            int at = detail.indexOf(" at [Source");
-            if (at > 0) {
-                detail = detail.substring(0, at);
-            }
-            detail = detail.replaceAll("\\s+", " ").trim();
-            if (detail.length() > 160) {
-                detail = detail.substring(0, 160) + "...";
-            }
-        }
-        log.warn("请求体解析失败：{}", detail);
-        return Result.error(400, detail == null || detail.isEmpty()
-                ? "请求体格式错误，请检查 JSON 与字段类型"
-                : "请求体格式错误：" + detail);
+        log.warn("请求体解析失败：{}", root == null ? e.getMessage() : root.getMessage());
+        return Result.error(400, "请求体格式错误，请检查 JSON 语法与字段类型");
     }
 
     /** 路径/查询参数类型不匹配（如 /api/orders/abc）：同样按 400 处理 */

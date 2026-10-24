@@ -13,7 +13,7 @@
         <div class="detail-top">
           <div class="detail-thumb">
             <LazyImg v-if="isImageRef(item.productImage)" :src="item.productImage" class="thumb-img" />
-            <span v-else class="prod-emoji">{{ item.productImage || '📦' }}</span>
+            <span v-else class="prod-emoji"><el-icon><Box /></el-icon></span>
           </div>
           <div class="detail-meta">
             <h3 class="detail-name">{{ item.productName }}</h3>

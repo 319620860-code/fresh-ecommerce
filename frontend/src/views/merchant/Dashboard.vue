@@ -82,11 +82,20 @@
                   </div>
                 </el-col>
               </el-row>
-              <div class="sla-alert-line" v-if="slaPending > 0">
-                ⚠ 待处理超时告警 <b>{{ slaPending }}</b> 条（系统每 5 分钟自动扫描在途超时订单）
+              <div
+                class="sla-alert-line"
+                v-if="slaPending > 0"
+                style="cursor: pointer"
+                @click="$router.push('/merchant/sla-alerts')"
+              >
+                <el-icon><WarningFilled /></el-icon> 待处理超时告警 <b>{{ slaPending }}</b> 条（点击查看并处理，
+                系统每 5 分钟自动扫描在途超时订单）
               </div>
               <div class="sla-foot">
                 迟到订单平均延迟 {{ sla.avgDelayMinutes }} 分钟 · 统计口径：近 {{ sla.windowDays }} 天已发货订单（按预计送达时间判定）
+                <el-button link type="primary" size="small" @click="$router.push('/merchant/sla-alerts')"
+                  >告警明细 ›</el-button
+                >
               </div>
             </el-card>
           </el-col>
@@ -117,7 +126,7 @@
                   </el-tag>
                   <span v-if="imageAudit.issues.length > 4" class="ia-more">等 {{ imageAudit.issues.length }} 项待优化</span>
                 </div>
-                <div v-else class="ia-ok">✓ 全部商品图符合规范</div>
+                <div v-else class="ia-ok"><el-icon><CircleCheckFilled /></el-icon> 全部商品图符合规范</div>
               </div>
             </el-card>
           </el-col>
@@ -163,7 +172,8 @@
 
       <el-tab-pane label="配送设置" name="delivery">
         <!-- 半小时达设置（门店覆盖区订单支付后自动拣货配送） -->
-        <el-card shadow="never" header="⚡ 半小时达设置">
+        <el-card shadow="never">
+          <template #header><el-icon><Zap /></el-icon> 半小时达设置</template>
           <el-form label-width="110px" style="max-width: 460px">
             <el-form-item label="开通半小时达">
               <el-switch v-model="halfHourForm.halfHourEnabled" />
@@ -174,7 +184,7 @@
                 v-model="halfHourForm.businessStart"
                 placeholder="开始时间"
                 format="HH:mm"
-                value-format="HH:mm:ss"
+                value-format="HH:mm"
                 style="width: 130px"
               />
               <span style="margin: 0 8px">至</span>
@@ -182,7 +192,7 @@
                 v-model="halfHourForm.businessEnd"
                 placeholder="结束时间"
                 format="HH:mm"
-                value-format="HH:mm:ss"
+                value-format="HH:mm"
                 style="width: 130px"
               />
             </el-form-item>
@@ -286,8 +296,12 @@ function formatMoney(v) {
 }
 
 async function loadOverview() {
-  const res = await merchantOverview()
-  Object.assign(overview, res.data)
+  try {
+    const res = await merchantOverview()
+    Object.assign(overview, res.data)
+  } catch (e) {
+    console.warn('[merchant/Dashboard] 经营概览加载失败', e)
+  }
 }
 
 async function loadSla() {
@@ -354,21 +368,37 @@ async function loadTrend() {
 }
 
 // 半小时达设置
-const halfHourForm = reactive({ halfHourEnabled: false, businessStart: '08:00:00', businessEnd: '22:00:00' })
+// 营业时段口径统一为 "HH:mm"：真实后端（LocalTime，Jackson 默认省略 :00 秒）与
+// mock 种子/PUT 存储均为该格式；normClock 兼容历史 "HH:mm:ss" 脏数据，
+// 避免 el-time-picker(value-format="HH:mm") 解析失败导致输入框显示为空
+function normClock(v, fallback) {
+  const s = v == null ? '' : String(v).trim()
+  return /^\d{1,2}:\d{2}/.test(s) ? s.slice(0, 5) : fallback
+}
+
+const halfHourForm = reactive({ halfHourEnabled: false, businessStart: '08:00', businessEnd: '22:00' })
 const savingHalfHour = ref(false)
 
 async function loadHalfHour() {
   try {
     const res = await deliverySettings()
     halfHourForm.halfHourEnabled = !!res.data.halfHourEnabled
-    halfHourForm.businessStart = res.data.businessStart || '08:00:00'
-    halfHourForm.businessEnd = res.data.businessEnd || '22:00:00'
+    halfHourForm.businessStart = normClock(res.data.businessStart, '08:00')
+    halfHourForm.businessEnd = normClock(res.data.businessEnd, '22:00')
   } catch (e) {
     // 接口异常时保持默认值
   }
 }
 
 async function saveHalfHour() {
+  if (!halfHourForm.businessStart || !halfHourForm.businessEnd) {
+    ElMessage.warning('请设置完整的营业时段')
+    return
+  }
+  if (halfHourForm.businessStart >= halfHourForm.businessEnd) {
+    ElMessage.warning('营业时段的开始时间需早于结束时间')
+    return
+  }
   savingHalfHour.value = true
   try {
     await updateDeliverySettings({
@@ -383,11 +413,15 @@ async function saveHalfHour() {
 }
 
 onMounted(async () => {
-  await loadOverview()
-  await loadSla()
-  await loadSlaPending()
-  await loadImageAudit()
-  await loadHalfHour()
+  // 五个数据源互不依赖：任一组失败不得中断其余加载（原先顺序 await，概览失败会连带
+  // 丢掉 SLA / 图片巡检 / 配送设置四组数据）
+  await Promise.allSettled([
+    loadOverview(),
+    loadSla(),
+    loadSlaPending(),
+    loadImageAudit(),
+    loadHalfHour()
+  ])
   // 销售趋势图表懒加载：切到「销售趋势」页签时再初始化
 })
 onBeforeUnmount(() => {

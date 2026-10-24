@@ -154,6 +154,12 @@ const routes = [
         meta: { role: 'MERCHANT', title: '库存预警' }
       },
       {
+        path: 'sla-alerts',
+        name: 'MerchantSlaAlerts',
+        component: () => import('@/views/merchant/SlaAlerts.vue'),
+        meta: { role: 'MERCHANT', title: '履约告警' }
+      },
+      {
         path: 'sales-forecast',
         name: 'MerchantSalesForecast',
         component: () => import('@/views/merchant/SalesForecast.vue'),

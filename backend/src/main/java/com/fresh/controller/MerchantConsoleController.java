@@ -196,14 +196,23 @@ public class MerchantConsoleController {
     @Autowired
     private com.fresh.mapper.MerchantMapper merchantMapper;
 
-    /** 由登录用户解析自己的店铺 ID */
-    private Long currentMerchantId() {
+    /**
+     * 资金链路专用店铺 ID：待审核 / 已驳回的店铺不得查余额、申请提现
+     * （此前 /funds、/funds/settlements、/funds/withdrawals、/funds/withdraw 对未审核店铺也放行，
+     * 与同库其余 5 处 APPROVED 校验不一致）。
+     * DISABLED（被平台停业）仍允许查看与提取存量余额——停业处置不等于没收商家资金。
+     */
+    private Long currentFundMerchantId() {
         Long userId = UserContext.getUserId();
         com.fresh.entity.Merchant m = merchantMapper.selectOne(
                 new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<com.fresh.entity.Merchant>()
                         .eq(com.fresh.entity.Merchant::getUserId, userId).last("limit 1"));
         if (m == null) {
             throw new com.fresh.common.BizException("未找到店铺信息，请先完成入驻");
+        }
+        String st = m.getAuditStatus();
+        if ("PENDING".equals(st) || "REJECTED".equals(st)) {
+            throw new com.fresh.common.BizException("商家店铺尚未通过平台审核，资金功能暂不可用");
         }
         return m.getId();
     }
@@ -236,20 +245,20 @@ public class MerchantConsoleController {
     /** 资金账户概览：可提现余额 / 冻结中 / 累计结算 / 累计佣金 / 累计提现 */
     @GetMapping("/funds")
     public Result<com.fresh.dto.MerchantFundVO> funds() {
-        return Result.success(merchantFundService.overview(currentMerchantId()));
+        return Result.success(merchantFundService.overview(currentFundMerchantId()));
     }
 
     /** 结算流水（订单入账 / 退款冲回） */
     @GetMapping("/funds/settlements")
     public Result<List<com.fresh.entity.MerchantSettlement>> settlements(
             @RequestParam(defaultValue = "50") int limit) {
-        return Result.success(merchantFundService.settlements(currentMerchantId(), limit));
+        return Result.success(merchantFundService.settlements(currentFundMerchantId(), limit));
     }
 
     /** 我的提现记录 */
     @GetMapping("/funds/withdrawals")
     public Result<List<com.fresh.entity.MerchantWithdrawal>> withdrawals() {
-        return Result.success(merchantFundService.withdrawals(currentMerchantId()));
+        return Result.success(merchantFundService.withdrawals(currentFundMerchantId()));
     }
 
     /** 申请提现（申请即冻结；body: { "amount": 100.00, "remark": "对公账户 xxx" }） */
@@ -267,7 +276,7 @@ public class MerchantConsoleController {
             throw new com.fresh.common.BizException("提现金额格式不正确");
         }
         Object remark = body.get("remark");
-        return Result.success(merchantFundService.applyWithdrawal(currentMerchantId(), value,
+        return Result.success(merchantFundService.applyWithdrawal(currentFundMerchantId(), value,
                 remark == null ? null : String.valueOf(remark)));
     }
 
@@ -295,10 +304,10 @@ public class MerchantConsoleController {
         return Result.success(slaAlertService.merchantPendingCount(UserContext.getUserId()));
     }
 
-    /** 处理 SLA 告警 */
+    /** 处理 SLA 告警（仅本店；越权 id 按「不存在」拒绝） */
     @PutMapping("/sla-alerts/{id}/handle")
     public Result<Void> handleSlaAlert(@PathVariable Long id) {
-        slaAlertService.handle(id);
+        slaAlertService.handleForMerchant(id, UserContext.getUserId());
         return Result.success();
     }
 

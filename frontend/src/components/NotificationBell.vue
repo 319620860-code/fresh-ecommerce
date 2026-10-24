@@ -47,6 +47,7 @@
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
+import { isSafeInternalPath } from '@/utils/nav'
 import {
   notificationList,
   notificationRead,
@@ -110,7 +111,7 @@ async function onClick(n) {
   }
   if (n.link) {
     visible.value = false
-    router.push(n.link)
+    if (isSafeInternalPath(n.link)) router.push(n.link)
   }
 }
 

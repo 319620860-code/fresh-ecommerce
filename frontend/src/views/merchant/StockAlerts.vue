@@ -230,6 +230,10 @@ async function load() {
     const res = await stockAlertPage({ status: statusFilter.value, page: page.value, size: size.value })
     rows.value = res.data?.records || []
     total.value = res.data?.total || 0
+  } catch (e) {
+    console.warn('[merchant/StockAlerts] 库存预警加载失败', e)
+    rows.value = []
+    total.value = 0
   } finally {
     loading.value = false
   }

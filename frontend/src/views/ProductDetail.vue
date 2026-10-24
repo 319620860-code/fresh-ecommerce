@@ -50,6 +50,13 @@
               >
               <span v-else>产地直发 · 现货速发</span>
             </div>
+            <!-- 会员价透明：折扣率来自会员中心，结算时会按同一口径自动抵扣 -->
+            <div v-if="memberRate < 1" class="member-price-hint">
+              <el-icon><Medal /></el-icon>
+              <span
+                >{{ memberLevelName }}会员价 ¥{{ formatPrice(memberPrice) }}（{{ memberRateLabel }} 折，结算自动抵扣）</span
+              >
+            </div>
           </div>
 
           <div class="meta-grid">
@@ -118,7 +125,8 @@
           </div>
 
           <div class="shop-bar">
-            <span class="shop-logo">{{ product.merchantLogo || '🏪' }}</span>
+            <img v-if="isImageRef(product.merchantLogo)" :src="product.merchantLogo" class="shop-logo" alt="" />
+            <span v-else class="shop-logo"><el-icon><Shop /></el-icon></span>
             <div class="shop-info">
               <div class="shop-name">
                 {{ product.merchantName }}
@@ -386,9 +394,11 @@ import { cartAdd } from '@/api/cart'
 import { recordBehavior } from '@/api/behavior'
 import { productReviews } from '@/api/review'
 import { useUserStore } from '@/stores/user'
+import { memberInfo } from '@/api/member'
 import { publicPromoShops } from '@/api/promo'
 import LazyImg from '@/components/LazyImg.vue'
 import { STAR_RAMP } from '@/utils/brandPalette'
+import { isImageRef } from '@/utils/productImage'
 
 const route = useRoute()
 const router = useRouter()
@@ -617,10 +627,28 @@ function formatDate(d) {
   return d || '--'
 }
 
+const memberData = ref(null)
+const memberRate = computed(() => Number(memberData.value?.discountRate || 1))
+const memberLevelName = computed(() => memberData.value?.levelName || '')
+const memberRateLabel = computed(() => (memberRate.value * 10).toFixed(1).replace(/\.0$/, ''))
+const memberPrice = computed(() => Number(product.value.price || 0) * memberRate.value)
+
+async function loadMember() {
+  if (!userStore.isLoggedIn) return
+  try {
+    const res = await memberInfo()
+    memberData.value = res.data
+  } catch (e) {
+    // 会员信息属可选增强：接口失败时不展示会员价，不影响下单
+    memberData.value = null
+  }
+}
+
 onMounted(async () => {
   await load()
   track('CLICK', 'detail')
   loadPromoShop()
+  loadMember()
 })
 </script>
 
@@ -808,6 +836,15 @@ onMounted(async () => {
   color: var(--text-4);
 }
 
+.member-price-hint {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  font-size: var(--fs-xs);
+  color: var(--brand-price);
+}
+
 .meta-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -842,6 +879,11 @@ onMounted(async () => {
 }
 
 .shop-logo {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  object-fit: cover;
   font-size: 36px;
 }
 

@@ -55,7 +55,7 @@
         <circle class="node-core" cx="110" cy="300" r="6" />
         <g class="node-chip" transform="translate(110,300)">
           <rect x="-42" y="14" width="84" height="30" rx="15" />
-          <text x="0" y="34" text-anchor="middle">🏪 {{ originLabel }}</text>
+          <text x="0" y="34" text-anchor="middle">{{ originLabel }}</text>
         </g>
       </g>
 

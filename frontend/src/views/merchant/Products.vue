@@ -226,7 +226,7 @@
             >
               <img v-if="isImageRef(form.mainImage)" :src="form.mainImage" alt="商品主图" />
               <div v-else class="tile-empty">
-                <span class="tile-icon">📷</span>
+                <span class="tile-icon"><el-icon><Camera /></el-icon></span>
                 点击或拖入图片<br />JPG / PNG / WebP，≤5MB，≥600×600
               </div>
               <div v-if="isImageRef(form.mainImage)" class="tile-mask">点击更换</div>
@@ -256,7 +256,7 @@
             @drop.prevent="onGalleryDrop"
           >
             <div v-if="!gallery.length" class="gallery-empty">
-              <span class="tile-icon">🖼️</span>
+              <span class="tile-icon"><el-icon><Picture /></el-icon></span>
               点击或拖入多张图片<br />批量上传详情图（每张 ≥600×600），支持统一调色
             </div>
             <div v-else class="gallery-grid">
@@ -273,7 +273,7 @@
                   <el-button link type="danger" @click="removeGalleryItem(item)">移除</el-button>
                 </div>
                 <span v-if="item.status === 'uploading'" class="gi-spin" />
-                <span v-else-if="item.status === 'done'" class="gi-ok">✓</span>
+                <span v-else-if="item.status === 'done'" class="gi-ok"><el-icon><Check /></el-icon></span>
                 <span v-else-if="item.adjusted" class="gi-flag">已调色</span>
               </div>
               <div class="gallery-add" @click.stop="pickGallery">+ 添加</div>
@@ -824,6 +824,10 @@ async function load() {
     })
     rows.value = res.data?.records || []
     total.value = res.data?.total || 0
+  } catch (e) {
+    console.warn('[merchant/Products] 商品列表加载失败', e)
+    rows.value = []
+    total.value = 0
   } finally {
     loading.value = false
   }
@@ -931,9 +935,15 @@ async function remove(row) {
 }
 
 onMounted(async () => {
-  const res = await categoryTree()
-  categories.value = res.data || []
-  load()
+  // 分类树与商品列表互不依赖：分类接口失败时列表仍应渲染，否则整页永空
+  try {
+    const res = await categoryTree()
+    categories.value = res.data || []
+  } catch (e) {
+    console.warn('[merchant/Products] 分类树加载失败', e)
+    categories.value = []
+  }
+  await load()
 })
 </script>
 

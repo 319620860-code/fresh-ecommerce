@@ -17,7 +17,7 @@
         </div>
       </template>
       <div v-if="!loading && !probes.length" class="cc-empty">
-        <div class="cc-empty-icon">🌡️</div>
+        <div class="cc-empty-icon"><el-icon><Refrigerator /></el-icon></div>
         <div class="cc-empty-title">暂无冷链商品探针</div>
         <ol class="cc-empty-steps">
           <li>在「商品管理」中将商品标记为<b>必须冷链</b>并选择温区</li>
@@ -90,7 +90,7 @@ import mqtt from 'mqtt'
 import { ElMessage } from 'element-plus'
 import { merchantProducts } from '@/api/merchant'
 import { coldChainTemperature, coldChainSimulateBreach } from '@/api/coldChain'
-import { STATUS } from '@/utils/brandPalette'
+import { STATUS, ALPHA } from '@/utils/brandPalette'
 
 // 公共 MQTT Broker（免注册）：浏览器走 WSS(8081)，后端走 TCP(1883) 订阅同一主题
 const MQTT_URL = 'wss://test.mosquitto.org:8081'
@@ -307,7 +307,7 @@ function renderChart() {
           symbolSize: 5,
           itemStyle: { color: p && p.warn ? STATUS.danger : STATUS.success },
           lineStyle: { width: 2.5 },
-          areaStyle: { color: p && p.warn ? 'rgba(245,108,108,0.10)' : 'rgba(15,138,60,0.08)' },
+          areaStyle: { color: p && p.warn ? ALPHA.dangerArea : ALPHA.successArea },
           markLine: bounds
             ? {
                 silent: true,

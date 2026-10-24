@@ -243,6 +243,9 @@ async function openBatches() {
   try {
     const res = await purchaseBatches({})
     batchRows.value = res.data || []
+  } catch (e) {
+    console.warn('[merchant/Purchases] 批次加载失败', e)
+    batchRows.value = []
   } finally {
     batchLoading.value = false
   }
@@ -284,6 +287,10 @@ async function load() {
     const res = await purchaseList({ status: statusFilter.value, page: page.value, size: size.value })
     rows.value = res.data?.records || []
     total.value = res.data?.total || 0
+  } catch (e) {
+    console.warn('[merchant/Purchases] 采购单加载失败', e)
+    rows.value = []
+    total.value = 0
   } finally {
     loading.value = false
   }
@@ -295,14 +302,13 @@ function onFilterChange() {
 }
 
 async function openCreate() {
-  const res = await merchantProducts({ page: 1, size: 500 })
-  products.value = res.data.records || []
-  try {
-    const sr = await supplierList()
-    suppliers.value = sr.data || []
-  } catch (e) {
-    suppliers.value = []
-  }
+  // 两个下拉数据源互不依赖：任一侧失败也要打开弹窗，避免「按钮点了没反应」
+  const [prod, sup] = await Promise.allSettled([
+    merchantProducts({ page: 1, size: 500 }),
+    supplierList()
+  ])
+  products.value = prod.status === 'fulfilled' ? prod.value.data?.records || [] : []
+  suppliers.value = sup.status === 'fulfilled' ? sup.value.data || [] : []
   Object.assign(form, { items: [newItem()], supplierId: null, remark: '' })
   dialogVisible.value = true
 }

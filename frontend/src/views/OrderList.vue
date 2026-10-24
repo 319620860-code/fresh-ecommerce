@@ -89,7 +89,7 @@
               size="small"
               effect="dark"
               round
-              >⚡半小时达</el-tag
+              ><el-icon><Zap /></el-icon> 半小时达</el-tag
             >
           </div>
           <div class="order-body" @click="$router.push(`/order/${order.orderNo}`)">
@@ -186,6 +186,10 @@ async function load() {
     })
     list.value = res.data?.records || []
     total.value = Number(res.data?.total || 0)
+  } catch (e) {
+    console.warn('[OrderList] 订单加载失败', e)
+    list.value = []
+    total.value = 0
   } finally {
     loading.value = false
   }

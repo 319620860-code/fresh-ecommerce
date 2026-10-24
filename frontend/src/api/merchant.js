@@ -30,6 +30,11 @@ export function merchantSlaAlerts(status) {
   return request.get('/merchant/sla-alerts', { params: status ? { status } : {} })
 }
 
+/** 处理本店 SLA 超时告警（后端按归属校验，越权 id 按不存在拒绝） */
+export function merchantHandleSlaAlert(id) {
+  return request.put(`/merchant/sla-alerts/${id}/handle`)
+}
+
 /** 站内信通知列表（unreadOnly=true 仅未读） */
 export function merchantNotifications(unreadOnly) {
   return request.get('/merchant/notifications', { params: unreadOnly ? { unreadOnly: true } : {} })

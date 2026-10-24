@@ -696,6 +696,13 @@ body {
 .el-dialog {
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
+  /* 各页弹窗写死了 380~760px 宽度，375px 视口下必溢出：统一按视口收口 */
+  max-width: calc(100vw - 32px);
+}
+.el-dialog__body {
+  /* 表单较长的弹窗（新建商品/采购单等）在矮屏幕上内部滚动，按钮不被挤出视口 */
+  max-height: calc(100vh - 200px);
+  overflow-y: auto;
 }
 .el-dialog__header {
   margin-right: 0;

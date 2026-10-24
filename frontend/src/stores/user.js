@@ -5,13 +5,29 @@ const TOKEN_KEY = 'fresh_token'
 const USER_KEY = 'fresh_user'
 
 /**
+ * 读取持久化用户信息：localStorage 可能被手工改坏或被旧版本写入非法 JSON，
+ * 解析失败按未登录处理并清掉脏值，避免整个应用在初始化阶段白屏。
+ */
+function readStoredUser() {
+  try {
+    const raw = localStorage.getItem(USER_KEY)
+    return raw ? JSON.parse(raw) : null
+  } catch (e) {
+    console.warn('[user] 本地用户信息损坏，已清除', e)
+    localStorage.removeItem(USER_KEY)
+    localStorage.removeItem(TOKEN_KEY)
+    return null
+  }
+}
+
+/**
  * 用户登录态：token 与用户信息持久化到 localStorage，
  * 刷新页面不丢登录状态。
  */
 export const useUserStore = defineStore('user', {
   state: () => ({
     token: localStorage.getItem(TOKEN_KEY) || '',
-    userInfo: JSON.parse(localStorage.getItem(USER_KEY) || 'null')
+    userInfo: readStoredUser()
   }),
 
   getters: {
