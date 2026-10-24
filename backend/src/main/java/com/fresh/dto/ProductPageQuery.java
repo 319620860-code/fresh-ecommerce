@@ -14,6 +14,9 @@ public class ProductPageQuery {
     /** 关键词（匹配名称/副标题） */
     private String keyword;
 
+    /** 商家 ID（可选）：宣传页导流「只看这家店」按店铺筛选商品 */
+    private Long merchantId;
+
     /** 新鲜度分级：FRESH/COLD/FROZEN（可选） */
     private String freshnessLevel;
 

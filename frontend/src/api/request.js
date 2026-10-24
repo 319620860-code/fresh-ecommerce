@@ -50,6 +50,11 @@ service.interceptors.response.use(
     if (error.response) {
       const { status, data } = error.response
       if (status === 401) {
+        // 可选接口（silent）：后端没有该路由时返回 401，属正常降级，
+        // 不能清会话、也不能把访客踢到登录页；真正的登录过期会由后续非 silent 请求触发。
+        if (error.config?.silent) {
+          return Promise.reject(error)
+        }
         const userStore = useUserStore()
         const wasLoggedIn = !!userStore.token
         // 透传后端真实文案（如「账号不存在或已被禁用」），不再一律显示「登录已过期」

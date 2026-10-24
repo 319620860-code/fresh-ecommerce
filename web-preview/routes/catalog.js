@@ -54,6 +54,8 @@ module.exports = function register(app) {
     const discount = ctx.q('discount');
     const sort = ctx.q('sort');
     let list = db.state.products.filter((p) => p.status === 1);
+    // 按商家筛选：宣传页导流（/products?merchant=N）进店看该店的货
+    if (ctx.q('merchantId')) list = list.filter((p) => p.merchantId === Number(ctx.q('merchantId')));
     if (categoryId) {
       const cid = Number(categoryId);
       const childIds = db.state.categories.filter((c) => c.parentId === cid).map((c) => c.id);

@@ -140,6 +140,10 @@ public class ProductServiceImpl implements ProductService {
         if (Boolean.TRUE.equals(query.getColdChain())) {
             wrapper.eq(Product::getColdChainRequired, 1);
         }
+        // 宣传页导流进店：/products?merchant=N 只看该商家的货（与 web-preview mock 的 merchantId 过滤口径一致）
+        if (query.getMerchantId() != null) {
+            wrapper.eq(Product::getMerchantId, query.getMerchantId());
+        }
         if (Boolean.TRUE.equals(query.getDiscount())) {
             List<Long> discountedIds = activeDiscounts().stream()
                     .map(DiscountReminder::getProductId).distinct().toList();

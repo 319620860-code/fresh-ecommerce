@@ -29,7 +29,7 @@ export function invalidateProductCache() {
 
 /**
  * 商品分页查询（30s 缓存，key 含全部筛选条件与分页）
- * @param {Object} params { categoryId, keyword, freshnessLevel, coldChain, discount, sort, page, size }
+ * @param {Object} params { categoryId, keyword, merchantId, freshnessLevel, coldChain, discount, sort, page, size }
  */
 export function productList(params = {}) {
   const key = 'list:' + JSON.stringify(params)

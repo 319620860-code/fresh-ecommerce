@@ -2,15 +2,18 @@
  * 用法（放在页面动画脚本之前）：
  *   <script src="kit/daoliu.js" data-shop="店名" data-qr="img/qr.png(可选)" data-link="进店链接(可选)"></script>
  * 页尾放 <div class="dl-qr"></div>：有 data-qr 用商家图，没有则按进店链接即时生成二维码。
- * 需要进店按钮时放 <a class="dl-link">文字</a>：有 data-link 走商家链接，没有回落到本站商城首页。
+ * 需要进店按钮时放 <a class="dl-link">文字</a>：有 data-link 走商家链接，没有回落到该店商品列表（data-shop-id）或商城首页。
  * 默认样式写在 head 最前面，页面里同名选择器可以覆盖。
  */
 (function () {
   var s = document.currentScript, d = s.dataset;
   var params = new URLSearchParams(location.search);
   var poster = params.get('mode') === 'poster';
-  // 商家未配置进店链接时的回落目标：本站商城首页，保留分享码，点击与扫码都能进店
-  var fallbackLink = location.origin + '/home' + (params.get('sharecode') ? '?sharecode=' + encodeURIComponent(params.get('sharecode')) : '');
+  // 商家未配置进店链接时的回落目标：按 data-shop-id 进该店的商品列表（购买页），没有店 id 则回商城首页；保留分享码，点击与扫码都能进店
+  var shopId = d.shopId && /^\d+$/.test(d.shopId) ? d.shopId : '';
+  var fallbackPath = shopId ? '/products?merchant=' + shopId : '/home';
+  var shareCode = params.get('sharecode');
+  var fallbackLink = location.origin + fallbackPath + (shareCode ? (fallbackPath.indexOf('?') >= 0 ? '&' : '?') + 'sharecode=' + encodeURIComponent(shareCode) : '');
   if (poster) {
     document.documentElement.classList.add('poster');
     var orig = window.matchMedia.bind(window);

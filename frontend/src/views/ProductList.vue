@@ -68,6 +68,12 @@
             <el-button type="primary" @click="onSearch">搜索</el-button>
           </div>
           <div class="toolbar-row filter-row">
+            <div v-if="merchantId" class="filter-group">
+              <span class="filter-label">店铺</span>
+              <el-tag closable type="warning" effect="plain" round @close="clearMerchant">
+                只看「{{ merchantName }}」
+              </el-tag>
+            </div>
             <div class="filter-group">
               <span class="filter-label">新鲜度</span>
               <el-radio-group v-model="freshnessLevel" size="small" @change="reload">
@@ -270,6 +276,9 @@ const coldChain = ref(false)
 const discount = ref(false)
 const servingSmall = ref(false)
 const sort = ref('')
+// 按商家筛选（宣传页导流 ?merchant=N）：只看这家店的货
+const merchantId = ref(null)
+const merchantName = ref('')
 
 // 支持从首页带参进入（?categoryId=xx&keyword=xx&freshnessLevel=xx&coldChain=true）
 function initFromRoute() {
@@ -278,6 +287,9 @@ function initFromRoute() {
   freshnessLevel.value = route.query.freshnessLevel || ''
   coldChain.value = route.query.coldChain === 'true'
   discount.value = route.query.discount === 'true'
+  const nextMerchant = route.query.merchant ? Number(route.query.merchant) : null
+  if (nextMerchant !== merchantId.value) merchantName.value = ''
+  merchantId.value = nextMerchant
   page.value = 1
 }
 
@@ -292,6 +304,7 @@ async function load() {
     const res = await productList({
       categoryId: activeCategoryId.value || undefined,
       keyword: keyword.value || undefined,
+      merchantId: merchantId.value || undefined,
       freshnessLevel: freshnessLevel.value || undefined,
       coldChain: coldChain.value || undefined,
       discount: discount.value || undefined,
@@ -302,6 +315,10 @@ async function load() {
     })
     list.value = res.data?.records || []
     total.value = Number(res.data?.total || 0)
+    // 店铺筛选条的店名：直接取列表返回的 merchantName（两套后端都有），不再依赖品牌馆接口
+    if (merchantId.value && !merchantName.value) {
+      merchantName.value = (list.value[0] && list.value[0].merchantName) || '该店铺'
+    }
     // 搜索无结果：拉取同义词建议（如「番茄」→「西红柿」）+ 热销兜底，降低无结果率
     if (keyword.value && list.value.length === 0) {
       const [sug, hot] = await Promise.allSettled([
@@ -332,6 +349,12 @@ function reload() {
 
 function onSearch() {
   reload()
+}
+
+function clearMerchant() {
+  const query = { ...route.query }
+  delete query.merchant
+  router.replace({ path: '/products', query })
 }
 
 function onCategorySelect(id) {

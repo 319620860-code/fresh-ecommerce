@@ -32,6 +32,7 @@ public class ProductController {
      *
      * @param categoryId     分类 ID（可选）
      * @param keyword        关键词（可选）
+     * @param merchantId     商家 ID（可选，宣传页导流进店只看该店商品）
      * @param freshnessLevel 新鲜度分级 FRESH/COLD/FROZEN（可选）
      * @param coldChain      仅看冷链商品（可选）
      * @param discount       仅看临期折扣商品（可选）
@@ -41,6 +42,7 @@ public class ProductController {
     public Result<Page<ProductVO>> page(
             @RequestParam(required = false) Long categoryId,
             @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Long merchantId,
             @RequestParam(required = false) String freshnessLevel,
             @RequestParam(required = false) Boolean coldChain,
             @RequestParam(required = false) Boolean discount,
@@ -51,6 +53,7 @@ public class ProductController {
         ProductPageQuery query = new ProductPageQuery();
         query.setCategoryId(categoryId);
         query.setKeyword(keyword);
+        query.setMerchantId(merchantId);
         query.setFreshnessLevel(freshnessLevel);
         query.setColdChain(coldChain);
         query.setDiscount(discount);
