@@ -1,0 +1,1088 @@
+<template>
+  <div class="merchant-products">
+    <el-card shadow="never">
+      <div class="toolbar">
+        <div class="filters">
+          <el-input
+            v-model="keyword"
+            placeholder="搜索商品名"
+            clearable
+            style="width: 220px"
+            @keyup.enter="load"
+          />
+          <el-select v-model="statusFilter" placeholder="状态" clearable style="width: 130px" @change="load">
+            <el-option label="上架中" value="1" />
+            <el-option label="已下架" value="0" />
+          </el-select>
+          <el-button type="primary" @click="load">查询</el-button>
+        </div>
+        <div style="display: flex; gap: 8px">
+          <el-button :disabled="rows.length === 0" @click="doExport">导出 CSV</el-button>
+          <el-button type="success" @click="openCreate">新建商品</el-button>
+        </div>
+      </div>
+
+      <div class="table-grow">
+        <el-table :data="rows" v-loading="loading" border stripe max-height="100%">
+        <el-table-column prop="id" label="ID" width="70" />
+        <el-table-column label="商品" min-width="200">
+          <template #default="{ row }">
+            <div class="prod-cell">
+              <img v-if="isImageRef(row.mainImage)" :src="row.mainImage" class="prod-img" alt="" />
+              <img v-else src="/products/placeholder.svg" class="prod-img prod-img--ph" alt="暂无图片" />
+              <div>
+                <div class="prod-name">{{ row.name }}</div>
+                <div class="prod-sub">{{ row.categoryName }}</div>
+              </div>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="售价" width="110">
+          <template #default="{ row }">¥{{ row.price }}</template>
+        </el-table-column>
+        <el-table-column prop="stock" label="库存" width="90" />
+        <el-table-column prop="alertThreshold" label="预警阈值" width="100" />
+        <el-table-column label="状态" width="100">
+          <template #default="{ row }">
+            <el-tag :type="row.status === 1 ? 'success' : 'info'">
+              {{ row.status === 1 ? '上架中' : '已下架' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="sales" label="销量" width="80" />
+        <el-table-column label="操作" width="220" fixed="right">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
+            <el-button link :type="row.status === 1 ? 'warning' : 'success'" @click="toggleStatus(row)">
+              {{ row.status === 1 ? '下架' : '上架' }}
+            </el-button>
+            <el-button link type="danger" @click="remove(row)">删除</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+      </div>
+
+      <el-pagination
+        v-model:current-page="page"
+        :page-size="size"
+        :total="total"
+        layout="total, prev, pager, next"
+        style="margin-top: 16px; justify-content: flex-end"
+        @current-change="load"
+      />
+    </el-card>
+
+    <el-dialog v-model="dialogVisible" :title="editing ? '编辑商品' : '新建商品'" width="640px">
+      <el-form :model="form" label-width="100px">
+        <el-form-item label="商品名称" required>
+          <el-input v-model="form.name" placeholder="如：山东烟台红富士苹果 5kg" />
+        </el-form-item>
+        <el-form-item label="卖点">
+          <el-input v-model="form.subtitle" />
+        </el-form-item>
+        <el-form-item label="分类" required>
+          <el-select v-model="form.categoryId" placeholder="选择分类" style="width: 100%">
+            <el-option v-for="c in categories" :key="c.id" :label="c.name" :value="c.id" />
+          </el-select>
+        </el-form-item>
+        <el-row :gutter="12">
+          <el-col :span="12">
+            <el-form-item label="售价" required>
+              <el-input-number
+                v-model="form.price"
+                :min="0.01"
+                :precision="2"
+                :step="1"
+                style="width: 100%"
+              />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="原价">
+              <el-input-number
+                v-model="form.originalPrice"
+                :min="0"
+                :precision="2"
+                :step="1"
+                style="width: 100%"
+              />
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-row :gutter="12">
+          <el-col :span="12">
+            <el-form-item label="库存" required>
+              <el-input-number v-model="form.stock" :min="0" :step="1" style="width: 100%" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="预警阈值">
+              <el-input-number v-model="form.alertThreshold" :min="0" :step="1" style="width: 100%" />
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-row :gutter="12">
+          <el-col :span="12">
+            <el-form-item label="单位">
+              <el-input v-model="form.unit" placeholder="kg/盒/份" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="产地">
+              <el-input v-model="form.originPlace" />
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <!-- D2 规格透明：标重 + 允许偏差是缺重自动补差的比对依据，按重量售卖的生鲜建议填写 -->
+        <el-row :gutter="12">
+          <el-col :span="12">
+            <el-form-item label="标重(克)">
+              <el-input-number
+                v-model="form.specWeight"
+                :min="0"
+                :step="10"
+                :precision="0"
+                placeholder="如 600"
+                style="width: 100%"
+              />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="允许偏差">
+              <el-input-number
+                v-model="form.weightTolerance"
+                :min="0"
+                :max="0.5"
+                :step="0.01"
+                :precision="2"
+                placeholder="如 0.05 = 5%"
+                style="width: 100%"
+              />
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <!-- D6 场景适配：份量标签（一人食/家庭装），C 端支持「一人份」筛选 -->
+        <el-row :gutter="12">
+          <el-col :span="12">
+            <el-form-item label="份量标签">
+              <el-select v-model="form.servingTag" placeholder="未标注" clearable style="width: 100%">
+                <el-option label="一人份小包装" value="SMALL" />
+                <el-option label="家庭装" value="FAMILY" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-row :gutter="12">
+          <el-col :span="12">
+            <el-form-item label="新鲜度">
+              <el-select v-model="form.freshnessLevel" style="width: 100%">
+                <el-option label="生鲜" value="FRESH" />
+                <el-option label="冰鲜" value="COLD" />
+                <el-option label="冷冻" value="FROZEN" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="需冷链">
+              <el-switch v-model="form.coldChainRequired" :active-value="1" :inactive-value="0" />
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-row :gutter="12">
+          <el-col :span="12">
+            <el-form-item label="生产日期">
+              <el-date-picker
+                v-model="form.productionDate"
+                type="date"
+                value-format="YYYY-MM-DD"
+                style="width: 100%"
+              />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="到期日期">
+              <el-date-picker
+                v-model="form.expiryDate"
+                type="date"
+                value-format="YYYY-MM-DD"
+                style="width: 100%"
+              />
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-form-item label="保质期(天)">
+          <el-input-number v-model="form.shelfLifeDays" :min="0" :step="1" />
+        </el-form-item>
+        <el-form-item label="商品主图">
+          <div class="img-upload-block">
+            <div
+              class="img-upload-tile"
+              :class="{ 'is-dragover': dragover }"
+              title="点击上传 / 更换主图"
+              @click="triggerPick"
+              @dragover.prevent="dragover = true"
+              @dragleave="dragover = false"
+              @drop.prevent="onDrop"
+            >
+              <img v-if="isImageRef(form.mainImage)" :src="form.mainImage" alt="商品主图" />
+              <div v-else class="tile-empty">
+                <span class="tile-icon">📷</span>
+                点击或拖入图片<br />JPG / PNG / WebP，≤5MB，≥600×600
+              </div>
+              <div v-if="isImageRef(form.mainImage)" class="tile-mask">点击更换</div>
+            </div>
+            <div class="img-upload-tips">
+              <p>上传后进入 <b>图片编辑器</b>：1:1 裁剪 + 生鲜预设调色，自动压缩转码，符合平台主图规范</p>
+              <p>建议：白底或浅色背景、主体居中占比 ≥70%，突出鲜活色泽</p>
+              <el-button v-if="isImageRef(form.mainImage)" link type="danger" @click.stop="form.mainImage = ''">
+                移除主图
+              </el-button>
+            </div>
+          </div>
+          <input
+            ref="fileInput"
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            hidden
+            @change="onFileChange"
+          />
+        </el-form-item>
+        <el-form-item label="商品图集">
+          <div
+            class="gallery-upload"
+            :class="{ 'is-dragover': galleryDragover }"
+            @dragover.prevent="galleryDragover = true"
+            @dragleave="galleryDragover = false"
+            @drop.prevent="onGalleryDrop"
+          >
+            <div v-if="!gallery.length" class="gallery-empty">
+              <span class="tile-icon">🖼️</span>
+              点击或拖入多张图片<br />批量上传详情图（每张 ≥600×600），支持统一调色
+            </div>
+            <div v-else class="gallery-grid">
+              <div
+                v-for="item in gallery"
+                :key="item.id"
+                class="gallery-item"
+                :class="{ 'is-done': item.status === 'done', 'is-uploading': item.status === 'uploading' }"
+                @click="editGalleryItem(item)"
+              >
+                <img :src="item.url" alt="图集图片" />
+                <div class="gi-mask" @click.stop>
+                  <el-button link type="primary" @click="editGalleryItem(item)">编辑</el-button>
+                  <el-button link type="danger" @click="removeGalleryItem(item)">移除</el-button>
+                </div>
+                <span v-if="item.status === 'uploading'" class="gi-spin" />
+                <span v-else-if="item.status === 'done'" class="gi-ok">✓</span>
+                <span v-else-if="item.adjusted" class="gi-flag">已调色</span>
+              </div>
+              <div class="gallery-add" @click.stop="pickGallery">+ 添加</div>
+            </div>
+          </div>
+          <div v-if="gallery.length" class="gallery-ops">
+            <el-popover v-model:visible="recommendOpen" placement="top" :width="260" trigger="manual">
+              <div class="rec-pop">
+                <p class="rec-pop-title">
+                  当前分类：<b>{{ currentCategoryName || '未选择' }}</b>
+                </p>
+                <p class="rec-pop-rec">
+                  推荐预设：<b>{{ recommendPreset.label }}</b>
+                  <span class="muted">{{ recommendPreset.reason }}</span>
+                </p>
+                <div class="rec-pop-list">
+                  <button
+                    v-for="p in presets"
+                    :key="p.key"
+                    type="button"
+                    class="rec-pop-btn"
+                    :class="{ active: p.key === recommendPreset.key }"
+                    @click="applyPresetToAll(p)"
+                  >
+                    <span class="dot" :style="{ background: p.color }" />{{ p.label }}
+                  </button>
+                </div>
+              </div>
+              <template #reference>
+                <el-button link type="primary" @click="recommendOpen = !recommendOpen">
+                  按品类推荐
+                </el-button>
+              </template>
+            </el-popover>
+            <el-button link type="primary" @click="applyAllAdjust">统一调色</el-button>
+            <el-button link type="primary" :loading="galleryUploading" @click="uploadGallery">
+              上传全部（{{ gallery.filter((g) => g.status !== 'done').length }}）
+            </el-button>
+            <el-button link @click="clearGallery">清空</el-button>
+            <span class="muted">已上传 {{ gallery.filter((g) => g.status === 'done').length }} 张，保存商品时一并提交</span>
+          </div>
+          <input
+            ref="galleryInput"
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            multiple
+            hidden
+            @change="onGalleryChange"
+          />
+        </el-form-item>
+        <el-form-item label="详情">
+          <el-input v-model="form.description" type="textarea" :rows="3" />
+        </el-form-item>
+        <!-- D3 品质可视化：质检报告上传后展示在商品详情页「品质溯源」卡片，支撑「看得见的新鲜」 -->
+        <el-form-item label="质检报告">
+          <div class="report-upload">
+            <el-image
+              v-if="form.qualityReportUrl"
+              :src="form.qualityReportUrl"
+              :preview-src-list="[form.qualityReportUrl]"
+              fit="cover"
+              class="report-thumb"
+            />
+            <el-button v-if="form.qualityReportUrl" link type="danger" @click="form.qualityReportUrl = ''">
+              移除
+            </el-button>
+            <el-button v-else type="primary" plain size="small" :loading="reportUploading" @click="$refs.reportInput.click()">
+              上传报告图片
+            </el-button>
+            <input
+              ref="reportInput"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              hidden
+              @change="onReportChange"
+            />
+            <el-input
+              v-if="form.qualityReportUrl"
+              v-model="form.qualityReportName"
+              placeholder="报告名称，如：2026-10 批次农残检测报告"
+              maxlength="120"
+              style="margin-top: 8px"
+            />
+          </div>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="dialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 商品图片编辑器：1:1 裁剪 + 生鲜预设 + 精细调色 + 锐化，WYSIWYG 后压缩上传 -->
+    <ImageEditorDialog
+      v-model="editorVisible"
+      :file="editorFile"
+      :initial="editorInitial"
+      @confirm="onEditorConfirm"
+    />
+  </div>
+</template>
+
+<script setup>
+import { ref, reactive, computed, onMounted } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import {
+  merchantProducts,
+  createProduct,
+  updateProduct,
+  setProductStatus,
+  deleteProduct
+} from '@/api/merchant'
+import { categoryTree } from '@/api/category'
+import { exportCsv } from '@/utils/exportCsv'
+import { isImageRef } from '@/utils/productImage'
+import { uploadImage } from '@/api/upload'
+import { loadImage, renderToBlob, ADJ_PRESETS, DEFAULT_ADJUSTMENTS } from '@/utils/imageProcess'
+import ImageEditorDialog from '@/components/ImageEditorDialog.vue'
+
+const rows = ref([])
+const loading = ref(false)
+const total = ref(0)
+const page = ref(1)
+const size = ref(10)
+const keyword = ref('')
+const statusFilter = ref('')
+
+/** 导出当前筛选条件下的本店商品（Excel 可直接打开） */
+async function doExport() {
+  const res = await merchantProducts({
+    keyword: keyword.value,
+    status: statusFilter.value,
+    page: 1,
+    size: 500
+  })
+  const n = exportCsv(
+    '本店商品',
+    [
+      { prop: 'id', label: 'ID' },
+      { prop: 'name', label: '商品名' },
+      { prop: 'categoryName', label: '分类' },
+      { prop: 'price', label: '售价' },
+      { prop: 'stock', label: '库存' },
+      { prop: 'alertThreshold', label: '预警阈值' },
+      { prop: 'sales', label: '销量' },
+      { prop: (r) => (r.status === 1 ? '上架' : '下架'), label: '状态' },
+      { prop: 'freshnessLevel', label: '新鲜度' },
+      { prop: 'expiryDate', label: '到期日' }
+    ],
+    res.data?.records || []
+  )
+  ElMessage.success(`已导出 ${n} 条`)
+}
+
+const categories = ref([])
+const dialogVisible = ref(false)
+const editing = ref(false)
+const saving = ref(false)
+const editingId = ref(null)
+
+/* ---------- 商品图片编辑器（裁剪 + 调色） ---------- */
+const fileInput = ref(null)
+const galleryInput = ref(null)
+const dragover = ref(false)
+const galleryDragover = ref(false)
+const editorVisible = ref(false)
+const editorFile = ref(null)
+const editorInitial = ref(null)
+/** 编辑器目标：'main' 主图 | gallery item 对象 | 'gallery-all' 统一调色 */
+let editorTarget = null
+
+function triggerPick() {
+  fileInput.value?.click()
+}
+
+function validateImageFile(file) {
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) {
+    ElMessage.warning(`「${file.name}」不是 JPG / PNG / WebP 格式，已跳过`)
+    return false
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    ElMessage.warning(`「${file.name}」超过 5MB，已跳过`)
+    return false
+  }
+  return true
+}
+
+const MIN_IMAGE_SIDE = 600
+
+function readImageSize(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file)
+    const img = new Image()
+    img.onload = () => {
+      URL.revokeObjectURL(url)
+      resolve({ width: img.naturalWidth, height: img.naturalHeight })
+    }
+    img.onerror = () => {
+      URL.revokeObjectURL(url)
+      reject(new Error('decode failed'))
+    }
+    img.src = url
+  })
+}
+
+/** 主图/图集硬校验：短边 < 600 的图放大后会糊，直接拒绝 */
+async function validateImageSize(file) {
+  let size
+  try {
+    size = await readImageSize(file)
+  } catch {
+    ElMessage.warning(`「${file.name}」无法解析图片内容，已跳过`)
+    return false
+  }
+  if (size.width < MIN_IMAGE_SIDE || size.height < MIN_IMAGE_SIDE) {
+    ElMessage.warning(
+      `「${file.name}」尺寸 ${size.width}×${size.height}，短边需不小于 ${MIN_IMAGE_SIDE}px，已跳过`
+    )
+    return false
+  }
+  return true
+}
+
+async function onDrop(e) {
+  dragover.value = false
+  const f = e.dataTransfer?.files?.[0]
+  if (f && validateImageFile(f) && (await validateImageSize(f))) {
+    editorTarget = 'main'
+    editorFile.value = f
+    editorInitial.value = null
+    editorVisible.value = true
+  }
+}
+
+async function onFileChange(e) {
+  const f = e.target.files?.[0]
+  e.target.value = '' // 允许再次选择同一文件
+  if (f && validateImageFile(f) && (await validateImageSize(f))) {
+    editorTarget = 'main'
+    editorFile.value = f
+    editorInitial.value = null
+    editorVisible.value = true
+  }
+}
+
+// ===== D3 质检报告上传：直接上传（不走裁剪编辑器，保留报告原貌） =====
+const reportUploading = ref(false)
+
+async function onReportChange(e) {
+  const f = e.target.files?.[0]
+  e.target.value = ''
+  if (!f) return
+  if (!validateImageFile(f)) return
+  reportUploading.value = true
+  try {
+    form.qualityReportUrl = await uploadImage(f)
+    ElMessage.success('质检报告已上传')
+  } finally {
+    reportUploading.value = false
+  }
+}
+
+/** 编辑器确认：主图立即上传回写；图集项仅记录参数（批量上传时统一渲染，避免重复上传产生孤儿文件） */
+async function onEditorConfirm({ blob, adjustments, crop }) {
+  if (editorTarget === 'main') {
+    try {
+      const file = new File([blob], 'product.webp', { type: blob.type })
+      form.mainImage = await uploadImage(file)
+      ElMessage.success('主图已更新')
+      editorVisible.value = false
+    } catch (e) {
+      // 上传失败已由请求层统一提示，这里仅收尾编辑态，避免重复弹窗
+      editorVisible.value = false
+    }
+    return
+  }
+  if (editorTarget === 'gallery-all') {
+    // 统一调色：参数应用到全部待上传项（裁剪保持各自居中/单独调整的结果）
+    let n = 0
+    gallery.value.forEach((g) => {
+      if (g.status !== 'done') {
+        g.adjustments = { ...adjustments }
+        g.adjusted = true
+        n += 1
+      }
+    })
+    ElMessage.success(`调色参数已应用到 ${n} 张图片，点击「上传全部」生效`)
+    editorVisible.value = false
+    return
+  }
+  if (editorTarget && typeof editorTarget === 'object') {
+    editorTarget.adjustments = { ...adjustments }
+    editorTarget.crop = { ...crop }
+    editorTarget.adjusted = true
+    ElMessage.success('已记住该图的调色参数，批量上传时生效')
+    editorVisible.value = false
+  }
+}
+
+/* ---------- 图集批量上传 ---------- */
+let gallerySeq = 0
+const gallery = ref([])
+const galleryUploading = ref(false)
+
+function makeGalleryItem(file) {
+  gallerySeq += 1
+  return {
+    id: gallerySeq,
+    file,
+    url: URL.createObjectURL(file),
+    img: null,
+    adjustments: null,
+    crop: { scale: 1, x: 0, y: 0 },
+    adjusted: false,
+    status: 'pending',
+    path: ''
+  }
+}
+
+function pickGallery() {
+  galleryInput.value?.click()
+}
+
+async function addGalleryFiles(fileList) {
+  const files = Array.from(fileList || [])
+  if (!files.length) return
+  let added = 0
+  for (const f of files) {
+    if (!validateImageFile(f)) continue
+    if (!(await validateImageSize(f))) continue
+    const item = makeGalleryItem(f)
+    gallery.value.push(item)
+    // 预加载图片，上传时直接渲染，避免重复解码
+    loadImage(item.url)
+      .then((img) => {
+        item.img = img
+      })
+      .catch(() => {})
+    added += 1
+  }
+  if (added) ElMessage.success(`已添加 ${added} 张图片，可统一调色后批量上传`)
+}
+
+function onGalleryChange(e) {
+  addGalleryFiles(e.target.files)
+  e.target.value = ''
+}
+
+function onGalleryDrop(e) {
+  galleryDragover.value = false
+  addGalleryFiles(e.dataTransfer?.files)
+}
+
+function editGalleryItem(item) {
+  if (item.status === 'done') {
+    ElMessage.info('已上传的图片不可再次编辑')
+    return
+  }
+  editorTarget = item
+  editorFile.value = item.file
+  editorInitial.value = { adjustments: item.adjustments, crop: item.crop }
+  editorVisible.value = true
+}
+
+function removeGalleryItem(item) {
+  const i = gallery.value.indexOf(item)
+  if (i > -1) {
+    URL.revokeObjectURL(item.url)
+    gallery.value.splice(i, 1)
+  }
+}
+
+function clearGallery() {
+  gallery.value.forEach((g) => {
+    if (g.kind !== 'remote') URL.revokeObjectURL(g.url)
+  })
+  gallery.value = []
+}
+
+/** 统一调色：以第一张待上传图为样本打开编辑器，确认后应用到全部 */
+function applyAllAdjust() {
+  const first = gallery.value.find((g) => g.status !== 'done')
+  if (!first) {
+    ElMessage.info('没有待处理的图片')
+    return
+  }
+  editorTarget = 'gallery-all'
+  editorFile.value = first.file
+  editorInitial.value = { adjustments: first.adjustments, crop: first.crop }
+  editorVisible.value = true
+}
+
+/* ---------- 品类预设智能推荐 ---------- */
+const presets = ADJ_PRESETS
+const recommendOpen = ref(false)
+
+const currentCategoryName = computed(() => {
+  const c = categories.value.find((x) => x.id === form.categoryId)
+  return c ? c.name : ''
+})
+
+/**
+ * 分类名 → 生鲜预设（关键词命中优先，覆盖自定义分类名）
+ * 视觉逻辑：水产/冷冻→清爽（洁净冷链）；肉禽→厚味（质感浓烈）；
+ * 烘焙/乳品→暖阳（食欲暖调）；蔬果→鲜亮（鲜活色泽）
+ */
+const recommendPreset = computed(() => {
+  const name = currentCategoryName.value
+  const hit = (kw) => kw.some((k) => name.includes(k))
+  if (hit(['水产', '海鲜', '鱼', '虾', '蟹', '贝', '冷冻', '速冻', '冰'])) {
+    return { ...presets.find((p) => p.key === 'cool'), reason: '洁净冷链感' }
+  }
+  if (hit(['肉', '禽', '蛋', '牛', '羊', '猪', '鸡', '鸭', '腊', '熏'])) {
+    return { ...presets.find((p) => p.key === 'rich'), reason: '突出肉质质感' }
+  }
+  if (hit(['烘焙', '乳', '奶', '面包', '蛋糕', '面点', '熟食', '烧', '烤'])) {
+    return { ...presets.find((p) => p.key === 'warm'), reason: '增进食欲暖调' }
+  }
+  if (hit(['水果', '蔬', '菜', '豆', '果', '草', '莓', '瓜'])) {
+    return { ...presets.find((p) => p.key === 'vivid'), reason: '突出鲜活色泽' }
+  }
+  return { ...presets.find((p) => p.key === 'vivid'), reason: '生鲜默认·鲜活色泽' }
+})
+
+/** 把预设参数应用到全部待上传图（保留各自裁剪，仅套用调色） */
+function applyPresetToAll(preset) {
+  const pending = gallery.value.filter((g) => g.status !== 'done')
+  if (!pending.length) {
+    ElMessage.info('没有待处理的图片')
+    recommendOpen.value = false
+    return
+  }
+  pending.forEach((g) => {
+    g.adjustments = { ...DEFAULT_ADJUSTMENTS, ...preset.adj }
+    g.adjusted = true
+  })
+  ElMessage.success(`已对 ${pending.length} 张图片应用「${preset.label}」预设`)
+  recommendOpen.value = false
+}
+
+/** 批量上传：逐张渲染（居中裁剪 + 各自调色参数）→ 上传 → 收集路径 */
+async function uploadGallery() {
+  const pending = gallery.value.filter((g) => g.status !== 'done')
+  if (!pending.length) {
+    ElMessage.info('没有待上传的图片')
+    return
+  }
+  galleryUploading.value = true
+  let ok = 0
+  try {
+    for (const item of pending) {
+      if (!item.img) {
+        try {
+          item.img = await loadImage(item.url)
+        } catch {
+          ElMessage.error(`「${item.file?.name || '图片'}」加载失败，已跳过`)
+          continue
+        }
+      }
+      item.status = 'uploading'
+      try {
+        const blob = await renderToBlob(item.img, item.crop, item.adjustments)
+        const file = new File([blob], 'gallery.webp', { type: blob.type })
+        item.path = await uploadImage(file)
+        item.status = 'done'
+        ok += 1
+      } catch (e) {
+        item.status = 'pending'
+        break
+      }
+    }
+    if (ok) {
+      ElMessage.success(`已上传 ${ok} 张图集图片`)
+      // 回填图集字段（已有远程图 + 新上传图，逗号分隔）
+      syncImagesField()
+    }
+  } finally {
+    galleryUploading.value = false
+  }
+}
+
+/** gallery → form.images（逗号分隔字符串，与后端 Product.images 约定一致） */
+function syncImagesField() {
+  form.images = gallery.value
+    .map((g) => g.path)
+    .filter(Boolean)
+    .join(',')
+}
+
+/** 编辑商品时：把已有图集（逗号分隔路径）装载为远程项 */
+function seedGallery(imagesStr) {
+  clearGallery()
+  if (!imagesStr) return
+  String(imagesStr)
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .forEach((path) => {
+      gallerySeq += 1
+      gallery.value.push({
+        id: gallerySeq,
+        file: null,
+        url: path,
+        img: null,
+        adjustments: null,
+        crop: { scale: 1, x: 0, y: 0 },
+        adjusted: false,
+        status: 'done',
+        kind: 'remote',
+        path
+      })
+    })
+}
+
+
+const form = reactive({
+  name: '',
+  subtitle: '',
+  categoryId: null,
+  price: 1,
+  originalPrice: null,
+  stock: 0,
+  alertThreshold: 10,
+  unit: '份',
+  originPlace: '',
+  specWeight: null,
+  weightTolerance: null,
+  shelfLifeDays: null,
+  productionDate: '',
+  expiryDate: '',
+  freshnessLevel: 'FRESH',
+  coldChainRequired: 0,
+  description: '',
+  mainImage: '',
+  images: '',
+  qualityReportUrl: '',
+  qualityReportName: '',
+  servingTag: null})
+
+async function load() {
+  loading.value = true
+  try {
+    const res = await merchantProducts({
+      keyword: keyword.value,
+      status: statusFilter.value,
+      page: page.value,
+      size: size.value
+    })
+    rows.value = res.data?.records || []
+    total.value = res.data?.total || 0
+  } finally {
+    loading.value = false
+  }
+}
+
+function resetForm() {
+  Object.assign(form, {
+    name: '',
+    subtitle: '',
+    categoryId: null,
+    price: 1,
+    originalPrice: null,
+    stock: 0,
+    alertThreshold: 10,
+    unit: '份',
+    originPlace: '',
+    specWeight: null,
+    weightTolerance: null,
+    shelfLifeDays: null,
+    productionDate: '',
+    expiryDate: '',
+    freshnessLevel: 'FRESH',
+    coldChainRequired: 0,
+    description: '',
+    mainImage: '',
+    images: '',
+    qualityReportUrl: '',
+    qualityReportName: '',
+    servingTag: null
+  })
+  clearGallery()
+}
+
+function openCreate() {
+  editing.value = false
+  editingId.value = null
+  resetForm()
+  dialogVisible.value = true
+}
+
+function openEdit(row) {
+  editing.value = true
+  editingId.value = row.id
+  Object.assign(form, {
+    name: row.name,
+    subtitle: row.subtitle,
+    categoryId: row.categoryId,
+    price: row.price,
+    originalPrice: row.originalPrice,
+    stock: row.stock,
+    alertThreshold: row.alertThreshold,
+    unit: row.unit,
+    originPlace: row.originPlace,
+    specWeight: row.specWeight,
+    weightTolerance: row.weightTolerance,
+    shelfLifeDays: row.shelfLifeDays,
+    productionDate: row.productionDate,
+    expiryDate: row.expiryDate,
+    freshnessLevel: row.freshnessLevel,
+    coldChainRequired: row.coldChainRequired,
+    description: row.description,
+    mainImage: row.mainImage,
+    images: row.images,
+    qualityReportUrl: row.qualityReportUrl || '',
+    qualityReportName: row.qualityReportName || '',
+    servingTag: row.servingTag || null
+  })
+  seedGallery(row.images)
+  dialogVisible.value = true
+}
+
+async function save() {
+  if (!form.name) return ElMessage.warning('请输入商品名称')
+  if (!form.categoryId) return ElMessage.warning('请选择分类')
+  const pendingCount = gallery.value.filter((g) => g.status !== 'done').length
+  if (pendingCount) {
+    return ElMessage.warning(`还有 ${pendingCount} 张图集图片未上传，请先点击「上传全部」`)
+  }
+  syncImagesField() // 保存前把图集队列同步为逗号分隔路径
+  saving.value = true
+  try {
+    const payload = { ...form }
+    if (editing.value) await updateProduct(editingId.value, payload)
+    else await createProduct(payload)
+    ElMessage.success('商品已保存')
+    dialogVisible.value = false
+    load()
+  } finally {
+    saving.value = false
+  }
+}
+
+async function toggleStatus(row) {
+  const next = row.status === 1 ? 0 : 1
+  await setProductStatus(row.id, next)
+  ElMessage.success(next === 1 ? '已上架' : '已下架')
+  load()
+}
+
+async function remove(row) {
+  await ElMessageBox.confirm(`确认删除商品「${row.name}」？`, '提示', { type: 'warning' })
+  await deleteProduct(row.id)
+  ElMessage.success('已删除')
+  load()
+}
+
+onMounted(async () => {
+  const res = await categoryTree()
+  categories.value = res.data || []
+  load()
+})
+</script>
+
+<style scoped>
+/* 整页撑满主内容区：表格吃掉剩余高度内部滚动，分页常驻底部可见 */
+.merchant-products {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+.merchant-products > .el-card {
+  flex: 1;
+  min-height: 320px;
+  display: flex;
+  flex-direction: column;
+}
+.merchant-products > .el-card :deep(.el-card__body) {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.merchant-products > .el-card :deep(.el-card__body) > * {
+  flex: none;
+}
+.merchant-products > .el-card :deep(.el-card__body) > .table-grow {
+  flex: 1;
+  min-height: 0;
+}
+.toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+}
+.filters {
+  display: flex;
+  gap: 10px;
+}
+/* 移动端：筛选栏换行，输入框占满整行 */
+@media (max-width: 560px) {
+  .filters {
+    flex-wrap: wrap;
+  }
+  .filters > * {
+    flex: 1 1 45%;
+    min-width: 0;
+  }
+  .filters > *:first-child {
+    flex-basis: 100%;
+  }
+}
+.prod-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.prod-img {
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: 6px;
+  display: block;
+}
+.prod-img--ph {
+  object-fit: contain;
+  background: var(--bg-hover);
+}
+.img-upload-block {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+.img-upload-tips {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  line-height: 1.9;
+  padding-top: 4px;
+}
+/* D3 质检报告上传 */
+.report-upload {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+.report-thumb {
+  width: 64px;
+  height: 64px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.img-upload-tips p {
+  margin: 0;
+}
+.img-upload-tips b {
+  color: var(--brand-green);
+}
+.prod-name {
+  font-weight: 600;
+}
+.prod-sub {
+  color: var(--text-4);
+  font-size: var(--fs-xs);
+}
+/* 品类推荐弹层 */
+.rec-pop-title {
+  margin: 0 0 6px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+.rec-pop-rec {
+  margin: 0 0 10px;
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+}
+.rec-pop-rec b {
+  color: var(--brand-green);
+}
+.rec-pop-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.rec-pop-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border-1);
+  background: var(--bg-card);
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  cursor: pointer;
+}
+.rec-pop-btn .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.rec-pop-btn:hover {
+  border-color: var(--brand-green);
+}
+.rec-pop-btn.active {
+  border-color: var(--brand-green);
+  background: var(--bg-hover);
+  color: var(--brand-green);
+  font-weight: 600;
+}
+</style>

@@ -1,0 +1,71 @@
+import axios from 'axios'
+import { ElMessage } from 'element-plus'
+import router from '@/router'
+import { useUserStore } from '@/stores/user'
+
+// axios 实例：baseURL 走 /api，由 Vite 代理到后端 8081
+const service = axios.create({
+  baseURL: '/api',
+  timeout: 15000
+})
+
+// 请求拦截：自动携带 JWT
+service.interceptors.request.use(
+  (config) => {
+    const userStore = useUserStore()
+    if (userStore.token) {
+      config.headers.Authorization = `Bearer ${userStore.token}`
+    }
+    return config
+  },
+  (error) => Promise.reject(error)
+)
+
+// 把后端技术性报错映射为面向用户的友好文案（避免把接口路径/堆栈类信息暴露给终端用户）
+function sanitizeMessage(msg) {
+  if (!msg) return ''
+  if (msg.includes('接口不存在')) return '请求的资源不存在，请刷新页面后重试'
+  if (msg.includes('系统繁忙')) return '服务暂时繁忙，请稍后重试'
+  if (msg.includes('参数校验失败')) return '提交的信息有误，请检查后重试'
+  return msg
+}
+
+// 响应拦截：统一解包 Result {code, message, data}
+// config.silent=true 的请求（旧后端可能没有该路由）失败时不弹错误提示，由调用方自行降级
+service.interceptors.response.use(
+  (response) => {
+    const data = response.data
+    if (data && typeof data === 'object' && 'code' in data) {
+      if (data.code === 200) {
+        return data
+      }
+      if (!response.config?.silent) {
+        ElMessage.error(sanitizeMessage(data.message) || '请求失败')
+      }
+      return Promise.reject(new Error(data.message || 'Error'))
+    }
+    return data
+  },
+  (error) => {
+    if (error.response) {
+      const { status, data } = error.response
+      if (status === 401) {
+        const userStore = useUserStore()
+        const wasLoggedIn = !!userStore.token
+        // 透传后端真实文案（如「账号不存在或已被禁用」），不再一律显示「登录已过期」
+        const msg = (data && data.message) || (wasLoggedIn ? '登录已过期，请重新登录' : '请先登录后再操作')
+        userStore.clearLocal()
+        ElMessage.warning(msg)
+        if (router.currentRoute.value.path !== '/login') router.push('/login')
+      } else if (!error.config?.silent) {
+        ElMessage.error(sanitizeMessage(data?.message) || `请求错误（${status}）`)
+      }
+    } else {
+      console.error('[request] 网络异常:', error?.message, '（后端 8081 是否启动）')
+      if (!error.config?.silent) ElMessage.error('网络异常，请稍后重试')
+    }
+    return Promise.reject(error)
+  }
+)
+
+export default service

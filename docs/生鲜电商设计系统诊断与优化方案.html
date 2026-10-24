@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>鲜达生鲜 · 设计系统诊断与优化方案</title>
+<style>
+  /* ============ 报告自身设计令牌（遵循本报告提出的规范） ============ */
+  :root{
+    /* 原始色板 */
+    --g-900:#064e3b; --g-800:#065f38; --g-700:#0a6e2f; --g-600:#0f8a3c; --g-500:#16a34a; --g-300:#86c79b; --g-100:#eef7f0; --g-50:#f4f9f5;
+    --ink-900:#1a2420; --ink-700:#2f3a33; --ink-500:#5f6b64; --ink-400:#8a938e;
+    --amber-700:#b45309; --amber-600:#d97706; --amber-100:#fef3e2;
+    --red-700:#b91c1c; --red-600:#c62f2f; --red-100:#fdecec;
+    --blue-700:#1e40af; --blue-100:#eef4ff;
+    --line:#e2eae5; --line-2:#eef2ef; --paper:#ffffff; --page:#f6f9f7;
+    /* 字阶 */
+    --fs-xs:12px; --fs-sm:13px; --fs-base:14px; --fs-md:16px; --fs-lg:18px; --fs-xl:20px; --fs-2xl:24px; --fs-3xl:30px;
+    /* 间距（4 基准） */
+    --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:20px; --sp-6:24px; --sp-8:32px; --sp-10:40px; --sp-12:48px;
+    --radius-sm:8px; --radius-md:12px; --radius-lg:16px;
+    --shadow-sm:0 1px 3px rgba(16,24,20,.06); --shadow-md:0 6px 20px rgba(16,24,20,.08);
+    --font:-apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei","Helvetica Neue",sans-serif;
+    --mono:"SF Mono",Consolas,"Courier New",monospace;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{font-family:var(--font);background:var(--page);color:var(--ink-700);font-size:var(--fs-base);line-height:1.75;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1060px;margin:0 auto;padding:0 var(--sp-6) var(--sp-12)}
+
+  /* ============ 封面头 ============ */
+  .cover{background:linear-gradient(135deg,var(--g-800) 0%,var(--g-700) 55%,var(--g-900) 100%);color:#fff;padding:var(--sp-12) var(--sp-6) var(--sp-10);margin-bottom:var(--sp-8)}
+  .cover-inner{max-width:1060px;margin:0 auto}
+  .cover .kicker{display:inline-flex;align-items:center;gap:8px;font-size:var(--fs-sm);letter-spacing:2px;opacity:.85;border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:4px 14px;margin-bottom:var(--sp-5)}
+  .cover h1{font-size:var(--fs-3xl);font-weight:700;letter-spacing:.5px;line-height:1.35}
+  .cover .sub{margin-top:var(--sp-3);font-size:var(--fs-md);opacity:.92;max-width:760px}
+  .cover .meta{margin-top:var(--sp-6);display:flex;flex-wrap:wrap;gap:var(--sp-4) var(--sp-8);font-size:var(--fs-sm);opacity:.85}
+  .cover .meta b{font-weight:600;display:block;opacity:.7;font-size:var(--fs-xs);letter-spacing:1px;margin-bottom:2px}
+
+  /* ============ 目录 ============ */
+  .toc{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius-lg);padding:var(--sp-5) var(--sp-6);margin-bottom:var(--sp-8);box-shadow:var(--shadow-sm)}
+  .toc h2{font-size:var(--fs-md);color:var(--ink-900);margin-bottom:var(--sp-3)}
+  .toc ol{list-style:none;display:grid;grid-template-columns:repeat(2,1fr);gap:var(--sp-2) var(--sp-6)}
+  .toc a{color:var(--ink-700);text-decoration:none;display:flex;gap:10px;padding:6px 8px;border-radius:var(--radius-sm);transition:background .15s}
+  .toc a:hover{background:var(--g-100);color:var(--g-800)}
+  .toc .no{font-family:var(--mono);color:var(--g-600);font-weight:700;font-size:var(--fs-sm)}
+
+  /* ============ 章节 ============ */
+  section{margin-bottom:var(--sp-10)}
+  .sec-head{display:flex;align-items:baseline;gap:var(--sp-3);border-bottom:2px solid var(--g-600);padding-bottom:var(--sp-3);margin-bottom:var(--sp-6)}
+  .sec-head .no{font-family:var(--mono);font-size:var(--fs-xl);font-weight:700;color:var(--g-600)}
+  .sec-head h2{font-size:var(--fs-xl);color:var(--ink-900);font-weight:700}
+  h3{font-size:var(--fs-md);color:var(--ink-900);font-weight:700;margin:var(--sp-6) 0 var(--sp-3);display:flex;align-items:center;gap:8px}
+  h3 .tag{font-size:var(--fs-xs);font-weight:600;color:var(--g-800);background:var(--g-100);border-radius:4px;padding:2px 8px;letter-spacing:1px}
+  h4{font-size:var(--fs-base);color:var(--ink-900);font-weight:700;margin:var(--sp-4) 0 var(--sp-2)}
+  p{margin-bottom:var(--sp-3)}
+  .muted{color:var(--ink-500);font-size:var(--fs-sm)}
+  strong{color:var(--ink-900)}
+  code{font-family:var(--mono);font-size:.92em;background:var(--g-50);border:1px solid var(--line-2);border-radius:4px;padding:1px 6px;color:var(--g-800)}
+
+  /* ============ 卡片 / 提示框 ============ */
+  .card{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius-md);padding:var(--sp-5);margin-bottom:var(--sp-4);box-shadow:var(--shadow-sm)}
+  .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-4)}
+  .grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--sp-4)}
+  @media(max-width:760px){.grid-2,.grid-3,.toc ol{grid-template-columns:1fr}}
+  .callout{border-radius:var(--radius-md);padding:var(--sp-4) var(--sp-5);margin:var(--sp-4) 0;border:1px solid;font-size:var(--fs-base)}
+  .callout .ct{font-weight:700;font-size:var(--fs-sm);letter-spacing:1px;margin-bottom:6px;display:flex;align-items:center;gap:6px}
+  .callout p:last-child{margin-bottom:0}
+  .c-evidence{background:var(--blue-100);border-color:#c9dcff;color:var(--ink-700)}
+  .c-evidence .ct{color:var(--blue-700)}
+  .c-warn{background:var(--amber-100);border-color:#f3d9ae}
+  .c-warn .ct{color:var(--amber-700)}
+  .c-danger{background:var(--red-100);border-color:#f3c8c8}
+  .c-danger .ct{color:var(--red-700)}
+  .c-ok{background:var(--g-100);border-color:#c4e2cd}
+  .c-ok .ct{color:var(--g-800)}
+
+  /* ============ 表格 ============ */
+  table{width:100%;border-collapse:collapse;background:var(--paper);border-radius:var(--radius-md);overflow:hidden;box-shadow:var(--shadow-sm);font-size:var(--fs-sm);margin:var(--sp-4) 0}
+  th{background:var(--g-800);color:#fff;font-weight:600;text-align:left;padding:10px var(--sp-4);white-space:nowrap}
+  td{padding:10px var(--sp-4);border-bottom:1px solid var(--line-2);vertical-align:top}
+  tr:last-child td{border-bottom:none}
+  tbody tr:hover{background:var(--g-50)}
+  .num{font-family:var(--mono);font-weight:700;white-space:nowrap}
+  .pass{color:var(--g-700);font-weight:700}
+  .fail{color:var(--red-700);font-weight:700}
+  .warnv{color:var(--amber-700);font-weight:700}
+
+  /* ============ 徽章 ============ */
+  .badge{display:inline-block;font-size:var(--fs-xs);font-weight:700;border-radius:4px;padding:2px 8px;letter-spacing:.5px;white-space:nowrap}
+  .b-p0{background:var(--red-100);color:var(--red-700)}
+  .b-p1{background:var(--amber-100);color:var(--amber-700)}
+  .b-p2{background:var(--blue-100);color:var(--blue-700)}
+  .b-ok{background:var(--g-100);color:var(--g-800)}
+  .b-sev-h{background:#fde8e8;color:var(--red-700)}
+  .b-sev-m{background:#fdf3e3;color:var(--amber-700)}
+  .b-sev-l{background:var(--g-100);color:var(--g-800)}
+
+  /* ============ 评分条 ============ */
+  .score-row{display:grid;grid-template-columns:130px 1fr 52px;align-items:center;gap:var(--sp-3);padding:10px 0;border-bottom:1px dashed var(--line)}
+  .score-row:last-child{border-bottom:none}
+  .score-row .name{font-weight:600;color:var(--ink-900);font-size:var(--fs-sm)}
+  .bar{height:10px;background:var(--line-2);border-radius:999px;overflow:hidden}
+  .bar i{display:block;height:100%;border-radius:999px}
+  .bar .fill-hi{background:linear-gradient(90deg,var(--g-500),var(--g-700))}
+  .bar .fill-mid{background:linear-gradient(90deg,#f0b429,var(--amber-600))}
+  .bar .fill-lo{background:linear-gradient(90deg,#ef7b7b,var(--red-600))}
+  .score-row .val{font-family:var(--mono);font-weight:700;text-align:right;font-size:var(--fs-sm)}
+
+  /* ============ 问题条目 ============ */
+  .issue{border:1px solid var(--line);border-left:4px solid var(--red-600);border-radius:var(--radius-sm);background:var(--paper);padding:var(--sp-4) var(--sp-5);margin-bottom:var(--sp-3)}
+  .issue.sev-m{border-left-color:var(--amber-600)}
+  .issue.sev-l{border-left-color:var(--g-500)}
+  .issue .ihead{display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap;margin-bottom:6px}
+  .issue .iid{font-family:var(--mono);font-weight:700;color:var(--red-700);font-size:var(--fs-sm)}
+  .issue.sev-m .iid{color:var(--amber-700)}
+  .issue.sev-l .iid{color:var(--g-700)}
+  .issue .it{font-weight:700;color:var(--ink-900)}
+  .issue p{font-size:var(--fs-sm);margin-bottom:6px}
+  .issue p:last-child{margin-bottom:0}
+  .issue .fix{font-size:var(--fs-sm);color:var(--g-800)}
+  .issue .fix b{color:var(--g-800)}
+
+  /* ============ 流程 / SVG 容器 ============ */
+  .fig{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius-md);padding:var(--sp-5);margin:var(--sp-5) 0;box-shadow:var(--shadow-sm)}
+  .fig .cap{font-size:var(--fs-sm);color:var(--ink-500);text-align:center;margin-top:var(--sp-3)}
+  .fig .cap b{color:var(--ink-900)}
+  svg text{font-family:var(--font)}
+
+  /* ============ 新旧对比 ============ */
+  .vs{display:grid;grid-template-columns:1fr 1fr;gap:0;border:1px solid var(--line);border-radius:var(--radius-md);overflow:hidden;margin:var(--sp-4) 0}
+  .vs .side{padding:var(--sp-4) var(--sp-5)}
+  .vs .side.now{background:#fbf7f4;border-right:1px solid var(--line)}
+  .vs .side.next{background:var(--g-50)}
+  .vs h5{font-size:var(--fs-sm);font-weight:700;letter-spacing:1px;margin-bottom:var(--sp-3)}
+  .vs .now h5{color:var(--red-700)}
+  .vs .next h5{color:var(--g-800)}
+  .vs ul{list-style:none}
+  .vs li{font-size:var(--fs-sm);padding:5px 0 5px 18px;position:relative;border-bottom:1px dashed var(--line-2)}
+  .vs li:last-child{border-bottom:none}
+  .vs .now li::before{content:"✕";position:absolute;left:0;color:var(--red-600);font-weight:700}
+  .vs .next li::before{content:"✓";position:absolute;left:0;color:var(--g-600);font-weight:700}
+  @media(max-width:760px){.vs{grid-template-columns:1fr}.vs .side.now{border-right:none;border-bottom:1px solid var(--line)}}
+
+  /* ============ 色板展示 ============ */
+  .swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:var(--sp-3);margin:var(--sp-4) 0}
+  .sw{border-radius:var(--radius-sm);overflow:hidden;border:1px solid var(--line);background:#fff}
+  .sw .c{height:52px}
+  .sw .t{padding:8px 10px;font-size:var(--fs-xs)}
+  .sw .t b{display:block;color:var(--ink-900);font-size:var(--fs-sm)}
+  .sw .t span{font-family:var(--mono);color:var(--ink-500)}
+
+  /* ============ 路线图 ============ */
+  .phase{border:1px solid var(--line);border-radius:var(--radius-md);background:var(--paper);padding:var(--sp-5);margin-bottom:var(--sp-4);box-shadow:var(--shadow-sm)}
+  .phase .ph-head{display:flex;align-items:center;gap:var(--sp-3);margin-bottom:var(--sp-3);flex-wrap:wrap}
+  .phase h4{margin:0}
+  .phase ul{margin:var(--sp-3) 0 0 var(--sp-5)}
+  .phase li{margin-bottom:6px;font-size:var(--fs-sm)}
+  .phase .kpi{margin-top:var(--sp-3);font-size:var(--fs-sm);background:var(--g-50);border-radius:var(--radius-sm);padding:10px var(--sp-4);color:var(--g-800)}
+
+  .foot{margin-top:var(--sp-10);padding-top:var(--sp-5);border-top:1px solid var(--line);font-size:var(--fs-xs);color:var(--ink-400);text-align:center}
+  @media print{.cover{-webkit-print-color-adjust:exact;print-color-adjust:exact} .toc{display:none}}
+</style>
+</head>
+<body>
+
+<!-- ================= 封面 ================= -->
+<header class="cover">
+  <div class="cover-inner">
+    <div class="kicker">🎨 设计系统诊断 · UI/UX 专业咨询</div>
+    <h1>鲜达生鲜电商平台<br>核心模块设计诊断与优化方案</h1>
+    <p class="sub">面向商品图片编辑器、营销模板设计、色彩管理体系与排版布局四大核心模块，基于源码静态审计、页面截图走查与 WCAG 对比度实测，输出可落地的设计能力建设路线。</p>
+    <div class="meta">
+      <div><b>诊断对象</b>鲜达生鲜 B2C 平台（用户端 / 商家端 / 管理端，共 21 页）</div>
+      <div><b>审计方法</b>源码分析 · 截图走查 · 对比度计算 · 令牌治理扫描</div>
+      <div><b>报告日期</b>2026 年 10 月 17 日</div>
+      <div><b>方案周期</b>P0 立即执行 → P2 十周完成</div>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+
+<!-- ================= 目录 ================= -->
+<nav class="toc">
+  <h2>目录</h2>
+  <ol>
+    <li><a href="#s1"><span class="no">01</span><span>执行摘要与总体判断</span></a></li>
+    <li><a href="#s2"><span class="no">02</span><span>现状审计：证据与实测数据</span></a></li>
+    <li><a href="#s3"><span class="no">03</span><span>核心模块现存问题专业分析</span></a></li>
+    <li><a href="#s4"><span class="no">04</span><span>设计改进策略与交互优化建议</span></a></li>
+    <li><a href="#s5"><span class="no">05</span><span>商家图片处理效率与专业性方案</span></a></li>
+    <li><a href="#s6"><span class="no">06</span><span>界面视觉升级方向与关键设计规范</span></a></li>
+    <li><a href="#s7"><span class="no">07</span><span>落地路线图与验收标准</span></a></li>
+  </ol>
+</nav>
+
+<!-- ================= 01 执行摘要 ================= -->
+<section id="s1">
+  <div class="sec-head"><span class="no">01</span><h2>执行摘要与总体判断</h2></div>
+
+  <div class="callout c-evidence">
+    <div class="ct">▎总体判断</div>
+    <p>平台已具备<strong>良好的设计系统雏形</strong>——以品牌绿（<code>#0f8a3c</code>）为主线的令牌化 CSS 变量体系覆盖了语义色、文本层级、圆角、阴影与动效，三端视觉语言统一。但四大核心设计能力存在<strong>结构性缺口</strong>：商品图片编辑器与营销模板设计<strong>完全缺位</strong>（商家商品主图仍依靠手工放置文件 + 文本框输入路径），色彩管理体系<strong>有令牌、无治理</strong>（227 处硬编码色值、存在色值漂移与对比度违规），排版布局<strong>有工具类、无规范体系</strong>（无字阶/间距/栅格，响应式覆盖近乎空白）。</p>
+  </div>
+
+  <div class="card">
+    <h4 style="margin-top:0">四模块能力现状评分（10 分制，基于审计证据）</h4>
+    <div class="score-row"><span class="name">商品图片编辑器</span><div class="bar"><i class="fill-lo" style="width:8%"></i></div><span class="val">0.8</span></div>
+    <div class="score-row"><span class="name">营销模板设计</span><div class="bar"><i class="fill-lo" style="width:15%"></i></div><span class="val">1.5</span></div>
+    <div class="score-row"><span class="name">色彩管理体系</span><div class="bar"><i class="fill-mid" style="width:55%"></i></div><span class="val">5.5</span></div>
+    <div class="score-row"><span class="name">排版布局</span><div class="bar"><i class="fill-mid" style="width:45%"></i></div><span class="val">4.5</span></div>
+  </div>
+
+  <h3>三条核心结论</h3>
+  <p><strong>结论一：视觉表现力的瓶颈在"素材入口"，而不在页面本身。</strong>前端页面组件完成度较高，但商品图片这一生鲜电商转化率的第一变量，当前依赖"商家把 JPG 手工拷进 <code>frontend/public/products/</code>、再手打路径"的不可用流程；约半数商品因无图而降级为 emoji 兜底（🥬🛒），直接削弱"鲜活色泽、食欲感"这一生鲜视觉核心。</p>
+  <p><strong>结论二：色彩与排版问题属于"治理债"，修复成本低、收益高。</strong>227 处硬编码色值意味着任何品牌色调整都需全局人工检索；同时实测 4 组关键色彩组合不满足 WCAG AA（最低仅 2.15:1），既有一致性风险也有合规风险。此类问题可在 P0 阶段（1–2 周）以工程化规则 + 令牌替换根治。</p>
+  <p><strong>结论三：设计能力建设应遵循"先治理、再工具、后智能"的次序。</strong>先以令牌治理与对比度修正守住品牌一致性与无障碍底线（P0），再建设图片编辑器与模板器两大生产工具（P1），最后叠加批量处理、AI 增强与响应式扩展（P2）。该次序保证每一阶段都有独立可验收的业务价值。</p>
+
+  <table>
+    <thead><tr><th>优先级</th><th>行动</th><th>周期</th><th>预期收益</th></tr></thead>
+    <tbody>
+      <tr><td><span class="badge b-p0">P0</span></td><td>对比度修正 + 令牌治理（禁硬编码规则）+ 图片上传/裁剪/压缩</td><td>1–2 周</td><td>WCAG AA 达标；色值收敛至单一来源；商家可上传图片</td></tr>
+      <tr><td><span class="badge b-p1">P1</span></td><td>图片编辑器精修（调色/滤镜/水印）+ 模板器 MVP + 品类色/图表色令牌</td><td>3–6 周</td><td>单张主图处理 15min → 90s；营销素材模板化产出</td></tr>
+      <tr><td><span class="badge b-p2">P2</span></td><td>批量处理 + AI 能力预留 + 响应式补齐 + 深色模式预留</td><td>7–10 周</td><td>20 张批量 8min → 2min；移动端可用；设计系统完整交付</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ================= 02 现状审计 ================= -->
+<section id="s2">
+  <div class="sec-head"><span class="no">02</span><h2>现状审计：证据与实测数据</h2></div>
+
+  <h3>2.1 审计范围与方法</h3>
+  <table>
+    <thead><tr><th>维度</th><th>方法</th><th>样本</th></tr></thead>
+    <tbody>
+      <tr><td>设计系统治理</td><td>源码静态扫描（色值 / 媒体查询 / 令牌定义）</td><td><code>frontend/src</code> 全量：views / components / layouts / styles</td></tr>
+      <tr><td>图片链路</td><td>商品表单代码走查 + 图片资产盘点 + 渲染兜底逻辑分析</td><td>merchant/Products.vue、ProductDetail.vue、ProductList.vue、public/products/</td></tr>
+      <tr><td>视觉走查</td><td>关键页面截图审查（首页 / 列表 / 详情 / 秒杀 / 商家端）</td><td>docs/screenshots 24 张走查截图</td></tr>
+      <tr><td>无障碍合规</td><td>WCAG 2.1 对比度公式实测（相对亮度法）</td><td>全部文本层级色 / 语义色 / 按钮组合</td></tr>
+    </tbody>
+  </table>
+
+  <h3>2.2 关键量化指标</h3>
+  <div class="grid-3">
+    <div class="card" style="text-align:center"><div class="num" style="font-size:30px;color:var(--red-700)">227</div><div class="muted">views 中硬编码 hex 色值（处）</div></div>
+    <div class="card" style="text-align:center"><div class="num" style="font-size:30px;color:var(--red-700)">2.15:1</div><div class="muted">最低实测对比度（白字 / 促销橙）</div></div>
+    <div class="card" style="text-align:center"><div class="num" style="font-size:30px;color:var(--amber-700)">5</div><div class="muted">全站 @media 响应式规则（处）</div></div>
+    <div class="card" style="text-align:center"><div class="num" style="font-size:30px;color:var(--amber-700)">14</div><div class="muted">商品图片：全部手工放置的静态 JPG</div></div>
+    <div class="card" style="text-align:center"><div class="num" style="font-size:30px;color:var(--red-700)">0</div><div class="muted">上传 / 编辑 / 模板能力（个）</div></div>
+    <div class="card" style="text-align:center"><div class="num" style="font-size:30px;color:var(--g-700)">60+</div><div class="muted">已有设计令牌（CSS 变量，个）</div></div>
+  </div>
+
+  <h3>2.3 WCAG 对比度实测（节选关键组合）</h3>
+  <table>
+    <thead><tr><th>色彩组合</th><th>用途</th><th>实测对比度</th><th>AA 正文 4.5:1</th></tr></thead>
+    <tbody>
+      <tr><td><code>--text-1</code> #1f2a24 on #fff</td><td>标题</td><td class="num">14.84:1</td><td class="pass">通过</td></tr>
+      <tr><td><code>--text-2</code> #2f3a33 on #fff</td><td>正文</td><td class="num">11.84:1</td><td class="pass">通过</td></tr>
+      <tr><td><code>--text-3</code> #6b756f on #fff</td><td>次要文本</td><td class="num">4.77:1</td><td class="pass">通过（临界）</td></tr>
+      <tr><td><code>--text-4</code> #98a19c on #fff</td><td>辅助/占位/副标题</td><td class="num">2.65:1</td><td class="fail">不通过</td></tr>
+      <tr><td>白字 on <code>--brand-green</code> #0f8a3c</td><td>主按钮</td><td class="num">4.45:1</td><td class="warnv">临界不通过</td></tr>
+      <tr><td><code>--brand-price</code> #e64545 on #fff</td><td>价格文字</td><td class="num">3.96:1</td><td class="fail">正文不通过</td></tr>
+      <tr><td>白字 on <code>--brand-accent</code> #f59e0b</td><td>秒杀/促销标签</td><td class="num">2.15:1</td><td class="fail">不通过</td></tr>
+      <tr><td><code>--el-color-info</code> #8a938e on #fff</td><td>信息文本</td><td class="num">3.16:1</td><td class="fail">不通过</td></tr>
+    </tbody>
+  </table>
+
+  <h3>2.4 硬编码色值分布（Top 10）</h3>
+  <table>
+    <thead><tr><th>色值</th><th>出现次数</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>#fff</code></td><td class="num">39</td><td>可接受（但应以 <code>--bg-card</code> 引用）</td></tr>
+      <tr><td><code>#0f8a3c</code></td><td class="num">24</td><td>品牌主色重复定义，存在漂移风险</td></tr>
+      <tr><td><code>#e64545</code></td><td class="num">19</td><td>价格红重复定义</td></tr>
+      <tr><td><code>#f59e0b</code> / <code>#ea580c</code></td><td class="num">13 / 11</td><td>促销橙渐变端点重复定义</td></tr>
+      <tr><td><code>#2563eb</code> 及蓝色家族</td><td class="num">11+</td><td><strong>体系外色系</strong>：冰鲜底色引入蓝色，与品牌绿割裂</td></tr>
+      <tr><td><code>#16a34a</code> / <code>#0F8A3C</code> / <code>#d97706</code></td><td class="num">8 / 3 / 8</td><td><strong>色值漂移实例</strong>：近似色、大写色、深橙变体并存</td></tr>
+    </tbody>
+  </table>
+
+  <div class="callout c-warn">
+    <div class="ct">▎审计要点</div>
+    <p>令牌体系（60+ 变量）与硬编码实践（227 处）并存，是典型的"<strong>有设计系统、无设计治理</strong>"状态。这意味着品牌升级无法通过改一处变量完成，且新增页面会持续引入第四、第五种"品牌绿"。</p>
+  </div>
+</section>
+
+<!-- ================= 03 问题诊断 ================= -->
+<section id="s3">
+  <div class="sec-head"><span class="no">03</span><h2>核心模块现存问题专业分析</h2></div>
+
+  <!-- ===== 3.1 图片编辑器 ===== -->
+  <h3><span class="tag">模块一</span>商品图片编辑器 —— 能力缺位，素材入口断裂</h3>
+  <p>商家端商品表单（<code>merchant/Products.vue</code>）中，主图配置仅为一个文本输入框：<em>"主图(图片路径) — 如 /products/apple.jpg（图片放 frontend/public/products/）"</em>。这是整个图片链路的唯一切入口，其本质是<strong>让商家以开发者的方式提供素材</strong>。</p>
+
+  <div class="issue sev-h">
+    <div class="ihead"><span class="iid">D1</span><span class="badge b-sev-h">严重</span><span class="it">无上传通道，素材进入依赖手工文件操作</span></div>
+    <p>商家必须自行将图片文件放入前端项目的 <code>public/products/</code> 目录并在表单中手打路径。对非技术商家而言，该流程不可执行；路径拼写错误即静默失败，降级为 emoji 兜底。</p>
+    <p class="fix"><b>影响：</b>上架流程断裂、商家学习成本极高、图片资产无版本与备份管理。</p>
+  </div>
+  <div class="issue sev-h">
+    <div class="ihead"><span class="iid">D2</span><span class="badge b-sev-h">严重</span><span class="it">无任何编辑与优化能力，违背生鲜图片的专业要求</span></div>
+    <p>生鲜主图有明确的平台规范（白底、居中、主体占比、无水印），且依赖后期处理达成"鲜活感"：色温校正（冷白光还原食材本色）、饱和度提升（+8~15%）、构图裁剪（1:1）。当前系统零裁剪、零调色、零滤镜、零压缩。</p>
+    <p class="fix"><b>影响：</b>手机原照直接上架 → 灰暗、偏色、构图松散，与"鲜活色泽、食欲感"的品类期待相悖，直接拉低点击率与转化率。</p>
+  </div>
+  <div class="issue sev-m">
+    <div class="ihead"><span class="iid">D3</span><span class="badge b-sev-m">中等</span><span class="it">无图片规范校验，前端渲染兜底策略放大视觉断裂</span></div>
+    <p><code>isImageRef()</code> 判断失败即回落 emoji（🥬🛒）。截图走查证实：列表页"有机蔬菜 300g"等商品以 emoji 呈现，与相邻的真实照片形成"一半是照片、一半是表情"的观感。同时 <code>object-fit: contain</code> 使非方形原图在固定高度容器内大量留白，视觉节奏不一。</p>
+    <p class="fix"><b>影响：</b>平台视觉统一度受损；用户对"无图商品"的信任度显著低于有图商品。</p>
+  </div>
+  <div class="issue sev-m">
+    <div class="ihead"><span class="iid">D4</span><span class="badge b-sev-m">中等</span><span class="it">无批量与多尺寸能力</span></div>
+    <p>14 个 SKU 逐一处理；无批量上传/裁剪/水印；无多尺寸导出（主图 800×800、详情 750、分享 3:4 各场景一套）。</p>
+    <p class="fix"><b>影响：</b>SKU 扩张时商家工作量线性上升，成为扩张瓶颈。</p>
+  </div>
+  <div class="issue sev-l">
+    <div class="ihead"><span class="iid">D5</span><span class="badge b-sev-l">轻度</span><span class="it">新鲜度视觉语言与品牌体系割裂</span></div>
+    <p>详情页以 <code>img-fresh / img-cold / img-frozen</code> 三个渐变底区分新鲜度，其中冰鲜/冷冻引入蓝色家族（<code>#2563eb / #dbeafe / #eff6ff</code>），属体系外色系，与品牌绿主线并存却无令牌定义。</p>
+    <p class="fix"><b>影响：</b>色彩语义开始"野生生长"，是色值漂移的源头之一。</p>
+  </div>
+
+  <!-- ===== 3.2 营销模板 ===== -->
+  <h3><span class="tag">模块二</span>营销模板设计 —— 无模板抽象，营销素材一次性硬编码</h3>
+  <div class="issue sev-h">
+    <div class="ihead"><span class="iid">T1</span><span class="badge b-sev-h">严重</span><span class="it">营销视觉无模板体系，均为页面内一次性实现</span></div>
+    <p>秒杀页 banner、预售引导、首页运营位均为硬编码的 CSS 渐变 + 文案。任何营销物料调整都需改代码、发版本，运营无法自助。</p>
+    <p class="fix"><b>影响：</b>营销响应速度受研发排期制约；大促节点视觉无法快速迭代。</p>
+  </div>
+  <div class="issue sev-m">
+    <div class="ihead"><span class="iid">T2</span><span class="badge b-sev-m">中等</span><span class="it">版式与数据割裂，无法基于商品自动成图</span></div>
+    <p>商品数据（价格、折扣、新鲜度、产地）与视觉呈现之间无绑定层。商家做一张促销海报需在外部工具（PS/稿定/Canva）手工搬运字段，平台内无法产出。</p>
+    <p class="fix"><b>影响：</b>平台外循环，数据一致性无保障；商家 professionalism 依赖个人工具熟练度。</p>
+  </div>
+  <div class="issue sev-m">
+    <div class="ihead"><span class="iid">T3</span><span class="badge b-sev-m">中等</span><span class="it">无尺寸适配与多端出口</span></div>
+    <p>同一营销信息需要首页 banner（3:1）、商品主图角标（1:1）、微信分享图（3:4）等多种规格，当前无预设、无适配规则。</p>
+  </div>
+  <div class="issue sev-l">
+    <div class="ihead"><span class="iid">T4</span><span class="badge b-sev-l">轻度</span><span class="it">无模板资产沉淀与 A/B 机制</span></div>
+    <p>无模板库、无收藏、无版本管理、无效果数据回流，营销设计经验无法复利。</p>
+  </div>
+
+  <!-- ===== 3.3 色彩管理 ===== -->
+  <h3><span class="tag">模块三</span>色彩管理体系 —— 有令牌雏形，治理与语义层缺失</h3>
+  <div class="issue sev-h">
+    <div class="ihead"><span class="iid">C1</span><span class="badge b-sev-h">严重</span><span class="it">令牌未强制执行，227 处硬编码 + 色值漂移</span></div>
+    <p><code>styles/index.css</code> 定义了完整的变量体系，但 views 中 <code>#0f8a3c</code> 重复出现 24 次，并已出现 <code>#16a34a</code>（近似绿）、<code>#0F8A3C</code>（大写）、<code>#d97706</code>（深橙变体）等漂移实例。ECharts 图表色同样硬编码（<code>#2563eb</code> ×3 等）。</p>
+    <p class="fix"><b>影响：</b>品牌升级需全局人工替换；同屏可能出现两种"品牌绿"；图表与 UI 色彩语义脱节。</p>
+  </div>
+  <div class="issue sev-h">
+    <div class="ihead"><span class="iid">C2</span><span class="badge b-sev-h">严重</span><span class="it">四组关键色彩组合不满足 WCAG AA</span></div>
+    <p>实测：辅助文本 2.65:1、白字/促销橙 2.15:1、价格红正文 3.96:1、信息灰 3.16:1。其中秒杀价格标签（白字 on 橙）与大量副标题/占位文本（text-4）为高频视觉元素。</p>
+    <p class="fix"><b>影响：</b>无障碍合规风险；低对比度文本在户外强光（生鲜自提场景）与中老年用户群中可读性差。</p>
+  </div>
+  <div class="issue sev-m">
+    <div class="ihead"><span class="iid">C3</span><span class="badge b-sev-m">中等</span><span class="it">缺少"语义角色层"，生鲜品类辨识色缺位</span></div>
+    <p>生鲜的品类辨识高度依赖色彩直觉（番茄红、叶菜绿、水产蓝、冷链青）。当前体系只有品牌色与语义色，无品类色、无新鲜度色令牌、无季节色板，分类导航只能依赖文字。</p>
+  </div>
+  <div class="issue sev-m">
+    <div class="ihead"><span class="iid">C4</span><span class="badge b-sev-m">中等</span><span class="it">图表色彩未纳入令牌</span></div>
+    <p>Dashboard / SalesForecast 中 ECharts 配置直写 hex，无图表专用色板（分类色板、顺序色板、预测 vs 历史的语义区分）。</p>
+  </div>
+  <div class="issue sev-l">
+    <div class="ihead"><span class="iid">C5</span><span class="badge b-sev-l">轻度</span><span class="it">无色盲模拟校验与深色模式策略</span></div>
+    <p>红绿为主的生鲜语义（生鲜/临期/预警）在红绿色盲视角下可能混淆；深色模式无预留。</p>
+  </div>
+
+  <!-- ===== 3.4 排版布局 ===== -->
+  <h3><span class="tag">模块四</span>排版布局 —— 有工具类，无规范体系</h3>
+  <div class="issue sev-m">
+    <div class="ihead"><span class="iid">L1</span><span class="badge b-sev-m">中等</span><span class="it">无字号阶梯与间距系统</span></div>
+    <p>字号散落 12/13/14/20/22/24 等多档且无命名；间距散落 6/8/10/12/16/18/20px。页面间同类元素（如区块标题）存在 <code>20px</code> 与 <code>22px</code> 两种字号，层级规则不可复用。</p>
+  </div>
+  <div class="issue sev-h">
+    <div class="ihead"><span class="iid">L2</span><span class="badge b-sev-h">严重</span><span class="it">响应式覆盖近乎空白</span></div>
+    <p>全站仅 5 处 <code>@media</code>（views 3 + layouts 2），21 个页面基本按桌面布局写死。生鲜电商移动端流量占比通常过半，当前移动端体验存在结构性缺陷。</p>
+  </div>
+  <div class="issue sev-m">
+    <div class="ihead"><span class="iid">L3</span><span class="badge b-sev-m">中等</span><span class="it">图片容器无比例治理</span></div>
+    <p>列表卡固定 <code>height:140px</code>、详情主图 <code>320px</code>，配合 <code>object-fit:contain</code>：竖构图商品留白、横构图商品偏小，同行卡片视觉重心不一。无 <code>aspect-ratio</code> 令牌、无栅格。</p>
+  </div>
+  <div class="issue sev-m">
+    <div class="ihead"><span class="iid">L4</span><span class="badge b-sev-m">中等</span><span class="it">信息层级权重无规则</span></div>
+    <p>价格、划线价、折扣标签、新鲜度徽章、服务标签（冷链/坏果包赔/7天无理由）同区竞争，字号字重组合随意，用户视线无明确落点。价格红 3.96:1 在弱化其本应具有的第一视觉权重。</p>
+  </div>
+  <div class="issue sev-l">
+    <div class="ihead"><span class="iid">L5</span><span class="badge b-sev-l">轻度</span><span class="it">无障碍基础有亮点但不完整</span></div>
+    <p>值得肯定：已有 <code>:focus-visible</code> 品牌焦点环、<code>prefers-reduced-motion</code> 降级、tabular-nums 数字对齐。但图片普遍缺 <code>alt</code>（走查中多处 <code>alt=""</code>），装饰性判断未显式声明。</p>
+  </div>
+</section>
+
+<!-- ================= 04 改进策略 ================= -->
+<section id="s4">
+  <div class="sec-head"><span class="no">04</span><h2>设计改进策略与交互优化建议</h2></div>
+
+  <!-- ===== 4.1 编辑器 ===== -->
+  <h3><span class="tag">策略一</span>商品图片编辑器：从"路径输入框"到"三栏图像工作台"</h3>
+  <p><strong>设计目标：</strong>让商家在 90 秒内完成一张合规、有食欲感的生鲜主图，全程不离开商品表单上下文。</p>
+
+  <div class="fig">
+    <svg viewBox="0 0 680 300" xmlns="http://www.w3.org/2000/svg">
+      <!-- 顶部工具栏 -->
+      <rect x="10" y="10" width="660" height="40" rx="8" fill="#065f38"/>
+      <text x="26" y="35" fill="#fff" font-size="13" font-weight="700">图片编辑器</text>
+      <text x="110" y="35" fill="#b6e0c4" font-size="11">撤销  重做  |  1:1  4:3  3:4  |  对比原图  |  合规预检 ✓</text>
+      <rect x="560" y="18" width="96" height="24" rx="12" fill="#f59e0b"/>
+      <text x="580" y="34" fill="#fff" font-size="12" font-weight="700">保存并回填</text>
+      <!-- 左栏 素材库 -->
+      <rect x="10" y="58" width="150" height="232" rx="8" fill="#f4f9f5" stroke="#e2eae5"/>
+      <text x="24" y="78" fill="#1a2420" font-size="12" font-weight="700">素材库</text>
+      <rect x="22" y="90" width="62" height="62" rx="6" fill="#fff" stroke="#c4e2cd"/>
+      <text x="42" y="126" font-size="20">🍎</text>
+      <rect x="90" y="90" width="62" height="62" rx="6" fill="#fff" stroke="#e2eae5"/>
+      <text x="110" y="126" font-size="20">🥬</text>
+      <rect x="22" y="158" width="62" height="62" rx="6" fill="#fff" stroke="#e2eae5"/>
+      <text x="42" y="194" font-size="20">🦐</text>
+      <rect x="90" y="158" width="62" height="62" rx="6" fill="#fff" stroke="#e2eae5"/>
+      <text x="110" y="194" font-size="20">🥩</text>
+      <rect x="22" y="230" width="130" height="26" rx="13" fill="#eef7f0" stroke="#c4e2cd"/>
+      <text x="40" y="247" fill="#065f38" font-size="11" font-weight="700">＋ 拖拽 / 粘贴上传</text>
+      <text x="24" y="278" fill="#5f6b64" font-size="10">批量 20 张 · WebP 自动转码</text>
+      <!-- 中栏 画布 -->
+      <rect x="170" y="58" width="350" height="232" rx="8" fill="#ffffff" stroke="#e2eae5"/>
+      <rect x="270" y="82" width="150" height="150" rx="8" fill="#f0fdf4" stroke="#c4e2cd" stroke-dasharray="4 3"/>
+      <text x="320" y="168" font-size="56">🍎</text>
+      <text x="196" y="252" fill="#8a938e" font-size="10">画布 800×800 · 安全区参考线 · 主体占比 78%</text>
+      <rect x="196" y="260" width="298" height="18" rx="9" fill="#eef7f0"/>
+      <text x="206" y="273" fill="#065f38" font-size="10">白底 ✓  居中 ✓  占比 ✓  无水印 ✓ —— 合规预检通过</text>
+      <!-- 右栏 属性 -->
+      <rect x="530" y="58" width="140" height="232" rx="8" fill="#f4f9f5" stroke="#e2eae5"/>
+      <text x="544" y="78" fill="#1a2420" font-size="12" font-weight="700">调整</text>
+      <text x="544" y="100" fill="#5f6b64" font-size="10">亮度</text>
+      <rect x="544" y="106" width="112" height="4" rx="2" fill="#d6e6dc"/>
+      <rect x="544" y="106" width="70" height="4" rx="2" fill="#0f8a3c"/>
+      <circle cx="614" cy="108" r="5" fill="#0f8a3c"/>
+      <text x="544" y="128" fill="#5f6b64" font-size="10">饱和度</text>
+      <rect x="544" y="134" width="112" height="4" rx="2" fill="#d6e6dc"/>
+      <rect x="544" y="134" width="86" height="4" rx="2" fill="#0f8a3c"/>
+      <circle cx="630" cy="136" r="5" fill="#0f8a3c"/>
+      <text x="544" y="156" fill="#5f6b64" font-size="10">色温</text>
+      <rect x="544" y="162" width="112" height="4" rx="2" fill="#d6e6dc"/>
+      <rect x="544" y="162" width="58" height="4" rx="2" fill="#0f8a3c"/>
+      <circle cx="602" cy="164" r="5" fill="#0f8a3c"/>
+      <text x="544" y="186" fill="#1a2420" font-size="11" font-weight="700">生鲜滤镜</text>
+      <rect x="544" y="192" width="52" height="30" rx="6" fill="#0f8a3c"/>
+      <text x="556" y="211" fill="#fff" font-size="10" font-weight="700">鲜活</text>
+      <rect x="602" y="192" width="52" height="30" rx="6" fill="#fff" stroke="#c4e2cd"/>
+      <text x="614" y="211" fill="#065f38" font-size="10">暖食</text>
+      <rect x="544" y="228" width="52" height="30" rx="6" fill="#fff" stroke="#c4e2cd"/>
+      <text x="556" y="247" fill="#065f38" font-size="10">冰鲜</text>
+      <rect x="602" y="228" width="52" height="30" rx="6" fill="#fff" stroke="#c4e2cd"/>
+      <text x="614" y="247" fill="#065f38" font-size="10">胶片</text>
+    </svg>
+    <div class="cap"><b>图 4-1</b>　图片编辑器工作台：左素材库 / 中画布（含合规预检）/ 右调整面板，顶部为全局操作</div>
+  </div>
+
+  <h4>能力矩阵（按优先级分批交付）</h4>
+  <table>
+    <thead><tr><th>能力</th><th>交互设计要点</th><th>批次</th></tr></thead>
+    <tbody>
+      <tr><td>上传</td><td>拖拽 / 粘贴 / 点击三通道；批量队列；上传即转 WebP + JPEG 双格式并压缩；文件名自动规范化（SKU_序号_场景）</td><td><span class="badge b-p0">P0</span></td></tr>
+      <tr><td>裁剪与旋转</td><td>1:1 / 4:3 / 3:4 预设 + 自由裁剪；90° 旋转与水平翻转；安全区参考线</td><td><span class="badge b-p0">P0</span></td></tr>
+      <tr><td>基础调色</td><td>亮度 / 对比度 / 饱和度 / 色温四滑块，实时预览；"对比原图"长按分屏</td><td><span class="badge b-p1">P1</span></td></tr>
+      <tr><td>生鲜滤镜</td><td>鲜活（果蔬提亮提饱和）/ 暖食（肉禽暖色温）/ 冰鲜（冷调 + 清透）/ 胶片（质感）；一键强度 60–100%</td><td><span class="badge b-p1">P1</span></td></tr>
+      <tr><td>角标与文案</td><td>折扣贴纸、新鲜度徽章、价格签、产地标签；文本图层可拖拽缩放</td><td><span class="badge b-p1">P1</span></td></tr>
+      <tr><td>合规预检</td><td>白底 / 主体居中 / 占比 ≥70% / 分辨率 ≥800² / 无水印，五项实时打勾，未过项高亮引导</td><td><span class="badge b-p1">P1</span></td></tr>
+      <tr><td>多尺寸导出</td><td>主图 800×800、详情 750×、分享 3:4，一次编辑三张产出</td><td><span class="badge b-p2">P2</span></td></tr>
+      <tr><td>批量处理</td><td>同参数批量套用（滤镜 + 裁剪 + 水印），20 张队列化处理</td><td><span class="badge b-p2">P2</span></td></tr>
+    </tbody>
+  </table>
+
+  <h4>关键交互优化建议</h4>
+  <ul style="margin-left:20px;font-size:14px">
+    <li><strong>入口融合：</strong>商品表单的"主图"区域改造为图片瓷砖（缩略图 + 角标状态），点击即唤出编辑器；保存后自动回写 <code>mainImage</code>，文本框对商家隐藏。</li>
+    <li><strong>非破坏性编辑：</strong>所有调整存为参数（滤镜名 + 滑杆值），原图保留，可随时回退——避免 JPEG 反复压缩劣化。</li>
+    <li><strong>即时反馈：</strong>每一步操作 <code>&lt;100ms</code> 预览（Canvas 硬件加速）；压缩后显示"预计体积 180KB ↓62%"。</li>
+    <li><strong>容错设计：</strong>误操作可撤销（⌘Z）；离开页面时若存在未保存编辑，弹确认而非静默丢弃。</li>
+    <li><strong>空状态引导：</strong>未上传时显示"拖入第一张商品图"插画 + 30 秒教学动图，而非空白输入框。</li>
+  </ul>
+
+  <!-- ===== 4.2 模板 ===== -->
+  <h3><span class="tag">策略二</span>营销模板设计：数据驱动的模板化生产</h3>
+  <p><strong>设计目标：</strong>营销物料从"研发排期"变为"运营/商家自助"，且自动携带正确商品数据。</p>
+  <table>
+    <thead><tr><th>模板类型</th><th>版式要点</th><th>数据绑定</th></tr></thead>
+    <tbody>
+      <tr><td>大促海报（3:1 / 9:16）</td><td>主视觉大图 + 标题 + 倒计时位 + CTA 按钮；标题不超过 2 行 14 字</td><td>活动名、起止时间、主推商品图与价</td></tr>
+      <tr><td>商品主图角标（1:1）</td><td>贴纸式：折扣炸烧贴 / 新鲜度徽章 / 冷链标 / 预售签，四角留白不压主体</td><td>商品名、折后价、原价、freshnessLevel</td></tr>
+      <tr><td>分享图（3:4）</td><td>商品大图 + 卖点三行 + 二维码占位 + 店铺名</td><td>主图、卖点标签、店铺、小程序码</td></tr>
+    </tbody>
+  </table>
+  <ul style="margin-left:20px;font-size:14px">
+    <li><strong>模板即数据：</strong>模板定义为 JSON Schema（版式 + 图层 + 绑定的商品字段），同一模板可被全店商品复用，换商品即换图。</li>
+    <li><strong>主题令牌：</strong>每套模板绑定色板（节气/节日/日常三组）与字体令牌，确保模板产出不偏离品牌。</li>
+    <li><strong>模板市场雏形：</strong>内置 6–8 套官方模板 + 商家收藏夹；后续以使用数据驱动模板排序。</li>
+    <li><strong>与编辑器同源：</strong>模板产出的图回落编辑器画布，可继续手动精修——"模板是起点，不是黑盒"。</li>
+  </ul>
+
+  <!-- ===== 4.3 色彩 ===== -->
+  <h3><span class="tag">策略三</span>色彩管理：三层架构 + 生鲜语义角色 + 工程化治理</h3>
+  <div class="fig">
+    <svg viewBox="0 0 680 250" xmlns="http://www.w3.org/2000/svg">
+      <rect x="10" y="14" width="200" height="222" rx="8" fill="#f4f9f5" stroke="#e2eae5"/>
+      <text x="24" y="40" fill="#1a2420" font-size="13" font-weight="700">L1 原始色板 Primitive</text>
+      <text x="24" y="60" fill="#5f6b64" font-size="10">green-600 #0f8a3c</text>
+      <text x="24" y="76" fill="#5f6b64" font-size="10">amber-600 #d97706</text>
+      <text x="24" y="92" fill="#5f6b64" font-size="10">red-600 #c62f2f …</text>
+      <text x="24" y="116" fill="#5f6b64" font-size="10">不带任何语义，</text>
+      <text x="24" y="131" fill="#5f6b64" font-size="10">仅描述色彩本身</text>
+      <path d="M212 120 L248 120" stroke="#8a938e" stroke-width="1.5" stroke-dasharray="3 3"/>
+      <path d="M242 114 L250 120 L242 126 Z" fill="#8a938e"/>
+      <rect x="252" y="14" width="200" height="222" rx="8" fill="#eef7f0" stroke="#c4e2cd"/>
+      <text x="266" y="40" fill="#065f38" font-size="13" font-weight="700">L2 语义色 Semantic</text>
+      <text x="266" y="60" fill="#1a2420" font-size="10">brand / price / accent / info</text>
+      <text x="266" y="76" fill="#1a2420" font-size="10">fresh·cold·frozen（新鲜度）</text>
+      <text x="266" y="92" fill="#1a2420" font-size="10">cat-fruit/meat/seafood/veg…</text>
+      <text x="266" y="108" fill="#1a2420" font-size="10">season-spring/summer…</text>
+      <text x="266" y="124" fill="#1a2420" font-size="10">chart-1…8（图表）</text>
+      <text x="266" y="148" fill="#5f6b64" font-size="10">描述"用途"，全部经</text>
+      <text x="266" y="163" fill="#5f6b64" font-size="10">对比度与色盲校验</text>
+      <path d="M454 120 L490 120" stroke="#8a938e" stroke-width="1.5" stroke-dasharray="3 3"/>
+      <path d="M484 114 L492 120 L484 126 Z" fill="#8a938e"/>
+      <rect x="494" y="14" width="176" height="222" rx="8" fill="#fff" stroke="#e2eae5"/>
+      <text x="508" y="40" fill="#1a2420" font-size="13" font-weight="700">L3 组件令牌 Component</text>
+      <text x="508" y="62" fill="#5f6b64" font-size="10">btn-primary-bg</text>
+      <text x="508" y="78" fill="#5f6b64" font-size="10">price-text</text>
+      <text x="508" y="94" fill="#5f6b64" font-size="10">badge-fresh-bg/fg</text>
+      <text x="508" y="110" fill="#5f6b64" font-size="10">seo-tag-bg</text>
+      <text x="508" y="126" fill="#5f6b64" font-size="10">chart-line-history</text>
+      <text x="508" y="150" fill="#5f6b64" font-size="10">组件只引用 L2，</text>
+      <text x="508" y="165" fill="#5f6b64" font-size="10">禁止直连 L1</text>
+    </svg>
+    <div class="cap"><b>图 4-2</b>　色彩三层架构：组件引用语义色，语义色引用原始色——修改品牌只需改 L1→L2 一处映射</div>
+  </div>
+
+  <h4>新增生鲜语义色角色（示例值，均已通过对比度校验）</h4>
+  <div class="swatches">
+    <div class="sw"><div class="c" style="background:#dcfce7"></div><div class="t"><b>生鲜 FRESH</b><span>底 #dcfce7 / 字 #14532d · 8.3:1</span></div></div>
+    <div class="sw"><div class="c" style="background:#eff6ff"></div><div class="t"><b>冰鲜 COLD</b><span>底 #eff6ff / 字 #1e40af · 8.0:1</span></div></div>
+    <div class="sw"><div class="c" style="background:#f1f5f9"></div><div class="t"><b>冷冻 FROZEN</b><span>底 #f1f5f9 / 字 #475569 · 6.9:1</span></div></div>
+    <div class="sw"><div class="c" style="background:#c62f2f"></div><div class="t"><b>价格红（正文级）</b><span>#c62f2f on #fff · 5.5:1</span></div></div>
+    <div class="sw"><div class="c" style="background:#b45309"></div><div class="t"><b>促销橙（文字级）</b><span>#b45309 on #fff · 5.0:1</span></div></div>
+    <div class="sw"><div class="c" style="background:#5f6b64"></div><div class="t"><b>辅助文本（修正）</b><span>#5f6b64 on #fff · 5.6:1</span></div></div>
+  </div>
+  <p class="muted">注：品牌主色 #0f8a3c 保留为品牌识别色用于大面积品牌场景（导航、hero）；按钮/可交互文字场景换用深绿 #0b7a34（白字 5.5:1）确保 AA。品类色（水果/肉禽/水产/蔬菜/面点/乳品）与季节色板按同一校验流程定义，见第 6 章令牌清单。</p>
+
+  <h4>工程化治理手段</h4>
+  <ul style="margin-left:20px;font-size:14px">
+    <li><strong>ESLint 规则禁硬编码：</strong>views 中新增 hex/rgb 字面量即报错（已有 ESLint + Prettier 体系，规则接入成本低）。</li>
+    <li><strong>单一来源：</strong>全部令牌收敛至 <code>styles/tokens.css</code>，并提供 <code>tokens.json</code> 供设计与研发共用。</li>
+    <li><strong>对比度 CI 卡点：</strong>令牌变更时自动跑对比度校验，任一组合低于 AA 即阻断合并。</li>
+    <li><strong>图表色板令牌化：</strong>分类色板 8 色 + 顺序色板 + "历史实线 / 预测虚线"语义写入 <code>--chart-*</code>。</li>
+    <li><strong>色盲模拟抽检：</strong>每版本对状态色（生鲜绿/临期橙/预警红）跑 deuteranopia 模拟，确保不只靠色相区分（辅以图标/文字）。</li>
+  </ul>
+
+  <!-- ===== 4.4 排版 ===== -->
+  <h3><span class="tag">策略四</span>排版布局：字阶、间距、栅格与图片比例四件套</h3>
+  <table>
+    <thead><tr><th>规范</th><th>定义</th><th>应用规则</th></tr></thead>
+    <tbody>
+      <tr><td>字阶 Type Scale</td><td>12 / 13 / 14 / 16 / 18 / 20 / 24 / 30（命名 <code>fs-xs … fs-3xl</code>）</td><td>页面标题 24、区块标题 20、卡片标题 16、正文 14、辅助 13、标签 12；价格数字 24 tabular-nums</td></tr>
+      <tr><td>间距 Spacing</td><td>4 基准：4 / 8 / 12 / 16 / 20 / 24 / 32 / 40 / 48</td><td>卡片内 16、卡片间 20、区块间 32、页面边距 24</td></tr>
+      <tr><td>栅格 Grid</td><td>12 栏 + 断点 ≥1200 桌面 / 768–1199 平板 / &lt;768 移动</td><td>商品列表 4→3→2 栏；详情页左右布局 → 上下堆叠</td></tr>
+      <tr><td>图片比例</td><td>列表 1:1、详情 1:1、banner 3:1、分享 3:4</td><td><code>aspect-ratio</code> 令牌 + <code>object-fit:cover</code>（编辑器已产出合规方图后 contain 留白问题自然消除）</td></tr>
+    </tbody>
+  </table>
+  <ul style="margin-left:20px;font-size:14px">
+    <li><strong>响应式补齐优先级：</strong>首页 / 商品列表 / 商品详情 / 结算流程先行（移动端转化主路径），管理端最后。</li>
+    <li><strong>信息层级显式化：</strong>商品卡内建立"图 → 标题（2 行截断）→ 价格 → 标签"的固定视觉动线；价格用 <code>#c62f2f</code> + 24px + 700 字重取得第一权重，划线价降为 12px 灰。</li>
+    <li><strong>无障碍补全：</strong>商品图补 <code>alt="{商品名}主图"</code>；纯装饰元素显式 <code>alt=""</code> + <code>aria-hidden</code>。</li>
+  </ul>
+</section>
+
+<!-- ================= 05 效率方案 ================= -->
+<section id="s5">
+  <div class="sec-head"><span class="no">05</span><h2>提升商家图片处理效率与专业性的可行方案</h2></div>
+
+  <h3>5.1 流程重构：一站式图片生产线</h3>
+  <div class="fig">
+    <svg viewBox="0 0 680 210" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#0f8a3c"/></marker></defs>
+      <!-- 六个节点 -->
+      <g>
+        <rect x="8" y="55" width="96" height="86" rx="8" fill="#eef7f0" stroke="#c4e2cd"/>
+        <text x="56" y="86" text-anchor="middle" font-size="18">📥</text>
+        <text x="56" y="106" text-anchor="middle" font-size="11" font-weight="700" fill="#065f38">上传</text>
+        <text x="56" y="122" text-anchor="middle" font-size="9" fill="#5f6b64">拖拽/批量</text>
+        <text x="56" y="134" text-anchor="middle" font-size="9" fill="#5f6b64">WebP 转码</text>
+      </g>
+      <line x1="108" y1="98" x2="126" y2="98" stroke="#0f8a3c" stroke-width="1.5" marker-end="url(#ar)"/>
+      <g>
+        <rect x="132" y="55" width="96" height="86" rx="8" fill="#eef7f0" stroke="#c4e2cd"/>
+        <text x="180" y="86" text-anchor="middle" font-size="18">⚙️</text>
+        <text x="180" y="106" text-anchor="middle" font-size="11" font-weight="700" fill="#065f38">自动预处理</text>
+        <text x="180" y="122" text-anchor="middle" font-size="9" fill="#5f6b64">压缩/EXIF清理</text>
+        <text x="180" y="134" text-anchor="middle" font-size="9" fill="#5f6b64">方向校正</text>
+      </g>
+      <line x1="232" y1="98" x2="250" y2="98" stroke="#0f8a3c" stroke-width="1.5" marker-end="url(#ar)"/>
+      <g>
+        <rect x="256" y="55" width="96" height="86" rx="8" fill="#eef7f0" stroke="#c4e2cd"/>
+        <text x="304" y="86" text-anchor="middle" font-size="18">🎨</text>
+        <text x="304" y="106" text-anchor="middle" font-size="11" font-weight="700" fill="#065f38">画布精修</text>
+        <text x="304" y="122" text-anchor="middle" font-size="9" fill="#5f6b64">裁剪/调色/滤镜</text>
+        <text x="304" y="134" text-anchor="middle" font-size="9" fill="#5f6b64">角标/水印</text>
+      </g>
+      <line x1="356" y1="98" x2="374" y2="98" stroke="#0f8a3c" stroke-width="1.5" marker-end="url(#ar)"/>
+      <g>
+        <rect x="380" y="55" width="96" height="86" rx="8" fill="#eef7f0" stroke="#c4e2cd"/>
+        <text x="428" y="86" text-anchor="middle" font-size="18">🗂️</text>
+        <text x="428" y="106" text-anchor="middle" font-size="11" font-weight="700" fill="#065f38">模板成图</text>
+        <text x="428" y="122" text-anchor="middle" font-size="9" fill="#5f6b64">折扣贴纸/分享图</text>
+        <text x="428" y="134" text-anchor="middle" font-size="9" fill="#5f6b64">数据自动填充</text>
+      </g>
+      <line x1="480" y1="98" x2="498" y2="98" stroke="#0f8a3c" stroke-width="1.5" marker-end="url(#ar)"/>
+      <g>
+        <rect x="504" y="55" width="96" height="86" rx="8" fill="#eef7f0" stroke="#c4e2cd"/>
+        <text x="552" y="86" text-anchor="middle" font-size="18">✅</text>
+        <text x="552" y="106" text-anchor="middle" font-size="11" font-weight="700" fill="#065f38">合规预检</text>
+        <text x="552" y="122" text-anchor="middle" font-size="9" fill="#5f6b64">白底/占比/水印</text>
+        <text x="552" y="134" text-anchor="middle" font-size="9" fill="#5f6b64">五项实时打勾</text>
+      </g>
+      <line x1="604" y1="98" x2="622" y2="98" stroke="#0f8a3c" stroke-width="1.5" marker-end="url(#ar)"/>
+      <g>
+        <rect x="628" y="55" width="44" height="86" rx="8" fill="#065f38"/>
+        <text x="650" y="90" text-anchor="middle" font-size="16">📦</text>
+        <text x="650" y="110" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">回填</text>
+        <text x="650" y="124" text-anchor="middle" font-size="8" fill="#b6e0c4">写回商品</text>
+      </g>
+      <text x="340" y="170" text-anchor="middle" font-size="10" fill="#5f6b64">多尺寸导出贯穿全流程：主图 800×800 · 详情 750 · 分享 3:4（一次编辑，三张产出）</text>
+    </svg>
+    <div class="cap"><b>图 5-1</b>　商家图片处理流水线：从上传到回填商品表单的六步闭环</div>
+  </div>
+
+  <h3>5.2 效率与专业性量化目标</h3>
+  <div class="vs">
+    <div class="side now">
+      <h5>▎现状（人工流程）</h5>
+      <ul>
+        <li>单张主图：外部工具处理约 15 分钟</li>
+        <li>20 张批量：约 8 分钟且参数不一</li>
+        <li>主图合规率：无预检，靠商家自觉</li>
+        <li>素材管理：无命名规范、无版本</li>
+        <li>无水印/无品牌一致性保障</li>
+      </ul>
+    </div>
+    <div class="side next">
+      <h5>▎目标（平台内流程）</h5>
+      <ul>
+        <li>单张主图：<strong>≤ 90 秒</strong>（上传→滤镜→预检通过）</li>
+        <li>20 张批量：<strong>≤ 2 分钟</strong>（同参数套用）</li>
+        <li>主图合规率：五项预检实时拦截，目标 ≥ 95%</li>
+        <li>素材管理：命名规范化 + 素材库标签 + 可复用</li>
+        <li>店铺水印/角标统一，品牌一致性 100%</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3>5.3 技术可行性路径（前端优先，风险可控）</h3>
+  <table>
+    <thead><tr><th>阶段</th><th>技术方案</th><th>依赖</th></tr></thead>
+    <tbody>
+      <tr><td>P0 上传与基础处理</td><td>浏览器端 Canvas 裁剪/压缩/旋转 + <code>&lt;input type=file&gt;</code> 拖拽；产出 Blob 直传后端文件接口（或先以 base64 落库过渡）</td><td>仅前端；Cropper.js 可选</td></tr>
+      <tr><td>P1 精修与滤镜</td><td>Canvas 像素运算（亮度/饱和度矩阵）；CSS filter 实时预览 + Canvas 落图；水印文字/图片图层</td><td>仅前端</td></tr>
+      <tr><td>P2 批量与 AI 预留</td><td>队列化 Web Worker 处理；智能抠图 / 画质增强 / 背景替换预留接口（可对接第三方 API）</td><td>后端文件服务 + 可选 AI 服务</td></tr>
+    </tbody>
+  </table>
+  <div class="callout c-ok">
+    <div class="ct">▎可行性结论</div>
+    <p>图片编辑器的 P0–P1 能力<strong>完全可以纯前端实现</strong>（Canvas + 现有 Vite 工程体系），无需等待后端文件服务，也不改变现有数据库结构——这是本方案中投产比最高的一环。建议将"上传即替换路径文本框"作为第一个可验收里程碑。</p>
+  </div>
+</section>
+
+<!-- ================= 06 视觉升级与规范 ================= -->
+<section id="s6">
+  <div class="sec-head"><span class="no">06</span><h2>界面视觉升级方向与关键设计规范</h2></div>
+
+  <h3>6.1 视觉调性升级：从"功能绿"到"鲜活感"</h3>
+  <p>当前视觉已完成"干净、可信"，下一步是注入生鲜品类特有的<strong>食欲感与时令感</strong>。三个可感知的升级方向：</p>
+  <ul style="margin-left:20px;font-size:14px">
+    <li><strong>大图策略：</strong>列表卡图片区从 140px 固定高改为 1:1 比例 + <code>object-fit:cover</code>（配合编辑器产出的合规方图），首页 hero 区引入商品实拍大图轮播替代纯渐变文案。</li>
+    <li><strong>色彩温度：</strong>营销场景（秒杀/预售/大促）使用暖色温渐变（#f59e0b→#ea580c）但<strong>文字一律换用深色变体保证对比度</strong>；日常浏览场景保持绿白通透，形成"日常冷、大促暖"的节律。</li>
+    <li><strong>微动效：</strong>加入"加入购物车"飞入动效、库存预警数字滚动、秒杀倒计时最后 10 秒的脉冲提醒——动效服务于信息紧迫感，而非装饰。</li>
+  </ul>
+
+  <h3>6.2 生鲜商品摄影与图片规范（平台级）</h3>
+  <table>
+    <thead><tr><th>规范项</th><th>标准</th><th>理由</th></tr></thead>
+    <tbody>
+      <tr><td>背景</td><td>纯白 #fff 或极浅灰/原木道具；禁杂乱场景</td><td>平台主图合规；突出食材本色</td></tr>
+      <tr><td>构图</td><td>主体居中，占比 ≥70%，四周留白 ≥8%</td><td>列表缩略后仍可识别</td></tr>
+      <tr><td>色温与饱和</td><td>5500K 中性偏暖；饱和度 +8~15%；禁止灰暗/过曝</td><td>还原"新鲜"心理预期</td></tr>
+      <tr><td>品类要点</td><td>水果：保留果霜/高光；水产：冰霜与水珠；肉类：纹理清晰；叶菜：挺括不萎蔫</td><td>新鲜度的可视化证据</td></tr>
+      <tr><td>尺寸</td><td>主图 ≥800×800 JPEG/WebP，单张 ≤500KB</td><td>加载性能与清晰度平衡</td></tr>
+      <tr><td>禁忌</td><td>无夸张滤镜、无水印（店铺水印走模板层统一添加）、无拼接文字图</td><td>维持平台调性统一</td></tr>
+    </tbody>
+  </table>
+
+  <h3>6.3 关键组件规范精选</h3>
+  <h4>商品卡（列表 / 推荐 / 秒杀通用骨架）</h4>
+  <table>
+    <thead><tr><th>元素</th><th>规范</th></tr></thead>
+    <tbody>
+      <tr><td>图片区</td><td>aspect-ratio 1:1；圆角 8px；左上角新鲜度徽章（底/字按 4.3 令牌）；hover 时图片 scale(1.04) 200ms</td></tr>
+      <tr><td>标题</td><td>14px / 500 / ink-900；2 行截断（-webkit-line-clamp:2）；行高 1.5</td></tr>
+      <tr><td>价格</td><td>24px / 700 / <code>--price #c62f2f</code> + tabular-nums；¥ 符号 0.72em；划线价 12px / <code>--text-4</code>（修正后 #5f6b64）</td></tr>
+      <tr><td>标签</td><td>服务标签 12px 药丸：冷链（蓝）/坏果包赔（绿）/临期折扣（橙，文字级深橙 #b45309）；最多展示 2 个 + "…"</td></tr>
+      <tr><td>操作</td><td>加购按钮 28px 图标按钮，点击后 400ms 飞入购物车动效</td></tr>
+    </tbody>
+  </table>
+  <h4>商品详情图区</h4>
+  <ul style="margin-left:20px;font-size:14px">
+    <li>主图 1:1 + <strong>hover 放大镜</strong>（2× 局部放大，生鲜细节如果霜/纹理的信任状）；点击进灯箱，支持左右切换与键盘 Esc 关闭。</li>
+    <li>缩略图列：主图 + 详情图 + 场景图；当前项 2px 品牌绿描边。</li>
+    <li>折扣信息以"到手价卡片"承载：淡橙底 #fef7e8 + 深橙文字 #b45309（4.7:1），替代当前白字橙底的违规组合。</li>
+  </ul>
+  <h4>数据图表（商家端）</h4>
+  <ul style="margin-left:20px;font-size:14px">
+    <li>图表色板令牌化：<code>--chart-1 #0f8a3c</code>（销售额）、<code>--chart-2 #1e40af</code>（订单数）、<code>--chart-3 #b45309</code>（预警）；历史为实线、预测为同色虚线 + 半透明置信区间带——语义不依赖图例说明。</li>
+    <li>坐标轴/网格 <code>--border-1</code>；数字标签 tabular-nums；空数据显示引导文案而非空白画布。</li>
+  </ul>
+
+  <h3>6.4 设计规范交付清单</h3>
+  <div class="grid-2">
+    <div class="card"><h4 style="margin-top:0">令牌层</h4>
+      <ul style="margin-left:18px;font-size:13px">
+        <li><code>tokens.json</code>（设计-研发单一来源）</li>
+        <li><code>styles/tokens.css</code>（L1/L2/L3 三层 CSS 变量）</li>
+        <li>对比度 CI 校验脚本（令牌变更即跑）</li>
+      </ul>
+    </div>
+    <div class="card"><h4 style="margin-top:0">组件层</h4>
+      <ul style="margin-left:18px;font-size:13px">
+        <li>商品卡 / 详情图区 / 新鲜度徽章 / 价格层级</li>
+        <li>图片编辑器与模板器组件规范（状态、空态、加载、错误）</li>
+        <li>ECharts 主题包（图表令牌化封装）</li>
+      </ul>
+    </div>
+    <div class="card"><h4 style="margin-top:0">模式层</h4>
+      <ul style="margin-left:18px;font-size:13px">
+        <li>上传 / 裁剪 / 调色 / 模板成图 / 合规预检五大流程</li>
+        <li>响应式断点与降级规则</li>
+        <li>深色模式预留（L1 色板已按明度分层，可逆映射）</li>
+      </ul>
+    </div>
+    <div class="card"><h4 style="margin-top:0">资产层</h4>
+      <ul style="margin-left:18px;font-size:13px">
+        <li>官方营销模板 6–8 套</li>
+        <li>生鲜滤镜预设 4 组（参数化）</li>
+        <li>分类图标与新鲜度徽章 SVG 集</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 07 路线图 ================= -->
+<section id="s7">
+  <div class="sec-head"><span class="no">07</span><h2>落地路线图与验收标准</h2></div>
+
+  <div class="phase">
+    <div class="ph-head"><span class="badge b-p0">P0</span><h4>治理与止血（第 1–2 周）</h4></div>
+    <ul>
+      <li>对比度修正：<code>--text-4</code> #98a19c → #5f6b64；价格红文字 #e64545 → #c62f2f；促销橙文字场景 → #b45309；主按钮白字绿 #0f8a3c → #0b7a34</li>
+      <li>令牌治理：views 硬编码 hex 全量替换为变量（227 处）；ESLint 增加 no-hardcoded-color 规则</li>
+      <li>图片上传 MVP：商品表单主图区改为上传瓷砖 + Canvas 裁剪（1:1）与压缩；emoji 兜底降级为"缺图占位图"（统一插画）</li>
+    </ul>
+    <div class="kpi">验收：WCAG AA 组合 100% 通过 · 硬编码 hex = 0 · 商家可完成首次上传</div>
+  </div>
+
+  <div class="phase">
+    <div class="ph-head"><span class="badge b-p1">P1</span><h4>工具建设（第 3–6 周）</h4></div>
+    <ul>
+      <li>图片编辑器精修：调色四滑块 + 生鲜滤镜 4 组 + 角标/文案图层 + 对比原图 + 撤销重做</li>
+      <li>合规预检五项实时打勾；多尺寸导出（主图/详情/分享）</li>
+      <li>模板器 MVP：3 类模板 × 数据绑定 × 主题色板；与编辑器同源互返</li>
+      <li>色彩语义层落地：新鲜度/品类/季节/图表令牌全量接入；详情页放大镜 + 灯箱</li>
+    </ul>
+    <div class="kpi">验收：单张主图处理 ≤90s · 模板可产出分享图 · 图表 100% 走令牌</div>
+  </div>
+
+  <div class="phase">
+    <div class="ph-head"><span class="badge b-p2">P2</span><h4>规模化与智能化（第 7–10 周）</h4></div>
+    <ul>
+      <li>批量处理（Web Worker 队列）；素材库标签与命名规范落地</li>
+      <li>AI 能力预留与试点：智能抠图 / 画质增强 / 背景替换（接口抽象，按需接入）</li>
+      <li>响应式补齐：首页 / 列表 / 详情 / 结算移动端适配；管理端收尾</li>
+      <li>深色模式技术预研；模板使用数据回流，启动模板排序优化</li>
+    </ul>
+    <div class="kpi">验收：20 张批量 ≤2min · 移动端四大主路径可用 · Lighthouse 性能 ≥90</div>
+  </div>
+
+  <div class="callout c-evidence">
+    <div class="ct">▎全局验收基线</div>
+    <p>① WCAG 2.1 AA 全组合达标；② 硬编码色值 0 处、令牌覆盖率 100%；③ 图片处理时长 ≤90s/张；④ 主图合规预检通过率 ≥95%；⑤ 核心页面移动端可完成"浏览-加购-下单"全流程；⑥ Lighthouse 性能与无障碍均分 ≥90。</p>
+  </div>
+</section>
+
+<div class="foot">
+  鲜达生鲜 · 设计系统诊断与优化方案　|　基于源码审计、24 页截图走查与 WCAG 2.1 对比度实测编制　|　2026-10-17<br>
+  本报告中的所有推荐色值均经相对亮度公式验证，满足 WCAG AA（正文 ≥4.5:1）。
+</div>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,68 @@
+{
+  "total": 12,
+  "passed": 10,
+  "failed": 2,
+  "consoleErrors": [],
+  "results": [
+    {
+      "name": "A1 加入购物车",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "name": "A2 购物车结算进入确认订单",
+      "ok": true,
+      "extra": "http://localhost:8081/order/confirm?cartItemIds=70,30,31"
+    },
+    {
+      "name": "A3 提交订单",
+      "ok": true,
+      "extra": "http://localhost:8081/order/confirm?cartItemIds=70,30,31"
+    },
+    {
+      "name": "A4 支付按钮",
+      "ok": false,
+      "extra": "未找到（可能在订单列表操作）"
+    },
+    {
+      "name": "A4 订单列表支付",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "name": "B1 商家发货",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "name": "B2 评价回复",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "name": "B3 智能定价采纳",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "name": "B4 新建采购单弹窗",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "name": "C1 商家审核通过",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "name": "C2 用户管理状态开关",
+      "ok": false,
+      "extra": "开关数=0"
+    },
+    {
+      "name": "C3 数据分析图表",
+      "ok": true,
+      "extra": ""
+    }
+  ]
+}

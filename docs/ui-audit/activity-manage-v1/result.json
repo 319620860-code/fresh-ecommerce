@@ -1,0 +1,22 @@
+{
+  "steps": [
+    "merchant-login-ok",
+    "recommendations-rendered(seckill=6,presale=3)",
+    "seckill-card-editable(price=52.43,reasons=4)",
+    "adopt-seckill(before=15,after=16,product=丹东 99 草莓 2盒装)",
+    "promotion-page-shows-adopted(1)",
+    "edit-activity-saved"
+  ],
+  "consoleErrors": [],
+  "seckillRecommendations": 6,
+  "presaleRecommendations": 3,
+  "firstSeckillSuggestedPrice": "52.43",
+  "priceInputEditable": true,
+  "firstSeckillReasons": 4,
+  "activityTableBefore": 15,
+  "activityTableAfter": 16,
+  "adoptIncreasedList": true,
+  "promotionPageShowsAdopted": true,
+  "editSaved": true,
+  "consoleErrorCount": 0
+}

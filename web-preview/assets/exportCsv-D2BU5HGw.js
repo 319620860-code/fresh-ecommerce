@@ -1,0 +1,3 @@
+function a(e){return e==null?'""':`"${String(e).replace(/"/g,'""')}"`}function s(e,t){const n=typeof t.prop=="function"?t.prop(e):e[t.prop];return t.format?t.format(n,e):n}function l(){const e=new Date,t=n=>String(n).padStart(2,"0");return`${e.getFullYear()}${t(e.getMonth()+1)}${t(e.getDate())}_${t(e.getHours())}${t(e.getMinutes())}`}function m(e,t,n){if(!n||n.length===0)throw new Error("没有可导出的数据");const p=t.map(o=>a(o.label)).join(","),i=n.map(o=>t.map(f=>a(s(o,f))).join(",")).join(`\r
+`),u="\uFEFF"+p+`\r
+`+i,d=new Blob([u],{type:"text/csv;charset=utf-8;"}),c=URL.createObjectURL(d),r=document.createElement("a");return r.href=c,r.download=`${e}_${l()}.csv`,document.body.appendChild(r),r.click(),document.body.removeChild(r),URL.revokeObjectURL(c),n.length}export{m as e};

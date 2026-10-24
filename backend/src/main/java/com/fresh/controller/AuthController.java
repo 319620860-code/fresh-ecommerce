@@ -1,0 +1,498 @@
+package com.fresh.controller;
+
+import com.fresh.common.Result;
+import com.fresh.common.UserContext;
+import com.fresh.entity.User;
+import com.fresh.service.UserService;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import lombok.Data;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * 认证接口：注册 / 登录 / 当前登录用户信息。
+ */
+@RestController
+@RequestMapping("/api/auth")
+public class AuthController {
+
+    @Autowired
+    private UserService userService;
+
+    @Autowired
+    private com.fresh.service.SmsService smsService;
+
+    @Autowired
+    private com.fresh.common.TokenBlacklist tokenBlacklist;
+
+    @Autowired
+    private com.fresh.service.CaptchaService captchaService;
+
+    @Autowired
+    private com.fresh.common.SmsRateLimiter smsRateLimiter;
+
+    /** 短信通道：mock=演示模式（回显验证码、放宽频控/图形码）；其它=真实短信（强制加固） */
+    @Value("${sms.provider:mock}")
+    private String smsProvider;
+
+    /** 密码登录连续失败计数（P1-3）：达到阈值后要求图形验证码，登录成功即清零 */
+    private static final ConcurrentHashMap<String, Integer> LOGIN_FAIL_COUNT = new ConcurrentHashMap<>();
+    private static final int LOGIN_CAPTCHA_THRESHOLD = 3;
+
+    /** 注册 */
+    /** 注册（支持消费者 / 商家入驻；商家入驻自动创建待审核店铺档案） */
+    @PostMapping("/register")
+    public Result<Long> register(@RequestBody @Valid RegisterForm form) {
+        Long userId = userService.register(
+                form.getUsername(), form.getPassword(), form.getNickname(), form.getPhone(),
+                form.getRole(), form.getShopName());
+        return Result.success(userId);
+    }
+
+    /** 登录：返回 JWT + 脱敏后的用户信息 */
+    @PostMapping("/login")
+    public Result<Map<String, Object>> login(@RequestBody @Valid LoginForm form) {
+        boolean mock = "mock".equals(smsProvider);
+        String un = form.getUsername() == null ? "" : form.getUsername();
+        // P1-3：连续失败达到阈值后要求图形验证码（防撞库）；成功即清零。仅真实短信模式强制。
+        if (!mock) {
+            Integer fails = LOGIN_FAIL_COUNT.get(un);
+            if (fails != null && fails >= LOGIN_CAPTCHA_THRESHOLD) {
+                if (!captchaService.verify(form.getCaptchaKey(), form.getCaptchaCode())) {
+                    throw new com.fresh.common.BizException("图形验证码错误，请重新输入");
+                }
+            }
+        }
+        String token;
+        try {
+            token = userService.login(form.getUsername(), form.getPassword());
+        } catch (RuntimeException e) {
+            if (!mock) {
+                LOGIN_FAIL_COUNT.merge(un, 1, Integer::sum);
+            }
+            throw e;
+        }
+        LOGIN_FAIL_COUNT.remove(un);
+        User user = userService.getByUsername(form.getUsername());
+        Map<String, Object> data = new HashMap<>();
+        data.put("token", token);
+        data.put("user", toVO(user));
+        return Result.success(data);
+    }
+
+    /** 当前登录用户信息（需 JWT） */
+    @GetMapping("/profile")
+    public Result<Map<String, Object>> profile() {
+        Long userId = UserContext.getUserId();
+        if (userId == null) {
+            throw new com.fresh.common.BizException("未登录");
+        }
+        User user = userService.getById(userId);
+        if (user == null) {
+            throw new com.fresh.common.BizException("用户不存在");
+        }
+        return Result.success(toVO(user));
+    }
+
+    /** 登出：吊销当前账号全部在飞令牌（主动下线，应对盗号场景；JWT 无状态，靠黑名单实现即时失效） */
+    @PostMapping("/logout")
+    public Result<Void> logout() {
+        Long userId = UserContext.getUserId();
+        if (userId == null) {
+            throw new com.fresh.common.BizException("未登录");
+        }
+        tokenBlacklist.revokeUser(userId);
+        return Result.success(null);
+    }
+
+    /** 脱敏：密码等敏感字段绝不下发前端 */
+    private Map<String, Object> toVO(User user) {
+        Map<String, Object> vo = new HashMap<>();
+        vo.put("id", user.getId());
+        vo.put("username", user.getUsername());
+        vo.put("nickname", user.getNickname());
+        vo.put("phone", user.getPhone());
+        vo.put("email", user.getEmail());
+        vo.put("avatar", user.getAvatar());
+        vo.put("role", user.getRole());
+        return vo;
+    }
+
+    /** 手机号脱敏：138****0001，避免演示接口直接回显明文手机号 */
+    private String maskPhone(String phone) {
+        if (phone == null || phone.length() != 11) {
+            return phone;
+        }
+        return phone.substring(0, 3) + "****" + phone.substring(7);
+    }
+
+    // ---------- 短信验证码 ----------
+
+    /** 发送验证码（演示模式直接返回验证码，生产只发短信） */
+    @PostMapping("/sms/send")
+    public Result<Map<String, Object>> smsSend(@RequestBody @Valid SmsSendForm form) {
+        // 找回密码场景强绑定：若传入 userId，则验证码发往该账号「绑定手机号」，而非调用方随意填写的手机号，
+        // 杜绝攻击者「用自己的手机号接收验证码、却重置他人账号」的越权路径（见 BUG-01 后续建议）。
+        String phone = form.getPhone();
+        if ("RESET".equals(form.getScene()) && form.getUserId() != null) {
+            User u = userService.getById(form.getUserId());
+            if (u == null) {
+                throw new com.fresh.common.BizException("账号不存在");
+            }
+            phone = u.getPhone();
+        }
+        // RESET 场景在发码时即校验已注册，避免用户走完验证码流程后才在提交步报「未注册」
+        if ("RESET".equals(form.getScene()) && userService.listByPhone(phone).isEmpty()) {
+            throw new com.fresh.common.BizException("该手机号未注册");
+        }
+        boolean mock = "mock".equals(smsProvider);
+
+        // ---------- 生产加固（仅真实短信模式生效；演示模式放宽以保持联调/测试顺畅） ----------
+        if (!mock) {
+            // P1-3 图形验证码：公共场景（未登录可达的登录/找回）强制，防机器批量撞库与短信轰炸。
+            // 登录态的 CHANGE / BIND 由 JWT 兜底，不强依赖图形码。
+            if ("LOGIN".equals(form.getScene()) || "RESET".equals(form.getScene())) {
+                if (!captchaService.verify(form.getCaptchaKey(), form.getCaptchaCode())) {
+                    throw new com.fresh.common.BizException("图形验证码错误，请重新输入");
+                }
+            }
+            // P1-1 发送频控：同一手机号窗口限流 + 每日上限，防短信轰炸 / 烧短信费。
+            String reject = smsRateLimiter.tryAcquire(phone);
+            if (reject != null) {
+                throw new com.fresh.common.BizException(reject);
+            }
+        }
+
+        String code = smsService.send(phone, form.getScene());
+        Map<String, Object> data = new HashMap<>();
+        data.put("mock", mock);
+        data.put("expireSeconds", 300);
+        data.put("phone", maskPhone(phone)); // 仅回显脱敏手机号，便于演示确认
+        // P0-1：仅演示模式回显明文验证码；真实短信模式下验证码只经短信下发，绝不出现在响应体，
+        // 否则攻击者可直接从响应读取 OTP 重置他人密码（账户接管）。
+        if (mock) {
+            data.put("code", code);
+        }
+        return Result.success(data);
+    }
+
+    /** 验证码登录：单账号直接登录；多账号同号时返回候选列表 */
+    @PostMapping("/sms/login")
+    public Result<Map<String, Object>> smsLogin(@RequestBody @Valid SmsLoginForm form) {
+        if (!smsService.check(form.getPhone(), "LOGIN", form.getCode())) {
+            throw new com.fresh.common.BizException("验证码错误或已过期");
+        }
+        List<User> users = userService.listByPhone(form.getPhone());
+        if (users.isEmpty()) {
+            // 验证码登录即注册：未注册手机号校验通过后自动创建消费者账号（主流 App 通用模式）
+            String username = "sms_" + form.getPhone();
+            if (userService.getByUsername(username) != null) {
+                username = username + "_" + (System.currentTimeMillis() % 10000);
+            }
+            // 随机初始密码：该账号走验证码登录，如需账号密码可后续用「找回密码」设置
+            String initialPwd = java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+            Long newId = userService.register(username, initialPwd,
+                    "用户" + form.getPhone().substring(7), form.getPhone(), "USER", null);
+            smsService.consume(form.getPhone(), "LOGIN", form.getCode());
+            User created = userService.getById(newId);
+            Map<String, Object> auto = new HashMap<>();
+            auto.put("registered", true);
+            auto.put("generatedUsername", username);
+            auto.put("token", userService.tokenFor(created));
+            auto.put("user", toVO(created));
+            return Result.success(auto);
+        }
+        Map<String, Object> data = new HashMap<>();
+        if (users.size() == 1) {
+            smsService.consume(form.getPhone(), "LOGIN", form.getCode());
+            User u = users.get(0);
+            data.put("token", userService.tokenFor(u));
+            data.put("user", toVO(u));
+        } else {
+            data.put("needSelect", true);
+            data.put("candidates", users.stream().map(u -> {
+                Map<String, Object> c = new HashMap<>();
+                c.put("id", u.getId());
+                c.put("username", u.getUsername());
+                c.put("nickname", u.getNickname());
+                c.put("role", u.getRole());
+                return c;
+            }).toList());
+        }
+        return Result.success(data);
+    }
+
+    /** 验证码登录确认（多账号同号时选定账号） */
+    @PostMapping("/sms/login/confirm")
+    public Result<Map<String, Object>> smsLoginConfirm(@RequestBody @Valid SmsLoginConfirmForm form) {
+        if (!smsService.consume(form.getPhone(), "LOGIN", form.getCode())) {
+            throw new com.fresh.common.BizException("验证码错误或已过期");
+        }
+        User u = userService.getById(form.getUserId());
+        if (u == null || !form.getPhone().equals(u.getPhone())) {
+            throw new com.fresh.common.BizException("账号与手机号不匹配");
+        }
+        Map<String, Object> data = new HashMap<>();
+        data.put("token", userService.tokenFor(u));
+        data.put("user", toVO(u));
+        return Result.success(data);
+    }
+
+    /** 验证码找回密码：单账号直接重置；多账号同号时返回候选列表 */
+    @PostMapping("/sms/reset")
+    public Result<Map<String, Object>> smsReset(@RequestBody @Valid SmsResetForm form) {
+        if (!smsService.check(form.getPhone(), "RESET", form.getCode())) {
+            throw new com.fresh.common.BizException("验证码错误或已过期");
+        }
+        List<User> users = userService.listByPhone(form.getPhone());
+        if (users.isEmpty()) {
+            throw new com.fresh.common.BizException("该手机号未注册");
+        }
+        Map<String, Object> data = new HashMap<>();
+        if (users.size() == 1) {
+            smsService.consume(form.getPhone(), "RESET", form.getCode());
+            userService.resetPassword(users.get(0).getId(), form.getNewPassword());
+            data.put("reset", true);
+        } else {
+            data.put("needSelect", true);
+            data.put("candidates", users.stream().map(u -> {
+                Map<String, Object> c = new HashMap<>();
+                c.put("id", u.getId());
+                c.put("username", u.getUsername());
+                c.put("nickname", u.getNickname());
+                c.put("role", u.getRole());
+                return c;
+            }).toList());
+        }
+        return Result.success(data);
+    }
+
+    /** 验证码找回密码确认（多账号同号时选定账号） */
+    @PostMapping("/sms/reset/confirm")
+    public Result<Map<String, Object>> smsResetConfirm(@RequestBody @Valid SmsResetConfirmForm form) {
+        if (!smsService.consume(form.getPhone(), "RESET", form.getCode())) {
+            throw new com.fresh.common.BizException("验证码错误或已过期");
+        }
+        // 强绑定（防账号接管）：验证码只证明「手机号归属」，被重置账号必须是该验证码所发往手机号
+        // 绑定的账号，而非请求中任意传入的 userId。手机号已在演示数据中唯一化，可唯一定位账号。
+        // 即便攻击者传入 victim 的 userId，只要其手机号与验证码手机号不一致即被拒绝。
+        List<User> owners = userService.listByPhone(form.getPhone());
+        if (owners.isEmpty()) {
+            throw new com.fresh.common.BizException("账号与手机号不匹配");
+        }
+        User target = owners.size() == 1 ? owners.get(0)
+                : owners.stream().filter(u -> u.getId().equals(form.getUserId()))
+                        .findFirst().orElseThrow(() -> new com.fresh.common.BizException("账号与手机号不匹配"));
+        // 双因子：调用方同时传入 userId 时必须与手机号绑定账号一致，杜绝越权传入
+        if (form.getUserId() != null && !form.getUserId().equals(target.getId())) {
+            throw new com.fresh.common.BizException("账号与手机号不匹配");
+        }
+        userService.resetPassword(target.getId(), form.getNewPassword());
+        return Result.success(Map.of("reset", true));
+    }
+
+    /** 修改密码（登录态，验证码发到当前账号手机号） */
+    @PostMapping("/sms/change")
+    public Result<Map<String, Object>> smsChange(@RequestBody @Valid SmsChangeForm form) {
+        Long userId = UserContext.getUserId();
+        if (userId == null) {
+            throw new com.fresh.common.BizException("未登录");
+        }
+        User u = userService.getById(userId);
+        if (u == null) {
+            throw new com.fresh.common.BizException("账号不存在");
+        }
+        if (!smsService.consume(u.getPhone(), "CHANGE", form.getCode())) {
+            throw new com.fresh.common.BizException("验证码错误或已过期");
+        }
+        userService.changePassword(userId, form.getNewPassword());
+        return Result.success(Map.of("changed", true));
+    }
+
+    /** 绑定/更换手机号（登录态，验证码发到待绑定的「新手机号」，防误绑） */
+    @PostMapping("/phone/bind")
+    public Result<Map<String, Object>> bindPhone(@RequestBody @Valid PhoneBindForm form) {
+        Long userId = UserContext.getUserId();
+        if (userId == null) {
+            throw new com.fresh.common.BizException("未登录");
+        }
+        if (!smsService.consume(form.getPhone(), "BIND", form.getCode())) {
+            throw new com.fresh.common.BizException("验证码错误或已过期");
+        }
+        userService.bindPhone(userId, form.getPhone());
+        User updated = userService.getById(userId);
+        Map<String, Object> data = new HashMap<>();
+        data.put("bound", true);
+        data.put("phone", maskPhone(updated.getPhone()));
+        return Result.success(data);
+    }
+
+    /**
+     * 注销账号（P3-4，个保法「删除权」）。
+     *
+     * <p>需当前密码二次确认；有进行中订单会被拒绝。成功后手机号释放、用户名匿名化、
+     * 全部在飞令牌立即吊销——本接口返回后同一 token 无法再访问任何接口。</p>
+     */
+    @PostMapping("/deactivate")
+    public Result<Void> deactivate(@RequestBody(required = false) Map<String, String> body) {
+        Long userId = UserContext.getUserId();
+        if (userId == null) {
+            throw new com.fresh.common.BizException("未登录");
+        }
+        String password = body == null ? null : body.get("password");
+        // 凭证二选一：登录密码，或「登录密码」卡片发出的 CHANGE 短信验证码——
+        // 验证码注册账号的初始密码是随机的，若只认密码则此类账号永远无法注销（死胡同）
+        boolean smsCred = false;
+        if (password != null && !password.isEmpty()) {
+            User u = userService.getById(userId);
+            if (u != null && u.getPhone() != null && !u.getPhone().isEmpty()) {
+                smsCred = smsService.consume(u.getPhone(), "CHANGE", password);
+            }
+        }
+        if (smsCred) {
+            userService.deactivateBySms(userId);
+        } else {
+            userService.deactivate(userId, password);
+        }
+        return Result.success();
+    }
+
+    @Data
+    public static class SmsSendForm {
+        @NotBlank(message = "手机号不能为空")
+        @Pattern(regexp = "^1[3-9]\\d{9}$", message = "手机号格式不正确")
+        private String phone;
+
+        @NotBlank(message = "场景不能为空")
+        private String scene; // LOGIN / RESET / CHANGE / BIND
+
+        /** 仅 RESET 场景使用：明确要找回的账号，验证码将发往该账号绑定手机号（强绑定，防越权发码） */
+        private Long userId;
+
+        /** 图形验证码 key（来自 /auth/captcha；真实短信模式的 LOGIN/RESET 场景强制） */
+        private String captchaKey;
+
+        /** 图形验证码内容 */
+        private String captchaCode;
+    }
+
+    @Data
+    public static class SmsLoginForm {
+        @NotBlank(message = "手机号不能为空")
+        @Pattern(regexp = "^1[3-9]\\d{9}$", message = "手机号格式不正确")
+        private String phone;
+
+        @NotBlank(message = "验证码不能为空")
+        private String code;
+    }
+
+    @Data
+    public static class SmsLoginConfirmForm {
+        @NotBlank(message = "手机号不能为空")
+        private String phone;
+
+        @NotBlank(message = "验证码不能为空")
+        private String code;
+
+        @NotNull(message = "请选择账号")
+        private Long userId;
+    }
+
+    @Data
+    public static class SmsResetForm {
+        @NotBlank(message = "手机号不能为空")
+        @Pattern(regexp = "^1[3-9]\\d{9}$", message = "手机号格式不正确")
+        private String phone;
+
+        @NotBlank(message = "验证码不能为空")
+        private String code;
+
+        @NotBlank(message = "新密码不能为空")
+        @Size(min = 6, max = 20, message = "密码长度需为 6-20 个字符")
+        private String newPassword;
+    }
+
+    @Data
+    public static class SmsResetConfirmForm {
+        @NotBlank(message = "手机号不能为空")
+        private String phone;
+
+        @NotBlank(message = "验证码不能为空")
+        private String code;
+
+        /** 可选：与验证码手机号绑定账号双重校验；不传则直接以手机号绑定账号为准 */
+        private Long userId;
+
+        @NotBlank(message = "新密码不能为空")
+        @Size(min = 6, max = 20, message = "密码长度需为 6-20 个字符")
+        private String newPassword;
+    }
+
+    @Data
+    public static class PhoneBindForm {
+        @NotBlank(message = "手机号不能为空")
+        @Pattern(regexp = "^1[3-9]\\d{9}$", message = "手机号格式不正确")
+        private String phone;
+
+        @NotBlank(message = "验证码不能为空")
+        private String code;
+    }
+
+    @Data
+    public static class SmsChangeForm {
+        @NotBlank(message = "验证码不能为空")
+        private String code;
+
+        @NotBlank(message = "新密码不能为空")
+        @Size(min = 6, max = 20, message = "密码长度需为 6-20 个字符")
+        private String newPassword;
+    }
+
+    @Data
+    public static class RegisterForm {
+        @NotBlank(message = "用户名不能为空")
+        @Size(min = 4, max = 20, message = "用户名长度需为 4-20 个字符")
+        @Pattern(regexp = "^[a-zA-Z0-9_\\u4e00-\\u9fa5]+$", message = "用户名只能包含字母、数字、下划线或中文")
+        private String username;
+
+        @NotBlank(message = "密码不能为空")
+        @Size(min = 6, max = 20, message = "密码长度需为 6-20 个字符")
+        private String password;
+
+        private String nickname;
+
+        @Pattern(regexp = "^$|^1[3-9]\\d{9}$", message = "手机号格式不正确")
+        private String phone;
+
+        /** 注册身份：USER-消费者 MERCHANT-商家入驻（默认 USER） */
+        private String role;
+
+        /** 商家入驻时填写的店铺名称（role=MERCHANT 时建议填写） */
+        private String shopName;
+    }
+
+    @Data
+    public static class LoginForm {
+        @NotBlank(message = "用户名不能为空")
+        private String username;
+
+        @NotBlank(message = "密码不能为空")
+        private String password;
+
+        /** 图形验证码 key（连续失败达到阈值后强制；真实短信模式） */
+        private String captchaKey;
+
+        /** 图形验证码内容 */
+        private String captchaCode;
+    }
+}

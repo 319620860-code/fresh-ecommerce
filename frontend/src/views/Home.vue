@@ -1,0 +1,1274 @@
+<template>
+  <div class="home-page">
+    <!-- 顶部横幅 -->
+    <section class="hero fresh-gradient">
+      <!-- 品牌纹样：圆点网格 + 巨型叶形水印 + 漂浮蔬果 -->
+      <div class="hero-pattern" />
+      <svg class="hero-leaf" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+        <path
+          d="M24 11C32.5 16.5 36.5 26 33.5 33C30.5 40 17.5 40 14.5 33C11.5 26 15.5 16.5 24 11Z"
+          stroke="#fff"
+          stroke-width="1.2"
+          opacity="0.5"
+        />
+        <path d="M24 13.5V36.5" stroke="#fff" stroke-width="1.2" opacity="0.5" />
+      </svg>
+      <div class="hero-deco deco-1">🥬</div>
+      <div class="hero-deco deco-2">🍎</div>
+      <div class="hero-deco deco-3">🦐</div>
+
+      <div class="hero-inner">
+        <span class="hero-badge"><i class="hero-badge-dot" />产地直采 · 全程冷链 · 新鲜度分级</span>
+        <h1>今天想吃点<span class="hero-em">新鲜</span>的？</h1>
+        <p>时令果蔬、肉禽蛋品、海鲜水产 · 最快 30 分钟从产地到餐桌</p>
+        <div class="hero-actions" v-if="!userStore.isLoggedIn">
+          <el-button type="primary" size="large" round class="hero-cta" @click="$router.push('/login')"
+            >立即登录选购</el-button
+          >
+          <el-button size="large" round class="hero-btn-ghost" @click="$router.push('/products')"
+            >先逛逛</el-button
+          >
+        </div>
+        <div class="hero-actions" v-else>
+          <el-button type="primary" size="large" round class="hero-cta" @click="$router.push('/products')"
+            >开始购物</el-button
+          >
+          <el-button size="large" round class="hero-btn-ghost" @click="$router.push('/promotion?type=seckill')"
+            >去秒杀</el-button
+          >
+        </div>
+        <!-- 品牌数据带 -->
+        <div class="hero-stats">
+          <div class="hero-stat" v-for="s in heroStats" :key="s.label">
+            <span class="hero-stat-value">{{ s.value }}</span>
+            <span class="hero-stat-label">{{ s.label }}</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 服务保障带 -->
+    <section class="page-container">
+      <div class="service-strip custom-card card-accent-top">
+        <div class="service-item" v-for="s in services" :key="s.title">
+          <div class="service-icon" :style="{ background: s.bg }">
+            <el-icon :size="22" :color="s.color"><component :is="s.icon" /></el-icon>
+          </div>
+          <div class="service-text">
+            <strong>{{ s.title }}</strong>
+            <span>{{ s.desc }}</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 盒马式金刚区：一级分类图标宫格 -->
+    <section class="page-container" v-if="kingkong.length">
+      <div class="kingkong custom-card card-accent-top">
+        <div class="kk-item" v-for="cat in kingkong" :key="cat.id" @click="goCategory(cat)">
+          <span class="kk-icon">{{ cat.icon }}</span>
+          <span class="kk-name">{{ cat.name }}</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 盒马式限时秒杀楼层：倒计时 + 横滑卡片 -->
+    <section class="page-container" v-if="seckills.length">
+      <div class="flash custom-card">
+        <div class="flash-side" @click="$router.push('/promotion?type=seckill')">
+          <div class="flash-title">
+            <el-icon :size="20"><Timer /></el-icon>
+            <span>限时秒杀</span>
+          </div>
+          <div class="flash-count">
+            <em class="flash-count-label">{{ flashUpcoming ? '距开抢' : '距结束' }}</em>
+            <i>{{ flashCountdown.h }}</i>:<i>{{ flashCountdown.m }}</i>:<i>{{ flashCountdown.s }}</i>
+          </div>
+          <span class="flash-more">{{ flashUpcoming ? '好货即将开抢 &gt;' : '全场好货一元起 &gt;' }}</span>
+        </div>
+        <div class="flash-track">
+          <div
+            class="flash-card"
+            v-for="s in seckills"
+            :key="s.id"
+            @click="$router.push(`/product/${s.productId}`)"
+          >
+            <div class="flash-img">
+              <LazyImg :src="s.productImage" alt="" />
+              <span class="flash-badge hot" v-if="!flashUpcoming && s.progressPercent >= 60">抢手</span>
+              <span class="flash-badge soon" v-else-if="flashUpcoming">即将开始</span>
+            </div>
+            <div class="flash-price">
+              <span class="fp-now"><i>¥</i>{{ fmtPrice(s.seckillPrice) }}</span>
+              <del class="fp-old" v-if="s.originalPrice">¥{{ fmtPrice(s.originalPrice) }}</del>
+            </div>
+            <el-progress
+              :percentage="Math.min(100, s.progressPercent)"
+              :stroke-width="6"
+              :show-text="false"
+              :color="flashUpcoming ? '#e6a23c' : '#f56c6c'"
+              class="flash-progress"
+            />
+            <span class="flash-sold">{{ flashUpcoming ? '限量 ' + ((s.soldCount || 0) + (s.seckillStock || 0)) + ' 件' : '已抢 ' + s.progressPercent + '%' }}</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 登录用户欢迎卡 -->
+    <section class="page-container" v-if="userStore.isLoggedIn">
+      <el-card class="welcome-card custom-card">
+        <div class="welcome-inner">
+          <el-avatar :size="56" :src="userStore.userInfo?.avatar">
+            {{ (userStore.userInfo?.nickname || 'U').charAt(0) }}
+          </el-avatar>
+          <div class="welcome-text">
+            <h3>欢迎回来，{{ userStore.userInfo?.nickname }}</h3>
+            <p>时令好物每日上新，看看今天的新鲜货</p>
+          </div>
+          <el-button type="primary" round class="welcome-cta" @click="$router.push('/products')"
+            >去逛逛 →</el-button
+          >
+        </div>
+      </el-card>
+    </section>
+
+    <!-- 补货提醒：按 SKU 购买节奏推算「该补货了」（P1-4） -->
+    <section class="page-container repurchase" v-if="userStore.isLoggedIn && reminders.length">
+      <div class="section-head">
+        <h2 class="section-title">该补货了</h2>
+        <span class="section-sub">按你的购买节奏提醒，到期前 2 天出现</span>
+      </div>
+      <div class="rp-row">
+        <el-card v-for="r in reminders" :key="r.productId" class="rp-card custom-card" shadow="hover">
+          <div class="rp-img" @click="goProduct(r)">
+            <LazyImg :src="r.mainImage" class="prod-img" :alt="r.name" />
+          </div>
+          <div class="rp-body">
+            <div class="rp-name" @click="goProduct(r)">{{ r.name }}</div>
+            <div class="rp-meta">
+              <span>上次 {{ r.lastBuyAt }}</span>
+              <span class="rp-dot">·</span>
+              <span>{{ r.cycleDays }} 天一次</span>
+            </div>
+            <div class="rp-due" :class="{ overdue: r.overdue }">
+              {{ r.overdue ? `已到期 ${Math.abs(r.daysLeft)} 天` : r.daysLeft === 0 ? '今天该补货' : `${r.daysLeft} 天后该补货` }}
+            </div>
+            <div class="rp-actions">
+              <el-button type="primary" size="small" round @click="onRepurchase(r)">一键复购</el-button>
+              <el-button size="small" text @click="onRemind(r)">提醒我</el-button>
+            </div>
+          </div>
+        </el-card>
+      </div>
+    </section>
+
+    <!-- 智能推荐：猜你喜欢（放在首屏服务条之后，保证进站即见商品） -->
+    <section class="page-container recommend" v-if="recommends.length">
+      <div class="rec-head">
+        <div class="section-head" style="margin-bottom: 0">
+          <h2 class="section-title">猜你喜欢</h2>
+          <el-tag size="small" type="success" effect="plain">智能推荐</el-tag>
+        </div>
+        <span class="rec-sub">
+          {{ userStore.isLoggedIn ? '已结合你的购物车与历史订单偏好' : '登录后可按你的购买偏好个性化推荐' }}
+        </span>
+      </div>
+      <el-row :gutter="20">
+        <el-col :xs="12" :sm="8" :md="6" v-for="p in recommends" :key="p.id">
+          <el-card class="rec-card custom-card" shadow="hover" @click="onRecClick(p)">
+            <div class="rec-img-box">
+              <LazyImg :src="p.mainImage" class="prod-img" alt="" />
+            </div>
+            <div class="rec-body">
+              <div class="rec-name">{{ p.name }}</div>
+              <div class="rec-reason" v-if="p.recommendReason">{{ p.recommendReason }}</div>
+              <div class="rec-bottom">
+                <span class="rec-price"><i>¥</i><b>{{ fmtPrice(p.price) }}</b></span>
+                <span class="rec-add" title="立即抢购" @click.stop="onRecClick(p)">＋</span>
+              </div>
+            </div>
+          </el-card>
+        </el-col>
+      </el-row>
+    </section>
+
+    <!-- 生鲜特色功能：品牌背书放在商品之后，不占用首屏转化位 -->
+    <section class="page-container features">
+      <div class="section-head">
+        <h2 class="section-title">为什么选择鲜达</h2>
+        <span class="section-sub">生鲜电商的老大难，我们用一套体系解决</span>
+      </div>
+      <el-row :gutter="20">
+        <el-col :xs="24" :sm="12" :md="8" v-for="f in features" :key="f.title">
+          <el-card class="feature-card custom-card" shadow="hover" @click="onFeatureClick(f)">
+            <div class="feature-icon" :style="{ background: f.color }">
+              <el-icon :size="30"><component :is="f.icon" /></el-icon>
+            </div>
+            <h3>{{ f.title }}</h3>
+            <p>{{ f.desc }}</p>
+          </el-card>
+        </el-col>
+      </el-row>
+    </section>
+  </div>
+</template>
+
+<script setup>
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { Timer, Sunny, Present, Bell, Van, Medal, Apple, Refrigerator, Shop } from '@element-plus/icons-vue'
+import { useUserStore } from '@/stores/user'
+import { productRecommend, invalidateProductCache } from '@/api/product'
+import { categoryTree } from '@/api/category'
+import { seckillList } from '@/api/seckill'
+import { repurchaseReminders, pushRepurchaseReminders } from '@/api/growth'
+import { cartAdd } from '@/api/cart'
+import { ElMessage } from 'element-plus'
+import { trackExpose, trackClick, TRACK_SOURCE } from '@/utils/track'
+import LazyImg from '@/components/LazyImg.vue'
+import { FEATURE_TINT } from '@/utils/brandPalette'
+
+const router = useRouter()
+const userStore = useUserStore()
+
+// 智能推荐：登录后按用户偏好加权，匿名则按热度
+const recommends = ref([])
+
+async function loadRecommend() {
+  try {
+    const res = await productRecommend({ limit: 8 })
+    recommends.value = res.data || []
+    trackExpose(recommends.value, TRACK_SOURCE.HOME_REC)
+  } catch (e) {
+    recommends.value = []
+  }
+}
+
+function onRecClick(p) {
+  trackClick(p, TRACK_SOURCE.HOME_REC)
+  router.push(`/product/${p.id}`)
+}
+
+/* ===== 补货提醒（P1-4）：按用户购买节奏推算，仅登录后展示 ===== */
+const reminders = ref([])
+
+async function loadRepurchase() {
+  if (!userStore.isLoggedIn) {
+    reminders.value = []
+    return
+  }
+  try {
+    const res = await repurchaseReminders()
+    const list = (res.data && res.data.reminders) || []
+    reminders.value = list.slice(0, 4)
+    trackExpose(reminders.value, TRACK_SOURCE.REPURCHASE)
+  } catch (e) {
+    reminders.value = []
+  }
+}
+
+function goProduct(r) {
+  trackClick(r, TRACK_SOURCE.REPURCHASE)
+  router.push(`/product/${r.productId}`)
+}
+
+async function onRepurchase(r) {
+  trackClick(r, TRACK_SOURCE.REPURCHASE)
+  try {
+    await cartAdd({ productId: r.productId, quantity: r.suggestQty || 1 })
+    ElMessage.success(`已加入购物车：${r.name} × ${r.suggestQty || 1}`)
+  } catch (e) {
+    /* 请求层已提示 */
+  }
+}
+
+async function onRemind(r) {
+  try {
+    const res = await pushRepurchaseReminders()
+    const created = (res.data && res.data.created) || 0
+    ElMessage.success(created ? `已推送 ${created} 条补货提醒到站内信` : '补货提醒已推送过，去消息里看看')
+  } catch (e) {
+    /* 请求层已提示 */
+  }
+}
+
+/* ===== 盒马式金刚区：一级分类图标宫格，一键直达分类 ===== */
+const kingkong = ref([])
+
+async function loadKingkong() {
+  try {
+    const res = await categoryTree()
+    kingkong.value = (res.data || []).slice(0, 8)
+  } catch (e) {
+    kingkong.value = []
+  }
+}
+
+function goCategory(cat) {
+  router.push({ path: '/products', query: { categoryId: cat.id } })
+}
+
+/* ===== 盒马式限时秒杀楼层：进行中场次横滑 + 整点倒计时 ===== */
+const seckills = ref([])
+const flashRemain = ref(0)
+const flashUpcoming = ref(false)
+let flashTimer = null
+
+async function loadSeckills() {
+  try {
+    const res = await seckillList()
+    const all = res.data || []
+    const ongoing = all.filter((s) => s.activityStatus === 'ONGOING')
+    // 进行中优先；当前没有进行中场次时回退展示即将开抢（距开抢倒计时），保证楼层不空置
+    const pool = ongoing.length
+      ? ongoing
+      : all
+          .filter((s) => s.activityStatus === 'UPCOMING')
+          .sort((a, b) => (a.remainSeconds || 0) - (b.remainSeconds || 0))
+    seckills.value = pool.slice(0, 8)
+    flashUpcoming.value = !ongoing.length && !!seckills.value.length
+    const minRemain = Math.min(...pool.map((s) => s.remainSeconds || 0), Infinity)
+    flashRemain.value = Number.isFinite(minRemain) ? minRemain : 0
+  } catch (e) {
+    seckills.value = []
+    flashUpcoming.value = false
+    flashRemain.value = 0
+  }
+}
+
+const flashCountdown = computed(() => {
+  const t = Math.max(0, flashRemain.value)
+  const h = String(Math.floor(t / 3600)).padStart(2, '0')
+  const m = String(Math.floor((t % 3600) / 60)).padStart(2, '0')
+  const s = String(t % 60).padStart(2, '0')
+  return { h, m, s }
+})
+
+function fmtPrice(v) {
+  return Number(v || 0).toFixed(2).replace(/\.00$/, '')
+}
+
+onMounted(() => {
+  loadRecommend()
+  loadRepurchase()
+  loadKingkong()
+  loadSeckills()
+  flashTimer = setInterval(() => {
+    if (flashRemain.value > 0) flashRemain.value -= 1
+  }, 1000)
+})
+
+onUnmounted(() => {
+  if (flashTimer) clearInterval(flashTimer)
+})
+
+// 登录 / 退出后：失效商品短缓存（推荐结果与登录态相关）并刷新推荐 + 补货提醒
+watch(() => userStore.token, () => {
+  invalidateProductCache()
+  loadRecommend()
+  loadRepurchase()
+})
+
+// 特色卡片点击 → 秒杀直达限时促销页（进行中场次），品牌故事进品牌馆（多商家并列，谁也不偏袒），其余带筛选条件进入商品列表
+function onFeatureClick(f) {
+  if (f.route) {
+    router.push(f.route)
+  } else if (f.href) {
+    // 店铺宣传页是独立静态页（/promo/?shop=商家id，商家端「营销运营-店铺宣传页」可配置页尾进店链接与二维码），新窗口打开不打断购物动线
+    window.open(f.href, '_blank')
+  } else if (f.query && f.query.seckill) {
+    router.push('/promotion?type=seckill')
+  } else if (f.query) {
+    router.push({ path: '/products', query: f.query })
+  } else {
+    router.push('/products')
+  }
+}
+
+// Hero 数据带：平台核心卖点
+const heroStats = [
+  { value: '100+', label: '产地直采好物' },
+  { value: '30 分钟', label: '最快从产地到餐桌' },
+  { value: '3 级', label: '新鲜度透明分级' },
+  { value: '全程', label: '冷链温控可追溯' }
+]
+
+// 服务保障带（配色统一登记自 utils/brandPalette 的 FEATURE_TINT）
+const services = [
+  {
+    icon: Apple,
+    title: '产地直采',
+    desc: '清晨采摘 · 傍晚上桌',
+    bg: FEATURE_TINT.green.bg,
+    color: FEATURE_TINT.green.text
+  },
+  {
+    icon: Refrigerator,
+    title: '全程冷链',
+    desc: '温控配送 · 轨迹可查',
+    bg: FEATURE_TINT.teal.bg,
+    color: FEATURE_TINT.teal.text
+  },
+  {
+    icon: Sunny,
+    title: '新鲜度分级',
+    desc: '生鲜 / 冰鲜 / 冷冻',
+    bg: FEATURE_TINT.amber.bg,
+    color: FEATURE_TINT.amber.text
+  },
+  {
+    icon: Medal,
+    title: '品质保障',
+    desc: '资质审核 · 坏果包赔',
+    bg: FEATURE_TINT.red.bg,
+    color: FEATURE_TINT.red.text
+  }
+]
+
+const features = [
+  {
+    icon: Timer,
+    title: '秒杀预售',
+    desc: '每日限时秒杀与产地预售，产地直发锁定最低价',
+    color: FEATURE_TINT.amber.bg,
+    query: { seckill: 'true' }
+  },
+  {
+    icon: Van,
+    title: '冷链配送',
+    desc: '全程冷链温控配送，配送区域与温度轨迹实时可查',
+    color: FEATURE_TINT.teal.bg,
+    query: { coldChain: 'true' }
+  },
+  {
+    icon: Sunny,
+    title: '新鲜度分级',
+    desc: '生鲜 / 冰鲜 / 冷冻三级分类展示，保质期透明可查',
+    color: FEATURE_TINT.green.bg
+  },
+  {
+    icon: Bell,
+    title: '临期折扣提醒',
+    desc: '智能识别临期商品自动折扣提醒，减少损耗更实惠',
+    color: FEATURE_TINT.red.bg,
+    query: { discount: 'true' }
+  },
+  { icon: Medal, title: '品质保障', desc: '商家资质审核 + 冷链资质认证，售后无忧', color: FEATURE_TINT.purple.bg },
+  { icon: Present, title: '评价晒单', desc: '真实购买评价，帮你挑选更新鲜的好货', color: FEATURE_TINT.orange.bg },
+  {
+    icon: Shop,
+    title: '品牌馆',
+    desc: '每家店铺的品牌故事：产地直采到全程冷链的信任链',
+    color: FEATURE_TINT.teal.bg,
+    route: '/brand-hall'
+  }
+]
+</script>
+
+<style scoped>
+.home-page {
+  padding-bottom: 40px;
+}
+
+/* ===== Hero 横幅 ===== */
+.hero {
+  position: relative;
+  overflow: hidden;
+  color: var(--text-invert);
+  text-align: center;
+  /* 压缩首屏横幅高度：把「猜你喜欢」首行商品顶进 900px 视口，进站即见货 */
+  padding: 44px 24px 0;
+}
+
+/* 圆点网格纹样 */
+.hero-pattern {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(var(--overlay-mid) 1.2px, transparent 1.2px);
+  background-size: 26px 26px;
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.15) 70%, transparent);
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.15) 70%, transparent);
+  pointer-events: none;
+}
+
+/* 巨型叶形水印 */
+.hero-leaf {
+  position: absolute;
+  right: -40px;
+  bottom: -30px;
+  width: 300px;
+  height: 300px;
+  transform: rotate(24deg);
+  pointer-events: none;
+}
+
+.hero-inner {
+  position: relative;
+  z-index: 2;
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+.hero-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-sm);
+  letter-spacing: 2px;
+  padding: 6px 18px;
+  border-radius: 20px;
+  background: var(--overlay-mid);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  margin-bottom: 20px;
+  backdrop-filter: blur(4px);
+}
+
+.hero-badge-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent-lime);
+  box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.7);
+  animation: hero-pulse 2s infinite;
+}
+
+@keyframes hero-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.65);
+  }
+  70% {
+    box-shadow: 0 0 0 8px rgba(74, 222, 128, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(74, 222, 128, 0);
+  }
+}
+
+.hero h1 {
+  font-size: 40px;
+  font-weight: 800;
+  margin: 0 0 10px;
+  letter-spacing: 1px;
+}
+
+.hero-em {
+  color: var(--amber-tint);
+  position: relative;
+}
+
+.hero p {
+  font-size: var(--fs-md);
+  opacity: 0.92;
+  margin: 0 0 20px;
+}
+
+.hero-actions {
+  display: flex;
+  gap: 14px;
+  justify-content: center;
+}
+
+.hero-cta {
+  background: var(--bg-card);
+  color: var(--brand-green);
+  border: none;
+  font-weight: 700;
+  box-shadow: var(--shadow-md);
+}
+
+.hero-cta:hover {
+  background: var(--amber-tint);
+  color: var(--el-color-primary-dark-2);
+}
+
+.hero-btn-ghost {
+  background: var(--overlay-mid);
+  border-color: var(--overlay-strong);
+  color: var(--text-invert);
+}
+
+.hero-btn-ghost:hover {
+  background: rgba(255, 255, 255, 0.28);
+  border-color: var(--text-invert);
+  color: var(--text-invert);
+}
+
+/* Hero 数据带 */
+.hero-stats {
+  position: relative;
+  z-index: 2;
+  max-width: 760px;
+  margin: 30px auto 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-bottom: none;
+  border-radius: 16px 16px 0 0;
+  backdrop-filter: blur(6px);
+  overflow: hidden;
+}
+
+.hero-stat {
+  padding: 16px 8px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  position: relative;
+}
+
+.hero-stat + .hero-stat::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 22%;
+  height: 56%;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.hero-stat-value {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.hero-stat-label {
+  font-size: var(--fs-xs);
+  opacity: 0.78;
+  letter-spacing: 1px;
+}
+
+/* 装饰性蔬果（半透明漂浮，营造生鲜氛围） */
+.hero-deco {
+  position: absolute;
+  font-size: 90px;
+  opacity: 0.14;
+  user-select: none;
+  pointer-events: none;
+}
+.deco-1 {
+  top: -10px;
+  left: 6%;
+  transform: rotate(-18deg);
+}
+.deco-2 {
+  bottom: -20px;
+  right: 8%;
+  transform: rotate(14deg);
+  font-size: 110px;
+}
+.deco-3 {
+  top: 30%;
+  right: 18%;
+  font-size: 70px;
+  transform: rotate(10deg);
+}
+
+/* ===== 服务保障带 ===== */
+.service-strip {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding: 20px 8px;
+  margin-top: 24px;
+}
+
+.service-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 18px;
+}
+
+.service-item + .service-item {
+  border-left: 1px dashed var(--border-1);
+}
+
+.service-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.service-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.service-text strong {
+  font-size: var(--fs-base);
+  color: var(--text-1);
+}
+
+.service-text span {
+  font-size: var(--fs-xs);
+  color: var(--text-4);
+  white-space: nowrap;
+}
+
+/* ===== 盒马式金刚区 ===== */
+.kingkong {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  padding: 18px 8px 14px;
+  margin-top: 24px;
+}
+
+.kk-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  padding: 4px 0;
+  border-radius: var(--radius-sm);
+  transition: transform var(--transition-base);
+}
+
+.kk-item:hover {
+  transform: translateY(-2px);
+}
+
+.kk-item:hover .kk-icon {
+  transform: scale(1.12);
+}
+
+.kk-icon {
+  width: 52px;
+  height: 52px;
+  font-size: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-lg);
+  background: linear-gradient(160deg, var(--green-tint-soft), var(--brand-green-tint));
+  transition: transform 0.25s var(--ease-spring);
+}
+
+.kk-name {
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+
+/* ===== 盒马式限时秒杀楼层 ===== */
+.flash {
+  margin-top: 20px;
+  display: flex;
+  gap: 0;
+  overflow: hidden;
+  background: linear-gradient(135deg, #fff7f0 0%, var(--bg-card) 34%);
+}
+
+.flash-side {
+  flex: none;
+  width: 148px;
+  padding: 22px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+  border-right: 1px dashed var(--border-1);
+}
+
+.flash-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--brand-flash);
+}
+
+.flash-count {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 800;
+  color: var(--brand-flash);
+}
+
+.flash-count-label {
+  font-style: normal;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  margin-right: 2px;
+}
+
+.flash-badge.soon {
+  background: #e6a23c;
+}
+
+.flash-count i {
+  font-style: normal;
+  min-width: 26px;
+  text-align: center;
+  background: var(--brand-flash);
+  color: #fff;
+  border-radius: 6px;
+  padding: 3px 4px;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.flash-more {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.flash-side:hover .flash-more {
+  color: var(--brand-flash);
+}
+
+.flash-track {
+  flex: 1;
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+  padding: 16px;
+  scrollbar-width: none;
+}
+
+.flash-track::-webkit-scrollbar {
+  display: none;
+}
+
+.flash-card {
+  flex: none;
+  width: 132px;
+  cursor: pointer;
+}
+
+.flash-img {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(160deg, var(--green-tint-soft), var(--brand-green-tint));
+  overflow: hidden;
+  margin-bottom: 8px;
+}
+
+.flash-img img,
+.flash-img :deep(img) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.flash-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  background: var(--brand-flash);
+  color: #fff;
+  font-size: 11px;
+  padding: 1px 7px;
+  border-radius: var(--radius-full);
+}
+
+.flash-price {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.fp-now {
+  color: var(--brand-flash);
+  font-weight: 800;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.fp-now i {
+  font-style: normal;
+  font-size: 0.7em;
+}
+
+.fp-old {
+  font-size: var(--fs-xs);
+  color: var(--text-4);
+}
+
+.flash-progress {
+  margin-top: 6px;
+}
+
+.flash-sold {
+  font-size: 11px;
+  color: var(--text-4);
+}
+
+/* ===== 特色功能 ===== */
+.features {
+  margin-top: 12px;
+}
+
+.feature-card {
+  text-align: center;
+  margin-bottom: 20px;
+  padding: 24px 0 22px;
+  cursor: pointer;
+  border-radius: var(--radius-md);
+  background: linear-gradient(180deg, var(--bg-card) 0%, var(--green-tint-soft) 140%);
+  border: 1px solid var(--border-2);
+  transition:
+    transform var(--transition-base),
+    box-shadow var(--transition-base),
+    border-color var(--transition-base);
+}
+
+.feature-card:hover {
+  border-color: var(--mint-border);
+}
+
+.feature-card:hover .feature-icon {
+  transform: translateY(-4px) scale(1.06);
+}
+
+.feature-icon {
+  width: 62px;
+  height: 62px;
+  border-radius: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--brand-green);
+  margin-bottom: 14px;
+  transition: transform 0.25s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+.feature-card h3 {
+  font-size: var(--fs-md);
+  font-weight: 700;
+  margin: 0 0 8px;
+  color: var(--text-1);
+}
+
+.feature-card p {
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+  line-height: 1.6;
+  margin: 0 14px;
+}
+
+/* ===== 欢迎卡 ===== */
+.welcome-card {
+  margin-bottom: 4px;
+  margin-top: 8px;
+  background: linear-gradient(120deg, var(--brand-green-tint) 0%, var(--bg-card) 70%);
+}
+
+.welcome-inner {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.welcome-text {
+  flex: 1;
+}
+
+.welcome-text h3 {
+  font-size: var(--fs-lg);
+  margin-bottom: 4px;
+  color: var(--text-1);
+}
+
+.welcome-text p {
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+}
+
+.welcome-cta {
+  flex: none;
+}
+
+/* ===== 猜你喜欢 ===== */
+.rec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.rec-sub {
+  font-size: var(--fs-xs);
+  color: var(--text-4);
+}
+
+/* ===== 补货提醒（P1-4） ===== */
+.repurchase {
+  margin-top: 8px;
+}
+
+.rp-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.rp-card {
+  border-radius: var(--radius-md);
+}
+
+.rp-card :deep(.el-card__body) {
+  display: flex;
+  gap: 12px;
+  padding: 12px;
+  align-items: center;
+}
+
+.rp-img {
+  width: 84px;
+  height: 84px;
+  flex: 0 0 84px;
+  border-radius: var(--radius-sm);
+  background: var(--green-tint-soft);
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.rp-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.rp-name {
+  font-size: var(--fs-sm);
+  color: var(--text-1);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.rp-meta {
+  margin-top: 4px;
+  font-size: var(--fs-xs);
+  color: var(--text-4);
+}
+
+.rp-dot {
+  margin: 0 4px;
+}
+
+.rp-due {
+  margin-top: 4px;
+  font-size: var(--fs-xs);
+  color: var(--brand-green);
+}
+
+.rp-due.overdue {
+  color: var(--danger);
+}
+
+.rp-actions {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+@media (max-width: 640px) {
+  .rp-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+.rec-card {
+  margin-bottom: 20px;
+  margin-top: 16px;
+  cursor: pointer;
+  text-align: center;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+}
+
+.rec-img {
+  font-size: 44px;
+  line-height: 1.4;
+}
+
+/* 图片区：统一方形浅底，抠图商品不裁切、背景不打架 */
+.rec-card .rec-img-box {
+  aspect-ratio: 4 / 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(160deg, var(--green-tint-soft), var(--brand-green-tint));
+  overflow: hidden;
+}
+
+.rec-card .prod-img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  transition: transform 0.35s var(--ease-spring);
+}
+
+.rec-card:hover .prod-img {
+  transform: scale(1.05);
+}
+
+.rec-body {
+  padding: 10px 12px 12px;
+  text-align: left;
+}
+
+.rec-name {
+  font-size: var(--fs-base);
+  color: var(--text-1);
+  margin: 0 0 8px;
+  height: 40px;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  text-align: left;
+  line-height: 1.45;
+}
+
+.rec-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.rec-price {
+  color: var(--brand-price);
+  font-weight: 700;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: baseline;
+}
+
+.rec-price i {
+  font-style: normal;
+  font-size: 0.66em;
+  margin-right: 1px;
+}
+
+.rec-price b {
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.5px;
+}
+
+/* 盒马式加购圆钮 */
+.rec-add {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--brand-green);
+  color: #fff;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: var(--shadow-brand);
+  transition: transform 0.2s var(--ease-spring);
+}
+
+.rec-card:hover .rec-add {
+  transform: scale(1.12);
+}
+
+.rec-reason {
+  display: inline-block;
+  margin: 0 0 8px;
+  max-width: 100%;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--brand-accent-text);
+  background: var(--amber-tint-soft);
+  border: 1px solid var(--accent-border-warm);
+  border-radius: var(--radius-full);
+  padding: 1px 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 768px) {
+  .kingkong {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px 0;
+    padding: 14px 4px 10px;
+  }
+  .kk-icon {
+    width: 46px;
+    height: 46px;
+    font-size: 26px;
+    border-radius: var(--radius-lg);
+  }
+  .flash {
+    flex-direction: column;
+  }
+  .flash-side {
+    width: auto;
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 16px;
+    border-right: none;
+    border-bottom: 1px dashed var(--border-1);
+  }
+  .flash-title {
+    font-size: var(--fs-lg);
+  }
+  .hero h1 {
+    font-size: 32px;
+  }
+  .hero-stats {
+    grid-template-columns: repeat(2, 1fr);
+    margin-top: 40px;
+  }
+  .hero-stat:nth-child(3)::before,
+  .hero-stat:nth-child(4)::before {
+    display: none;
+  }
+  .service-strip {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 14px 0;
+    padding: 16px 4px;
+  }
+  .service-item {
+    padding: 0 10px;
+    gap: 10px;
+  }
+  .service-item:nth-child(3) {
+    border-left: none;
+  }
+  .service-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+  }
+  /* 小屏允许说明文字换行，避免 nowrap 撑破栅格 */
+  .service-text span {
+    white-space: normal;
+    line-height: 1.45;
+  }
+  .service-text strong {
+    font-size: var(--fs-sm);
+  }
+}
+</style>

@@ -1,0 +1,944 @@
+<template>
+  <div class="confirm-page page-container" v-loading="loading">
+    <div class="page-head"><span class="page-title">确认订单</span><span class="page-sub">核对商品与收货信息，提交后完成支付</span></div>
+
+    <!-- 收货地址 -->
+    <el-card class="section custom-card">
+      <template #header>
+        <div class="section-header">
+          <span>收货地址</span>
+          <el-button type="primary" size="small" text @click="addressDialogVisible = true"
+            >新增收货地址</el-button
+          >
+        </div>
+      </template>
+      <div v-if="addresses.length" class="address-list">
+        <div
+          v-for="addr in addresses"
+          :key="addr.id"
+          class="address-item"
+          :class="{ active: selectedAddressId === addr.id }"
+          @click="selectedAddressId = addr.id"
+        >
+          <div class="address-main">
+            <span class="receiver">{{ addr.receiver }}</span>
+            <span class="phone">{{ maskPhone(addr.phone) }}</span>
+            <el-tag v-if="addr.isDefault === 1" type="danger" size="small" round>默认</el-tag>
+            <el-tag v-if="addr.inColdZone === 1" type="primary" size="small" effect="plain" round
+              >冷链覆盖</el-tag
+            >
+            <el-tag v-else type="info" size="small" effect="plain" round>非冷链区</el-tag>
+          </div>
+          <div class="address-detail">{{ fullAddress(addr) }}</div>
+        </div>
+      </div>
+      <el-empty v-else description="还没有收货地址，请先新增" :image-size="60" />
+    </el-card>
+
+    <!-- 配送时间 -->
+    <el-card class="section custom-card">
+      <template #header><span>配送时间</span></template>
+      <div class="delivery-time">
+        <div class="dt-row">
+          <span class="dt-label">送达日期</span>
+          <el-radio-group v-model="deliveryDateType" size="small" @change="onDeliveryDateTypeChange">
+            <el-radio-button label="asap">尽快送达</el-radio-button>
+            <el-radio-button label="today">今天</el-radio-button>
+            <el-radio-button label="tomorrow">明天</el-radio-button>
+          </el-radio-group>
+        </div>
+        <div class="dt-row" v-if="deliveryDateType !== 'asap'">
+          <span class="dt-label">配送时段</span>
+          <el-select v-model="deliverySlot" placeholder="请选择配送时段" size="small" style="width: 220px">
+            <el-option v-for="s in slotOptions" :key="s" :label="s" :value="s" />
+          </el-select>
+        </div>
+        <div class="dt-tip" v-if="deliveryDateType !== 'asap'">
+          您期望 <b>{{ deliveryDateText }} {{ deliverySlot || '任意时段' }}</b> 送达
+        </div>
+        <div class="dt-eta" v-else>
+          <el-icon><Van /></el-icon>
+          <span>冷链直送 · 预计 30 分钟内送达</span>
+        </div>
+      </div>
+    </el-card>
+
+    <!-- 商品清单 -->
+    <el-card class="section custom-card">
+      <template #header><span>商品清单</span></template>
+      <div class="goods-head">
+        <span class="gh-name">商品</span>
+        <span class="goods-price">单价</span>
+        <span class="goods-qty">数量</span>
+        <span class="goods-subtotal">小计</span>
+      </div>
+      <div class="goods-list">
+        <div v-for="item in items" :key="item.key" class="goods-row">
+          <div class="goods-img" :class="imgClass(item)">
+            <LazyImg :src="item.mainImage" class="prod-img" alt="" />
+          </div>
+          <div class="goods-info">
+            <div class="goods-name">{{ item.name }}</div>
+            <div class="goods-tags">
+              <el-tag :type="freshnessType(item.freshnessLevel)" size="small" round>{{
+                freshnessText(item.freshnessLevel)
+              }}</el-tag>
+              <el-tag v-if="item.coldChainRequired === 1" type="primary" size="small" effect="plain" round
+                >冷链配送</el-tag
+              >
+              <el-tag v-if="item.discountPrice" type="danger" size="small" effect="dark" round
+                >临期折扣</el-tag
+              >
+            </div>
+          </div>
+          <div class="goods-price">¥{{ format(item.price) }}</div>
+          <div class="goods-qty">x{{ item.quantity }}</div>
+          <div class="goods-subtotal">¥{{ format(item.subtotal) }}</div>
+        </div>
+      </div>
+    </el-card>
+
+    <!-- 金额与提交 -->
+    <el-card class="section custom-card">
+      <div class="amount-panel">
+        <div class="amount-row">
+          <span>商品总额</span>
+          <span>¥{{ format(totalAmount) }}</span>
+        </div>
+
+        <!-- 会员价提示 -->
+        <div v-if="memberData && memberRateLabel" class="member-hint">
+          <span class="member-badge">{{ memberData.levelName }}</span>
+          <span>会员 {{ memberRateLabel }}，已省 <b>¥{{ format(memberDiscount) }}</b></span>
+        </div>
+
+        <!-- 优惠券选择 -->
+        <div class="promo-row">
+          <span class="promo-label">优惠券</span>
+          <el-select
+            v-model="selectedCouponIds"
+            placeholder="不使用优惠券（可叠加满减 + 折扣）"
+            size="small"
+            multiple
+            collapse-tags
+            collapse-tags-tooltip
+            clearable
+            style="width: 320px"
+            :loading="promoLoading"
+            @change="recalculate"
+          >
+            <el-option
+              v-for="c in availableCoupons"
+              :key="c.id"
+              :label="couponLabel(c)"
+              :value="c.id"
+            />
+          </el-select>
+          <span v-if="!availableCoupons.length" class="promo-empty">暂无可用券</span>
+        </div>
+
+        <!-- 积分抵扣 -->
+        <div class="promo-row" v-if="memberPoints > 0">
+          <span class="promo-label">积分抵扣</span>
+          <el-switch v-model="usePoints" size="small" @change="recalculate" />
+          <span class="promo-tip">可用 {{ memberPoints }} 积分（100 积分 = 1 元，最高抵 50%）</span>
+        </div>
+
+        <!-- 优惠明细 -->
+        <div class="amount-row discount" v-if="memberDiscount > 0">
+          <span>会员折扣</span>
+          <span class="discount-val">-¥{{ format(memberDiscount) }}</span>
+        </div>
+        <div class="amount-row discount" v-if="couponDiscount > 0">
+          <span>优惠券</span>
+          <span class="discount-val">-¥{{ format(couponDiscount) }}</span>
+        </div>
+        <div class="amount-row discount" v-if="pointsDiscount > 0">
+          <span>积分抵扣（{{ pointsUsed }} 积分）</span>
+          <span class="discount-val">-¥{{ format(pointsDiscount) }}</span>
+        </div>
+
+        <div class="amount-row">
+          <span>运费</span>
+          <span v-if="matchedZone">{{ format(freightAmount) === '0.00' ? '免运费' : '¥' + format(freightAmount) }}</span>
+          <span v-else>¥{{ format(freightAmount) }}</span>
+        </div>
+        <div v-if="belowMinOrder" class="min-order-hint">
+          该区域起送价 ¥{{ format(minOrderAmount) }}，还差 ¥{{ format(minOrderAmount - totalAmount) }}
+        </div>
+        <!-- 满额免运费凑单提示（驱动客单价与结算转化） -->
+        <div v-if="freeFreightEnabled" class="free-freight-hint" :class="{ reached: freeFreightReached }">
+          <template v-if="freeFreightReached">🎉 已享满 ¥{{ format(freeFreightThreshold) }} 免运费</template>
+          <template v-else>再买 <b>¥{{ format(freeFreightThreshold - totalAmount) }}</b> 即可免运费（满 ¥{{ format(freeFreightThreshold) }}）</template>
+        </div>
+        <!-- 配送时效预判（半小时达：门店覆盖区 + 营业时段内） -->
+        <div v-if="halfHourPreview" class="arrival-hint half-hour">
+          ⚡ 预计 30 分钟内送达（{{ arrivalPreviewTime }} 前）
+        </div>
+        <div v-else-if="matchedZone" class="arrival-hint">标准配送，下单后尽快发出</div>
+        <div class="amount-row total">
+          <span>实付款</span>
+          <span class="total-price">¥{{ format(payAmount) }}</span>
+        </div>
+      </div>
+      <div class="remark-row">
+        <el-input v-model="remark" placeholder="订单备注（选填，如：希望周末送达）" maxlength="100" />
+      </div>
+      <div class="submit-row">
+        <el-button size="large" round @click="$router.back()">返回</el-button>
+        <el-button
+          size="large"
+          round
+          class="submit-btn"
+          :loading="submitting"
+          :disabled="!canSubmit"
+          @click="onSubmit"
+          >提交订单</el-button
+        >
+      </div>
+    </el-card>
+
+    <!-- 新增地址弹窗 -->
+    <el-dialog v-model="addressDialogVisible" title="新增收货地址" width="460px">
+      <el-form ref="formRef" :model="addressForm" :rules="addressRules" label-width="90px">
+        <el-form-item label="收货人" prop="receiver">
+          <el-input v-model="addressForm.receiver" maxlength="20" />
+        </el-form-item>
+        <el-form-item label="电话" prop="phone">
+          <el-input v-model="addressForm.phone" maxlength="11" />
+        </el-form-item>
+        <el-form-item label="所在地区" required>
+          <div class="region-row">
+            <el-input v-model="addressForm.province" placeholder="省" style="flex: 1" />
+            <el-input v-model="addressForm.city" placeholder="市" style="flex: 1" />
+            <el-input v-model="addressForm.district" placeholder="区/县" style="flex: 1" />
+          </div>
+        </el-form-item>
+        <el-form-item label="详细地址" prop="detail">
+          <el-input v-model="addressForm.detail" type="textarea" :rows="2" maxlength="100" />
+        </el-form-item>
+        <el-form-item label="冷链配送">
+          <el-checkbox v-model="addressForm.inColdZone" :true-label="1" :false-label="0"
+            >该地址位于冷链配送覆盖区域</el-checkbox
+          >
+        </el-form-item>
+        <el-form-item label="默认地址">
+          <el-checkbox v-model="addressForm.isDefault" :true-label="1" :false-label="0"
+            >设为默认收货地址</el-checkbox
+          >
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="addressDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="savingAddress" @click="onSaveAddress">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 支付弹窗 -->
+    <PaymentDialog v-model="payDialogVisible" :order="createdOrder" @paid="onPaid" />
+  </div>
+</template>
+
+<script setup>
+import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import { useUserStore } from '@/stores/user'
+import { addressList, addressAdd, deliveryZoneList } from '@/api/address'
+import { cartList } from '@/api/cart'
+import { productDetail } from '@/api/product'
+import { orderCreate, configFreight } from '@/api/order'
+import { memberInfo } from '@/api/member'
+import { promotionCalculate } from '@/api/promotion'
+import PaymentDialog from '@/components/PaymentDialog.vue'
+import LazyImg from '@/components/LazyImg.vue'
+import { maskPhone } from '@/utils/phone'
+
+const route = useRoute()
+const router = useRouter()
+const userStore = useUserStore()
+
+const loading = ref(false)
+const submitting = ref(false)
+
+// 两种来源：cartItemIds（购物车结算） / productId+quantity（直接购买）
+const cartItemIds = computed(() =>
+  route.query.cartItemIds ? String(route.query.cartItemIds).split(',') : []
+)
+const directProductId = computed(() => (route.query.productId ? Number(route.query.productId) : null))
+const directQuantity = computed(() => (route.query.quantity ? Number(route.query.quantity) : 1))
+
+const addresses = ref([])
+const selectedAddressId = ref(null)
+const items = ref([])
+
+const remark = ref('')
+const totalAmount = computed(() => items.value.reduce((s, i) => s + Number(i.subtotal || 0), 0))
+
+// 配送时间选择
+const deliveryDateType = ref('asap') // asap-尽快送达 today-今天 tomorrow-明天
+const deliverySlot = ref('')
+const slotOptions = [
+  '08:00-10:00', '10:00-12:00', '12:00-14:00', '14:00-16:00',
+  '16:00-18:00', '18:00-20:00', '20:00-22:00'
+]
+function onDeliveryDateTypeChange(val) {
+  if (val === 'asap') deliverySlot.value = ''
+}
+const deliveryDate = computed(() => {
+  if (deliveryDateType.value === 'asap') return null
+  const d = new Date()
+  if (deliveryDateType.value === 'tomorrow') d.setDate(d.getDate() + 1)
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+})
+const deliveryDateText = computed(() =>
+  deliveryDateType.value === 'today' ? '今天' : deliveryDateType.value === 'tomorrow' ? '明天' : '')
+
+// 满额免运费（凑单）配置
+const freeFreightEnabled = ref(false)
+const freeFreightThreshold = ref(0)
+const freeFreightReached = computed(
+  () => freeFreightEnabled.value && totalAmount.value >= freeFreightThreshold.value
+)
+
+// 配送区域运费（按收货地址城市匹配）
+const deliveryZones = ref([])
+const selectedAddress = computed(() => addresses.value.find((a) => a.id === selectedAddressId.value) || null)
+const matchedZone = computed(() => {
+  if (!selectedAddress.value || !selectedAddress.value.city) return null
+  const city = selectedAddress.value.city
+  return (
+    deliveryZones.value.find((z) => z.city && (city.includes(z.city) || z.city.includes(city))) || null
+  )
+})
+const freightAmount = computed(() =>
+  matchedZone.value && matchedZone.value.deliveryFee != null ? Number(matchedZone.value.deliveryFee) : 0
+)
+const minOrderAmount = computed(() =>
+  matchedZone.value && matchedZone.value.minOrderAmount != null ? Number(matchedZone.value.minOrderAmount) : 0
+)
+const belowMinOrder = computed(() => minOrderAmount.value > 0 && totalAmount.value < minOrderAmount.value)
+
+// ===== 促销与会员（会员价 / 优惠券 / 积分抵扣）=====
+const memberData = ref(null)
+const promotion = ref(null)
+const selectedCouponIds = ref([])
+const usePoints = ref(false)
+const promoLoading = ref(false)
+
+const memberDiscount = computed(() => Number(promotion.value?.memberDiscount || 0))
+const couponDiscount = computed(() => Number(promotion.value?.couponDiscount || 0))
+const pointsDiscount = computed(() => Number(promotion.value?.pointsDiscount || 0))
+const pointsUsed = computed(() => Number(promotion.value?.pointsUsed || 0))
+const availableCoupons = computed(() => promotion.value?.availableCoupons || [])
+const memberPoints = computed(() => Number(memberData.value?.points || 0))
+const memberRateLabel = computed(() => {
+  const r = Number(memberData.value?.discountRate || 1)
+  if (r >= 1) return ''
+  return (r * 10).toFixed(1).replace(/\.0$/, '') + '折'
+})
+
+const payAmount = computed(() => {
+  const base = promotion.value?.payable != null ? Number(promotion.value.payable) : totalAmount.value
+  return base + freightAmount.value
+})
+const canSubmit = computed(() => selectedAddressId.value && items.value.length > 0)
+
+// 半小时达预判：收货地址在门店覆盖区（half_hour_supported）且当前处于营业时段（8:00-22:00）
+const halfHourPreview = computed(() => {
+  if (!matchedZone.value || matchedZone.value.halfHourSupported !== 1) return false
+  const h = new Date().getHours()
+  return h >= 8 && h < 22
+})
+const arrivalPreviewTime = computed(() => {
+  const t = new Date(Date.now() + 30 * 60 * 1000)
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${pad(t.getHours())}:${pad(t.getMinutes())}`
+})
+
+// 新增地址
+const addressDialogVisible = ref(false)
+const savingAddress = ref(false)
+const formRef = ref(null)
+const addressForm = reactive({
+  receiver: '',
+  phone: '',
+  province: '',
+  city: '',
+  district: '',
+  detail: '',
+  inColdZone: 0,
+  isDefault: 0
+})
+const addressRules = {
+  receiver: [{ required: true, message: '请填写收货人', trigger: 'blur' }],
+  phone: [{ required: true, message: '请填写电话', trigger: 'blur' }],
+  detail: [{ required: true, message: '请填写详细地址', trigger: 'blur' }]
+}
+
+// 支付
+const payDialogVisible = ref(false)
+const createdOrder = ref(null)
+
+async function loadAddresses() {
+  const res = await addressList()
+  addresses.value = res.data || []
+  const def = addresses.value.find((a) => a.isDefault === 1) || addresses.value[0]
+  selectedAddressId.value = def ? def.id : null
+}
+
+async function loadItems() {
+  if (directProductId.value) {
+    // 直接购买
+    const res = await productDetail(directProductId.value)
+    const p = res.data
+    items.value = [
+      {
+        key: 'direct',
+        productId: p.id,
+        name: p.name,
+        mainImage: p.mainImage,
+        price: p.price,
+        discountPrice: p.discountPrice,
+        quantity: directQuantity.value,
+        subtotal: Number(p.price) * directQuantity.value,
+        freshnessLevel: p.freshnessLevel,
+        coldChainRequired: p.coldChainRequired
+      }
+    ]
+  } else {
+    // 购物车结算：取勾选条目
+    const res = await cartList()
+    const all = res.data || []
+    items.value = all
+      .filter((i) => cartItemIds.value.includes(String(i.id)))
+      .map((i) => ({
+        key: i.id,
+        productId: i.productId,
+        name: i.name,
+        mainImage: i.mainImage,
+        price: i.price,
+        discountPrice: i.discountPrice,
+        quantity: i.quantity,
+        subtotal: i.subtotal,
+        freshnessLevel: i.freshnessLevel,
+        coldChainRequired: i.coldChainRequired
+      }))
+    if (!items.value.length) {
+      ElMessage.warning('没有待结算的商品')
+      router.replace('/cart')
+    }
+  }
+}
+
+async function loadMember() {
+  try {
+    const res = await memberInfo()
+    memberData.value = res.data
+  } catch (e) {
+    memberData.value = null
+  }
+}
+
+/** 调优惠引擎试算（会员价 + 券 + 积分），并用会员价回填清单单价，保证清单与总额一致 */
+async function recalculate() {
+  if (!items.value.length) return
+  promoLoading.value = true
+  try {
+    const res = await promotionCalculate({
+      lines: items.value.map((i) => ({ productId: i.productId, quantity: i.quantity })),
+      couponIds: selectedCouponIds.value && selectedCouponIds.value.length ? selectedCouponIds.value : undefined,
+      usePoints: usePoints.value
+    })
+    promotion.value = res.data
+    const priceMap = res.data?.perItemPrice || {}
+    items.value = items.value.map((i) => {
+      const mp = priceMap[i.productId]
+      const price = mp != null ? Number(mp) : Number(i.price)
+      return { ...i, price, subtotal: price * i.quantity }
+    })
+  } catch (e) {
+    // 券不可用等错误由拦截器提示；清空选择避免展示与实付不一致
+  } finally {
+    promoLoading.value = false
+  }
+}
+
+/** 券展示文案 */
+function couponLabel(c) {
+  if (!c) return ''
+  // 规则前置（R-05）：定向券明示仅按适用商品小计计算，避免用户误以为全单打折
+  const scopeTip = c.scope === 'PRODUCT' ? '限指定商品' : c.scope === 'CATEGORY' ? '限指定分类' : ''
+  const tip = scopeTip ? `【${scopeTip}】` : ''
+  if (c.type === 'DISCOUNT') {
+    const zhe = (Number(c.discountRate || 1) * 10).toFixed(1).replace(/\.0$/, '')
+    const cap = Number(c.discountCap || 0) > 0 ? `（最高减¥${format(c.discountCap)}）` : ''
+    return `${tip}${c.name} ${zhe}折${cap}`
+  }
+  return `${tip}${c.name}（满¥${format(c.threshold)}减¥${format(c.amount)}）`
+}
+
+async function onSubmit() {
+  if (!canSubmit.value) return
+  submitting.value = true
+  try {
+    const payload = {
+      addressId: selectedAddressId.value,
+      remark: remark.value || undefined,
+      deliveryDate: deliveryDate.value || undefined,
+      deliverySlot: deliveryDateType.value === 'asap' ? undefined : deliverySlot.value || undefined,
+      couponIds: selectedCouponIds.value && selectedCouponIds.value.length ? selectedCouponIds.value : undefined,
+      usePoints: usePoints.value
+    }
+    if (directProductId.value) {
+      payload.productId = directProductId.value
+      payload.quantity = directQuantity.value
+    } else {
+      payload.cartItemIds = items.value.map((i) => i.key)
+    }
+    const res = await orderCreate(payload)
+    createdOrder.value = res.data
+    payDialogVisible.value = true
+  } catch (e) {
+    // 库存不足 / 冷链区域拦截等错误由拦截器提示
+  } finally {
+    submitting.value = false
+  }
+}
+
+function onPaid() {
+  payDialogVisible.value = false
+  router.push('/orders')
+}
+
+async function onSaveAddress() {
+  if (!formRef.value) return
+  await formRef.value.validate()
+  savingAddress.value = true
+  try {
+    await addressAdd(addressForm)
+    ElMessage.success('地址已保存')
+    addressDialogVisible.value = false
+    await loadAddresses()
+  } finally {
+    savingAddress.value = false
+  }
+}
+
+function fullAddress(addr) {
+  return [addr.province, addr.city, addr.district, addr.detail].filter(Boolean).join(' ')
+}
+function imgClass(item) {
+  return {
+    'img-fresh': item.freshnessLevel === 'FRESH',
+    'img-cold': item.freshnessLevel === 'COLD',
+    'img-frozen': item.freshnessLevel === 'FROZEN'
+  }
+}
+function freshnessText(level) {
+  return { FRESH: '生鲜', COLD: '冰鲜', FROZEN: '冷冻' }[level] || '生鲜'
+}
+function freshnessType(level) {
+  return { FRESH: 'success', COLD: 'primary', FROZEN: 'info' }[level] || 'success'
+}
+function format(v) {
+  return v == null ? '0.00' : Number(v).toFixed(2)
+}
+
+onMounted(async () => {
+  if (!userStore.isLoggedIn) {
+    ElMessage.warning('请先登录')
+    router.push('/login')
+    return
+  }
+  loading.value = true
+  try {
+    await loadAddresses()
+    await loadItems()
+    await loadMember()
+    await recalculate()
+    // 拉取配送区域（运费/起送价展示）
+    try {
+      const zr = await deliveryZoneList()
+      deliveryZones.value = zr.data || []
+    } catch (e) {
+      deliveryZones.value = []
+    }
+    // 拉取满额免运费门槛（凑单提示）
+    try {
+      const fr = await configFreight()
+      freeFreightEnabled.value = fr.data?.enabled || false
+      freeFreightThreshold.value = Number(fr.data?.freeFreightThreshold || 0)
+    } catch (e) {
+      freeFreightEnabled.value = false
+    }
+  } finally {
+    loading.value = false
+  }
+})
+</script>
+
+<style scoped>
+.page-title {
+  font-size: var(--fs-xl);
+  margin-bottom: 16px;
+  color: var(--text-1);
+}
+
+.section {
+  margin-bottom: 16px;
+}
+.section :deep(.el-card__header) {
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+  color: var(--text-1);
+}
+.section :deep(.el-card__header) span::before {
+  content: "";
+  display: inline-block;
+  width: 4px;
+  height: 15px;
+  border-radius: 2px;
+  margin-right: 8px;
+  vertical-align: -2px;
+  background: linear-gradient(180deg, var(--green-mid), var(--brand-green-deep));
+}
+
+.section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 600;
+}
+
+.address-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 12px;
+}
+
+.address-item {
+  border: 1px solid var(--border-1);
+  border-radius: 8px;
+  padding: 12px 14px;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.address-item:hover {
+  border-color: var(--el-color-primary-light-5);
+}
+
+.address-item.active {
+  border-color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+}
+
+.address-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-base);
+}
+
+.receiver {
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.phone {
+  color: var(--text-2);
+}
+
+.address-detail {
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+  margin-top: 6px;
+}
+
+.goods-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border-1);
+}
+
+.goods-row:last-child {
+  border-bottom: none;
+}
+
+.goods-img {
+  width: 64px;
+  height: 64px;
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 5px;
+  box-shadow: inset 0 0 0 1px var(--border-2);
+}
+
+.goods-img .emoji {
+  font-size: var(--fs-3xl);
+}
+.goods-img .prod-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: inherit;
+  display: block;
+}
+
+.img-fresh {
+  background: linear-gradient(135deg, var(--tint-fresh-from), var(--tint-fresh-to));
+}
+.img-cold {
+  background: linear-gradient(135deg, var(--teal-tint-bg), var(--teal-tint));
+}
+.img-frozen {
+  background: linear-gradient(135deg, var(--tint-frozen-from), var(--tint-frozen-to));
+}
+
+.goods-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.goods-name {
+  font-size: var(--fs-base);
+  color: var(--text-1);
+}
+
+.goods-tags {
+  display: flex;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.goods-head {
+  display: flex;
+  gap: 12px;
+  padding: 0 0 8px;
+  border-bottom: 1px solid var(--border-1);
+  font-size: var(--fs-xs);
+  color: var(--text-4);
+}
+.gh-name {
+  flex: 1;
+  min-width: 0;
+}
+.goods-head .goods-subtotal {
+  color: var(--text-4);
+  font-weight: 400;
+}
+
+.dt-eta {
+  width: fit-content;
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 5px 12px;
+  border-radius: var(--radius-full);
+  font-size: var(--fs-xs);
+  color: var(--brand-green-deep);
+  background: var(--brand-green-tint);
+  border: 1px solid var(--mint-border);
+}
+
+.goods-price {
+  width: 90px;
+  text-align: right;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+}
+
+.goods-qty {
+  width: 60px;
+  text-align: center;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+}
+
+.goods-subtotal {
+  width: 100px;
+  text-align: right;
+  color: var(--brand-price);
+  font-weight: 600;
+}
+
+.amount-panel {
+  border-bottom: 1px solid var(--border-1);
+  padding-bottom: 12px;
+}
+
+.amount-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 24px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  line-height: 2.1;
+  max-width: 380px;
+  margin-left: auto;
+}
+
+.min-order-hint {
+  text-align: right;
+  font-size: var(--fs-xs);
+  color: var(--el-color-warning-dark-2);
+}
+
+.arrival-hint {
+  text-align: right;
+  font-size: var(--fs-xs);
+  color: var(--text-4);
+  margin-top: 2px;
+}
+
+.arrival-hint.half-hour {
+  color: var(--brand-green);
+  font-weight: 600;
+}
+
+.amount-row.total {
+  font-size: var(--fs-base);
+  color: var(--text-1);
+}
+
+.total-price {
+  color: var(--brand-price);
+  font-size: var(--fs-2xl);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 提交订单：暖橙渐变强引导 */
+.submit-btn {
+  background: linear-gradient(120deg, var(--brand-accent), var(--brand-accent-deep));
+  border: none;
+  color: var(--text-invert);
+  font-weight: 700;
+  padding: 0 32px;
+  box-shadow: var(--shadow-accent);
+  transition: all var(--transition-fast);
+}
+.submit-btn:hover {
+  background: linear-gradient(120deg, var(--amber-mid), var(--orange-mid));
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-accent-hover);
+}
+.submit-btn.is-disabled {
+  background: var(--border-1);
+  color: var(--border-3);
+  box-shadow: none;
+  transform: none;
+}
+
+.remark-row {
+  margin: 14px 0;
+}
+
+.submit-row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.region-row {
+  display: flex;
+  gap: 8px;
+}
+
+/* 配送时间选择 */
+.delivery-time {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.dt-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.dt-label {
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+  width: 64px;
+  flex-shrink: 0;
+}
+.dt-tip {
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+.dt-tip b {
+  color: var(--el-color-primary);
+}
+
+/* 满额免运费凑单提示 */
+.free-freight-hint {
+  text-align: right;
+  font-size: var(--fs-xs);
+  color: var(--el-color-warning-dark-2);
+  margin-top: 2px;
+}
+.free-freight-hint b {
+  color: var(--brand-price);
+}
+.free-freight-hint.reached {
+  color: var(--brand-green);
+  font-weight: 600;
+}
+
+/* 会员 / 优惠券 / 积分抵扣 */
+.member-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-xs);
+  color: var(--brand-green-deep);
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(120deg, var(--brand-green-tint), var(--brand-green-mint));
+  border: 1px solid var(--mint-border);
+}
+.member-badge {
+  background: linear-gradient(120deg, var(--brand-accent), var(--brand-accent-deep));
+  color: var(--text-invert);
+  padding: 1px 10px;
+  border-radius: 999px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+.member-hint b {
+  color: var(--brand-price);
+}
+.promo-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 10px;
+  font-size: var(--fs-sm);
+}
+.promo-label {
+  color: var(--text-3);
+  flex-shrink: 0;
+}
+.promo-tip,
+.promo-empty {
+  color: var(--text-4);
+  font-size: var(--fs-xs);
+}
+.amount-row.discount .discount-val {
+  color: var(--brand-price);
+  font-weight: 600;
+}
+</style>

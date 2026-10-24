@@ -1,0 +1,74 @@
+package com.fresh.service;
+
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.fresh.dto.BusinessOverviewVO;
+import com.fresh.dto.MerchantProductForm;
+import com.fresh.dto.OrderVO;
+import com.fresh.dto.ProductVO;
+import com.fresh.dto.ReviewAdminVO;
+import com.fresh.dto.SalesTrendVO;
+
+/**
+ * 商家管理端服务：本店商品 CRUD/上下架、本店订单、经营概览、销售趋势。
+ * 所有方法以 userId 定位商家，严格按 merchantId 隔离数据。
+ */
+public interface MerchantConsoleService {
+
+    /** 本店商品分页（可按关键词/上架状态过滤） */
+    Page<ProductVO> pageProducts(Long userId, String keyword, String status, long page, long size);
+
+    /** 新建商品（自动归属当前商家） */
+    ProductVO createProduct(Long userId, MerchantProductForm form);
+
+    /** 编辑商品（校验归属） */
+    ProductVO updateProduct(Long userId, Long productId, MerchantProductForm form);
+
+    /** 上架/下架（校验归属） */
+    void setStatus(Long userId, Long productId, Integer status);
+
+    /** 删除商品（校验归属） */
+    void removeProduct(Long userId, Long productId);
+
+    /** 本店订单分页（orderNo 用于通知定位：精确匹配单个订单） */
+    Page<OrderVO> pageOrders(Long userId, String status, String orderNo, long page, long size);
+
+    /** 本店订单详情 */
+    OrderVO orderDetail(Long userId, String orderNo);
+
+    /**
+     * 商家审核退款：解析本店 merchantId 后委托订单服务执行。
+     * approve=true 同意（原子退款）；false 驳回。订单须属于本店。
+     */
+    void auditRefund(Long userId, String orderNo, boolean approve, String remark);
+
+    /**
+     * 商家主动取消订单（P2-1 缺货关单）：
+     * 待支付直接取消（回补库存/名额）；已支付未发货取消即原路退款；已发货拒绝转退款审核。
+     */
+    void cancelOrder(Long userId, String orderNo, String reason);
+
+    /**
+     * 拣货称重录入实重（D2 规格透明）：商家在拣货环节按秤读数录入该行商品的实际重量（克）。
+     * 实重落 order_item.actual_weight，用于缺重公示与售后自动补差的比对基线。
+     * 订单须属于本店，且实重为正数。
+     */
+    void recordActualWeight(Long userId, Long orderItemId, Integer actualWeight);
+
+    /** 经营概览 */
+    BusinessOverviewVO overview(Long userId);
+
+    /** 销售趋势（最近 days 天） */
+    SalesTrendVO salesTrend(Long userId, int days);
+
+    /** 本店商品的评价分页 */
+    Page<ReviewAdminVO> pageReviews(Long userId, Integer rating, Integer hasReply, long page, long size);
+
+    /** 回复评价（校验本店商品归属） */
+    void replyReview(Long userId, Long reviewId, String content);
+
+    /** 查询半小时达设置（开关 + 营业时段） */
+    com.fresh.dto.DeliverySettingsVO deliverySettings(Long userId);
+
+    /** 更新半小时达设置 */
+    void updateDeliverySettings(Long userId, com.fresh.dto.DeliverySettingsForm form);
+}

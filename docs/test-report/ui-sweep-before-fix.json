@@ -1,0 +1,544 @@
+{
+  "base": "http://localhost:8081",
+  "pages": [
+    {
+      "role": "anonymous",
+      "name": "login",
+      "url": "/login",
+      "interactive": 3,
+      "clicked": 2,
+      "skipped": 0,
+      "failed": [],
+      "pageErrors": [],
+      "note": "空表单提示=请输入用户名 / 错误密码提示=用户名或密码错误"
+    },
+    {
+      "role": "user",
+      "name": "home",
+      "url": "/home",
+      "title": "鲜达生鲜",
+      "interactive": 12,
+      "clicked": 12,
+      "skipped": 0,
+      "failed": [],
+      "pageErrors": [],
+      "emptyPage": false
+    },
+    {
+      "role": "user",
+      "name": "products",
+      "url": "/products",
+      "title": "鲜达生鲜",
+      "interactive": 23,
+      "clicked": 21,
+      "skipped": 1,
+      "failed": [
+        {
+          "text": "下一页",
+          "reason": "点击失败: locator.click: Timeout 2500ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('b"
+        }
+      ],
+      "pageErrors": [],
+      "emptyPage": false
+    },
+    {
+      "role": "user",
+      "name": "detail",
+      "url": "/product/1",
+      "title": "鲜达生鲜",
+      "interactive": 13,
+      "clicked": 12,
+      "skipped": 1,
+      "failed": [],
+      "pageErrors": [],
+      "emptyPage": false
+    },
+    {
+      "role": "user",
+      "name": "cart",
+      "url": "/cart",
+      "title": "鲜达生鲜",
+      "interactive": 23,
+      "clicked": 16,
+      "skipped": 6,
+      "failed": [
+        {
+          "text": "选择当前行",
+          "reason": "console: cancel"
+        }
+      ],
+      "pageErrors": [
+        "console: cancel"
+      ],
+      "emptyPage": false
+    },
+    {
+      "role": "user",
+      "name": "promotion",
+      "url": "/promotion",
+      "title": "鲜达生鲜",
+      "interactive": 14,
+      "clicked": 13,
+      "skipped": 0,
+      "failed": [
+        {
+          "text": "立即预约",
+          "reason": "点击失败: locator.click: Timeout 2500ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('b"
+        }
+      ],
+      "pageErrors": [],
+      "emptyPage": false
+    },
+    {
+      "role": "user",
+      "name": "promotion-presale",
+      "url": "/promotion?type=presale",
+      "title": "鲜达生鲜",
+      "interactive": 14,
+      "clicked": 13,
+      "skipped": 0,
+      "failed": [
+        {
+          "text": "抢先看",
+          "reason": "点击失败: locator.click: Timeout 2500ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('b"
+        }
+      ],
+      "pageErrors": [],
+      "emptyPage": false
+    },
+    {
+      "role": "user",
+      "name": "profile",
+      "url": "/profile",
+      "title": "鲜达生鲜",
+      "interactive": 20,
+      "clicked": 14,
+      "skipped": 6,
+      "failed": [],
+      "pageErrors": [],
+      "emptyPage": false
+    },
+    {
+      "role": "user",
+      "name": "orders",
+      "url": "/orders",
+      "title": "鲜达生鲜",
+      "interactive": 30,
+      "clicked": 28,
+      "skipped": 2,
+      "failed": [],
+      "pageErrors": [],
+      "emptyPage": false
+    },
+    {
+      "role": "shop",
+      "name": "merchant-dashboard",
+      "url": "/merchant/dashboard",
+      "title": "鲜达生鲜",
+      "interactive": 19,
+      "clicked": 17,
+      "skipped": 2,
+      "failed": [],
+      "pageErrors": [],
+      "emptyPage": false
+    },
+    {
+      "role": "shop",
+      "name": "merchant-products",
+      "url": "/merchant/products",
+      "title": "鲜达生鲜",
+      "interactive": 50,
+      "clicked": 28,
+      "skipped": 22,
+      "failed": [],
+      "pageErrors": [],
+      "emptyPage": false
+    },
+    {
+      "role": "shop",
+      "name": "merchant-orders",
+      "url": "/merchant/orders",
+      "title": "鲜达生鲜",
+      "interactive": 33,
+      "clicked": 31,
+      "skipped": 2,
+      "failed": [],
+      "pageErrors": [],
+      "emptyPage": false
+    },
+    {
+      "role": "shop",
+      "name": "merchant-cold-chain",
+      "url": "/merchant/cold-chain",
+      "title": "鲜达生鲜",
+      "interactive": 23,
+      "clicked": 22,
+      "skipped": 1,
+      "failed": [],
+      "pageErrors": [],
+      "emptyPage": false
+    },
+    {
+      "role": "shop",
+      "name": "merchant-stock-alerts",
+      "url": "/merchant/stock-alerts",
+      "title": "鲜达生鲜",
+      "interactive": 51,
+      "clicked": 34,
+      "skipped": 7,
+      "failed": [
+        {
+          "text": "处理",
+          "reason": "console: cancel"
+        },
+        {
+          "text": "处理",
+          "reason": "console: cancel"
+        },
+        {
+          "text": "处理",
+          "reason": "console: cancel"
+        },
+        {
+          "text": "处理",
+          "reason": "console: cancel"
+        },
+        {
+          "text": "处理",
+          "reason": "console: cancel"
+        },
+        {
+          "text": "处理",
+          "reason": "console: cancel"
+        },
+        {
+          "text": "处理",
+          "reason": "console: cancel"
+        },
+        {
+          "text": "处理",
+          "reason": "console: cancel"
+        },
+        {
+          "text": "处理",
+          "reason": "console: cancel"
+        },
+        {
+          "text": "处理",
+          "reason": "console: cancel"
+        }
+      ],
+      "pageErrors": [
+        "console: cancel",
+        "console: cancel",
+        "console: cancel",
+        "console: cancel",
+        "console: cancel",
+        "console: cancel",
+        "console: cancel",
+        "console: cancel",
+        "console: cancel",
+        "console: cancel"
+      ],
+      "emptyPage": false
+    },
+    {
+      "role": "shop",
+      "name": "merchant-sales-forecast",
+      "url": "/merchant/sales-forecast",
+      "title": "鲜达生鲜",
+      "interactive": 17,
+      "clicked": 16,
+      "skipped": 1,
+      "failed": [],
+      "pageErrors": [],
+      "emptyPage": false
+    },
+    {
+      "role": "shop",
+      "name": "merchant-dynamic-pricing",
+      "url": "/merchant/dynamic-pricing",
+      "title": "鲜达生鲜",
+      "interactive": 30,
+      "clicked": 16,
+      "skipped": 2,
+      "failed": [
+        {
+          "text": "采纳",
+          "reason": "console: cancel"
+        },
+        {
+          "text": "撤销折扣",
+          "reason": "console: cancel"
+        },
+        {
+          "text": "采纳",
+          "reason": "console: cancel"
+        },
+        {
+          "text": "撤销折扣",
+          "reason": "console: cancel"
+        },
+        {
+          "text": "采纳",
+          "reason": "console: cancel"
+        },
+        {
+          "text": "采纳",
+          "reason": "console: cancel"
+        },
+        {
+          "text": "撤销折扣",
+          "reason": "console: cancel"
+        },
+        {
+          "text": "采纳",
+          "reason": "console: cancel"
+        },
+        {
+          "text": "撤销折扣",
+          "reason": "console: cancel"
+        },
+        {
+          "text": "采纳",
+          "reason": "console: cancel"
+        },
+        {
+          "text": "采纳",
+          "reason": "console: cancel"
+        },
+        {
+          "text": "撤销折扣",
+          "reason": "console: cancel"
+        }
+      ],
+      "pageErrors": [
+        "console: cancel",
+        "console: cancel",
+        "console: cancel",
+        "console: cancel",
+        "console: cancel",
+        "console: cancel",
+        "console: cancel",
+        "console: cancel",
+        "console: cancel",
+        "console: cancel",
+        "console: cancel",
+        "console: cancel"
+      ],
+      "emptyPage": false
+    },
+    {
+      "role": "shop",
+      "name": "merchant-reviews",
+      "url": "/merchant/reviews",
+      "title": "鲜达生鲜",
+      "interactive": 31,
+      "clicked": 21,
+      "skipped": 2,
+      "failed": [
+        {
+          "text": "回复",
+          "reason": "点击失败: locator.click: Timeout 2500ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('b"
+        },
+        {
+          "text": "回复",
+          "reason": "点击失败: locator.click: Timeout 2500ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('b"
+        },
+        {
+          "text": "回复",
+          "reason": "点击失败: locator.click: Timeout 2500ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('b"
+        },
+        {
+          "text": "回复",
+          "reason": "点击失败: locator.click: Timeout 2500ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('b"
+        },
+        {
+          "text": "回复",
+          "reason": "点击失败: locator.click: Timeout 2500ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('b"
+        },
+        {
+          "text": "回复",
+          "reason": "点击失败: locator.click: Timeout 2500ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('b"
+        },
+        {
+          "text": "回复",
+          "reason": "点击失败: locator.click: Timeout 2500ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('b"
+        },
+        {
+          "text": "下一页",
+          "reason": "点击失败: locator.click: Timeout 2500ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('b"
+        }
+      ],
+      "pageErrors": [],
+      "emptyPage": false
+    },
+    {
+      "role": "shop",
+      "name": "merchant-purchases",
+      "url": "/merchant/purchases",
+      "title": "鲜达生鲜",
+      "interactive": 22,
+      "clicked": 19,
+      "skipped": 3,
+      "failed": [],
+      "pageErrors": [],
+      "emptyPage": false
+    },
+    {
+      "role": "shop",
+      "name": "merchant-suppliers",
+      "url": "/merchant/suppliers",
+      "title": "鲜达生鲜",
+      "interactive": 18,
+      "clicked": 16,
+      "skipped": 2,
+      "failed": [],
+      "pageErrors": [],
+      "emptyPage": false
+    },
+    {
+      "role": "shop",
+      "name": "merchant-stock-logs",
+      "url": "/merchant/stock-logs",
+      "title": "鲜达生鲜",
+      "interactive": 20,
+      "clicked": 18,
+      "skipped": 2,
+      "failed": [],
+      "pageErrors": [],
+      "emptyPage": false
+    },
+    {
+      "role": "shop",
+      "name": "merchant-marketing",
+      "url": "/merchant/marketing-templates",
+      "title": "鲜达生鲜",
+      "interactive": 20,
+      "clicked": 18,
+      "skipped": 2,
+      "failed": [],
+      "pageErrors": [],
+      "emptyPage": false
+    },
+    {
+      "role": "admin",
+      "name": "admin-dashboard",
+      "url": "/admin/dashboard",
+      "title": "鲜达生鲜",
+      "interactive": 10,
+      "clicked": 9,
+      "skipped": 1,
+      "failed": [],
+      "pageErrors": [],
+      "emptyPage": false
+    },
+    {
+      "role": "admin",
+      "name": "admin-users",
+      "url": "/admin/users",
+      "title": "鲜达生鲜",
+      "interactive": 22,
+      "clicked": 10,
+      "skipped": 12,
+      "failed": [],
+      "pageErrors": [],
+      "emptyPage": false
+    },
+    {
+      "role": "admin",
+      "name": "admin-merchants",
+      "url": "/admin/merchants",
+      "title": "鲜达生鲜",
+      "interactive": 16,
+      "clicked": 11,
+      "skipped": 5,
+      "failed": [],
+      "pageErrors": [],
+      "emptyPage": false
+    },
+    {
+      "role": "admin",
+      "name": "admin-stock-alerts",
+      "url": "/admin/stock-alerts",
+      "title": "鲜达生鲜",
+      "interactive": 24,
+      "clicked": 12,
+      "skipped": 2,
+      "failed": [
+        {
+          "text": "处理",
+          "reason": "console: cancel"
+        },
+        {
+          "text": "处理",
+          "reason": "console: cancel"
+        },
+        {
+          "text": "处理",
+          "reason": "console: cancel"
+        },
+        {
+          "text": "处理",
+          "reason": "console: cancel"
+        },
+        {
+          "text": "处理",
+          "reason": "console: cancel"
+        },
+        {
+          "text": "处理",
+          "reason": "console: cancel"
+        },
+        {
+          "text": "处理",
+          "reason": "console: cancel"
+        },
+        {
+          "text": "处理",
+          "reason": "console: cancel"
+        },
+        {
+          "text": "处理",
+          "reason": "console: cancel"
+        },
+        {
+          "text": "处理",
+          "reason": "console: cancel"
+        }
+      ],
+      "pageErrors": [
+        "console: cancel",
+        "console: cancel",
+        "console: cancel",
+        "console: cancel",
+        "console: cancel",
+        "console: cancel",
+        "console: cancel",
+        "console: cancel",
+        "console: cancel",
+        "console: cancel"
+      ],
+      "emptyPage": false
+    },
+    {
+      "role": "admin",
+      "name": "admin-analytics",
+      "url": "/admin/analytics",
+      "title": "鲜达生鲜",
+      "interactive": 8,
+      "clicked": 7,
+      "skipped": 1,
+      "failed": [],
+      "pageErrors": [],
+      "emptyPage": false
+    }
+  ],
+  "errors": [],
+  "summary": {
+    "pages": 26,
+    "warn": 8,
+    "totalInteractive": 566,
+    "totalClicked": 436
+  }
+}

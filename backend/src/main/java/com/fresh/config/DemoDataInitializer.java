@@ -1,0 +1,1171 @@
+package com.fresh.config;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.fresh.entity.Address;
+import com.fresh.entity.Banner;
+import com.fresh.entity.CartItem;
+import com.fresh.entity.Category;
+import com.fresh.entity.CouponTemplate;
+import com.fresh.entity.DeliveryZone;
+import com.fresh.entity.DiscountReminder;
+import com.fresh.entity.MemberLevel;
+import com.fresh.entity.Merchant;
+import com.fresh.entity.Notification;
+import com.fresh.entity.PointsLedger;
+import com.fresh.entity.PresaleActivity;
+import com.fresh.entity.Product;
+import com.fresh.entity.ProductBatch;
+import com.fresh.entity.Rider;
+import com.fresh.entity.Review;
+import com.fresh.entity.SalesDaily;
+import com.fresh.entity.SeckillActivity;
+import com.fresh.entity.StockAlert;
+import com.fresh.entity.TemperatureRecord;
+import com.fresh.entity.User;
+import com.fresh.entity.UserCoupon;
+import com.fresh.mapper.AddressMapper;
+import com.fresh.mapper.BannerMapper;
+import com.fresh.mapper.CartItemMapper;
+import com.fresh.mapper.CategoryMapper;
+import com.fresh.mapper.CouponTemplateMapper;
+import com.fresh.mapper.DeliveryZoneMapper;
+import com.fresh.mapper.DiscountReminderMapper;
+import com.fresh.mapper.MemberLevelMapper;
+import com.fresh.mapper.MerchantMapper;
+import com.fresh.mapper.NotificationMapper;
+import com.fresh.mapper.PointsLedgerMapper;
+import com.fresh.mapper.PresaleActivityMapper;
+import com.fresh.mapper.PresaleOrderMapper;
+import com.fresh.mapper.ProductMapper;
+import com.fresh.mapper.ProductBatchMapper;
+import com.fresh.mapper.RiderMapper;
+import com.fresh.mapper.UserCouponMapper;
+import com.fresh.mapper.ReviewMapper;
+import com.fresh.mapper.SalesDailyMapper;
+import com.fresh.mapper.SeckillActivityMapper;
+import com.fresh.mapper.SeckillOrderMapper;
+import com.fresh.mapper.StockAlertMapper;
+import com.fresh.mapper.TemperatureRecordMapper;
+import com.fresh.mapper.UserMapper;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.stereotype.Component;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+
+/**
+ * 演示数据初始化器（幂等）：商家、分类、商品、配送区域、轮播图、临期折扣。
+ * 与 DataInitializer（用户账号）互补：仅当对应表为空时插入，重复启动不会产生脏数据。
+ */
+@Component
+public class DemoDataInitializer implements CommandLineRunner {
+
+    @Autowired
+    private UserMapper userMapper;
+    @Autowired
+    private MerchantMapper merchantMapper;
+    @Autowired
+    private CategoryMapper categoryMapper;
+    @Autowired
+    private ProductMapper productMapper;
+    @Autowired
+    private ProductBatchMapper productBatchMapper;
+    @Autowired
+    private DeliveryZoneMapper deliveryZoneMapper;
+    @Autowired
+    private BannerMapper bannerMapper;
+    @Autowired
+    private DiscountReminderMapper discountReminderMapper;
+    @Autowired
+    private AddressMapper addressMapper;
+    @Autowired
+    private CartItemMapper cartItemMapper;
+    @Autowired
+    private SeckillActivityMapper seckillActivityMapper;
+    @Autowired
+    private SeckillOrderMapper seckillOrderMapper;
+    @Autowired
+    private ReviewMapper reviewMapper;
+    @Autowired
+    private PresaleActivityMapper presaleActivityMapper;
+    @Autowired
+    private PresaleOrderMapper presaleOrderMapper;
+    @Autowired
+    private StockAlertMapper stockAlertMapper;
+    @Autowired
+    private SalesDailyMapper salesDailyMapper;
+    @Autowired
+    private TemperatureRecordMapper tempRecordMapper;
+    @Autowired
+    private RiderMapper riderMapper;
+    @Autowired
+    private MemberLevelMapper memberLevelMapper;
+    @Autowired
+    private CouponTemplateMapper couponTemplateMapper;
+    @Autowired
+    private UserCouponMapper userCouponMapper;
+    @Autowired
+    private PointsLedgerMapper pointsLedgerMapper;
+    @Autowired
+    private NotificationMapper notificationMapper;
+
+    @Override
+    public void run(String... args) {
+        Long merchantId = initMerchant();
+        Map<String, Long> categoryIds = initCategories();
+        initProducts(merchantId, categoryIds);
+        healCategoryStructure();
+        initDeliveryZones();
+        initBanners();
+        initDiscountReminder(categoryIds);
+        initAddressAndCart();
+        initSeckillActivities();
+        initPresaleActivities();
+        initReviews();
+        initStockAlerts();
+        initSalesDaily();
+        initMemberAndCoupons();
+        backfillTempZone();
+        seedInitialTemperatures();
+        backfillMerchantCoords();
+        backfillAddressCoords();
+        seedRiders();
+        refreshExpiredDemoActivities();
+    }
+
+    /**
+     * 时间敏感演示数据自愈：秒杀/预售/临期折扣若已过期，按设计窗口重新武装。
+     * 老库（很久前种的）或长时间不重启的库，不会出现「秒杀/预售全部已结束」的演示事故。
+     */
+    private void refreshExpiredDemoActivities() {
+        try {
+            LocalDateTime now = LocalDateTime.now();
+            LocalDateTime hourStart = now.withMinute(0).withSecond(0).withNano(0);
+            LocalDateTime tomorrow10 = now.plusDays(1).withHour(10).withMinute(0).withSecond(0).withNano(0);
+            LocalDateTime tomorrow14 = now.plusDays(1).withHour(14).withMinute(0).withSecond(0).withNano(0);
+            LocalDateTime dayAfter10 = now.plusDays(2).withHour(10).withMinute(0).withSecond(0).withNano(0);
+            // 秒杀：今天整点场(进行中：草莓/蓝莓/白虾) / +2小时场(即将开始：大闸蟹/鲜牛奶/土鸡蛋) / 明天10点场(早市)
+            // 昨晚22点场（菠菜/羔羊腿）故意不续期——保持「已结束」供演示结束态
+            rearmSeckill("草莓", hourStart, hourStart.plusHours(2));
+            rearmSeckill("蓝莓", hourStart, hourStart.plusHours(2));
+            rearmSeckill("白虾", hourStart, hourStart.plusHours(2));
+            rearmSeckill("大闸蟹", hourStart.plusHours(2), hourStart.plusHours(6));
+            rearmSeckill("鲜牛奶", hourStart.plusHours(2), hourStart.plusHours(6));
+            rearmSeckill("土鸡蛋", hourStart.plusHours(2), hourStart.plusHours(6));
+            rearmSeckill("苹果", tomorrow10, tomorrow10.plusHours(4));
+            rearmSeckill("香梨", tomorrow10, tomorrow10.plusHours(4));
+            rearmSeckill("虾饺", tomorrow10, tomorrow10.plusHours(4));
+            // 预售：榴莲/西红柿(预订中，窗口必须包住当前时刻) / 羔羊腿(明天14点) / 清远鸡(后天10点)
+            rearmPresale("榴莲", now.minusHours(2), now.plusDays(3), now.plusDays(3));
+            rearmPresale("西红柿", now.minusHours(2), now.plusDays(3), now.plusDays(3));
+            rearmPresale("羔羊腿", tomorrow14, tomorrow14.plusDays(5), tomorrow14.plusDays(6));
+            rearmPresale("清远鸡", dayAfter10, dayAfter10.plusDays(5), dayAfter10.plusDays(6));
+            // 临期折扣：蓝莓七折（过期则续期一天窗口）
+            Product blueberry = productMapper.selectOne(new LambdaQueryWrapper<Product>()
+                    .like(Product::getName, "蓝莓").last("limit 1"));
+            if (blueberry != null) {
+                DiscountReminder dr = discountReminderMapper.selectOne(
+                        new LambdaQueryWrapper<DiscountReminder>()
+                                .eq(DiscountReminder::getProductId, blueberry.getId())
+                                .last("limit 1"));
+                if (dr != null && dr.getEndTime() != null && dr.getEndTime().isBefore(now)) {
+                    dr.setStartTime(now.minusHours(1));
+                    dr.setEndTime(now.plusDays(2));
+                    dr.setStatus(1);
+                    discountReminderMapper.updateById(dr);
+                    System.out.println("[DemoDataInitializer] 临期折扣已续期: 蓝莓");
+                }
+            }
+        } catch (Exception e) {
+            org.slf4j.LoggerFactory.getLogger(DemoDataInitializer.class)
+                    .warn("演示活动续期失败（不影响启动）", e);
+        }
+    }
+
+    private void rearmSeckill(String keyword, LocalDateTime start, LocalDateTime end) {
+        SeckillActivity a = seckillActivityMapper.selectOne(new LambdaQueryWrapper<SeckillActivity>()
+                .like(SeckillActivity::getTitle, keyword).last("limit 1"));
+        if (a != null && a.getEndTime() != null && a.getEndTime().isBefore(LocalDateTime.now())) {
+            a.setStartTime(start);
+            a.setEndTime(end);
+            seckillActivityMapper.updateById(a);
+            System.out.println("[DemoDataInitializer] 秒杀活动已重新武装: " + a.getTitle());
+        }
+    }
+
+    private void rearmPresale(String keyword, LocalDateTime start, LocalDateTime end, LocalDateTime delivery) {
+        PresaleActivity a = presaleActivityMapper.selectOne(new LambdaQueryWrapper<PresaleActivity>()
+                .like(PresaleActivity::getTitle, keyword).last("limit 1"));
+        if (a != null && a.getEndTime() != null && a.getEndTime().isBefore(LocalDateTime.now())) {
+            a.setStartTime(start);
+            a.setEndTime(end);
+            a.setDeliveryTime(delivery);
+            presaleActivityMapper.updateById(a);
+            System.out.println("[DemoDataInitializer] 预售活动已重新武装: " + a.getTitle());
+        }
+    }
+
+    /**
+     * 温区回填（论文 4.3 多温区）：老库商品 temp_zone 为空时，按新鲜度推导补全，
+     * 保证「多温区主数据」在既有数据上也能生效。幂等：仅更新 temp_zone 为空的行。
+     */
+    private void backfillTempZone() {
+        List<Product> products = productMapper.selectList(
+                new LambdaQueryWrapper<Product>().isNull(Product::getTempZone));
+        for (Product p : products) {
+            p.setTempZone(deriveZone(p.getFreshnessLevel()));
+            productMapper.updateById(p);
+        }
+    }
+
+    /**
+     * 初始温度记录播种（模拟 IoT 探针首次采样）：仅对尚无任何温度记录的冷链商品写一条
+     * 落在温区内的采样，供「全程温控追溯」与「超温拦截」演示。幂等：已有记录则跳过，避免重启堆积。
+     */
+    private void seedInitialTemperatures() {
+        List<Product> cold = productMapper.selectList(
+                new LambdaQueryWrapper<Product>().eq(Product::getColdChainRequired, 1));
+        for (Product p : cold) {
+            Long cnt = tempRecordMapper.selectCount(new LambdaQueryWrapper<TemperatureRecord>()
+                    .eq(TemperatureRecord::getProductId, p.getId()));
+            if (cnt != null && cnt > 0) {
+                continue;
+            }
+            String zone = p.getTempZone() != null && !p.getTempZone().isBlank()
+                    ? p.getTempZone() : deriveZone(p.getFreshnessLevel());
+            double center = "FROZEN".equals(zone) ? -18.0 : 2.0;
+            TemperatureRecord rec = new TemperatureRecord();
+            rec.setProductId(p.getId());
+            rec.setMerchantId(p.getMerchantId());
+            rec.setZone(zone);
+            rec.setTemp(new BigDecimal(String.valueOf(center)));
+            rec.setSource("IOT_MOCK");
+            rec.setStatus("OK");
+            rec.setRecordedAt(LocalDateTime.now());
+            tempRecordMapper.insert(rec);
+        }
+    }
+
+    /** 由新鲜度推导存储温区（FROZEN→FROZEN，COLD→COLD，其余→NORMAL） */
+    private String deriveZone(String freshnessLevel) {
+        if ("FROZEN".equals(freshnessLevel)) {
+            return "FROZEN";
+        }
+        if ("COLD".equals(freshnessLevel)) {
+            return "COLD";
+        }
+        return "NORMAL";
+    }
+
+    /**
+     * 门店坐标回填（论文 4.4 地理围栏）：老库 merchant 坐标为空时补全成都双流坐标与配送半径。
+     * 幂等：仅更新坐标为空的行。
+     */
+    private void backfillMerchantCoords() {
+        List<Merchant> merchants = merchantMapper.selectList(
+                new LambdaQueryWrapper<Merchant>().isNull(Merchant::getLatitude));
+        for (Merchant m : merchants) {
+            m.setLatitude(new BigDecimal("30.5789"));
+            m.setLongitude(new BigDecimal("103.9476"));
+            m.setDeliveryRadiusKm(new BigDecimal("30.00"));
+            merchantMapper.updateById(m);
+        }
+    }
+
+    /**
+     * 收货地址坐标回填（论文 4.4 地理围栏）：老库地址坐标为空时按区粗略映射成都坐标。幂等。
+     */
+    private void backfillAddressCoords() {
+        List<Address> addresses = addressMapper.selectList(
+                new LambdaQueryWrapper<Address>().isNull(Address::getLatitude));
+        for (Address a : addresses) {
+            if ("双流区".equals(a.getDistrict())) {
+                a.setLatitude(new BigDecimal("30.5789"));
+                a.setLongitude(new BigDecimal("103.9476"));
+            } else {
+                a.setLatitude(new BigDecimal("30.6394"));
+                a.setLongitude(new BigDecimal("104.0633"));
+            }
+            addressMapper.updateById(a);
+        }
+    }
+
+    /**
+     * 骑手运力池播种（论文 4.4 骑手调度）：为演示商家写入 3 名带坐标的空闲骑手。
+     * 幂等：已有骑手则跳过。
+     */
+    private void seedRiders() {
+        if (riderMapper.selectCount(null) > 0) {
+            return;
+        }
+        Long merchantId = merchantMapper.selectOne(new LambdaQueryWrapper<Merchant>().last("limit 1")).getId();
+        rider("骑手小鲜", "13800000001", merchantId, "30.6000", "103.9800");
+        rider("骑手阿冷", "13800000002", merchantId, "30.6200", "104.0200");
+        rider("骑手老周", "13800000003", merchantId, "30.5700", "103.9300");
+    }
+
+    private void rider(String name, String phone, Long merchantId, String lat, String lng) {
+        Rider r = new Rider();
+        r.setMerchantId(merchantId);
+        r.setName(name);
+        r.setPhone(phone);
+        r.setLatitude(new BigDecimal(lat));
+        r.setLongitude(new BigDecimal(lng));
+        r.setStatus("IDLE");
+        riderMapper.insert(r);
+    }
+
+    /**
+     * 销量日汇总（销量预测数据源）：以商品累计销量为规模，生成最近 60 天的日销量。
+     * 含周末走高（周期 7）+ 轻微上升趋势 + 随机波动，保证预测与图表有意义。幂等：表非空则跳过。
+     */
+    private void initSalesDaily() {
+        List<Product> products = productMapper.selectList(null);
+        if (products.isEmpty()) {
+            return;
+        }
+        LocalDate today = LocalDate.now();
+        LocalDate start = today.minusDays(60);
+        // 查缺补漏：已存在的 (日期, 商品) 组合保留（含支付实时写入的真实记录），缺失的按同款模式补齐。
+        // 这样「模拟历史 → 真实增量」的衔接处不会出现量级断崖（曾导致预测 MAPE 高达 558%）。
+        java.util.Set<String> existing = new java.util.HashSet<>();
+        for (SalesDaily sd : salesDailyMapper.selectList(
+                new LambdaQueryWrapper<SalesDaily>().ge(SalesDaily::getStatDate, start))) {
+            existing.add(sd.getStatDate() + "_" + sd.getProductId());
+        }
+        Random rnd = new Random(20261014L);
+        int days = 60;
+        int total = 0;
+        for (Product p : products) {
+            int salesTotal = p.getSales() == null ? 0 : p.getSales();
+            double avg = Math.max(1.0, salesTotal / 90.0);
+            double vol = 0.16 + (p.getId() % 4) * 0.02;
+            BigDecimal price = p.getPrice() == null ? BigDecimal.ZERO : p.getPrice();
+            for (LocalDate d = start; d.isBefore(today); d = d.plusDays(1)) {
+                if (existing.contains(d + "_" + p.getId())) {
+                    continue;
+                }
+                int dow = d.getDayOfWeek().getValue();
+                double week = dow >= 6 ? 1.25 : (dow == 5 ? 1.12 : 0.95);
+                double trend = 1.0 + (days - java.time.temporal.ChronoUnit.DAYS.between(d, today)) * 0.004;
+                double noise = 1.0 + (rnd.nextDouble() - 0.5) * 2 * vol;
+                int qty = (int) Math.max(0, Math.round(avg * week * trend * noise));
+                SalesDaily sd = new SalesDaily();
+                sd.setStatDate(d);
+                sd.setProductId(p.getId());
+                sd.setMerchantId(p.getMerchantId());
+                sd.setQuantity(qty);
+                sd.setAmount(price.multiply(BigDecimal.valueOf(qty)));
+                salesDailyMapper.insert(sd);
+                total++;
+            }
+        }
+        if (total > 0) {
+            System.out.println("[DemoDataInitializer] 销量历史生成/补齐 " + total + " 条（"
+                    + products.size() + " 个商品 × 近 60 天缺口）");
+        }
+    }
+
+    /** 预售活动：榴莲/西红柿（预订中）+ 羔羊腿（明天14点）+ 清远鸡（后天10点），共 4 场 */
+    private void initPresaleActivities() {
+        if (presaleActivityMapper.selectCount(null) > 0) {
+            return;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime yesterday10 = now.minusDays(1).withHour(10).withMinute(0).withSecond(0).withNano(0);
+        LocalDateTime tomorrow14 = now.plusDays(1).withHour(14).withMinute(0).withSecond(0).withNano(0);
+        LocalDateTime dayAfter10 = now.plusDays(2).withHour(10).withMinute(0).withSecond(0).withNano(0);
+        // 昨天10点场（预订中，与「今天整点秒杀场」错开小时，避免合并成同一场）
+        presale("金枕榴莲整箱预售 · 产地直发", "榴莲", "79.90", 50, 2,
+                yesterday10, yesterday10.plusDays(3), yesterday10.plusDays(3));
+        presale("有机西红柿预售 · 沙瓤多汁2kg", "西红柿", "12.90", 60, 3,
+                yesterday10, yesterday10.plusDays(3), yesterday10.plusDays(3));
+        // 明天14点场（即将开始）
+        presale("草原羔羊腿年货预售 · 提前锁价", "羔羊腿", "148.00", 20, 3,
+                tomorrow14, tomorrow14.plusDays(5), tomorrow14.plusDays(6));
+        // 后天10点场（即将开始）
+        presale("清远鸡预售 · 现宰直发1只", "清远鸡", "49.90", 30, 2,
+                dayAfter10, dayAfter10.plusDays(5), dayAfter10.plusDays(6));
+    }
+
+    private void presale(String title, String productKeyword, String price,
+                         int stock, int limit, LocalDateTime start, LocalDateTime end, LocalDateTime delivery) {
+        Product product = productMapper.selectOne(new LambdaQueryWrapper<Product>()
+                .like(Product::getName, productKeyword)
+                .eq(Product::getStatus, 1)
+                .last("limit 1"));
+        if (product == null) {
+            return;
+        }
+        PresaleActivity activity = new PresaleActivity();
+        activity.setTitle(title);
+        activity.setProductId(product.getId());
+        activity.setPresalePrice(new BigDecimal(price));
+        activity.setPresaleStock(stock);
+        activity.setLimitPerUser(limit);
+        activity.setStartTime(start);
+        activity.setEndTime(end);
+        activity.setDeliveryTime(delivery);
+        activity.setStatus(1);
+        presaleActivityMapper.insert(activity);
+    }
+
+    /** 库存预警样本：大闸蟹低库存（5 < 阈值 10）生成一条待处理预警 */
+    private void initStockAlerts() {
+        if (stockAlertMapper.selectCount(null) > 0) {
+            return;
+        }
+        Product crab = productMapper.selectOne(new LambdaQueryWrapper<Product>()
+                .like(Product::getName, "大闸蟹")
+                .eq(Product::getStatus, 1)
+                .last("limit 1"));
+        if (crab == null) {
+            return;
+        }
+        StockAlert alert = new StockAlert();
+        alert.setProductId(crab.getId());
+        alert.setAlertThreshold(crab.getAlertThreshold() == null ? 10 : crab.getAlertThreshold());
+        alert.setCurrentStock(crab.getStock());
+        alert.setStatus("PENDING");
+        stockAlertMapper.insert(alert);
+    }
+
+    /** 秒杀活动：今天整点场（进行中）+ +2小时场（即将开始）+ 明天10点早市场 + 昨晚22点场（已结束），共 11 个活动 */
+    private void initSeckillActivities() {
+        if (seckillActivityMapper.selectCount(null) > 0) {
+            return;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime hourStart = now.withMinute(0).withSecond(0).withNano(0);
+        LocalDateTime tomorrow10 = now.plusDays(1).withHour(10).withMinute(0).withSecond(0).withNano(0);
+        LocalDateTime yesterday22 = now.minusDays(1).withHour(22).withMinute(0).withSecond(0).withNano(0);
+        // 今天当前整点场（进行中）：草莓 / 蓝莓 / 白虾
+        seckill("草莓秒杀 · 丹东99 直降 20 元", "草莓", "49.90", 100, 1,
+                hourStart, hourStart.plusHours(2));
+        seckill("蓝莓秒杀 · 云南12盒中大果", "蓝莓", "59.90", 80, 1,
+                hourStart, hourStart.plusHours(2));
+        seckill("白虾秒杀 · 厄瓜多尔40/50大规格", "白虾", "99.00", 60, 1,
+                hourStart, hourStart.plusHours(2));
+        // 今天 +2 小时场（即将开始，与进行时场首尾相接）：大闸蟹 / 鲜牛奶 / 土鸡蛋
+        seckill("大闸蟹早鸟秒杀 · 限时预约", "大闸蟹", "299.00", 100, 1,
+                hourStart.plusHours(2), hourStart.plusHours(6));
+        seckill("鲜牛奶秒杀 · 低温醇香2提", "鲜牛奶", "39.90", 100, 1,
+                hourStart.plusHours(2), hourStart.plusHours(6));
+        seckill("土鸡蛋秒杀 · 散养30枚", "土鸡蛋", "25.90", 100, 1,
+                hourStart.plusHours(2), hourStart.plusHours(6));
+        // 明天10点早市场（即将开始）：苹果 / 香梨 / 虾饺皇
+        seckill("早市秒杀 · 红富士苹果礼盒", "苹果", "29.90", 100, 1,
+                tomorrow10, tomorrow10.plusHours(4));
+        seckill("早市秒杀 · 库尔勒香梨5kg", "香梨", "19.90", 100, 1,
+                tomorrow10, tomorrow10.plusHours(4));
+        seckill("早市秒杀 · 手工虾饺皇24只", "虾饺", "29.90", 100, 1,
+                tomorrow10, tomorrow10.plusHours(4));
+        // 昨晚22点场（已结束，演示结束态；不纳入 refreshExpiredDemoActivities 续期）
+        seckill("晚间秒杀 · 有机菠菜300g", "菠菜", "6.90", 20, 1,
+                yesterday22, yesterday22.plusHours(1));
+        seckill("晚间秒杀 · 草原羔羊腿2kg", "羔羊腿", "99.00", 20, 1,
+                yesterday22, yesterday22.plusHours(1));
+    }
+
+    private void seckill(String title, String productKeyword, String price,
+                         int stock, int limit, LocalDateTime start, LocalDateTime end) {
+        Product product = productMapper.selectOne(new LambdaQueryWrapper<Product>()
+                .like(Product::getName, productKeyword)
+                .eq(Product::getStatus, 1)
+                .last("limit 1"));
+        if (product == null) {
+            return;
+        }
+        SeckillActivity activity = new SeckillActivity();
+        activity.setTitle(title);
+        activity.setProductId(product.getId());
+        activity.setSeckillPrice(new BigDecimal(price));
+        activity.setSeckillStock(stock);
+        activity.setLimitPerUser(limit);
+        activity.setStartTime(start);
+        activity.setEndTime(end);
+        activity.setStatus(1);
+        seckillActivityMapper.insert(activity);
+    }
+
+    /**
+     * 演示评价：合成少量历史评价（order_id/order_item_id 为演示值，无外键约束）。
+     * 真实评价由用户在「确认收货后」产生。
+     */
+    private void initReviews() {
+        if (reviewMapper.selectCount(null) > 0) {
+            return;
+        }
+        User demoUser = userMapper.selectOne(
+                new LambdaQueryWrapper<User>().eq(User::getUsername, "user"));
+        if (demoUser == null) {
+            return;
+        }
+        // 合成订单号用递增序号，保证 uk_order_item 不冲突；单条失败不影响其他种子
+        int seq = 1;
+        seq = review(demoUser.getId(), "苹果", 5, "苹果个头很大，脆甜多汁，包装严实没有坏果，发货也快。", 0, seq);
+        seq = review(demoUser.getId(), "苹果", 4, "第二次买了，品质稳定，就是物流稍慢一天。", 1, seq);
+        seq = review(demoUser.getId(), "草莓", 5, "冷链送到家还是冰的，草莓个头均匀，甜度很高。", 0, seq);
+        seq = review(demoUser.getId(), "白虾", 5, "虾仁很新鲜，壳薄肉厚，做了白灼虾孩子很爱吃。", 0, seq);
+        seq = review(demoUser.getId(), "土鸡蛋", 4, "蛋黄颜色确实深，拿来煎蛋很香。", 0, seq);
+        seq = review(demoUser.getId(), "榴莲", 5, "干苞黄肉，榴莲味浓郁，开了四房肉，值得。", 1, seq);
+    }
+
+    /** @return 下一个序号（失败时序号照旧推进，避免复用撞唯一键） */
+    private int review(Long userId, String productKeyword, int rating, String content, int anonymous, int seq) {
+        try {
+            Product product = productMapper.selectOne(new LambdaQueryWrapper<Product>()
+                    .like(Product::getName, productKeyword)
+                    .eq(Product::getStatus, 1)
+                    .last("limit 1"));
+            if (product == null) {
+                return seq;
+            }
+            Review review = new Review();
+            // 合成演示订单号（递增序号保证唯一，无外键约束）
+            long demoOrderId = 900000L + seq;
+            review.setOrderId(demoOrderId);
+            review.setOrderItemId(demoOrderId);
+            review.setProductId(product.getId());
+            review.setUserId(userId);
+            review.setRating(rating);
+            review.setContent(content);
+            review.setAnonymous(anonymous);
+            reviewMapper.insert(review);
+        } catch (Exception e) {
+            // 种子失败只记录，不阻断应用启动
+            org.slf4j.LoggerFactory.getLogger(DemoDataInitializer.class)
+                    .warn("演示评价种子插入失败: keyword={}, seq={}", productKeyword, seq, e);
+        }
+        return seq + 1;
+    }
+
+    /**
+     * 会员等级 / 优惠券模板 / 券包 / 积分流水 / 站内信：新库「开箱即用」的演示底座。
+     * 全部幂等（表空才插、按唯一码判重、券包已有则跳过），重复启动不产生脏数据。
+     */
+    private void initMemberAndCoupons() {
+        try {
+            // 1) 会员等级三档：普通 / 银卡 / 金卡
+            if (memberLevelMapper.selectCount(null) == 0) {
+                memberLevel(1, "普通会员", 0, "1.00", "1.00");
+                memberLevel(2, "银卡会员", 500, "0.95", "1.20");
+                memberLevel(3, "金卡会员", 2000, "0.90", "1.50");
+            }
+            // 2) 优惠券模板（按 template_code 幂等补齐）
+            couponTemplate("NEW30_10", "新人专享 满30减10", "FULL_REDUCTION", "30", "10", "1.00", "0", 1);
+            couponTemplate("FULL99_15", "满99减15 全场券", "FULL_REDUCTION", "99", "15", "1.00", "0", 2);
+            couponTemplate("FULL199_40", "满199减40 全场券", "FULL_REDUCTION", "199", "40", "1.00", "0", 1);
+            couponTemplate("DISCOUNT90", "全场9折券（无门槛）", "DISCOUNT", "0", "0", "0.90", "30", 1);
+            couponTemplate("SILVER59_12", "银卡专享 满59减12", "FULL_REDUCTION", "59", "12", "1.00", "0", 1, 2);
+            couponTemplate("GOLD29_8", "金卡专享 满29减8", "FULL_REDUCTION", "29", "8", "1.00", "0", 1, 3);
+
+            // 3) 演示账号会员态：银卡 + 200 积分 + 600 成长值（仅当尚未发过积分）
+            User demo = userMapper.selectOne(new LambdaQueryWrapper<User>()
+                    .eq(User::getUsername, "user").last("limit 1"));
+            if (demo == null) {
+                return;
+            }
+            boolean freshPoints = demo.getPoints() == null || demo.getPoints() == 0L;
+            if (freshPoints) {
+                demo.setPoints(200L);
+                demo.setGrowth(600);
+                demo.setMemberLevelId(2L);
+                userMapper.updateById(demo);
+            }
+
+            // 4) 券包：一张未使用的券都没有时，按模板发 3 张
+            Long myCoupons = userCouponMapper.selectCount(new LambdaQueryWrapper<UserCoupon>()
+                    .eq(UserCoupon::getUserId, demo.getId())
+                    .eq(UserCoupon::getStatus, "UNUSED"));
+            if (myCoupons == null || myCoupons == 0) {
+                issueCoupon(demo.getId(), "NEW30_10");
+                issueCoupon(demo.getId(), "FULL99_15");
+                issueCoupon(demo.getId(), "DISCOUNT90");
+            }
+
+            // 5) 积分流水：个人中心「积分明细」不能空白
+            Long ledgers = pointsLedgerMapper.selectCount(new LambdaQueryWrapper<PointsLedger>()
+                    .eq(PointsLedger::getUserId, demo.getId()));
+            if (ledgers == null || ledgers == 0) {
+                PointsLedger ledger = new PointsLedger();
+                ledger.setUserId(demo.getId());
+                ledger.setChangeType("EARN");
+                ledger.setPoints(demo.getPoints() == null ? 0 : demo.getPoints().intValue());
+                ledger.setBalance(ledger.getPoints());
+                ledger.setBizNo("DEMO_POINTS_" + demo.getId());
+                ledger.setRemark("演示数据：新人积分发放");
+                ledger.setCreatedAt(LocalDateTime.now().minusDays(7));
+                pointsLedgerMapper.insert(ledger);
+            }
+
+            // 6) 站内信：铃铛与消息中心有未读 / 已读样例
+            Long notes = notificationMapper.selectCount(new LambdaQueryWrapper<Notification>()
+                    .eq(Notification::getUserId, demo.getId()));
+            if (notes == null || notes == 0) {
+                notification(demo.getId(), "ORDER", "订单已发货",
+                        "您的订单已由骑手取货，冷链配送中，请注意接听电话。", 0,
+                        "DEMO_MSG_SHIP_" + demo.getId(), "/orders");
+                notification(demo.getId(), "COUPON", "优惠券到账提醒",
+                        "「满99减15 全场券」已存入您的券包，有效期内下单可直接抵扣。", 1,
+                        "DEMO_MSG_COUPON_" + demo.getId(), "/profile");
+            }
+        } catch (Exception e) {
+            // 会员/券种子失败不阻断应用启动
+            org.slf4j.LoggerFactory.getLogger(DemoDataInitializer.class)
+                    .warn("会员/优惠券演示数据初始化失败（不影响启动）", e);
+        }
+    }
+
+    private void memberLevel(int level, String name, int growthMin, String discountRate, String pointsRate) {
+        MemberLevel ml = new MemberLevel();
+        ml.setLevel(level);
+        ml.setName(name);
+        ml.setGrowthMin(growthMin);
+        ml.setDiscountRate(new BigDecimal(discountRate));
+        ml.setPointsRate(new BigDecimal(pointsRate));
+        memberLevelMapper.insert(ml);
+    }
+
+    private void couponTemplate(String code, String name, String type, String threshold, String amount,
+                                String discountRate, String discountCap, int perLimit) {
+        couponTemplate(code, name, type, threshold, amount, discountRate, discountCap, perLimit, 0);
+    }
+
+    /** memberLevelId：0-全部用户 2-银卡及以上 3-金卡及以上 */
+    private void couponTemplate(String code, String name, String type, String threshold, String amount,
+                                String discountRate, String discountCap, int perLimit, int memberLevelId) {
+        Long exists = couponTemplateMapper.selectCount(new LambdaQueryWrapper<CouponTemplate>()
+                .eq(CouponTemplate::getTemplateCode, code));
+        if (exists != null && exists > 0) {
+            return;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        CouponTemplate t = new CouponTemplate();
+        t.setTemplateCode(code);
+        t.setName(name);
+        t.setType(type);
+        t.setThreshold(new BigDecimal(threshold));
+        t.setAmount(new BigDecimal(amount));
+        t.setDiscountRate(new BigDecimal(discountRate));
+        t.setDiscountCap(new BigDecimal(discountCap));
+        t.setTotalCount(9999);
+        t.setClaimedCount(0);
+        t.setPerLimit(perLimit);
+        t.setScope("ALL");
+        t.setMemberLevelId(memberLevelId);
+        t.setStartTime(now.minusDays(1));
+        t.setEndTime(now.plusDays(30));
+        t.setValidDays(30);
+        t.setStatus(1);
+        couponTemplateMapper.insert(t);
+    }
+
+    private void issueCoupon(Long userId, String templateCode) {
+        CouponTemplate t = couponTemplateMapper.selectOne(new LambdaQueryWrapper<CouponTemplate>()
+                .eq(CouponTemplate::getTemplateCode, templateCode).last("limit 1"));
+        if (t == null) {
+            return;
+        }
+        UserCoupon uc = new UserCoupon();
+        uc.setUserId(userId);
+        uc.setTemplateId(t.getId());
+        uc.setCouponCode("DEMO" + t.getId() + "-" + userId);
+        uc.setStatus("UNUSED");
+        uc.setClaimedAt(LocalDateTime.now());
+        uc.setExpireAt(LocalDateTime.now().plusDays(t.getValidDays() == null ? 30 : t.getValidDays()));
+        userCouponMapper.insert(uc);
+    }
+
+    private void notification(Long userId, String type, String title, String content,
+                              int readFlag, String bizNo, String link) {
+        Notification n = new Notification();
+        n.setUserId(userId);
+        n.setType(type);
+        n.setTitle(title);
+        n.setContent(content);
+        n.setReadFlag(readFlag);
+        n.setBizNo(bizNo);
+        n.setLink(link);
+        n.setCreatedAt(LocalDateTime.now().minusHours(2));
+        notificationMapper.insert(n);
+    }
+
+    /** 演示消费者地址（冷链覆盖区）+ 购物车预置商品 */
+    private void initAddressAndCart() {
+        // 三个演示账号都确保有一个默认地址，避免商家/管理员秒杀预售下单被
+        // 「请先在个人中心添加收货地址」拦截（幂等：已有地址则跳过）
+        seedAddressIfAbsent("user", "演示消费者", "13800000003",
+                "四川省", "成都市", "武侯区", "天府大道北段 100 号 鲜达大厦 808 室");
+        seedAddressIfAbsent("shop", "王店长", "13800000002",
+                "四川省", "成都市", "双流区", "航空港南路 88 号 优选生鲜旗舰店");
+        seedAddressIfAbsent("admin", "平台管理员", "13800000001",
+                "四川省", "成都市", "武侯区", "天府大道北段 100 号 鲜达生鲜运营中心");
+
+        // 购物车预置商品（仅演示消费者）
+        User demoUser = userMapper.selectOne(
+                new LambdaQueryWrapper<User>().eq(User::getUsername, "user"));
+        if (demoUser == null) {
+            return;
+        }
+        if (cartItemMapper.selectCount(new LambdaQueryWrapper<CartItem>()
+                .eq(CartItem::getUserId, demoUser.getId())) == 0) {
+            addCart(demoUser.getId(), "苹果", 2);
+            addCart(demoUser.getId(), "草莓", 1);
+        }
+    }
+
+    /** 给指定用户名账号补一个冷链区默认地址（该账号无任何地址时才插入） */
+    private void seedAddressIfAbsent(String username, String receiver, String phone,
+                                     String province, String city, String district, String detail) {
+        User u = userMapper.selectOne(
+                new LambdaQueryWrapper<User>().eq(User::getUsername, username));
+        if (u == null) {
+            return;
+        }
+        if (addressMapper.selectCount(new LambdaQueryWrapper<Address>()
+                .eq(Address::getUserId, u.getId())) > 0) {
+            return;
+        }
+        Address address = new Address();
+        address.setUserId(u.getId());
+        address.setReceiver(receiver);
+        address.setPhone(phone);
+        address.setProvince(province);
+        address.setCity(city);
+        address.setDistrict(district);
+        address.setDetail(detail);
+        address.setIsDefault(1);
+        address.setInColdZone(1); // 冷链覆盖区，可下单冷链商品
+        // 收货地址坐标（论文 4.4 地理围栏/骑手调度）：按区粗略映射成都坐标
+        if ("双流区".equals(district)) {
+            address.setLatitude(new BigDecimal("30.5789"));
+            address.setLongitude(new BigDecimal("103.9476"));
+        } else {
+            address.setLatitude(new BigDecimal("30.6394"));
+            address.setLongitude(new BigDecimal("104.0633"));
+        }
+        addressMapper.insert(address);
+    }
+
+    private void addCart(Long userId, String productNameKeyword, int quantity) {
+        Product product = productMapper.selectOne(new LambdaQueryWrapper<Product>()
+                .like(Product::getName, productNameKeyword)
+                .eq(Product::getStatus, 1)
+                .last("limit 1"));
+        if (product == null) {
+            return;
+        }
+        CartItem item = new CartItem();
+        item.setUserId(userId);
+        item.setProductId(product.getId());
+        item.setQuantity(quantity);
+        item.setChecked(1);
+        cartItemMapper.insert(item);
+    }
+
+    /** 商家：把演示账号 shop 绑定为「优选生鲜旗舰店」 */
+    private Long initMerchant() {
+        if (merchantMapper.selectCount(null) > 0) {
+            return merchantMapper.selectOne(new LambdaQueryWrapper<Merchant>().last("limit 1")).getId();
+        }
+        User shopUser = userMapper.selectOne(
+                new LambdaQueryWrapper<User>().eq(User::getUsername, "shop"));
+        Merchant merchant = new Merchant();
+        merchant.setUserId(shopUser != null ? shopUser.getId() : 2L);
+        merchant.setShopName("优选生鲜旗舰店");
+        merchant.setLogo("🏪");
+        merchant.setDescription("产地直供，全程冷链，当日采当日发。");
+        merchant.setContactName("王店长");
+        merchant.setContactPhone("13800000002");
+        merchant.setAddress("四川省成都市双流区航空港南路 88 号");
+        merchant.setColdChainCertified(1);
+        merchant.setAuditStatus("APPROVED");
+        // 门店坐标 + 配送半径（论文 4.4 地理围栏/骑手调度）
+        merchant.setLatitude(new BigDecimal("30.5789"));
+        merchant.setLongitude(new BigDecimal("103.9476"));
+        merchant.setDeliveryRadiusKm(new BigDecimal("30.00"));
+        merchantMapper.insert(merchant);
+        return merchant.getId();
+    }
+
+    /**
+     * 分类结构自愈（论文 3.x 商品分类主数据）：修正演示库历史数据中的子类建模缺陷。
+     * 1) 旧库「苹果香蕉」语义过窄且混入了梨与榴莲 → 更名为「苹果梨」（苹果+梨同属仁果类，分类正确）。
+     * 2) 补建「热带水果」「鱼类」二级分类，使 时令水果 / 海鲜水产 的子类覆盖与 肉禽蛋品 一致。
+     * 3) 将误置于「苹果香蕉/苹果梨」下的榴莲类商品迁移到「热带水果」。
+     * 幂等：基于分类名判定，重复执行不会产生脏数据；全新库（已是新结构）执行后无任何改动。
+     */
+    private void healCategoryStructure() {
+        try {
+            // 1) 更名 苹果香蕉 → 苹果梨
+            Category appleBanana = categoryMapper.selectOne(new LambdaQueryWrapper<Category>()
+                    .eq(Category::getName, "苹果香蕉").last("limit 1"));
+            if (appleBanana != null) {
+                appleBanana.setName("苹果梨");
+                appleBanana.setIcon("🍐");
+                categoryMapper.updateById(appleBanana);
+                System.out.println("[DemoDataInitializer] 分类自愈：苹果香蕉 → 苹果梨");
+            }
+            // 2) 补建 热带水果 / 鱼类（若不存在）
+            Category fruitParent = categoryMapper.selectOne(new LambdaQueryWrapper<Category>()
+                    .eq(Category::getName, "时令水果").last("limit 1"));
+            Category seafoodParent = categoryMapper.selectOne(new LambdaQueryWrapper<Category>()
+                    .eq(Category::getName, "海鲜水产").last("limit 1"));
+            if (fruitParent != null) {
+                ensureChildCategory("热带水果", "🥭", fruitParent.getId());
+            }
+            if (seafoodParent != null) {
+                ensureChildCategory("鱼类", "🐟", seafoodParent.getId());
+            }
+            // 2.5) 补建 禽类 / 禽蛋（肉禽蛋品下，与 mock seed 对齐）
+            Category meatParent = categoryMapper.selectOne(new LambdaQueryWrapper<Category>()
+                    .eq(Category::getName, "肉禽蛋品").last("limit 1"));
+            if (meatParent != null) {
+                ensureChildCategory("禽类", "🐔", meatParent.getId());
+                ensureChildCategory("禽蛋", "🥚", meatParent.getId());
+                // 迁移商品：清远鸡→禽类、鸡蛋→禽蛋（老库直接挂父类的商品归位）
+                Category poultry = categoryMapper.selectOne(new LambdaQueryWrapper<Category>()
+                        .eq(Category::getName, "禽类").last("limit 1"));
+                Category eggs = categoryMapper.selectOne(new LambdaQueryWrapper<Category>()
+                        .eq(Category::getName, "禽蛋").last("limit 1"));
+                if (poultry != null) {
+                    List<Product> chickens = productMapper.selectList(new LambdaQueryWrapper<Product>()
+                            .like(Product::getName, "清远鸡").ne(Product::getCategoryId, poultry.getId()));
+                    for (Product p : chickens) {
+                        p.setCategoryId(poultry.getId());
+                        productMapper.updateById(p);
+                    }
+                    if (!chickens.isEmpty()) {
+                        System.out.println("[DemoDataInitializer] 分类自愈：迁移 " + chickens.size()
+                                + " 个清远鸡类商品到 禽类");
+                    }
+                }
+                if (eggs != null) {
+                    List<Product> eggProducts = productMapper.selectList(new LambdaQueryWrapper<Product>()
+                            .like(Product::getName, "鸡蛋").ne(Product::getCategoryId, eggs.getId()));
+                    for (Product p : eggProducts) {
+                        p.setCategoryId(eggs.getId());
+                        productMapper.updateById(p);
+                    }
+                    if (!eggProducts.isEmpty()) {
+                        System.out.println("[DemoDataInitializer] 分类自愈：迁移 " + eggProducts.size()
+                                + " 个鸡蛋类商品到 禽蛋");
+                    }
+                }
+            }
+            // 3) 迁移榴莲类商品 → 热带水果
+            Category tropical = categoryMapper.selectOne(new LambdaQueryWrapper<Category>()
+                    .eq(Category::getName, "热带水果").last("limit 1"));
+            if (tropical != null) {
+                List<Product> durians = productMapper.selectList(new LambdaQueryWrapper<Product>()
+                        .like(Product::getName, "榴莲").ne(Product::getCategoryId, tropical.getId()));
+                for (Product p : durians) {
+                    p.setCategoryId(tropical.getId());
+                    productMapper.updateById(p);
+                }
+                if (!durians.isEmpty()) {
+                    System.out.println("[DemoDataInitializer] 分类自愈：迁移 " + durians.size()
+                            + " 个榴莲类商品到 热带水果");
+                }
+            }
+        } catch (Exception e) {
+            org.slf4j.LoggerFactory.getLogger(DemoDataInitializer.class)
+                    .warn("分类结构自愈失败（不影响启动）", e);
+        }
+    }
+
+    /** 确保某父类下存在指定名称的二级分类（不存在才插入，幂等） */
+    private void ensureChildCategory(String name, String icon, Long parentId) {
+        Long cnt = categoryMapper.selectCount(
+                new LambdaQueryWrapper<Category>().eq(Category::getName, name));
+        if (cnt != null && cnt > 0) {
+            return;
+        }
+        Category c = new Category();
+        c.setName(name);
+        c.setIcon(icon);
+        c.setParentId(parentId);
+        c.setSort(99);
+        categoryMapper.insert(c);
+        System.out.println("[DemoDataInitializer] 分类自愈：补建二级分类 " + name);
+    }
+
+    /** 分类：6 个一级 + 8 个二级 */
+    private Map<String, Long> initCategories() {
+        Map<String, Long> ids = new HashMap<>();
+        if (categoryMapper.selectCount(null) > 0) {
+            categoryMapper.selectList(null).forEach(c -> ids.put(c.getName(), c.getId()));
+            return ids;
+        }
+        String[][] parents = {
+                {"时令水果", "🍎"}, {"肉禽蛋品", "🥩"}, {"海鲜水产", "🦐"},
+                {"冷冻面点", "🥟"}, {"蔬菜豆制品", "🥬"}, {"乳品烘焙", "🥛"}
+        };
+        int sort = 1;
+        for (String[] p : parents) {
+            Category c = new Category();
+            c.setName(p[0]);
+            c.setIcon(p[1]);
+            c.setParentId(0L);
+            c.setSort(sort++);
+            categoryMapper.insert(c);
+            ids.put(p[0], c.getId());
+        }
+        String[][] children = {
+                {"苹果梨", "🍐", "时令水果"},
+                {"浆果类", "🫐", "时令水果"},
+                {"热带水果", "🥭", "时令水果"},
+                {"牛排羊肉", "🥩", "肉禽蛋品"},
+                {"禽类", "🐔", "肉禽蛋品"},
+                {"禽蛋", "🥚", "肉禽蛋品"},
+                {"虾蟹贝类", "🦐", "海鲜水产"},
+                {"鱼类", "🐟", "海鲜水产"}
+        };
+        for (String[] ch : children) {
+            Category c = new Category();
+            c.setName(ch[0]);
+            c.setIcon(ch[1]);
+            c.setParentId(ids.get(ch[2]));
+            c.setSort(sort++);
+            categoryMapper.insert(c);
+            ids.put(ch[0], c.getId());
+        }
+        return ids;
+    }
+
+    /** 商品：14 个，覆盖 FRESH/COLD/FROZEN 三级新鲜度与冷链/非冷链 */
+    private void initProducts(Long merchantId, Map<String, Long> cat) {
+        migrateLegacyEmojiImages();
+        if (productMapper.selectCount(null) > 0) {
+            return;
+        }
+        LocalDate today = LocalDate.now();
+        insert(merchantId, cat.get("苹果梨"), "山东烟台红富士苹果 5kg 礼盒装",
+                "脆甜多汁 · 霜降后采摘 · 果园直发", "/products/apple-matte.png", "39.90", "59.90",
+                200, "箱", "山东烟台", 30, today.minusDays(3), today.plusDays(27),
+                "FRESH", 0, 1520, "果径 80mm+，泡沫网格包装，坏果包赔。");
+        insert(merchantId, cat.get("热带水果"), "泰国金枕榴莲 1个（约3-4斤）",
+                "干苞黄肉 · 奶香浓郁 · 顺丰包邮", "/products/durian-matte.png", "89.90", "109.90",
+                56, "个", "泰国东部", 7, today.minusDays(1), today.plusDays(6),
+                "FRESH", 0, 320, "生熟可控，到货偏生可常温放置 1-2 天。");
+        insert(merchantId, cat.get("浆果类"), "丹东 99 草莓 2盒装",
+                "空中草莓 · 甜度 12+ · 当日采当日发", "/products/strawberry.jpg", "69.90", "99.90",
+                80, "组", "辽宁丹东", 5, today.minusDays(1), today.plusDays(4),
+                "FRESH", 1, 890, "冷链配送，收到后请冷藏并尽快食用。");
+        insert(merchantId, cat.get("浆果类"), "云南蓝莓 12盒（中大果）",
+                "高原蓝莓 · 果粉厚 · 脆甜", "/products/blueberry.jpg", "79.90", "99.90",
+                40, "组", "云南澄江", 5, today.minusDays(1), today.plusDays(4),
+                "FRESH", 1, 210, "冷链配送。临期特惠进行中，详见商品页。");
+        insert(merchantId, cat.get("苹果梨"), "新疆库尔勒香梨 5kg",
+                "皮薄汁多 · 库尔勒核心产区", "/products/pear.jpg", "29.90", "39.90",
+                150, "箱", "新疆库尔勒", 45, today.minusDays(5), today.plusDays(40),
+                "FRESH", 0, 760, "自然成熟，常温储存即可。");
+        insert(merchantId, cat.get("牛排羊肉"), "内蒙古草原羔羊腿 2kg",
+                "草饲羔羊 · 原切不拼接 · 冷库直发", "/products/lamb.jpg", "168.00", "199.00",
+                30, "件", "内蒙古锡林郭勒", 365, today.minusDays(10), today.plusDays(355),
+                "FROZEN", 1, 96, "冷冻发货，解冻后请勿二次冷冻。");
+        insert(merchantId, cat.get("禽蛋"), "散养土鸡蛋 30枚",
+                "林下散养 · 小个头 · 蛋黄橙红", "/products/egg.jpg", "35.80", "42.80",
+                300, "盒", "湖北黄冈", 30, today.minusDays(2), today.plusDays(28),
+                "FRESH", 0, 2300, "泡沫蛋托包装，运输破损包赔。");
+        insert(merchantId, cat.get("禽类"), "清远鸡 1只（约2.2斤）",
+                "冰鲜三黄鸡 · 宰杀净膛 · 冷链", "/products/chicken.jpg", "68.00", "78.00",
+                60, "只", "广东清远", 7, today, today.plusDays(7),
+                "COLD", 1, 450, "0-4℃ 冰鲜运输，适合白切/煲汤。");
+        insert(merchantId, cat.get("虾蟹贝类"), "厄瓜多尔冻白虾 2kg（40/50规格）",
+                "单冻南美白虾 · 壳薄肉厚 · 活虾速冻", "/products/shrimp.jpg", "139.00", "169.00",
+                45, "箱", "厄瓜多尔", 365, today.minusDays(30), today.plusDays(335),
+                "FROZEN", 1, 610, "冷链运输，化冻后请勿复冻。");
+        insert(merchantId, cat.get("虾蟹贝类"), "阳澄湖大闸蟹 8只礼盒（公3.5母2.5）",
+                "湖核心产区 · 蟹扣可查 · 顺丰冷链", "/products/crab-matte.png", "398.00", "458.00",
+                20, "盒", "江苏苏州阳澄湖", 7, today, today.plusDays(7),
+                "COLD", 1, 88, "死蟹包赔，附赠蟹醋与工具。");
+        insert(merchantId, cat.get("冷冻面点"), "手工虾饺皇 1袋（24只）",
+                "整虾入馅 · 水晶皮 · 速冻", "/products/dumpling.jpg", "39.90", "49.90",
+                120, "袋", "广东广州", 180, today.minusDays(15), today.plusDays(165),
+                "FROZEN", 1, 340, "-18℃ 冷冻保存，蒸 8 分钟即食。");
+        insert(merchantId, cat.get("蔬菜豆制品"), "有机菠菜 300g",
+                "高山有机 · 现摘现发 · 免洗", "/products/spinach.jpg", "9.90", "13.90",
+                80, "份", "四川彭州", 3, today, today.plusDays(3),
+                "FRESH", 0, 990, "叶菜类保鲜期短，建议到货当日食用。");
+        insert(merchantId, cat.get("蔬菜豆制品"), "有机西红柿 2kg",
+                "沙瓤多汁 · 自然熟 · 可做酱", "/products/tomato.jpg", "19.90", "29.90",
+                100, "箱", "山东寿光", 10, today.minusDays(1), today.plusDays(9),
+                "FRESH", 0, 1200, "泡沫箱+网格，运输破损包赔。");
+        insert(merchantId, cat.get("乳品烘焙"), "低温鲜牛奶 2提（12盒）",
+                "72℃ 巴氏杀菌 · 冷链 · 7 天短保", "/products/milk.jpg", "59.90", "69.90",
+                70, "提", "四川眉山", 15, today, today.plusDays(15),
+                "COLD", 1, 540, "2-6℃ 冷藏，开封后 24 小时内饮用。");
+    }
+
+    /** 旧库自愈：emoji 主图 → 本地真实图片路径（老库已种过数据时，启动时自动迁移） */
+    private static final Map<String, String> LEGACY_IMAGE_MAP = new HashMap<>();
+    static {
+        LEGACY_IMAGE_MAP.put("苹果", "/products/apple-matte.png");
+        LEGACY_IMAGE_MAP.put("榴莲", "/products/durian-matte.png");
+        LEGACY_IMAGE_MAP.put("草莓", "/products/strawberry.jpg");
+        LEGACY_IMAGE_MAP.put("蓝莓", "/products/blueberry.jpg");
+        LEGACY_IMAGE_MAP.put("香梨", "/products/pear.jpg");
+        LEGACY_IMAGE_MAP.put("羔羊腿", "/products/lamb.jpg");
+        LEGACY_IMAGE_MAP.put("土鸡蛋", "/products/egg.jpg");
+        LEGACY_IMAGE_MAP.put("清远鸡", "/products/chicken.jpg");
+        LEGACY_IMAGE_MAP.put("白虾", "/products/shrimp.jpg");
+        LEGACY_IMAGE_MAP.put("大闸蟹", "/products/crab-matte.png");
+        LEGACY_IMAGE_MAP.put("虾饺", "/products/dumpling.jpg");
+        LEGACY_IMAGE_MAP.put("菠菜", "/products/spinach.jpg");
+        LEGACY_IMAGE_MAP.put("西红柿", "/products/tomato.jpg");
+        LEGACY_IMAGE_MAP.put("鲜牛奶", "/products/milk.jpg");
+    }
+
+    private void migrateLegacyEmojiImages() {
+        try {
+            List<Product> products = productMapper.selectList(null);
+            int fixed = 0;
+            for (Product p : products) {
+                String img = p.getMainImage();
+                if (img != null && (img.startsWith("/") || img.startsWith("http"))) {
+                    continue;
+                }
+                String target = null;
+                for (Map.Entry<String, String> e : LEGACY_IMAGE_MAP.entrySet()) {
+                    if (p.getName() != null && p.getName().contains(e.getKey())) {
+                        target = e.getValue();
+                        break;
+                    }
+                }
+                if (target == null) {
+                    continue;
+                }
+                p.setMainImage(target);
+                String images = p.getImages();
+                if (images == null || !(images.startsWith("/") || images.startsWith("http"))) {
+                    p.setImages(target);
+                }
+                productMapper.updateById(p);
+                fixed++;
+            }
+            if (fixed > 0) {
+                System.out.println("[DemoDataInitializer] 已迁移 " + fixed
+                        + " 个商品的 emoji 主图为本地真实图片（/products/*.jpg）");
+            }
+        } catch (Exception e) {
+            org.slf4j.LoggerFactory.getLogger(DemoDataInitializer.class)
+                    .warn("旧图迁移失败（不影响启动）", e);
+        }
+    }
+
+    private void insert(Long merchantId, Long categoryId, String name, String subtitle,
+                        String image, String price, String originalPrice,
+                        int stock, String unit, String origin, int shelfLifeDays,
+                        LocalDate productionDate, LocalDate expiryDate,
+                        String freshnessLevel, int coldChain, int sales, String description) {
+        Product p = new Product();
+        p.setMerchantId(merchantId);
+        p.setCategoryId(categoryId);
+        p.setName(name);
+        p.setSubtitle(subtitle);
+        p.setMainImage(image);
+        p.setImages(image);
+        p.setPrice(new BigDecimal(price));
+        p.setOriginalPrice(new BigDecimal(originalPrice));
+        p.setStock(stock);
+        p.setUnit(unit);
+        p.setOriginPlace(origin);
+        p.setShelfLifeDays(shelfLifeDays);
+        p.setProductionDate(productionDate);
+        p.setExpiryDate(expiryDate);
+        p.setFreshnessLevel(freshnessLevel);
+        p.setTempZone(deriveZone(freshnessLevel));
+        p.setColdChainRequired(coldChain);
+        p.setSales(sales);
+        p.setStatus(1);
+        p.setDescription(description);
+        productMapper.insert(p);
+        // 期初批次：演示商品的初始库存也要有批次明细，保证 FEFO/报废可直接演示
+        ProductBatch batch = new ProductBatch();
+        batch.setMerchantId(merchantId);
+        batch.setProductId(p.getId());
+        batch.setBatchNo("INIT");
+        batch.setQuantity(stock);
+        batch.setAvailableQty(stock);
+        batch.setProducedAt(productionDate);
+        batch.setExpiresAt(expiryDate);
+        batch.setStatus(1);
+        productBatchMapper.insert(batch);
+    }
+
+    /** 配送区域：含冷链/非冷链各一 */
+    private void initDeliveryZones() {
+        if (deliveryZoneMapper.selectCount(null) > 0) {
+            return;
+        }
+        zone("成都市主城区（五城区+高新）", "成都", 1, "0.00", "29.00");
+        zone("成都市近郊（双流/温江/郫都）", "成都", 0, "6.00", "39.00");
+        zone("北京市朝阳区", "北京", 1, "8.00", "49.00");
+    }
+
+    private void zone(String name, String city, int coldChain, String fee, String min) {
+        DeliveryZone z = new DeliveryZone();
+        z.setZoneName(name);
+        z.setCity(city);
+        z.setColdChainSupported(coldChain);
+        z.setDeliveryFee(new BigDecimal(fee));
+        z.setMinOrderAmount(new BigDecimal(min));
+        deliveryZoneMapper.insert(z);
+    }
+
+    /** 轮播图 */
+    private void initBanners() {
+        if (bannerMapper.selectCount(null) > 0) {
+            return;
+        }
+        banner("每日鲜采 · 产地直发", "🌅", "/products?freshnessLevel=FRESH", 1);
+        banner("冷链专区 · 锁鲜送达", "❄️", "/products?coldChain=true", 2);
+    }
+
+    private void banner(String title, String emoji, String link, int sort) {
+        Banner b = new Banner();
+        b.setTitle(title);
+        b.setImageUrl(emoji);
+        b.setLinkUrl(link);
+        b.setSort(sort);
+        b.setStatus(1);
+        bannerMapper.insert(b);
+    }
+
+    /** 临期折扣：给「云南蓝莓」生成一条生效中的七折折扣（演示临期折扣提醒功能） */
+    private void initDiscountReminder(Map<String, Long> cat) {
+        if (discountReminderMapper.selectCount(null) > 0) {
+            return;
+        }
+        Long blueberryCatId = cat.get("浆果类");
+        if (blueberryCatId == null) {
+            return;
+        }
+        Product blueberry = productMapper.selectOne(new LambdaQueryWrapper<Product>()
+                .eq(Product::getCategoryId, blueberryCatId)
+                .like(Product::getName, "蓝莓")
+                .last("limit 1"));
+        if (blueberry == null) {
+            return;
+        }
+        DiscountReminder reminder = new DiscountReminder();
+        reminder.setProductId(blueberry.getId());
+        reminder.setOriginalPrice(blueberry.getPrice());
+        reminder.setDiscountRate(new BigDecimal("0.70"));
+        reminder.setDiscountPrice(blueberry.getPrice().multiply(new BigDecimal("0.70"))
+                .setScale(2, java.math.RoundingMode.HALF_UP));
+        reminder.setReason("NEAR_EXPIRY");
+        reminder.setStartTime(LocalDateTime.now().minusHours(1));
+        reminder.setEndTime(LocalDateTime.now().plusDays(2));
+        reminder.setStatus(1);
+        discountReminderMapper.insert(reminder);
+    }
+}

@@ -1,0 +1,165 @@
+{
+  "total": 31,
+  "passed": 31,
+  "failed": 0,
+  "consoleErrors": [
+    "console: ElementPlusError: [InputNumber] min should not be greater than max.\n    at an (http://localhost:8081/assets/element-plus-nJtGP71i.js:1:30123)\n    at O (http://localhost:8081/assets/element-plus-nJtGP71i.js:57:182600)\n    at ie.immediate (http://localhost:8081/assets/element-plus-nJtGP71i.js:57:184005)\n    at Pn (http://localhost:8081/assets/vue-D9ATG-jK.js:13:38)\n    at He (http://localhost:8081/assets/vue-D9ATG-jK.js:13:108)\n    at Er.l.call (http://localhost:8081/assets/vue-D9ATG-jK.js:13:3886)\n    at D (http://localhost:8081/assets/vue-D9ATG-jK.js:9:17060)\n    at Ac (http://localhost:8081/assets/vue-D9ATG-jK.js:9:17279)\n    at Er (http://localhost:8081/assets/vue-D9ATG-jK.js:13:4093)\n    at pn (http://localhost:8081/assets/vue-D9ATG-jK.js:13:3593)"
+  ],
+  "results": [
+    {
+      "name": "消费者登录",
+      "ok": true,
+      "extra": "http://localhost:8081/home"
+    },
+    {
+      "name": "首页渲染",
+      "ok": true,
+      "extra": "商品/功能卡片数=14"
+    },
+    {
+      "name": "商品列表",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "name": "搜索\"苹果\"",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "name": "商品详情页",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "name": "加入购物车",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "name": "购物车页",
+      "ok": true,
+      "extra": "条目=4"
+    },
+    {
+      "name": "促销页",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "name": "订单列表",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "name": "订单详情",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "name": "个人中心",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "name": "商家登录",
+      "ok": true,
+      "extra": "http://localhost:8081/merchant/dashboard"
+    },
+    {
+      "name": "经营概览",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "name": "商品管理",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "name": "新建商品弹窗",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "name": "营销模板",
+      "ok": true,
+      "extra": "模板数=11"
+    },
+    {
+      "name": "订单管理",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "name": "冷链监控",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "name": "库存预警",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "name": "销量预测",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "name": "智能定价",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "name": "评价管理",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "name": "采购入库",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "name": "供应商档案",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "name": "库存流水",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "name": "管理员登录",
+      "ok": true,
+      "extra": "http://localhost:8081/admin/dashboard"
+    },
+    {
+      "name": "平台总览",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "name": "用户管理",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "name": "商家审核",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "name": "平台库存预警",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "name": "数据分析",
+      "ok": true,
+      "extra": ""
+    }
+  ]
+}

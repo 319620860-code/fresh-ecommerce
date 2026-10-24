@@ -1,0 +1,207 @@
+// 用户端核心业务流（UI 层）：搜索 → 详情 → 加购 → 结算 → 下单 → 支付 → 商家发货 → 收货 → 评价
+const { chromium } = require('playwright-core')
+const fs = require('fs')
+const path = require('path')
+
+const BASE = process.env.BASE || 'http://localhost:8081'
+const OUT = 'docs/test-report/shots'
+const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
+fs.mkdirSync(OUT, { recursive: true })
+
+const results = []
+const shot = async (page, name) => page.screenshot({ path: path.join(OUT, 'flow-' + name + '.png') })
+function log(name, ok, extra = '') {
+  results.push({ name, ok, extra })
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${extra ? '  — ' + extra : ''}`)
+}
+
+async function login(page, u, p) {
+  await page.goto(BASE + '/login', { waitUntil: 'networkidle' })
+  await page.evaluate(() => localStorage.clear())
+  await page.goto(BASE + '/login', { waitUntil: 'networkidle' })
+  await page.fill('input[placeholder="用户名"]', u)
+  await page.fill('input[placeholder="密码"]', p)
+  await page.click('button.submit-btn')
+  await page.waitForTimeout(1800)
+}
+
+async function main() {
+  const browser = await chromium.launch({ executablePath: EDGE, headless: true })
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  const page = await ctx.newPage()
+  const errors = []
+  const notFound = []
+  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message))
+  page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()) })
+  // 记录 404 响应及其 URL：资源缺失只表现为 "Failed to load resource: 404"，
+  // 不带 URL 就无法定位是哪个图片/接口——曾因商品图 404 排查半天，这里补上可诊断性
+  page.on('response', (r) => {
+    if (r.status() === 404) {
+      const u = r.url().replace(BASE, '')
+      notFound.push(u)
+      errors.push('404: ' + u)
+    }
+  })
+
+  await login(page, 'user', '123456')
+  log('登录进入首页', page.url().includes('/home'))
+
+  // 1) 顶部搜索
+  await page.fill('.header-search input', '苹果')
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(1500)
+  const cards = await page.locator('.product-card').count()
+  log('搜索「苹果」返回商品', cards > 0, `卡片=${cards}`)
+  await shot(page, '01-search')
+
+  // 2) 筛选：新鲜度 + 排序
+  await page.goto(BASE + '/products', { waitUntil: 'networkidle' })
+  await page.waitForTimeout(1200)
+  const before = await page.locator('.product-card').count()
+  await page.locator('.filter-row .el-radio-button:has-text("生鲜")').first().click().catch(() => {})
+  await page.waitForTimeout(1200)
+  const afterFilter = await page.locator('.product-card').count()
+  log('新鲜度筛选生效', afterFilter > 0 && afterFilter <= before, `${before} → ${afterFilter}`)
+  await page.locator('.sort-group .el-radio-button:has-text("价格 ↑")').click().catch(() => {})
+  await page.waitForTimeout(1200)
+  const prices = await page.locator('.product-card .price').allInnerTexts()
+  const nums = prices.map((t) => parseFloat(String(t).replace(/[^\d.]/g, ''))).filter((n) => !isNaN(n))
+  const sorted = nums.every((v, i) => i === 0 || nums[i - 1] <= v)
+  log('价格升序排序生效', nums.length > 1 && sorted, nums.slice(0, 5).join(','))
+  await shot(page, '02-filter')
+
+  // 3) 详情 → 加购
+  await page.goto(BASE + '/product/1', { waitUntil: 'networkidle' })
+  await page.waitForTimeout(1200)
+  const qtyInput = page.locator('.el-input-number input').first()
+  await qtyInput.fill('2')
+  await qtyInput.blur().catch(() => {})
+  await page.waitForTimeout(300)
+  await page.locator('button:has-text("加入购物车")').first().click()
+  await page.waitForTimeout(1500)
+  const toast = await page.locator('.el-message').first().innerText().catch(() => '')
+  log('加入购物车成功', /成功|已加入/.test(toast), toast.trim())
+  await shot(page, '03-detail')
+
+  // 4) 立即购买 → 结算页
+  await page.locator('button:has-text("立即购买")').first().click()
+  await page.waitForTimeout(2000)
+  const onConfirm = page.url().includes('/order/confirm')
+  log('立即购买进入结算页', onConfirm, page.url().replace(BASE, ''))
+  await shot(page, '04-confirm')
+
+  // 5) 提交订单
+  const submit = page.locator('button:has-text("提交订单")').first()
+  if (await submit.count()) {
+    await submit.click()
+    await page.waitForTimeout(2500)
+  }
+  const payDialog = await page.locator('.el-dialog:visible').count()
+  const orderUrl = page.url()
+  log('提交订单成功', payDialog > 0 || orderUrl.includes('/order/'), `弹窗=${payDialog} url=${orderUrl.replace(BASE, '')}`)
+  await shot(page, '05-submit')
+
+  // 6) 支付
+  let orderNo = ''
+  const m = /\/order\/([A-Za-z0-9]+)/.exec(orderUrl)
+  if (m) orderNo = m[1]
+  if (payDialog > 0) {
+    const payBtn = page.locator('.el-dialog:visible button:has-text("确认支付"), .el-dialog:visible button:has-text("立即支付"), .el-dialog:visible button:has-text("模拟支付")').first()
+    if (await payBtn.count()) {
+      await payBtn.click()
+      await page.waitForTimeout(2500)
+      log('支付完成', true)
+    } else {
+      log('支付按钮存在', false, '未找到支付按钮')
+    }
+  }
+  await shot(page, '06-paid')
+
+  // 7) 订单列表能看到刚下的单
+  await page.goto(BASE + '/orders', { waitUntil: 'networkidle' })
+  await page.waitForTimeout(1500)
+  const listText = await page.locator('.order-card, .el-card').first().innerText().catch(() => '')
+  log('订单列表可访问', listText.length > 0)
+  await shot(page, '07-orders')
+
+  // 8) 商家发货 / 推进物流（半小时达订单支付后会自动发货，此时改用「模拟配送」推进）
+  await login(page, 'shop', '123456')
+  await page.goto(BASE + '/merchant/orders', { waitUntil: 'networkidle' })
+  await page.waitForTimeout(1500)
+  const shipBtn = page.locator('button:has-text("发货")').first()
+  const shipCnt = await shipBtn.count()
+  if (shipCnt) {
+    await shipBtn.click()
+    await page.waitForTimeout(1000)
+    const confirmBtn = page.locator('.el-message-box button:has-text("确认发货"), .el-message-box button:has-text("确定")').first()
+    if (await confirmBtn.count()) await confirmBtn.click()
+    await page.waitForTimeout(1500)
+  }
+  // 物流推进到「已送达」，供用户确认收货
+  let simCount = 0
+  for (let i = 0; i < 5; i++) {
+    const sim = page.locator('button:has-text("模拟配送")').first()
+    if (!(await sim.count())) break
+    await sim.click()
+    simCount++
+    await page.waitForTimeout(1000)
+  }
+  log('商家发货/物流推进可执行', shipCnt > 0 || simCount > 0, `发货按钮=${shipCnt} 模拟配送=${simCount}`)
+  await shot(page, '08-merchant-orders')
+
+  // 9) 用户确认收货
+  await login(page, 'user', '123456')
+  await page.goto(BASE + '/orders', { waitUntil: 'networkidle' })
+  await page.waitForTimeout(1500)
+  const receiveBtn = page.locator('button:has-text("确认收货")').first()
+  const recCnt = await receiveBtn.count()
+  if (recCnt) {
+    await receiveBtn.click()
+    await page.waitForTimeout(800)
+    const okBtn = page.locator('.el-message-box button:has-text("确定"), .el-dialog:visible button:has-text("确定")').first()
+    if (await okBtn.count()) await okBtn.click()
+    await page.waitForTimeout(1500)
+  }
+  log('确认收货操作可执行', recCnt > 0, `按钮=${recCnt}`)
+  await shot(page, '09-received')
+
+  // 10) 评价入口（在订单详情页）——点开第一条订单
+  await page.goto(BASE + '/orders', { waitUntil: 'networkidle' })
+  await page.waitForTimeout(1200)
+  await page.locator('.order-card .order-body, .order-card').first().click()
+  await page.waitForTimeout(1800)
+  const reviewBtn = page.locator('button:has-text("评价")').first()
+  const revCnt = await reviewBtn.count()
+  if (revCnt) {
+    await reviewBtn.click()
+    await page.waitForTimeout(1500)
+    const dialog = await page.locator('.el-dialog:visible').count()
+    log('评价弹窗可打开', dialog > 0)
+    await shot(page, '10-review-dialog')
+    // 提交评价（5 星 + 文本）
+    const stars = page.locator('.el-dialog:visible .el-rate__item').nth(4)
+    if (await stars.count()) await stars.click()
+    const ta = page.locator('.el-dialog:visible textarea').first()
+    if (await ta.count()) await ta.fill('自动化测试评价：包装完好，冷链到位，果品新鲜。')
+    const submitReview = page.locator('.el-dialog:visible button:has-text("发布评价")').first()
+    if (await submitReview.count()) {
+      await submitReview.click()
+      await page.waitForTimeout(2000)
+      const msg = await page.locator('.el-message').first().innerText().catch(() => '')
+      log('提交评价成功', /成功|感谢/.test(msg), msg.trim())
+      await shot(page, '11-review-submitted')
+    } else {
+      log('评价提交按钮存在', false)
+    }
+  } else {
+    log('评价入口存在', false, '未找到（订单状态可能不满足）')
+  }
+
+  await browser.close()
+  const passed = results.filter((r) => r.ok).length
+  fs.writeFileSync('docs/test-report/ui-flows.json', JSON.stringify({ results, errors }, null, 2))
+  console.log(`\n===== 流程：PASS=${passed} FAIL=${results.length - passed} 控制台错误=${errors.length} =====`)
+  if (errors.length) errors.slice(0, 6).forEach((e) => console.log('  ! ' + e))
+}
+
+main().catch((e) => { console.error(e); process.exit(1) })

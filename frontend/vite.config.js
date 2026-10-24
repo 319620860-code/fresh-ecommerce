@@ -1,0 +1,52 @@
+import { defineConfig } from 'vite'
+import vue from '@vitejs/plugin-vue'
+import Components from 'unplugin-vue-components/vite'
+import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
+import { fileURLToPath, URL } from 'node:url'
+
+// Vite 配置：开发端口 5173，/api 代理到后端 8081（与超市系统 8080 隔离）
+export default defineConfig({
+  plugins: [
+    vue(),
+    // Element Plus 组件按需引入（维度6）：模板中的 <el-xxx> 自动按需注册，
+    // 未使用的组件不进入产物，显著减小首屏 JS。
+    // importStyle: false —— 样式仍由 main.js 全量引入 dist/index.css，
+    // 保证函数式组件（ElMessage / ElMessageBox / ElLoading）样式稳定。
+    Components({
+      resolvers: [ElementPlusResolver({ importStyle: false })],
+      dts: false
+    })
+  ],
+  resolve: {
+    alias: {
+      '@': fileURLToPath(new URL('./src', import.meta.url))
+    }
+  },
+  build: {
+    rollupOptions: {
+      output: {
+        // 包体拆分：echarts 独立异步 chunk（非图表页首屏不加载）；
+        // 图标全量注册体积大且稳定，独立 chunk 利于长缓存。
+        // 注意：不再把 element-plus 整包固定进 vendor，否则按需引入的 tree-shaking 会失效。
+        manualChunks: {
+          echarts: ['echarts/core', 'echarts/charts', 'echarts/components', 'echarts/features', 'echarts/renderers'],
+          icons: ['@element-plus/icons-vue'],
+          vue: ['vue', 'vue-router', 'pinia']
+        }
+      }
+    }
+  },
+  server: {
+    port: 5173,
+    host: '0.0.0.0',
+    allowedHosts: true,
+    proxy: {
+      '/api': {
+        // 用 127.0.0.1 显式走 IPv4：Node 18+ 会把 localhost 解析到 ::1，
+        // 后端仅监听 IPv4 时代理会报 upstream connect failed (502)
+        target: 'http://127.0.0.1:8081',
+        changeOrigin: true
+      }
+    }
+  }
+})

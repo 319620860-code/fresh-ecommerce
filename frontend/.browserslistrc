@@ -1,0 +1,6 @@
+# 浏览器兼容目标（配合 autoprefixer 自动补前缀）
+last 2 versions
+> 0.3%
+not dead
+iOS >= 12
+Safari >= 12

@@ -1,0 +1,105 @@
+name: Regression
+
+# 分层回归触发（《系统化测试与回归方案》第四节）：
+#   push / PR      → L0 冒烟（提交即知，约 1 分钟）
+#   每日 02:00     → L1 核心（每日定时，约 10-30 分钟）
+#   打 v* tag      → L2 全量（封版 / 软著定稿，约 30-90 分钟）
+# 需要 MySQL service：先导入 sql/schema.sql，再启动后端跑 api_e2e 等接口套件。
+
+on:
+  push:
+    branches: [main, master, dev]
+  pull_request:
+  schedule:
+    - cron: '0 18 * * *'   # UTC 18:00 = 北京时间每日 02:00
+  workflow_dispatch:
+    inputs:
+      tier:
+        description: '回归层级'
+        required: true
+        default: 'L1'
+        type: choice
+        options: [L0, L1, L2]
+
+jobs:
+  regression:
+    name: 分层回归
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: 安装 Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 安装测试依赖（playwright-core）
+        working-directory: tests
+        run: npm install --no-audit --no-fund
+
+      - name: 启动 MySQL
+        run: |
+          net start MySQL80
+          mysql -uroot -proot -e "CREATE DATABASE IF NOT EXISTS fresh_ecommerce CHARACTER SET utf8mb4;"
+
+      - name: 导入库表
+        run: mysql -uroot -proot fresh_ecommerce < sql/schema.sql
+
+      - name: 构建后端
+        working-directory: backend
+        run: mvn -B -q package -DskipTests
+
+      - name: 启动后端（后台）
+        shell: bash
+        run: |
+          java -jar backend/target/fresh-ecommerce-backend-*.jar > backend.log 2>&1 &
+          for i in $(seq 1 45); do
+            sleep 2
+            code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8081/api/products || true)
+            if [ "$code" = "200" ]; then echo "backend ready"; exit 0; fi
+          done
+          echo "backend failed to start"; cat backend.log; exit 1
+
+      - name: 灌种子数据
+        run: cmd /c seed.bat auto
+
+      - name: 确定回归层级
+        id: tier
+        shell: bash
+        run: |
+          if [ -n "${{ github.event.inputs.tier }}" ]; then
+            TIER="${{ github.event.inputs.tier }}"
+          elif [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            TIER=L2
+          elif [[ "${{ github.event_name }}" == schedule ]]; then
+            TIER=L1
+          else
+            TIER=L0
+          fi
+          echo "TIER=$TIER" >> "$GITHUB_OUTPUT"
+          echo ">>> tier=$TIER"
+
+      - name: 分层回归
+        shell: bash
+        run: python tests/run_all.py --tier "${{ steps.tier.outputs.TIER }}" --save-baseline
+
+      - name: 基线对比（与上次同层级结果）
+        if: always()
+        shell: bash
+        run: |
+          python tests/compare_baseline.py || echo "::warning::检出回归劣化，详见上方报告"
+
+      - name: 归档测试报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: regression-report-${{ github.run_id }}
+          path: docs/test-report/runs/
+          retention-days: 30

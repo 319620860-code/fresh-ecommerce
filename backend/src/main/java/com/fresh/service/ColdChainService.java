@@ -1,0 +1,29 @@
+package com.fresh.service;
+
+import com.fresh.entity.TemperatureRecord;
+
+import java.util.List;
+
+/**
+ * 冷链温控服务（论文「不足与展望」4.3：多温区 + IoT 全程温控 + 超温拦截）。
+ */
+public interface ColdChainService {
+
+    /**
+     * 发货/出库前温控合规校验：订单内任一冷链商品温度超标则抛出 BizException 禁止发货。
+     * 无温度记录时视为合规（避免阻断正常流程）。
+     */
+    void assertShippable(Long orderId, List<Long> productIds);
+
+    /** 某商品最近 N 条温度记录（追溯用） */
+    List<TemperatureRecord> recent(Long productId, int limit);
+
+    /** 某订单绑定的温度记录（发货后的在途探针/MQTT 上报，按时间倒序） */
+    List<TemperatureRecord> recentByOrder(Long orderId, int limit);
+
+    /** 模拟 IoT 探针采样（定时任务 + 可手动触发） */
+    void mockSample();
+
+    /** 演示用：为某商品注入一次超温记录，使下次发货被拦截 */
+    void injectBreach(Long productId);
+}

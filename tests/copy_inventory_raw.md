@@ -1,0 +1,552 @@
+# 全站文案清单（自动提取）
+
+
+## 按钮文字
+
+- 取消（×20）　<sub>components/ImageEditorDialog.vue:130、components/ReviewDialog.vue:27、views/admin/Coupons.vue:96</sub>
+- 导出 CSV（×8）　<sub>views/admin/Merchants.vue:13、views/admin/StockAlerts.vue:12、views/admin/Users.vue:24</sub>
+- 保存（×6）　<sub>views/merchant/ActivityMine.vue:109、views/merchant/Products.vue:294、views/merchant/Purchases.vue:85</sub>
+- 返回商城（×5）　<sub>layouts/AdminLayout.vue:52、layouts/MerchantLayout.vue:70、layouts/MerchantLayout.vue:104</sub>
+- 删除（×5）　<sub>views/Cart.vue:65、views/Cart.vue:82、views/merchant/Products.vue:59</sub>
+- 编辑（×5）　<sub>views/merchant/ActivityMine.vue:59、views/merchant/Products.vue:55、views/merchant/Products.vue:233</sub>
+- 查询（×4）　<sub>views/admin/Merchants.vue:12、views/admin/Users.vue:22、views/merchant/Products.vue:17</sub>
+- 退出登录（×3）　<sub>layouts/AdminLayout.vue:53、layouts/MerchantLayout.vue:71、views/Profile.vue:238</sub>
+- 确定（×3）　<sub>views/Login.vue:223、views/merchant/Reviews.vue:92、views/Promotions.vue:230</sub>
+- 搜索（×2）　<sub>layouts/UserLayout.vue:51、views/ProductList.vue:68</sub>
+- 驳回（×2）　<sub>views/admin/Finance.vue:42、views/admin/Merchants.vue:46</sub>
+- 去登录（×2）　<sub>views/Cart.vue:7、views/Profile.vue:9</sub>
+- 去购物（×2）　<sub>views/Cart.vue:87、views/OrderList.vue:29</sub>
+- 刷新（×2）　<sub>views/Login.vue:73、views/Profile.vue:77</sub>
+- 已结束（×2）　<sub>views/Promotions.vue:117、views/Promotions.vue:203</sub>
+- 重置　<sub>components/ImageEditorDialog.vue:121</sub>
+- 确认使用　<sub>components/ImageEditorDialog.vue:131</sub>
+- 全部已读　<sub>components/NotificationBell.vue:21</sub>
+- 查看订单　<sub>components/PaymentDialog.vue:46</sub>
+- 继续购物　<sub>components/PaymentDialog.vue:47</sub>
+- 发布评价　<sub>components/ReviewDialog.vue:28</sub>
+- 刷新状态　<sub>layouts/MerchantLayout.vue:103</sub>
+- 切换账号　<sub>layouts/MerchantLayout.vue:105</sub>
+- 重新校验　<sub>layouts/MerchantLayout.vue:118</sub>
+- 登录 / 注册　<sub>layouts/UserLayout.vue:80</sub>
+- 新建优惠券　<sub>views/admin/Coupons.vue:8</sub>
+- 发放　<sub>views/admin/Coupons.vue:97</sub>
+- 用户管理　<sub>views/admin/Dashboard.vue:68</sub>
+- 通过打款　<sub>views/admin/Finance.vue:41</sub>
+- 通过　<sub>views/admin/Merchants.vue:45</sub>
+- 一键清理　<sub>views/Cart.vue:74</sub>
+- 去订单开票　<sub>views/InvoiceList.vue:7</sub>
+- 关闭　<sub>views/InvoiceList.vue:56</sub>
+- 下载 PNG　<sub>views/InvoiceList.vue:57</sub>
+- 忘记密码？手机号找回　<sub>views/Login.vue:81</sub>
+- 重置密码　<sub>views/Login.vue:210</sub>
+- 停用　<sub>views/merchant/ActivityMine.vue:60</sub>
+- 返回推荐列表　<sub>views/merchant/ActivityRecommendDetail.vue:104</sub>
+- 保存设置　<sub>views/merchant/Dashboard.vue:190</sub>
+- 采纳　<sub>views/merchant/DynamicPricing.vue:65</sub>
+- 撤销折扣　<sub>views/merchant/DynamicPricing.vue:66</sub>
+- 申请提现　<sub>views/merchant/Funds.vue:35</sub>
+- 提交申请　<sub>views/merchant/Funds.vue:116</sub>
+- 下载海报 PNG　<sub>views/merchant/MarketingTemplates.vue:48</sub>
+- 详情　<sub>views/merchant/Orders.vue:98</sub>
+- 驳回申请　<sub>views/merchant/Orders.vue:161</sub>
+- 同意退款　<sub>views/merchant/Orders.vue:162</sub>
+- + 新建商品　<sub>views/merchant/Products.vue:21</sub>
+- 移除　<sub>views/merchant/Products.vue:234</sub>
+- 统一调色　<sub>views/merchant/Products.vue:272</sub>
+- 清空　<sub>views/merchant/Products.vue:276</sub>
+- 新建采购单　<sub>views/merchant/Purchases.vue:10</sub>
+- 去补货　<sub>views/merchant/StockAlerts.vue:80</sub>
+- 补货入库　<sub>views/merchant/StockAlerts.vue:179</sub>
+- 登记损耗 / 报废　<sub>views/merchant/StockLogs.vue:97</sub>
+- 确认登记　<sub>views/merchant/StockLogs.vue:189</sub>
+- 新增供应商　<sub>views/merchant/Suppliers.vue:6</sub>
+- 回到首页　<sub>views/NotFound.vue:9</sub>
+- 返回上一页　<sub>views/NotFound.vue:10</sub>
+- 返回　<sub>views/OrderConfirm.vue:188</sub>
+- 复制　<sub>views/OrderDetail.vue:125</sub>
+- 已评价　<sub>views/OrderDetail.vue:341</sub>
+- 评价　<sub>views/OrderDetail.vue:342</sub>
+- 订单详情　<sub>views/OrderList.vue:131</sub>
+- 加入购物车　<sub>views/ProductDetail.vue:129</sub>
+- 立即购买　<sub>views/ProductDetail.vue:130</sub>
+- 去逛逛　<sub>views/ProductDetail.vue:258</sub>
+- 新增地址　<sub>views/Profile.vue:171</sub>
+- 新增收货地址　<sub>views/Profile.vue:175</sub>
+- 设为默认　<sub>views/Profile.vue:189</sub>
+- 确认修改　<sub>views/Profile.vue:230</sub>
+- 注销账号　<sub>views/Profile.vue:239</sub>
+- 确认绑定　<sub>views/Profile.vue:301</sub>
+- 留在本页　<sub>views/Promotions.vue:242</sub>
+- 去我的订单　<sub>views/Promotions.vue:243</sub>
+
+## 表单标签
+
+- 商品（×15）　<sub>views/admin/Analytics.vue:35、views/admin/Analytics.vue:68、views/admin/Analytics.vue:110</sub>
+- 状态（×15）　<sub>views/admin/Coupons.vue:37、views/admin/Finance.vue:26、views/admin/Finance.vue:76</sub>
+- 操作（×15）　<sub>views/admin/Finance.vue:38、views/admin/Finance.vue:83、views/admin/Merchants.vue:42</sub>
+- 类型（×9）　<sub>views/admin/Finance.vue:65、views/InvoiceList.vue:17、views/merchant/ActivityMine.vue:26</sub>
+- 订单号（×7）　<sub>views/admin/Finance.vue:64、views/InvoiceList.vue:16、views/merchant/Funds.vue:41</sub>
+- 金额（×6）　<sub>views/admin/Finance.vue:23、views/admin/Finance.vue:70、views/InvoiceList.vue:21</sub>
+- 备注（×5）　<sub>views/merchant/Orders.vue:125、views/merchant/Purchases.vue:79、views/merchant/StockLogs.vue:140</sub>
+- 申请时间（×4）　<sub>views/admin/Finance.vue:35、views/InvoiceList.vue:32、views/merchant/Funds.vue:84</sub>
+- 全部（×4）　<sub>views/admin/Merchants.vue:9、views/merchant/Orders.vue:6、views/merchant/Purchases.vue:8</sub>
+- 电话（×4）　<sub>views/admin/Merchants.vue:29、views/merchant/Orders.vue:40、views/OrderConfirm.vue:207</sub>
+- 预警阈值（×4）　<sub>views/admin/StockAlerts.vue:30、views/merchant/Products.vue:44、views/merchant/Products.vue:119</sub>
+- 收货人（×4）　<sub>views/merchant/Orders.vue:39、views/merchant/Orders.vue:121、views/OrderConfirm.vue:204</sub>
+- 店铺（×3）　<sub>views/admin/Analytics.vue:41、views/admin/Analytics.vue:66、views/admin/Merchants.vue:17</sub>
+- 收款备注（×3）　<sub>views/admin/Finance.vue:33、views/merchant/Funds.vue:82、views/merchant/Funds.vue:104</sub>
+- 审核备注（×3）　<sub>views/admin/Finance.vue:34、views/merchant/Funds.vue:83、views/merchant/Orders.vue:129</sub>
+- 发票号码（×3）　<sub>views/admin/Finance.vue:73、views/InvoiceList.vue:24、views/OrderDetail.vue:263</sub>
+- 联系人（×3）　<sub>views/admin/Merchants.vue:28、views/merchant/Suppliers.vue:11、views/merchant/Suppliers.vue:42</sub>
+- 数量（×3）　<sub>views/Cart.vue:47、views/merchant/Dashboard.vue:132、views/merchant/StockLogs.vue:177</sub>
+- 标题（×3）　<sub>views/merchant/ActivityMine.vue:40、views/merchant/ActivityMine.vue:85、views/merchant/ActivityRecommendDetail.vue:54</sub>
+- type ===（×3）　<sub>views/merchant/ActivityRecommendDetail.vue:59、views/merchant/ActivityRecommendDetail.vue:76、views/merchant/ActivityRecommendDetail.vue:81</sub>
+- 售价（×3）　<sub>views/merchant/MarketingTemplates.vue:98、views/merchant/Products.vue:40、views/merchant/Products.vue:90</sub>
+- 退款原因（×3）　<sub>views/merchant/Orders.vue:128、views/merchant/Orders.vue:152、views/OrderDetail.vue:243</sub>
+- 库存（×3）　<sub>views/merchant/Products.vue:43、views/merchant/Products.vue:114、views/merchant/SalesForecast.vue:128</sub>
+- 供应商（×3）　<sub>views/merchant/Purchases.vue:25、views/merchant/Purchases.vue:71、views/merchant/StockAlerts.vue:161</sub>
+- 评分（×2）　<sub>components/ReviewDialog.vue:9、views/merchant/Reviews.vue:34</sub>
+- 评价内容（×2）　<sub>components/ReviewDialog.vue:12、views/merchant/Reviews.vue:39</sub>
+- 分类（×2）　<sub>views/admin/Analytics.vue:40、views/merchant/Products.vue:83</sub>
+- 订单（×2）　<sub>views/admin/Analytics.vue:67、views/admin/Analytics.vue:87</sub>
+- 券名称（×2）　<sub>views/admin/Coupons.vue:13、views/admin/Coupons.vue:50</sub>
+- 使用门槛（×2）　<sub>views/admin/Coupons.vue:20、views/admin/Coupons.vue:59</sub>
+- 适用会员（×2）　<sub>views/admin/Coupons.vue:23、views/admin/Coupons.vue:77</sub>
+- 每人限领（×2）　<sub>views/admin/Coupons.vue:33、views/admin/Coupons.vue:84</sub>
+- 有效期（×2）　<sub>views/admin/Coupons.vue:34、views/admin/Coupons.vue:90</sub>
+- 提现单号（×2）　<sub>views/admin/Finance.vue:19、views/merchant/Funds.vue:71</sub>
+- 抬头（×2）　<sub>views/admin/Finance.vue:68、views/OrderDetail.vue:269</sub>
+- 税号（×2）　<sub>views/admin/Finance.vue:69、views/OrderDetail.vue:270</sub>
+- 当前库存（×2）　<sub>views/admin/StockAlerts.vue:25、views/merchant/StockAlerts.vue:36</sub>
+- 日均销量（×2）　<sub>views/admin/StockAlerts.vue:35、views/merchant/StockAlerts.vue:47</sub>
+- 预计断货（×2）　<sub>views/admin/StockAlerts.vue:40、views/merchant/StockAlerts.vue:52</sub>
+- 预警时间（×2）　<sub>views/admin/StockAlerts.vue:52、views/merchant/StockAlerts.vue:64</sub>
+- ID（×2）　<sub>views/admin/Users.vue:28、views/merchant/Products.vue:27</sub>
+- 手机号（×2）　<sub>views/admin/Users.vue:31、views/Login.vue:192</sub>
+- 发票抬头（×2）　<sub>views/InvoiceList.vue:20、views/OrderDetail.vue:293</sub>
+- 验证码（×2）　<sub>views/Login.vue:196、views/Profile.vue:289</sub>
+- 限购（×2）　<sub>views/merchant/ActivityMine.vue:45、views/merchant/ActivityMine.vue:94</sub>
+- 活动库存（×2）　<sub>views/merchant/ActivityMine.vue:91、views/merchant/ActivityRecommendDetail.vue:64</sub>
+- 发货（×2）　<sub>views/merchant/ActivityMine.vue:103、views/merchant/ActivityRecommendDetail.vue:86</sub>
+- 日均（×2）　<sub>views/merchant/DynamicPricing.vue:30、views/merchant/SalesForecast.vue:129</sub>
+- 时间（×2）　<sub>views/merchant/Funds.vue:63、views/merchant/StockLogs.vue:112</sub>
+- 商品名称（×2）　<sub>views/merchant/MarketingTemplates.vue:93、views/merchant/Products.vue:77</sub>
+- 已发货（×2）　<sub>views/merchant/Orders.vue:8、views/OrderList.vue:10</sub>
+- 已完成（×2）　<sub>views/merchant/Orders.vue:9、views/OrderList.vue:12</sub>
+- 已取消（×2）　<sub>views/merchant/Orders.vue:10、views/OrderList.vue:13</sub>
+- 退款金额（×2）　<sub>views/merchant/Orders.vue:130、views/merchant/Orders.vue:151</sub>
+- 采购数量（×2）　<sub>views/merchant/Purchases.vue:24、views/merchant/Purchases.vue:68</sub>
+- 采购单价（×2）　<sub>views/merchant/Purchases.vue:26、views/merchant/Purchases.vue:76</sub>
+- 创建时间（×2）　<sub>views/merchant/Purchases.vue:34、views/merchant/Suppliers.vue:14</sub>
+- 供应商名称（×2）　<sub>views/merchant/Suppliers.vue:10、views/merchant/Suppliers.vue:39</sub>
+- 联系电话（×2）　<sub>views/merchant/Suppliers.vue:12、views/merchant/Suppliers.vue:45</sub>
+- 所在地区（×2）　<sub>views/OrderConfirm.vue:210、views/Profile.vue:256</sub>
+- 详细地址（×2）　<sub>views/OrderConfirm.vue:217、views/Profile.vue:263</sub>
+- 冷链区域（×2）　<sub>views/OrderConfirm.vue:220、views/Profile.vue:266</sub>
+- 默认地址（×2）　<sub>views/OrderConfirm.vue:225、views/Profile.vue:271</sub>
+- `通知，${unread} 条未读`　<sub>components/NotificationBell.vue:11</sub>
+- 匿名　<sub>components/ReviewDialog.vue:22</sub>
+- 移动端主导航　<sub>layouts/UserLayout.vue:138</sub>
+- 销售分析　<sub>views/admin/Analytics.vue:13</sub>
+- 销量(件)　<sub>views/admin/Analytics.vue:42</sub>
+- 销售额(元)　<sub>views/admin/Analytics.vue:47</sub>
+- 经营排行　<sub>views/admin/Analytics.vue:58</sub>
+- 销售额　<sub>views/admin/Analytics.vue:69</sub>
+- 用户　<sub>views/admin/Analytics.vue:82</sub>
+- 客单价　<sub>views/admin/Analytics.vue:88</sub>
+- 累计消费　<sub>views/admin/Analytics.vue:91</sub>
+- 评价数　<sub>views/admin/Analytics.vue:111</sub>
+- 平均评分　<sub>views/admin/Analytics.vue:112</sub>
+- 好评数(≥4星)　<sub>views/admin/Analytics.vue:118</sub>
+- 面额 / 折扣　<sub>views/admin/Coupons.vue:14</sub>
+- 领取 / 库存　<sub>views/admin/Coupons.vue:30</sub>
+- 券类型　<sub>views/admin/Coupons.vue:53</sub>
+- 券面额　<sub>views/admin/Coupons.vue:63</sub>
+- 折扣率　<sub>views/admin/Coupons.vue:68</sub>
+- 最高优惠　<sub>views/admin/Coupons.vue:72</sub>
+- 全部用户可领　<sub>views/admin/Coupons.vue:79</sub>
+- 银卡及以上专属　<sub>views/admin/Coupons.vue:80</sub>
+- 金卡及以上专属　<sub>views/admin/Coupons.vue:81</sub>
+- 发放总量　<sub>views/admin/Coupons.vue:87</sub>
+- 提现审核　<sub>views/admin/Finance.vue:5</sub>
+- 商家 ID　<sub>views/admin/Finance.vue:20</sub>
+- 发票管理　<sub>views/admin/Finance.vue:50</sub>
+- 待审核　<sub>views/admin/Merchants.vue:6</sub>
+- 已通过　<sub>views/admin/Merchants.vue:7</sub>
+- 已驳回　<sub>views/admin/Merchants.vue:8</sub>
+- 地址　<sub>views/admin/Merchants.vue:30</sub>
+- 冷链　<sub>views/admin/Merchants.vue:31</sub>
+- 审核状态　<sub>views/admin/Merchants.vue:37</sub>
+- 消费者　<sub>views/admin/Users.vue:14</sub>
+- 商家　<sub>views/admin/Users.vue:15</sub>
+- 管理员　<sub>views/admin/Users.vue:16</sub>
+- 正常　<sub>views/admin/Users.vue:19</sub>
+- 已禁用　<sub>views/admin/Users.vue:20</sub>
+- 用户名　<sub>views/admin/Users.vue:29</sub>
+- 昵称　<sub>views/admin/Users.vue:30</sub>
+- 角色　<sub>views/admin/Users.vue:32</sub>
+- 注册时间　<sub>views/admin/Users.vue:44</sub>
+- 单价　<sub>views/Cart.vue:41</sub>
+- 小计　<sub>views/Cart.vue:58</sub>
+- 登录　<sub>views/Login.vue:41</sub>
+- 手机号登录　<sub>views/Login.vue:86</sub>
+- 注册　<sub>views/Login.vue:113</sub>
+- 注册身份　<sub>views/Login.vue:145</sub>
+- 新密码　<sub>views/Login.vue:204</sub>
+- 活动价　<sub>views/merchant/ActivityMine.vue:41</sub>
+- 剩余　<sub>views/merchant/ActivityMine.vue:44</sub>
+- 起止　<sub>views/merchant/ActivityMine.vue:46</sub>
+- editForm.type ===　<sub>views/merchant/ActivityMine.vue:88</sub>
+- 开始　<sub>views/merchant/ActivityMine.vue:97</sub>
+- 结束　<sub>views/merchant/ActivityMine.vue:100</sub>
+- 秒杀推荐　<sub>views/merchant/ActivityRecommend.vue:92</sub>
+- 预售推荐　<sub>views/merchant/ActivityRecommend.vue:130</sub>
+- 每人限购　<sub>views/merchant/ActivityRecommendDetail.vue:69</sub>
+- 经营看板　<sub>views/merchant/Dashboard.vue:5</sub>
+- 待发货订单　<sub>views/merchant/Dashboard.vue:140</sub>
+- 库存预警商品　<sub>views/merchant/Dashboard.vue:143</sub>
+- 销售趋势　<sub>views/merchant/Dashboard.vue:152</sub>
+- 配送设置　<sub>views/merchant/Dashboard.vue:164</sub>
+- 开通半小时达　<sub>views/merchant/Dashboard.vue:168</sub>
+- 营业时段　<sub>views/merchant/Dashboard.vue:172</sub>
+- 可售　<sub>views/merchant/DynamicPricing.vue:33</sub>
+- 建议折扣　<sub>views/merchant/DynamicPricing.vue:38</sub>
+- 建议价(可改)　<sub>views/merchant/DynamicPricing.vue:46</sub>
+- 依据　<sub>views/merchant/DynamicPricing.vue:62</sub>
+- 结算流水　<sub>views/merchant/Funds.vue:39</sub>
+- 佣金　<sub>views/merchant/Funds.vue:56</sub>
+- 记账后余额　<sub>views/merchant/Funds.vue:59</sub>
+- 说明　<sub>views/merchant/Funds.vue:62</sub>
+- 提现记录　<sub>views/merchant/Funds.vue:69</sub>
+- 可提现　<sub>views/merchant/Funds.vue:94</sub>
+- 提现金额　<sub>views/merchant/Funds.vue:95</sub>
+- 选择商品　<sub>views/merchant/MarketingTemplates.vue:56</sub>
+- 角标文字　<sub>views/merchant/MarketingTemplates.vue:75</sub>
+- 副标语　<sub>views/merchant/MarketingTemplates.vue:80</sub>
+- 行动按钮　<sub>views/merchant/MarketingTemplates.vue:85</sub>
+- 原价（划线价）　<sub>views/merchant/MarketingTemplates.vue:103</sub>
+- 计价单位　<sub>views/merchant/MarketingTemplates.vue:110</sub>
+- 店铺名称　<sub>views/merchant/MarketingTemplates.vue:115</sub>
+- 二维码跳转链接　<sub>views/merchant/MarketingTemplates.vue:120</sub>
+- 待发货　<sub>views/merchant/Orders.vue:7</sub>
+- 实付　<sub>views/merchant/Orders.vue:36</sub>
+- 退款　<sub>views/merchant/Orders.vue:41</sub>
+- 下单时间　<sub>views/merchant/Orders.vue:49</sub>
+- 配送方式　<sub>views/merchant/Orders.vue:119</sub>
+- 实付金额　<sub>views/merchant/Orders.vue:120</sub>
+- 收货地址　<sub>views/merchant/Orders.vue:124</sub>
+- 退款状态　<sub>views/merchant/Orders.vue:127</sub>
+- 上架中　<sub>views/merchant/Products.vue:14</sub>
+- 已下架　<sub>views/merchant/Products.vue:15</sub>
+- 销量　<sub>views/merchant/Products.vue:52</sub>
+- 卖点　<sub>views/merchant/Products.vue:80</sub>
+- c.name　<sub>views/merchant/Products.vue:85</sub>
+- 原价　<sub>views/merchant/Products.vue:101</sub>
+- 单位　<sub>views/merchant/Products.vue:126</sub>
+- 产地　<sub>views/merchant/Products.vue:131</sub>
+- 新鲜度　<sub>views/merchant/Products.vue:138</sub>
+- 生鲜　<sub>views/merchant/Products.vue:140</sub>
+- 冰鲜　<sub>views/merchant/Products.vue:141</sub>
+- 冷冻　<sub>views/merchant/Products.vue:142</sub>
+- 需冷链　<sub>views/merchant/Products.vue:147</sub>
+- 生产日期　<sub>views/merchant/Products.vue:154</sub>
+- 到期日期　<sub>views/merchant/Products.vue:164</sub>
+- 保质期(天)　<sub>views/merchant/Products.vue:174</sub>
+- 商品主图　<sub>views/merchant/Products.vue:177</sub>
+- 商品图集　<sub>views/merchant/Products.vue:211</sub>
+- 详情　<sub>views/merchant/Products.vue:288</sub>
+- 待入库　<sub>views/merchant/Purchases.vue:6</sub>
+- 已入库　<sub>views/merchant/Purchases.vue:7</sub>
+- 采购单号　<sub>views/merchant/Purchases.vue:14</sub>
+- p.name　<sub>views/merchant/Purchases.vue:65</sub>
+- s.name　<sub>views/merchant/Purchases.vue:73</sub>
+- `${s} 星`　<sub>views/merchant/Reviews.vue:12</sub>
+- 评价人　<sub>views/merchant/Reviews.vue:33</sub>
+- 商家回复　<sub>views/merchant/Reviews.vue:47</sub>
+- 评价时间　<sub>views/merchant/Reviews.vue:53</sub>
+- 日期　<sub>views/merchant/SalesForecast.vue:72</sub>
+- 预测销量　<sub>views/merchant/SalesForecast.vue:73</sub>
+- 调整系数　<sub>views/merchant/SalesForecast.vue:76</sub>
+- 调整说明　<sub>views/merchant/SalesForecast.vue:83</sub>
+- 候选模型评分　<sub>views/merchant/SalesForecast.vue:95</sub>
+- 模型　<sub>views/merchant/SalesForecast.vue:100</sub>
+- MAPE　<sub>views/merchant/SalesForecast.vue:106</sub>
+- MAE　<sub>views/merchant/SalesForecast.vue:109</sub>
+- RMSE　<sub>views/merchant/SalesForecast.vue:110</sub>
+- 智能补货建议　<sub>views/merchant/SalesForecast.vue:116</sub>
+- 预计可售　<sub>views/merchant/SalesForecast.vue:132</sub>
+- 建议补货　<sub>views/merchant/SalesForecast.vue:135</sub>
+- 紧急度　<sub>views/merchant/SalesForecast.vue:140</sub>
+- 补货数量　<sub>views/merchant/StockAlerts.vue:158</sub>
+- 下单预占　<sub>views/merchant/StockLogs.vue:79</sub>
+- 取消回补　<sub>views/merchant/StockLogs.vue:80</sub>
+- 采购入库　<sub>views/merchant/StockLogs.vue:81</sub>
+- 损耗出库　<sub>views/merchant/StockLogs.vue:82</sub>
+- 过期报废　<sub>views/merchant/StockLogs.vue:83</sub>
+- 后台调整　<sub>views/merchant/StockLogs.vue:84</sub>
+- 变动　<sub>views/merchant/StockLogs.vue:123</sub>
+- 库存变化　<sub>views/merchant/StockLogs.vue:130</sub>
+- 单号　<sub>views/merchant/StockLogs.vue:135</sub>
+- 原因　<sub>views/merchant/StockLogs.vue:180</sub>
+- couponLabel(c)　<sub>views/OrderConfirm.vue:133</sub>
+- originLabel　<sub>views/OrderDetail.vue:132</sub>
+- 抬头类型　<sub>views/OrderDetail.vue:287</sub>
+- 纳税人识别号　<sub>views/OrderDetail.vue:296</sub>
+- 开票内容　<sub>views/OrderDetail.vue:299</sub>
+- 开票金额　<sub>views/OrderDetail.vue:302</sub>
+- 待支付　<sub>views/OrderList.vue:8</sub>
+- 已支付　<sub>views/OrderList.vue:9</sub>
+- 已收货　<sub>views/OrderList.vue:11</sub>
+- FRESH　<sub>views/ProductList.vue:75</sub>
+- COLD　<sub>views/ProductList.vue:76</sub>
+- FROZEN　<sub>views/ProductList.vue:77</sub>
+- price_asc　<sub>views/ProductList.vue:90</sub>
+- price_desc　<sub>views/ProductList.vue:91</sub>
+- 新手机号　<sub>views/Profile.vue:286</sub>
+- c.label　<sub>views/Promotions.vue:35</sub>
+
+## 空描述
+
+- 支付单创建失败，请稍后重试　<sub>components/PaymentDialog.vue:53</sub>
+- 登录后即可同步购物车　<sub>views/Cart.vue:6</sub>
+- 购物车还是空的，去挑点新鲜好货吧　<sub>views/Cart.vue:86</sub>
+- 未找到对应推荐（可能已失效或数据已更新）　<sub>views/merchant/ActivityRecommendDetail.vue:103</sub>
+- 还没有收货地址，请先新增　<sub>views/OrderConfirm.vue:35</sub>
+- 暂无相关订单　<sub>views/OrderList.vue:28</sub>
+- 暂无评价　<sub>views/ProductDetail.vue:213</sub>
+- 暂无评价，购买后可发表第一条评价　<sub>views/ProductDetail.vue:226</sub>
+- 商品不存在或已下架　<sub>views/ProductDetail.vue:257</sub>
+- keyword ? `没有找到「${keyword}」相关商品` :　<sub>views/ProductList.vue:152</sub>
+- 登录后查看个人中心　<sub>views/Profile.vue:8</sub>
+- 还没有收货地址，下单前请先添加　<sub>views/Profile.vue:174</sub>
+- emptyText　<sub>views/Promotions.vue:210</sub>
+
+## 确认框
+
+- 确认退出登录？（×2）　<sub>layouts/UserLayout.vue:257、views/Profile.vue:668</sub>
+- 确认已收到商品？（×2）　<sub>views/OrderDetail.vue:545、views/OrderList.vue:274</sub>
+- 订单尚未支付，关闭后可在「我的订单」继续支付。确认关闭？　<sub>components/PaymentDialog.vue:157</sub>
+- 确认通过商家「${row.shopName}」？　<sub>views/admin/Merchants.vue:128</sub>
+- 确认将「${row.productName}」的库存预警标记为已处理？　<sub>views/admin/StockAlerts.vue:109</sub>
+- 确定从购物车删除「${row.name}」？　<sub>views/Cart.vue:223</sub>
+- 确定删除选中的 ${selected.value.length} 件商品？　<sub>views/Cart.vue:236</sub>
+- 确认停用「${row.title}」？停用后前台不再展示。　<sub>views/merchant/ActivityMine.vue:202</sub>
+- 撤销「${row.productName}」的动态折扣？　<sub>views/merchant/DynamicPricing.vue:140</sub>
+- 一键采纳全部 ${list.length} 件商品的（可改后）建议折扣？　<sub>views/merchant/DynamicPricing.vue:148</sub>
+- 确认对订单 ${row.orderNo} 发货？　<sub>views/merchant/Orders.vue:357</sub>
+- 确认删除商品「${row.name}」？　<sub>views/merchant/Products.vue:789</sub>
+- 确认「${row.productName}」入库 ${row.quantity} 件？入库后库存相应增加。　<sub>views/merchant/Purchases.vue:160</sub>
+- 确认已处理「${row.productName}」的库存预警？　<sub>views/merchant/StockAlerts.vue:229</sub>
+- 确认删除供应商「${row.name}」？　<sub>views/merchant/Suppliers.vue:127</sub>
+- 确认删除收货地址「${addr.receiver} ${maskPhone(addr.phone)}」？　<sub>views/Profile.vue:535</sub>
+- 还没有收货地址，${text}，是否现在去添加？　<sub>views/Promotions.vue:453</sub>
+
+## 输入占位
+
+- 状态（×2）　<sub>views/admin/Users.vue:18、views/merchant/Products.vue:13</sub>
+- 验证码（×2）　<sub>views/Login.vue:100、views/Profile.vue:217</sub>
+- 区/县（×2）　<sub>views/OrderConfirm.vue:214、views/Profile.vue:260</sub>
+- 说说商品新鲜度、口感、物流体验吧～　<sub>components/ReviewDialog.vue:19</sub>
+- 搜索生鲜好物　<sub>layouts/UserLayout.vue:41</sub>
+- 如：夏日冰饮 满49减10　<sub>views/admin/Coupons.vue:51</sub>
+- 店铺名　<sub>views/admin/Merchants.vue:11</sub>
+- 用户名/昵称　<sub>views/admin/Users.vue:8</sub>
+- 角色　<sub>views/admin/Users.vue:13</sub>
+- 用户名 / 手机号　<sub>views/Login.vue:50</sub>
+- 密码　<sub>views/Login.vue:56</sub>
+- 图形验证码　<sub>views/Login.vue:64</sub>
+- 手机号　<sub>views/Login.vue:95</sub>
+- 用户名（4-20 位）　<sub>views/Login.vue:124</sub>
+- 昵称（选填）　<sub>views/Login.vue:132</sub>
+- 手机号（选填）　<sub>views/Login.vue:140</sub>
+- 店铺名称（商家入驻必填）　<sub>views/Login.vue:154</sub>
+- 密码（6-20 位）　<sub>views/Login.vue:163</sub>
+- 确认密码　<sub>views/Login.vue:173</sub>
+- 活动标题　<sub>views/merchant/ActivityRecommendDetail.vue:55</sub>
+- 开始时间　<sub>views/merchant/Dashboard.vue:175</sub>
+- 结束时间　<sub>views/merchant/Dashboard.vue:183</sub>
+- 如：对公账户 6222 **** 1234　<sub>views/merchant/Funds.vue:105</sub>
+- 选择要生成海报的商品　<sub>views/merchant/MarketingTemplates.vue:60</sub>
+- 留空则不显示　<sub>views/merchant/MarketingTemplates.vue:123</sub>
+- 如：同意退款，货款将原路退回　<sub>views/merchant/Orders.vue:156</sub>
+- 搜索商品名　<sub>views/merchant/Products.vue:8</sub>
+- 如：山东烟台红富士苹果 5kg　<sub>views/merchant/Products.vue:78</sub>
+- 选择分类　<sub>views/merchant/Products.vue:84</sub>
+- kg/盒/份　<sub>views/merchant/Products.vue:127</sub>
+- 选择本店商品　<sub>views/merchant/Purchases.vue:64</sub>
+- 选择供应商（可选）　<sub>views/merchant/Purchases.vue:72</sub>
+- 选填，如 12.50　<sub>views/merchant/Purchases.vue:77</sub>
+- 全部评分　<sub>views/merchant/Reviews.vue:11</sub>
+- 请输入回复内容（最多 200 字）　<sub>views/merchant/Reviews.vue:88</sub>
+- 选填　<sub>views/merchant/StockAlerts.vue:162</sub>
+- 业务类型　<sub>views/merchant/StockLogs.vue:78</sub>
+- 商品 ID（选填）　<sub>views/merchant/StockLogs.vue:88</sub>
+- 搜索并选择商品　<sub>views/merchant/StockLogs.vue:162</sub>
+- 如：运输挤压破损 / 今日到期未售完　<sub>views/merchant/StockLogs.vue:181</sub>
+- 如：主营草莓/蓝莓浆果类　<sub>views/merchant/Suppliers.vue:49</sub>
+- 请选择配送时段　<sub>views/OrderConfirm.vue:52</sub>
+- 不使用优惠券（可叠加满减 + 折扣）　<sub>views/OrderConfirm.vue:120</sub>
+- 订单备注（选填，如：希望周末送达）　<sub>views/OrderConfirm.vue:185</sub>
+- 如：其中两件已变质　<sub>views/OrderDetail.vue:244</sub>
+- 个人填姓名，企业填公司全称　<sub>views/OrderDetail.vue:294</sub>
+- 统一社会信用代码　<sub>views/OrderDetail.vue:297</sub>
+- 搜索生鲜好物，如：草莓 / 白虾 / 榴莲　<sub>views/ProductList.vue:58</sub>
+- 新密码（6-20 位）　<sub>views/Profile.vue:224</sub>
+- 请输入 11 位手机号　<sub>views/Profile.vue:287</sub>
+- 短信验证码　<sub>views/Profile.vue:291</sub>
+
+## 消息模板
+
+- 已导出 ${n} 条（×8）　<sub>views/admin/Merchants.vue:98、views/admin/StockAlerts.vue:132、views/admin/Users.vue:109</sub>
+- 未找到订单 ${target}，可能已被删除（×2）　<sub>views/merchant/Orders.vue:296、views/OrderList.vue:211</sub>
+- 未找到订单 ${target}（×2）　<sub>views/merchant/Orders.vue:310、views/OrderList.vue:225</sub>
+- 验证码已发送（演示）：${res.data.code}（×2）　<sub>views/Profile.vue:576、views/Profile.vue:639</sub>
+- 该手机号首次登录，已自动注册（账号：${res.data.generatedUsername}）　<sub>views/Login.vue:466</sub>
+- 已为「${p.name}」注入超温记录，下次发货将被冷链拦截　<sub>views/merchant/ColdChain.vue:264</sub>
+- 已采纳 ${list.length} 件　<sub>views/merchant/DynamicPricing.vue:155</sub>
+- 「${file.name}」不是 JPG / PNG / WebP 格式，已跳过　<sub>views/merchant/Products.vue:383</sub>
+- 「${file.name}」超过 5MB，已跳过　<sub>views/merchant/Products.vue:387</sub>
+- 调色参数已应用到 ${n} 张图片，点击「上传全部」生效　<sub>views/merchant/Products.vue:439</sub>
+- 已添加 ${added} 张图片，可统一调色后批量上传　<sub>views/merchant/Products.vue:493</sub>
+- 已对 ${pending.length} 张图片应用「${preset.label}」预设　<sub>views/merchant/Products.vue:589</sub>
+- 「${item.file?.name || '图片'}」加载失败，已跳过　<sub>views/merchant/Products.vue:608</sub>
+- 已上传 ${ok} 张图集图片　<sub>views/merchant/Products.vue:625</sub>
+- 还有 ${pendingCount} 张图集图片未上传，请先点击「上传全部」　<sub>views/merchant/Products.vue:765</sub>
+- 已加入购物车：${product.value.name} x${quantity.value}　<sub>views/ProductDetail.vue:377</sub>
+
+## 消息提示
+
+- 已导出 ${n} 条（×8）　<sub>views/admin/Merchants.vue:98、views/admin/StockAlerts.vue:132、views/admin/Users.vue:109</sub>
+- 请先登录（×6）　<sub>views/OrderConfirm.vue:548、views/OrderList.vue:337、views/ProductDetail.vue:370</sub>
+- 已删除（×5）　<sub>views/Cart.vue:225、views/Cart.vue:238、views/merchant/Products.vue:791</sub>
+- 支付成功（×3）　<sub>components/PaymentDialog.vue:145、views/OrderDetail.vue:540、views/OrderList.vue:255</sub>
+- 已处理（×3）　<sub>views/admin/Merchants.vue:131、views/admin/StockAlerts.vue:113、views/merchant/StockAlerts.vue:231</sub>
+- 登录成功（×2）　<sub>views/Login.vue:317、views/Login.vue:444</sub>
+- 密码已重置，请用新密码登录（×2）　<sub>views/Login.vue:498、views/Login.vue:529</sub>
+- 已保存（×2）　<sub>views/merchant/ActivityMine.vue:193、views/merchant/Suppliers.vue:118</sub>
+- 未找到订单 ${target}，可能已被删除（×2）　<sub>views/merchant/Orders.vue:296、views/OrderList.vue:211</sub>
+- 未找到订单 ${target}（×2）　<sub>views/merchant/Orders.vue:310、views/OrderList.vue:225</sub>
+- 没有待处理的图片（×2）　<sub>views/merchant/Products.vue:536、views/merchant/Products.vue:581</sub>
+- 地址已保存（×2）　<sub>views/OrderConfirm.vue:518、views/Profile.vue:513</sub>
+- 已确认收货（×2）　<sub>views/OrderDetail.vue:547、views/OrderList.vue:276</sub>
+- 退款申请已提交，等待商家审核（×2）　<sub>views/OrderDetail.vue:594、views/OrderList.vue:308</sub>
+- 验证码已发送（演示）：${res.data.code}（×2）　<sub>views/Profile.vue:576、views/Profile.vue:639</sub>
+- 请输入验证码（×2）　<sub>views/Profile.vue:590、views/Profile.vue:652</sub>
+- 网络异常，请检查后端服务是否已启动（8081）　<sub>api/request.js:61</sub>
+- 评价发布成功　<sub>components/ReviewDialog.vue:81</sub>
+- 无权访问该模块　<sub>router/index.js:292</sub>
+- 优惠券已发放　<sub>views/admin/Coupons.vue:155</sub>
+- 发票已开具　<sub>views/admin/Finance.vue:204</sub>
+- 发票已红冲　<sub>views/admin/Finance.vue:216</sub>
+- 已更新　<sub>views/admin/Users.vue:134</sub>
+- 已清理失效商品　<sub>views/Cart.vue:231</sub>
+- 请先选择要结算的商品　<sub>views/Cart.vue:245</sub>
+- 发票图片已下载　<sub>views/InvoiceList.vue:247</sub>
+- 请先输入图形验证码　<sub>views/Login.vue:304</sub>
+- 注册成功，请登录　<sub>views/Login.vue:346</sub>
+- 请先填写手机号　<sub>views/Login.vue:426</sub>
+- 手机号格式不正确　<sub>views/Login.vue:430</sub>
+- 验证码已发送　<sub>views/Login.vue:435</sub>
+- 该手机号首次登录，已自动注册（账号：${res.data.generatedUsername}）　<sub>views/Login.vue:466</sub>
+- 请选择账号　<sub>views/Login.vue:509</sub>
+- 已停用　<sub>views/merchant/ActivityMine.vue:204</sub>
+- 已采纳，前台促销页将同步展示　<sub>views/merchant/ActivityRecommendDetail.vue:169</sub>
+- 温度主题订阅失败：　<sub>views/merchant/ColdChain.vue:218</sub>
+- 已为「${p.name}」注入超温记录，下次发货将被冷链拦截　<sub>views/merchant/ColdChain.vue:264</sub>
+- 半小时达设置已保存　<sub>views/merchant/Dashboard.vue:379</sub>
+- 请输入大于 0 的有效价格　<sub>views/merchant/DynamicPricing.vue:125</sub>
+- 已采纳，前台已显示折后价　<sub>views/merchant/DynamicPricing.vue:135</sub>
+- 已撤销　<sub>views/merchant/DynamicPricing.vue:142</sub>
+- 已采纳 ${list.length} 件　<sub>views/merchant/DynamicPricing.vue:155</sub>
+- 提现金额至少 0.01 元　<sub>views/merchant/Funds.vue:188</sub>
+- 提现申请已提交，等待平台审核　<sub>views/merchant/Funds.vue:194</sub>
+- 二维码生成失败，请检查链接　<sub>views/merchant/MarketingTemplates.vue:258</sub>
+- 商品图加载失败，海报将使用占位图　<sub>views/merchant/MarketingTemplates.vue:333</sub>
+- 海报已下载　<sub>views/merchant/MarketingTemplates.vue:353</sub>
+- 商品列表加载失败　<sub>views/merchant/MarketingTemplates.vue:366</sub>
+- 已发货，物流信息已生成　<sub>views/merchant/Orders.vue:365</sub>
+- 已推进一个配送节点　<sub>views/merchant/Orders.vue:377</sub>
+- 已进入拣货作业　<sub>views/merchant/Orders.vue:391</sub>
+- 已打包完成，可安排发货　<sub>views/merchant/Orders.vue:405</sub>
+- 「${file.name}」不是 JPG / PNG / WebP 格式，已跳过　<sub>views/merchant/Products.vue:383</sub>
+- 「${file.name}」超过 5MB，已跳过　<sub>views/merchant/Products.vue:387</sub>
+- 主图已更新　<sub>views/merchant/Products.vue:421</sub>
+- 调色参数已应用到 ${n} 张图片，点击「上传全部」生效　<sub>views/merchant/Products.vue:439</sub>
+- 已记住该图的调色参数，批量上传时生效　<sub>views/merchant/Products.vue:447</sub>
+- 已添加 ${added} 张图片，可统一调色后批量上传　<sub>views/merchant/Products.vue:493</sub>
+- 已上传的图片不可再次编辑　<sub>views/merchant/Products.vue:508</sub>
+- 已对 ${pending.length} 张图片应用「${preset.label}」预设　<sub>views/merchant/Products.vue:589</sub>
+- 没有待上传的图片　<sub>views/merchant/Products.vue:597</sub>
+- 「${item.file?.name ||　<sub>views/merchant/Products.vue:608</sub>
+- 已上传 ${ok} 张图集图片　<sub>views/merchant/Products.vue:625</sub>
+- 请输入商品名称　<sub>views/merchant/Products.vue:761</sub>
+- 请选择分类　<sub>views/merchant/Products.vue:762</sub>
+- 还有 ${pendingCount} 张图集图片未上传，请先点击「上传全部」　<sub>views/merchant/Products.vue:765</sub>
+- 保存成功　<sub>views/merchant/Products.vue:773</sub>
+- 采购单已创建，记得入库　<sub>views/merchant/Purchases.vue:151</sub>
+- 入库成功，库存已更新　<sub>views/merchant/Purchases.vue:168</sub>
+- 请填写回复内容　<sub>views/merchant/Reviews.vue:140</sub>
+- 回复已保存　<sub>views/merchant/Reviews.vue:146</sub>
+- 补货入库成功，库存已更新，预警已解除　<sub>views/merchant/StockAlerts.vue:284</sub>
+- 请选择商品　<sub>views/merchant/StockLogs.vue:294</sub>
+- 损耗已登记，库存与流水已更新　<sub>views/merchant/StockLogs.vue:305</sub>
+- 没有待结算的商品　<sub>views/OrderConfirm.vue:429</sub>
+- 订单号已复制　<sub>views/OrderDetail.vue:475</sub>
+- 订单已取消，款项原路退回中　<sub>views/OrderDetail.vue:559</sub>
+- 请选择要退款的商品件数　<sub>views/OrderDetail.vue:634</sub>
+- 请填写退款原因　<sub>views/OrderDetail.vue:638</sub>
+- 部分退款申请已提交，等待商家审核　<sub>views/OrderDetail.vue:644</sub>
+- 请填写发票抬头　<sub>views/OrderDetail.vue:689</sub>
+- 企业抬头请填写纳税人识别号　<sub>views/OrderDetail.vue:693</sub>
+- 开票申请已提交　<sub>views/OrderDetail.vue:699</sub>
+- 感谢您的评价　<sub>views/OrderDetail.vue:742</sub>
+- 已加入购物车：${product.value.name} x${quantity.value}　<sub>views/ProductDetail.vue:377</sub>
+- 领取成功　<sub>views/Profile.vue:413</sub>
+- 即将返回活动页继续下单　<sub>views/Profile.vue:520</sub>
+- 已设为默认地址　<sub>views/Profile.vue:530</sub>
+- 当前账号未绑定手机号，无法发送验证码　<sub>views/Profile.vue:571</sub>
+- 新密码长度需为 6-20 位　<sub>views/Profile.vue:594</sub>
+- 密码已修改，请重新登录　<sub>views/Profile.vue:600</sub>
+- 请先填写正确的 11 位手机号　<sub>views/Profile.vue:634</sub>
+- 请填写正确的 11 位手机号　<sub>views/Profile.vue:648</sub>
+- 手机号绑定成功　<sub>views/Profile.vue:658</sub>
+- 账号已注销，感谢你的使用　<sub>views/Profile.vue:695</sub>
+- 抢购并支付成功　<sub>views/Promotions.vue:532</sub>
+
+## 页面标题
+
+- 商品图片编辑器　<sub>components/ImageEditorDialog.vue:4</sub>
+- 订单支付　<sub>components/PaymentDialog.vue:4</sub>
+- 支付成功　<sub>components/PaymentDialog.vue:42</sub>
+- 发表评价　<sub>components/ReviewDialog.vue:4</sub>
+- 新建优惠券　<sub>views/admin/Coupons.vue:48</sub>
+- 立即抢购　<sub>views/Home.vue:158</sub>
+- 电子发票预览　<sub>views/InvoiceList.vue:51</sub>
+- 点击图片刷新　<sub>views/Login.vue:70</sub>
+- 找回密码　<sub>views/Login.vue:190</sub>
+- 该手机号关联多个账号，请选择　<sub>views/Login.vue:215</sub>
+- p.name　<sub>views/merchant/ColdChain.vue:37</sub>
+- 申请提现　<sub>views/merchant/Funds.vue:92</sub>
+- 订单详情　<sub>views/merchant/Orders.vue:113</sub>
+- 退款审核　<sub>views/merchant/Orders.vue:147</sub>
+- editing ?　<sub>views/merchant/Products.vue:75</sub>
+- 点击上传 / 更换主图　<sub>views/merchant/Products.vue:182</sub>
+- 新建采购单　<sub>views/merchant/Purchases.vue:61</sub>
+- current.reply ?　<sub>views/merchant/Reviews.vue:74</sub>
+- 补货建议　<sub>views/merchant/StockAlerts.vue:96</sub>
+- health.conclusion　<sub>views/merchant/StockLogs.vue:57</sub>
+- 登记损耗 / 过期报废　<sub>views/merchant/StockLogs.vue:159</sub>
+- editingId ?　<sub>views/merchant/Suppliers.vue:37</sub>
+- 新增收货地址　<sub>views/OrderConfirm.vue:202</sub>
+- 提交订单　<sub>views/OrderDetail.vue:144</sub>
+- 支付　<sub>views/OrderDetail.vue:145</sub>
+- 发货　<sub>views/OrderDetail.vue:146</sub>
+- 收货　<sub>views/OrderDetail.vue:147</sub>
+- 完成　<sub>views/OrderDetail.vue:148</sub>
+- 部分退款　<sub>views/OrderDetail.vue:222</sub>
+- 电子发票　<sub>views/OrderDetail.vue:260</sub>
+- 平台正在开具，通常 1 个工作日内可查看　<sub>views/OrderDetail.vue:283</sub>
+- editingAddressId ?　<sub>views/Profile.vue:246</sub>
+- bindTitle　<sub>views/Profile.vue:284</sub>
+- 选择收货地址　<sub>views/Promotions.vue:217</sub>
+- 预约成功　<sub>views/Promotions.vue:235</sub>

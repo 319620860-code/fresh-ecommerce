@@ -1,0 +1,472 @@
+{
+  "scannedFiles": 47,
+  "generatedAt": "2026-10-24T08:00:22.667Z",
+  "totals": {
+    "usedFeatures": 10,
+    "highRisk": [
+      "flex-gap"
+    ],
+    "mediumRisk": [
+      "backdrop-filter",
+      "aspect-ratio"
+    ],
+    "lowRisk": [
+      "grid-gap",
+      "sticky",
+      "inset",
+      "clamp",
+      "css-minmax",
+      "css-vars",
+      "env-safe"
+    ],
+    "filesMissingPrefix": 6
+  },
+  "findings": [
+    {
+      "id": "flex-gap",
+      "label": "Flexbox gap（flex 容器用 gap）",
+      "used": true,
+      "filesCount": 42,
+      "occurrences": 42,
+      "support": {
+        "chrome": "84",
+        "edge": "84",
+        "firefox": "63",
+        "safari": "14.1",
+        "ios": "14.5"
+      },
+      "risk": "high",
+      "prefix": null,
+      "filesMissingPrefix": [],
+      "fix": "旧 Safari/iOS(<14.1/14.5) 不支持 flex gap。构建期无法加前缀，需用 postcss-gap-properties 降级为 margin，或对关键布局手写 @supports not (gap:1px) 兜底。",
+      "samples": [
+        {
+          "file": "components/BrandLogo.vue",
+          "occ": 1
+        },
+        {
+          "file": "components/DeliveryTrackMap.vue",
+          "occ": 1
+        },
+        {
+          "file": "components/ImageEditorDialog.vue",
+          "occ": 1
+        },
+        {
+          "file": "components/NotificationBell.vue",
+          "occ": 1
+        },
+        {
+          "file": "components/PaymentDialog.vue",
+          "occ": 1
+        },
+        {
+          "file": "layouts/AdminLayout.vue",
+          "occ": 1
+        },
+        {
+          "file": "layouts/MerchantLayout.vue",
+          "occ": 1
+        },
+        {
+          "file": "layouts/UserLayout.vue",
+          "occ": 1
+        }
+      ]
+    },
+    {
+      "id": "grid-gap",
+      "label": "CSS Grid gap（grid 容器用 gap）",
+      "used": true,
+      "filesCount": 11,
+      "occurrences": 11,
+      "support": {
+        "chrome": "57",
+        "edge": "16",
+        "firefox": "52",
+        "safari": "10.1",
+        "ios": "10.3"
+      },
+      "risk": "low",
+      "prefix": null,
+      "filesMissingPrefix": [],
+      "fix": "Grid 早已广泛支持，无兼容问题。",
+      "samples": [
+        {
+          "file": "components/ImageEditorDialog.vue",
+          "occ": 1
+        },
+        {
+          "file": "views/Home.vue",
+          "occ": 1
+        },
+        {
+          "file": "views/merchant/ActivityRecommend.vue",
+          "occ": 1
+        },
+        {
+          "file": "views/merchant/ActivityRecommendDetail.vue",
+          "occ": 1
+        },
+        {
+          "file": "views/merchant/ColdChain.vue",
+          "occ": 1
+        },
+        {
+          "file": "views/merchant/MarketingTemplates.vue",
+          "occ": 1
+        },
+        {
+          "file": "views/merchant/StockAlerts.vue",
+          "occ": 1
+        },
+        {
+          "file": "views/OrderConfirm.vue",
+          "occ": 1
+        }
+      ]
+    },
+    {
+      "id": "backdrop-filter",
+      "label": "backdrop-filter（毛玻璃）",
+      "used": true,
+      "filesCount": 4,
+      "occurrences": 4,
+      "support": {
+        "chrome": "76",
+        "edge": "79",
+        "firefox": "103",
+        "safari": "9 (需 -webkit-)",
+        "ios": "9 (需 -webkit-)"
+      },
+      "risk": "medium",
+      "prefix": "-webkit-backdrop-filter",
+      "filesMissingPrefix": [
+        "layouts/UserLayout.vue",
+        "views/Home.vue",
+        "views/Login.vue",
+        "views/Profile.vue"
+      ],
+      "fix": "Safari/iOS 必须带 -webkit-backdrop-filter 前缀，否则整块背景模糊失效（背景变透明/错乱）。加 autoprefixer 自动补全。",
+      "samples": [
+        {
+          "file": "layouts/UserLayout.vue",
+          "occ": 1,
+          "unprefixed": true
+        },
+        {
+          "file": "views/Home.vue",
+          "occ": 1,
+          "unprefixed": true
+        },
+        {
+          "file": "views/Login.vue",
+          "occ": 1,
+          "unprefixed": true
+        },
+        {
+          "file": "views/Profile.vue",
+          "occ": 1,
+          "unprefixed": true
+        }
+      ]
+    },
+    {
+      "id": "sticky",
+      "label": "position: sticky",
+      "used": true,
+      "filesCount": 2,
+      "occurrences": 2,
+      "support": {
+        "chrome": "56",
+        "edge": "16",
+        "firefox": "52",
+        "safari": "6.1 (需 -webkit-)",
+        "ios": "6.1 (需 -webkit-)"
+      },
+      "risk": "low",
+      "prefix": "position: -webkit-sticky",
+      "filesMissingPrefix": [
+        "layouts/UserLayout.vue",
+        "views/ProductList.vue"
+      ],
+      "fix": "旧 Safari(<13) 需 -webkit-sticky 值前缀。加 autoprefixer 自动补全。",
+      "samples": [
+        {
+          "file": "layouts/UserLayout.vue",
+          "occ": 1,
+          "unprefixed": true
+        },
+        {
+          "file": "views/ProductList.vue",
+          "occ": 1,
+          "unprefixed": true
+        }
+      ]
+    },
+    {
+      "id": "aspect-ratio",
+      "label": "aspect-ratio（宽高比锁定）",
+      "used": true,
+      "filesCount": 6,
+      "occurrences": 6,
+      "support": {
+        "chrome": "88",
+        "edge": "88",
+        "firefox": "89",
+        "safari": "15",
+        "ios": "15"
+      },
+      "risk": "medium",
+      "prefix": null,
+      "filesMissingPrefix": [],
+      "fix": "Safari/iOS(<15) 不支持。用 padding-top 百分比 hack 兜底，或接受在旧端比例失真。",
+      "samples": [
+        {
+          "file": "components/ImageEditorDialog.vue",
+          "occ": 1
+        },
+        {
+          "file": "views/Home.vue",
+          "occ": 1
+        },
+        {
+          "file": "views/merchant/MarketingTemplates.vue",
+          "occ": 1
+        },
+        {
+          "file": "views/ProductDetail.vue",
+          "occ": 1
+        },
+        {
+          "file": "views/ProductList.vue",
+          "occ": 1
+        },
+        {
+          "file": "views/Promotions.vue",
+          "occ": 1
+        }
+      ]
+    },
+    {
+      "id": "inset",
+      "label": "inset 简写（inset:0 定位）",
+      "used": true,
+      "filesCount": 5,
+      "occurrences": 5,
+      "support": {
+        "chrome": "87",
+        "edge": "87",
+        "firefox": "66",
+        "safari": "14.1",
+        "ios": "14.5"
+      },
+      "risk": "low",
+      "prefix": null,
+      "filesMissingPrefix": [],
+      "fix": "旧 Safari(<14.1) 不支持 inset 简写。可展开为 top/right/bottom/left，autoprefixer 不处理，需手写或接受的局限。",
+      "samples": [
+        {
+          "file": "components/ImageEditorDialog.vue",
+          "occ": 1
+        },
+        {
+          "file": "styles/index.css",
+          "occ": 1
+        },
+        {
+          "file": "views/Home.vue",
+          "occ": 1
+        },
+        {
+          "file": "views/Login.vue",
+          "occ": 1
+        },
+        {
+          "file": "views/merchant/ColdChain.vue",
+          "occ": 1
+        }
+      ]
+    },
+    {
+      "id": "clamp",
+      "label": "clamp() 流式取值",
+      "used": true,
+      "filesCount": 1,
+      "occurrences": 1,
+      "support": {
+        "chrome": "79",
+        "edge": "79",
+        "firefox": "75",
+        "safari": "13.1",
+        "ios": "13.4"
+      },
+      "risk": "low",
+      "prefix": null,
+      "filesMissingPrefix": [],
+      "fix": "现代浏览器均支持，无兼容问题。",
+      "samples": [
+        {
+          "file": "views/Login.vue",
+          "occ": 1
+        }
+      ]
+    },
+    {
+      "id": "css-minmax",
+      "label": "minmax() / min() / max() 函数",
+      "used": true,
+      "filesCount": 21,
+      "occurrences": 42,
+      "support": {
+        "chrome": "57",
+        "edge": "16",
+        "firefox": "52",
+        "safari": "10.1",
+        "ios": "10.3"
+      },
+      "risk": "low",
+      "prefix": null,
+      "filesMissingPrefix": [],
+      "fix": "Grid minmax() 与 CSS min()/max() 早已支持。",
+      "samples": [
+        {
+          "file": "components/DeliveryTrackMap.vue",
+          "occ": 2
+        },
+        {
+          "file": "components/ImageEditorDialog.vue",
+          "occ": 2
+        },
+        {
+          "file": "views/Cart.vue",
+          "occ": 2
+        },
+        {
+          "file": "views/Home.vue",
+          "occ": 2
+        },
+        {
+          "file": "views/InvoiceList.vue",
+          "occ": 2
+        },
+        {
+          "file": "views/Login.vue",
+          "occ": 2
+        },
+        {
+          "file": "views/merchant/ActivityRecommend.vue",
+          "occ": 2
+        },
+        {
+          "file": "views/merchant/ActivityRecommendDetail.vue",
+          "occ": 2
+        }
+      ]
+    },
+    {
+      "id": "css-vars",
+      "label": "CSS 自定义属性（var()）",
+      "used": true,
+      "filesCount": 45,
+      "occurrences": 45,
+      "support": {
+        "chrome": "49",
+        "edge": "15",
+        "firefox": "31",
+        "safari": "9.1",
+        "ios": "9.3"
+      },
+      "risk": "low",
+      "prefix": null,
+      "filesMissingPrefix": [],
+      "fix": "广泛支持；IE 不支持但不在目标范围。",
+      "samples": [
+        {
+          "file": "App.vue",
+          "occ": 1
+        },
+        {
+          "file": "components/BrandLogo.vue",
+          "occ": 1
+        },
+        {
+          "file": "components/DeliveryTrackMap.vue",
+          "occ": 1
+        },
+        {
+          "file": "components/ImageEditorDialog.vue",
+          "occ": 1
+        },
+        {
+          "file": "components/NotificationBell.vue",
+          "occ": 1
+        },
+        {
+          "file": "components/PaymentDialog.vue",
+          "occ": 1
+        },
+        {
+          "file": "layouts/AdminLayout.vue",
+          "occ": 1
+        },
+        {
+          "file": "layouts/MerchantLayout.vue",
+          "occ": 1
+        }
+      ]
+    },
+    {
+      "id": "env-safe",
+      "label": "env() 安全区（刘海屏）",
+      "used": true,
+      "filesCount": 1,
+      "occurrences": 1,
+      "support": {
+        "chrome": "69",
+        "edge": "69",
+        "firefox": "68",
+        "safari": "11.1",
+        "ios": "11.1"
+      },
+      "risk": "low",
+      "prefix": null,
+      "filesMissingPrefix": [],
+      "fix": "需配合 constant() 旧写法兜底刘海屏；无 env 时回退默认值即可。",
+      "samples": [
+        {
+          "file": "layouts/UserLayout.vue",
+          "occ": 1
+        }
+      ]
+    },
+    {
+      "id": "has-selector",
+      "label": ":has() 父选择器",
+      "used": false,
+      "risk": "none",
+      "support": {
+        "chrome": "105",
+        "edge": "105",
+        "firefox": "121",
+        "safari": "15.4",
+        "ios": "15.4"
+      },
+      "fix": "本项目未使用。"
+    },
+    {
+      "id": "color-mix",
+      "label": "color-mix()",
+      "used": false,
+      "risk": "none",
+      "support": {
+        "chrome": "111",
+        "edge": "111",
+        "firefox": "113",
+        "safari": "16.2",
+        "ios": "16.2"
+      },
+      "fix": "本项目未使用。"
+    }
+  ]
+}

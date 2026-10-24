@@ -1,0 +1,41 @@
+{
+  "base": "http://localhost:3000",
+  "results": [
+    {
+      "ok": true,
+      "name": "P1-4 首页补货提醒区块渲染",
+      "extra": "卡片 4 张"
+    },
+    {
+      "ok": true,
+      "name": "P1-5 购物车搭配购区块渲染",
+      "extra": "商品 4 个"
+    },
+    {
+      "ok": true,
+      "name": "P2-9 搜索无结果时热销兜底渲染",
+      "extra": "兜底商品 8 个"
+    },
+    {
+      "ok": true,
+      "name": "P2-10 商品图上传规则提示（≥600×600）",
+      "extra": "命中 1 处"
+    },
+    {
+      "ok": true,
+      "name": "P1-6 推荐效果漏斗指标卡渲染",
+      "extra": "6 张指标卡"
+    },
+    {
+      "ok": true,
+      "name": "P1-6 推荐来源明细表有数据",
+      "extra": "4 行"
+    },
+    {
+      "ok": true,
+      "name": "全流程无 JS 运行时错误",
+      "extra": ""
+    }
+  ],
+  "pageErrors": []
+}

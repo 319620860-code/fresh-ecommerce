@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>鲜达生鲜 · 一个刻度</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/noto-sans-sc@5/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/noto-sans-sc@5/900.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/oswald@5/700.css">
+<style>
+:root{--bg:#F1F5F4;--ink:#142327;--accent:#0B7A75;--sub:#43565E;--alarm:#D9822B}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:"Noto Sans SC",sans-serif;font-size:13px;line-height:1.75;-webkit-font-smoothing:antialiased}
+img{display:block;width:100%;height:100%;object-fit:cover}
+.wrap{max-width:720px;margin:0 auto;padding:0 24px;width:100%}
+.osw{font-family:Oswald,"Noto Sans SC",sans-serif;font-variant-numeric:tabular-nums}
+
+/* ---------- 首屏 ---------- */
+.hero{min-height:100vh;min-height:100svh;display:flex;flex-direction:column;padding:26px 24px 22px;position:relative;overflow:hidden}
+.hero-img{position:absolute;right:0;top:0;width:49%;bottom:96px;z-index:1;
+  -webkit-mask-image:linear-gradient(to right,transparent 0%,#000 8%);
+  mask-image:linear-gradient(to right,transparent 0%,#000 8%)}
+.hero-inner{max-width:720px;margin:0 auto;width:100%;flex:1;display:flex;flex-direction:column;position:relative;z-index:3}
+.topbar{display:flex;justify-content:space-between;align-items:baseline}
+.brand b{font-weight:900;font-size:20px;display:block;line-height:1.2}
+.brand span{display:block;font-size:14px;color:var(--sub);margin-top:2px}
+.hero-main{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding-left:10%}
+.readout{display:block}
+.num{font-family:Oswald,"Noto Sans SC",sans-serif;font-weight:700;font-size:max(140px,min(20vw,240px));line-height:.9;letter-spacing:-.02em}
+.num small{font-size:.36em;font-weight:700}
+.ruler{width:100%;height:auto;display:block;margin-top:20px}
+.r-line{stroke:rgba(67,86,94,.4);stroke-width:1}
+.r-tick{stroke:rgba(67,86,94,.4);stroke-width:1}
+.r-major{stroke:rgba(67,86,94,.7);stroke-width:1}
+.r-18{stroke:var(--accent);stroke-width:2}
+.r-lab{font-family:Oswald,"Noto Sans SC",sans-serif;fill:var(--sub);font-size:13px}
+.r-lab-18{fill:var(--accent);font-weight:700}
+.hero-cap{margin-top:22px;font-size:18px;font-weight:900}
+.hero-sub{margin-top:8px;font-size:13px;color:var(--sub);letter-spacing:.08em}
+.hero-hint{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--sub);letter-spacing:.06em;position:relative;z-index:3;margin-top:20px}
+.hint-ico{width:12px;height:22px;flex-shrink:0}
+.hint-ico line,.hint-ico polyline{stroke:var(--accent);stroke-width:1.5;fill:none;stroke-linecap:round;stroke-linejoin:round}
+
+/* ---------- 区块通用 ---------- */
+section{padding:88px 0}
+.sec-title{font-size:34px;font-weight:900;line-height:1.35;letter-spacing:.01em}
+.sec-sub{margin-top:12px;font-size:13px;color:var(--sub)}
+
+/* ---------- 温度曲线 ---------- */
+.chart{margin-top:44px;position:relative}
+.chart svg{width:100%;height:auto;display:block}
+.grid{stroke:rgba(67,86,94,.16);stroke-width:1}
+.tick{stroke:rgba(67,86,94,.35);stroke-width:1}
+.curve-path{fill:none;stroke:var(--accent);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.spike{stroke:var(--alarm)}
+#thr{stroke:var(--accent);stroke-width:1.5;stroke-dasharray:5 5;opacity:0}
+.ylab,.xlab,.thrlab,.anno{font-family:Oswald,"Noto Sans SC",sans-serif;font-variant-numeric:tabular-nums}
+.ylab,.xlab{fill:var(--sub);font-size:13px}
+.thrlab{fill:var(--accent);font-size:13px;opacity:.9}
+.anno{fill:var(--ink);font-size:13px;font-weight:700}
+.lead{stroke:var(--alarm);stroke-width:1.5}
+.dot{opacity:0;transform-box:fill-box;transform-origin:center;transform:scale(0)}
+.dot circle{fill:var(--ink)}
+.dot-alarm .halo{fill:var(--alarm);opacity:.28}
+.dot-alarm .core{fill:var(--alarm)}
+.curve-foot{margin-top:28px;font-size:15px;font-weight:900}
+.curve-note{margin-top:10px;font-size:13px;color:var(--sub)}
+
+/* ---------- 品质回单 ---------- */
+.receipt{border:1px solid rgba(67,86,94,.35);padding:22px 20px 16px;margin-top:40px}
+.rc-head{display:flex;justify-content:space-between;align-items:baseline}
+.rc-title{font-size:15px;font-weight:900}
+.rc-no{font-family:Oswald,"Noto Sans SC",sans-serif;font-variant-numeric:tabular-nums;font-size:13px;color:var(--sub)}
+.rc-meta{margin-top:4px;font-family:Oswald,"Noto Sans SC",sans-serif;font-variant-numeric:tabular-nums;font-size:13px;color:var(--sub)}
+.promise{display:flex;align-items:baseline;padding:13px 0;border-bottom:1px dashed rgba(67,86,94,.32)}
+.promise:last-child{border-bottom:none}
+.p-idx{font-family:Oswald,"Noto Sans SC",sans-serif;font-weight:700;font-size:15px;color:var(--sub);width:30px;flex-shrink:0}
+.p-k{font-size:17px;font-weight:900;white-space:nowrap}
+.leader{flex:1;height:0;border-bottom:1px dotted rgba(67,86,94,.45);margin:0 10px 6px}
+.p-v{font-size:13px;color:var(--sub);text-align:right;white-space:nowrap}
+
+/* ---------- 品类层架 ---------- */
+.grid-items{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;margin-top:40px}
+.item{min-width:0}
+.item .box{aspect-ratio:1/1;overflow:hidden;background:rgba(67,86,94,.12)}
+.item .tag{margin-top:10px;font-size:13px}
+.item .tier{margin-top:1px;font-family:Oswald,"Noto Sans SC",sans-serif;font-size:13px;color:var(--sub)}
+
+/* ---------- 页尾导流 ---------- */
+.cta{padding:88px 0 40px}
+.cta-inner{display:flex;flex-direction:column;gap:36px}
+.cta-title{font-size:34px;font-weight:900}
+.cta-sub{margin-top:10px;font-size:13px;color:var(--sub)}
+.btn{display:inline-flex;align-items:center;justify-content:center;height:48px;padding:0 30px;margin-top:26px;background:var(--ink);color:var(--bg);font-size:15px;font-weight:900;border-radius:4px;text-decoration:none;transition:transform .18s ease}
+.btn:active{transform:scale(.97)}
+.fine{margin-top:56px;border-top:1px solid rgba(67,86,94,.25);padding-top:24px;display:flex;flex-direction:column;gap:6px}
+.fine p{font-size:13px;color:var(--sub)}
+.fine-brand{font-size:15px;font-weight:900;color:var(--ink)}
+
+@media (min-width:900px){
+  .sec-title,.cta-title{font-size:40px}
+  .grid-items{grid-template-columns:repeat(3,1fr)}
+  .cta-inner{flex-direction:row;justify-content:flex-start;gap:72px;align-items:flex-end}
+  .hero-img{width:56%}
+}
+</style>
+</head>
+<body>
+
+<!-- 首屏：一个刻度 -->
+<section class="hero">
+  <div class="hero-img"><img src="hero-dumpling.webp" alt="鲜达生鲜的饺子"></div>
+  <div class="hero-inner">
+    <div class="topbar"><div class="brand"><b>鲜达生鲜</b><span>优选生鲜旗舰店</span></div></div>
+    <div class="hero-main">
+      <div class="readout">
+        <div class="num">-18<small>℃</small></div>
+        <svg class="ruler" viewBox="0 0 345 48" aria-hidden="true">
+          <line class="r-line" x1="0" y1="14" x2="345" y2="14"/>
+          <line class="r-tick" x1="43.1" y1="14" x2="43.1" y2="20"/>
+          <line class="r-tick" x1="86.3" y1="14" x2="86.3" y2="20"/>
+          <line class="r-tick" x1="129.4" y1="14" x2="129.4" y2="20"/>
+          <line class="r-tick" x1="215.6" y1="14" x2="215.6" y2="20"/>
+          <line class="r-tick" x1="258.8" y1="14" x2="258.8" y2="20"/>
+          <line class="r-tick" x1="301.9" y1="14" x2="301.9" y2="20"/>
+          <line class="r-major" x1="0" y1="14" x2="0" y2="28"/>
+          <line class="r-18" x1="172.5" y1="14" x2="172.5" y2="34"/>
+          <line class="r-major" x1="345" y1="14" x2="345" y2="28"/>
+          <text class="r-lab" x="0" y="44">-22</text>
+          <text class="r-lab r-lab-18" x="172.5" y="44" text-anchor="middle">-18</text>
+          <text class="r-lab" x="345" y="44" text-anchor="end">-14</text>
+        </svg>
+      </div>
+      <h1 class="hero-cap">冷冻库此刻的温度</h1>
+      <p class="hero-sub">全程冷链 · 温控配送 · 轨迹可查</p>
+    </div>
+    <div class="hero-hint">
+      <svg class="hint-ico" viewBox="0 0 12 22" aria-hidden="true"><line x1="6" y1="0" x2="6" y2="15"/><polyline points="1.5,11 6,16 10.5,11"/></svg>
+      <span>上滑，看这条线是怎么守住的</span>
+    </div>
+  </div>
+</section>
+
+<!-- 温度曲线：用尽力气的一处 -->
+<section class="curve">
+  <div class="wrap">
+    <h2 class="sec-title">这条线，守了 24 次采样</h2>
+    <p class="sec-sub">每一笔，都来自在途冷链车的温度回传</p>
+    <div class="chart">
+      <svg viewBox="0 0 340 224" role="img" aria-label="冷链温度曲线示意图">
+        <line class="grid" x1="30" y1="190" x2="330" y2="190"/>
+        <line class="grid" x1="30" y1="167.5" x2="330" y2="167.5"/>
+        <line class="grid" x1="30" y1="55" x2="330" y2="55"/>
+        <line class="grid" x1="30" y1="10" x2="330" y2="10"/>
+        <text class="ylab" x="24" y="194" text-anchor="end">-22</text>
+        <text class="ylab" x="24" y="104" text-anchor="end">-18</text>
+        <text class="ylab" x="24" y="14" text-anchor="end">-14</text>
+        <g class="ticks">
+          <line class="tick" x1="30" y1="190" x2="30" y2="194"/>
+          <line class="tick" x1="43" y1="190" x2="43" y2="194"/>
+          <line class="tick" x1="56.1" y1="190" x2="56.1" y2="194"/>
+          <line class="tick" x1="69.1" y1="190" x2="69.1" y2="194"/>
+          <line class="tick" x1="82.2" y1="190" x2="82.2" y2="194"/>
+          <line class="tick" x1="95.2" y1="190" x2="95.2" y2="194"/>
+          <line class="tick" x1="108.3" y1="190" x2="108.3" y2="194"/>
+          <line class="tick" x1="121.3" y1="190" x2="121.3" y2="194"/>
+          <line class="tick" x1="134.3" y1="190" x2="134.3" y2="194"/>
+          <line class="tick" x1="147.4" y1="190" x2="147.4" y2="194"/>
+          <line class="tick" x1="160.4" y1="190" x2="160.4" y2="194"/>
+          <line class="tick" x1="173.5" y1="190" x2="173.5" y2="194"/>
+          <line class="tick" x1="186.5" y1="190" x2="186.5" y2="194"/>
+          <line class="tick" x1="199.6" y1="190" x2="199.6" y2="194"/>
+          <line class="tick" x1="212.6" y1="190" x2="212.6" y2="194"/>
+          <line class="tick" x1="225.7" y1="190" x2="225.7" y2="194"/>
+          <line class="tick" x1="238.7" y1="190" x2="238.7" y2="194"/>
+          <line class="tick" x1="251.7" y1="190" x2="251.7" y2="194"/>
+          <line class="tick" x1="264.8" y1="190" x2="264.8" y2="194"/>
+          <line class="tick" x1="277.8" y1="190" x2="277.8" y2="194"/>
+          <line class="tick" x1="290.9" y1="190" x2="290.9" y2="194"/>
+          <line class="tick" x1="303.9" y1="190" x2="303.9" y2="194"/>
+          <line class="tick" x1="317" y1="190" x2="317" y2="194"/>
+          <line class="tick" x1="330" y1="190" x2="330" y2="194"/>
+        </g>
+        <text class="xlab" x="30" y="216">12:19</text>
+        <text class="xlab" x="330" y="216" text-anchor="end">17:11</text>
+        <line id="thr" x1="30" y1="100" x2="330" y2="100"/>
+        <text class="thrlab" x="170" y="93" text-anchor="middle">合规线 -18℃</text>
+        <path id="curvePath" class="curve-path" d="M30 113.5 L43 120.3 L56.1 131.5 L69.1 140.5 L82.2 147.3 L95.2 154 L108.3 149.5 L121.3 142.8 L134.3 151.8 L147.4 158.5 L160.4 147.3 L173.5 140.5 L186.5 149.5 L199.6 156.3 L212.6 147.3 L225.7 138.3 L238.7 142.8 L251.7 131.5 L264.8 122.5 L277.8 115.8 L290.9 120.3 L303.9 127"/>
+        <path id="spikePath" class="curve-path spike" d="M303.9 127 L317 97.8 L330 30.3"/>
+        <g transform="translate(30 59.5)"><g class="dot"><circle r="3.5"/></g></g>
+        <g transform="translate(199.6 158.5)"><g class="dot"><circle r="3.5"/></g></g>
+        <g transform="translate(330 30.3)"><g class="dot dot-alarm"><circle class="halo" r="9"/><circle class="core" r="4.5"/></g></g>
+        <line class="lead" x1="282" y1="25" x2="327" y2="29"/>
+        <text class="anno" x="278" y="22" text-anchor="end">17:11:18 · 超温 · 即告警</text>
+      </svg>
+    </div>
+    <p class="curve-foot">超温那一刻，系统比你先知道。</p>
+    <p class="curve-note">数据来源：MQTT 实时上报 · 后端周期采样</p>
+  </div>
+</section>
+
+<!-- 品质回单 -->
+<section class="promises">
+  <div class="wrap">
+    <h2 class="sec-title">只承诺查得到的事</h2>
+    <div class="receipt">
+      <div class="rc-head"><span class="rc-title">品质回单</span><span class="rc-no">NO. XD-2026-1024</span></div>
+      <div class="rc-meta">2026-10-24 17:11:18 · 鲜达冷链</div>
+      <div class="promise"><span class="p-idx">01</span><span class="p-k">产地直采</span><span class="leader"></span><span class="p-v">清晨采摘 · 傍晚上架</span></div>
+      <div class="promise"><span class="p-idx">02</span><span class="p-k">全程冷链</span><span class="leader"></span><span class="p-v">温控配送 · 轨迹可查</span></div>
+      <div class="promise"><span class="p-idx">03</span><span class="p-k">新鲜度分级</span><span class="leader"></span><span class="p-v">生鲜 · 冰鲜 · 冷冻</span></div>
+      <div class="promise"><span class="p-idx">04</span><span class="p-k">品质保障</span><span class="leader"></span><span class="p-v">资质审核 · 坏果包赔</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- 品类层架 -->
+<section class="shelf">
+  <div class="wrap">
+    <h2 class="sec-title">冷柜里都装着什么</h2>
+    <p class="sec-sub">六大品类 · 按新鲜度分级管货</p>
+    <div class="grid-items">
+      <div class="item"><div class="box"><img src="cat-fruit.webp" alt="时令水果"></div><p class="tag">时令水果</p><p class="tier">生鲜</p></div>
+      <div class="item"><div class="box"><img src="cat-egg.webp" alt="肉禽蛋品"></div><p class="tag">肉禽蛋品</p><p class="tier">生鲜</p></div>
+      <div class="item"><div class="box"><img src="cat-veg.webp" alt="蔬菜豆制品"></div><p class="tag">蔬菜豆制品</p><p class="tier">生鲜</p></div>
+      <div class="item"><div class="box"><img src="cat-seafood.webp" alt="海鲜水产"></div><p class="tag">海鲜水产</p><p class="tier">冰鲜</p></div>
+      <div class="item"><div class="box"><img src="cat-dumpling.webp" alt="冷冻面点"></div><p class="tag">冷冻面点</p><p class="tier">冷冻 · ≤ -18℃</p></div>
+      <div class="item"><div class="box"><img src="cat-milk.webp" alt="乳品烘焙"></div><p class="tag">乳品烘焙</p><p class="tier">冰鲜</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 页尾导流 -->
+<footer class="cta">
+  <div class="wrap cta-inner">
+    <div class="cta-block">
+      <h2 class="cta-title">来店里看看</h2>
+      <p class="cta-sub">扫码进店，看这条线的完整轨迹</p>
+      <a class="dl-link btn">进店，看这条线</a>
+    </div>
+    <div class="dl-qr"></div>
+  </div>
+  <div class="wrap fine">
+    <p class="fine-brand">鲜达生鲜 · 优选生鲜旗舰店</p>
+    <p>本页仅作品牌展示，下单请前往店铺</p>
+  </div>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+<script src="kit/daoliu.js" data-shop="鲜达生鲜"></script>
+<script>
+(function(){
+  var reduced = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!window.gsap) return;
+  gsap.registerPlugin(ScrollTrigger);
+
+  var path = document.getElementById("curvePath");
+  var spike = document.getElementById("spikePath");
+  var len = path.getTotalLength(), slen = spike.getTotalLength();
+  path.style.strokeDasharray = len;  path.style.strokeDashoffset = len;
+  spike.style.strokeDasharray = slen; spike.style.strokeDashoffset = slen;
+
+  if (reduced) {
+    path.style.strokeDashoffset = 0;
+    spike.style.strokeDashoffset = 0;
+    document.querySelectorAll(".dot").forEach(function(d){ d.style.opacity = 1; d.style.transform = "scale(1)"; });
+    document.getElementById("thr").style.opacity = .75;
+    return;
+  }
+
+  /* 首屏进场：冷库灯依次亮起 */
+  var tl = gsap.timeline({defaults:{ease:"power3.out", duration:.9}});
+  tl.from(".num", {y:48, opacity:0})
+    .from(".ruler", {y:20, opacity:0, duration:.8}, "-=.6")
+    .from(".hero-cap", {y:26, opacity:0}, "-=.6")
+    .from(".hero-sub", {y:18, opacity:0}, "-=.7")
+    .from(".hero-img", {opacity:0, duration:1.1}, "-=.9")
+    .from(".hero-hint", {y:10, opacity:0, duration:.6}, "-=.5");
+
+  /* 滚动提示：一开始滚动就退场 */
+  gsap.to(".hero-hint", {opacity:0, immediateRender:false, scrollTrigger:{trigger:".hero", start:"top top", end:"+=60", scrub:true}});
+
+  /* 温度曲线：跟着滚动画出来（用尽力气的一处）；末段超温用全页唯一的暖色 */
+  var stl = gsap.timeline({scrollTrigger:{trigger:".curve", start:"top 78%", end:"+=800", scrub:.6}});
+  stl.to(path, {strokeDashoffset:0, ease:"none"}, 0)
+     .to("#thr", {opacity:.75, ease:"none"}, 0)
+     .to(".dot", {opacity:1, scale:1, ease:"none", stagger:.06}, .12)
+     .to(spike, {strokeDashoffset:0, ease:"none"}, .74);
+
+  /* 告警点呼吸 */
+  gsap.to(".dot-alarm .halo", {scale:1.8, opacity:0, transformOrigin:"center", duration:1.1, repeat:-1, ease:"power1.out"});
+
+  /* 区块出现 */
+  var reveal = function(sel, vars){
+    document.querySelectorAll(sel).forEach(function(el){
+      gsap.from(el, Object.assign({}, vars, {
+        scrollTrigger:{trigger:el, start:"top 84%", toggleActions:"play none none reverse"}
+      }));
+    });
+  };
+  reveal(".promises .sec-title", {x:-18, opacity:0});
+  reveal(".receipt", {y:30, opacity:0});
+  reveal(".shelf .sec-title", {y:24, opacity:0});
+  reveal(".shelf .sec-sub", {y:14, opacity:0});
+  reveal(".grid-items", {y:36, opacity:0});
+  reveal(".cta-block", {y:16, opacity:0});
+})();
+</script>
+</body>
+</html>

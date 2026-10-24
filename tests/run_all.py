@@ -1,0 +1,448 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+鲜达生鲜 · 统一回归入口（run_all.py）
+
+按《系统化测试与回归方案》第三节的分层体系编排既有测试资产，一条命令复跑：
+
+    python tests/run_all.py --tier L0          # 冒烟：46 断言 + 13 UI 流程（约 10 分钟）
+    python tests/run_all.py --tier L1          # 核心：252 断言 + 13 UI 流程（约 30 分钟）
+    python tests/run_all.py --tier L2          # 全量：396 断言 + UI 遍历 + 截图 + 多实例（约 90 分钟）
+
+能力：
+  1. 分层编排：套件组合见 SUITES，全部复用 tests/ 与 packaging/ 下既有脚本，不新写断言；
+  2. 前置条件：启动前健康检查（--base）；需要时灌种子数据（--seed，内部调 seed.bat auto）；
+     可选的「自管后端」模式（--start-backend）：由本脚本按 ORDER_THROTTLE_SECONDS 拉起
+     后端实例，结束后自动回收，避免手工起停与场景间配置串味；
+  3. 双判据：既看进程退出码，也解析各脚本末尾的「PASS n / FAIL m」汇总行——
+     refund_e2e / p1_lifecycle_e2e / p2_gap_e2e 等脚本历史上有「失败也退 0」的情况，
+     单看退出码会漏报；
+  4. 结果留痕：每个套件一份日志 + 一份 summary.json，落盘
+     docs/test-report/runs/<时间戳>-<层级>/，可用 --save-baseline 存入基线目录；
+  5. 失败通知：--notify 时把汇总交给 tests/notify.py 投递到告警中心（站内信 + 邮件）。
+
+退出码：0=全部通过；1=存在失败套件；2=用法/环境错误（如后端不可达、node 缺失）。
+"""
+
+import argparse
+import datetime as _dt
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import urllib.request
+
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPORT_DIR = os.path.join(PROJECT_ROOT, "docs", "test-report")
+RUNS_DIR = os.path.join(REPORT_DIR, "runs")
+BASELINE_DIR = os.path.join(REPORT_DIR, "baseline")
+
+# ---------------------------------------------------------------------------
+# 套件注册表：kind 决定用什么运行时；parse 决定怎么从输出里取结论
+# ---------------------------------------------------------------------------
+# parse 说明：
+#   py_summary —— 解析最后一个「PASS=46  FAIL=0」/「PASS 46 / FAIL 0」汇总行
+#   ui_flows   —— 解析「流程：PASS=13 FAIL=0 控制台错误=0」（JS 错误也算失败）
+#   ui_sweep   —— 解析「汇总：页面 N，异常页 M，…」（异常页>0 即失败）
+#   shots      —— 解析「截图完成：N 张 / 页面级错误合计：M」（M>0 即失败）
+#   exit_only  —— 只信退出码（自身有 JSON 结果落盘）
+SUITES = {
+    # ---- L0 冒烟 ----
+    "api_e2e": dict(path="tests/api_e2e.py", kind="python", parse="py_summary", timeout=600),
+    "ui_flows": dict(path="tests/ui_flows.cjs", kind="node", parse="ui_flows", timeout=600),
+    # ---- L1 核心 ----
+    "scenario_business": dict(path="tests/scenario_business.py", kind="python", parse="py_summary", timeout=1800),
+    "auth_register_captcha": dict(path="tests/auth_register_captcha.py", kind="python", parse="py_summary", timeout=900),
+    "refund_e2e": dict(path="tests/refund_e2e.py", kind="python", parse="py_summary", timeout=900),
+    "p1_lifecycle_e2e": dict(path="tests/p1_lifecycle_e2e.py", kind="python", parse="py_summary", timeout=1200),
+    "scenario_throttle": dict(path="tests/scenario_throttle.py", kind="python", parse="py_summary", timeout=300),
+    "probe_cancel_rollback": dict(path="tests/probe_cancel_rollback.py", kind="python", parse="py_summary", timeout=300),
+    # ---- L2 全量 ----
+    "p2_gap_e2e": dict(path="tests/p2_gap_e2e.py", kind="python", parse="py_summary", timeout=1200),
+    "p3_capability_e2e": dict(path="tests/p3_capability_e2e.py", kind="python", parse="py_summary", timeout=1200),
+    "p24_boolean_coercion_e2e": dict(path="tests/p24_boolean_coercion_e2e.py", kind="python", parse="py_summary", timeout=600),
+    "ui_sweep": dict(path="tests/ui_sweep.cjs", kind="node", parse="ui_sweep", timeout=900),
+    "shots_full_sweep": dict(path="tests/shots_full_sweep.cjs", kind="node", parse="shots", timeout=900),
+    "demo_multi_instance": dict(path="packaging/demo_multi_instance.py", kind="python", parse="exit_only", timeout=900),
+}
+
+TIERS = {
+    "L0": ["api_e2e", "ui_flows"],
+    "L1": ["api_e2e", "ui_flows", "scenario_business", "auth_register_captcha",
+           "refund_e2e", "p1_lifecycle_e2e", "scenario_throttle", "probe_cancel_rollback"],
+    "L2": ["api_e2e", "ui_flows", "scenario_business", "auth_register_captcha",
+           "refund_e2e", "p1_lifecycle_e2e", "scenario_throttle", "probe_cancel_rollback",
+           "p2_gap_e2e", "p3_capability_e2e", "p24_boolean_coercion_e2e",
+           "ui_sweep", "shots_full_sweep", "demo_multi_instance"],
+}
+
+# scenario_throttle 依赖默认频控（10 秒窗口）；频控关闭时它必然失败，此时自动跳过并提示
+THROTTLE_SENSITIVE = "scenario_throttle"
+
+RE_PY_SUMMARY = re.compile(r"PASS[=\s]+(\d+)[^\d]+FAIL[=\s]+(\d+)")
+RE_UI_FLOWS = re.compile(r"流程：PASS=(\d+)\s+FAIL=(\d+)\s+控制台错误=(\d+)")
+RE_UI_SWEEP = re.compile(r"汇总：页面\s*(\d+)，异常页\s*(\d+)")
+RE_SHOTS = re.compile(r"截图完成：(\d+)\s*张")
+RE_SHOTS_ERR = re.compile(r"页面级错误合计：(\d+)")
+
+
+def log(msg=""):
+    print(msg, flush=True)
+
+
+def c(text, code):
+    return "\033[%sm%s\033[0m" % (code, text) if sys.stdout.isatty() else text
+
+
+def decode_output(raw):
+    """Windows 下脚本输出可能是 GBK，也可能是 UTF-8；两种都尝试。"""
+    for enc in ("utf-8", "gbk"):
+        try:
+            return raw.decode(enc)
+        except UnicodeDecodeError:
+            continue
+    return raw.decode("utf-8", errors="replace")
+
+
+ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+
+def strip_ansi(s):
+    """去掉 ANSI 转义（如 \x1b[32m / \x1b[31m / \x1b[0m）。
+
+    部分套件（refund_e2e、p1_lifecycle_e2e）的汇总行带颜色码，而其中的
+    数字（[32m 的 32、[31m 的 31、[0m 的 0）会卡死 RE_PY_SUMMARY 的 [^\\d]+
+    段，导致 PASS/FAIL 计数解析失败、进而掩盖真实失败。解析前先剥离。"""
+    return ANSI_RE.sub("", s)
+
+
+def now_stamp():
+    return _dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+
+
+# ---------------------------------------------------------------------------
+# 前置条件
+# ---------------------------------------------------------------------------
+def http_ok(url, timeout=4):
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as resp:
+            return 200 <= resp.status < 400
+    except Exception:
+        return False
+
+
+def wait_healthy(base, attempts=45, interval=2.0):
+    """健康检查：公开商品列表即可，无需登录。"""
+    url = base.rstrip("/") + "/api/products?page=1&size=1"
+    for i in range(1, attempts + 1):
+        if http_ok(url):
+            return True
+        if i % 5 == 0:
+            log("    …健康检查重试 %d/%d（%s）" % (i, attempts, url))
+        time.sleep(interval)
+    return False
+
+
+def find_backend_jar():
+    target = os.path.join(PROJECT_ROOT, "backend", "target")
+    if not os.path.isdir(target):
+        return None
+    jars = [f for f in os.listdir(target) if f.endswith(".jar") and "sources" not in f]
+    if not jars:
+        return None
+    jars.sort(key=lambda f: os.path.getmtime(os.path.join(target, f)), reverse=True)
+    return os.path.join(target, jars[0])
+
+
+class ManagedBackend:
+    """--start-backend：按场景环境变量拉起后端，结束后整树回收。"""
+
+    def __init__(self, port, throttle_seconds):
+        self.port = port
+        self.throttle = throttle_seconds
+        self.proc = None
+        self.log_path = os.path.join(REPORT_DIR, "runs", ".managed-backend.log")
+
+    def start(self):
+        jar = find_backend_jar()
+        if not jar:
+            log(c("  [错误] backend/target 下没有可执行的 jar，请先 mvn package", "31"))
+            return False
+        env = dict(os.environ)
+        env["SERVER_PORT"] = str(self.port)
+        env["ORDER_THROTTLE_SECONDS"] = str(self.throttle)
+        env.setdefault("JWT_SECRET", "d17cd554227d71a58c8a85c471e9ac209b8caa4c6397919846a0acb85517d6e6")
+        os.makedirs(os.path.dirname(self.log_path), exist_ok=True)
+        logf = open(self.log_path, "w", encoding="utf-8", errors="replace")
+        log("  · 拉起后端 %s（端口 %d，ORDER_THROTTLE_SECONDS=%d）"
+            % (os.path.basename(jar), self.port, self.throttle))
+        self.proc = subprocess.Popen(
+            ["java", "-jar", jar], cwd=PROJECT_ROOT, env=env,
+            stdout=logf, stderr=subprocess.STDOUT,
+        )
+        return True
+
+    def stop(self):
+        if not self.proc:
+            return
+        log("  · 回收自管后端（PID %s）" % self.proc.pid)
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(self.proc.pid)],
+                           capture_output=True)
+        else:
+            self.proc.terminate()
+        self.proc = None
+
+
+def run_seed():
+    """灌种子数据（seed.bat auto：无交互）。返回是否成功。"""
+    bat = os.path.join(PROJECT_ROOT, "seed.bat")
+    if os.name != "nt" or not os.path.exists(bat):
+        log(c("  [跳过] 当前环境不支持自动执行 seed.bat（仅 Windows 提供）", "33"))
+        return True
+    log("  · 执行 seed.bat auto（重置演示数据）")
+    r = subprocess.run(["cmd", "/c", bat, "auto"], cwd=PROJECT_ROOT,
+                       capture_output=True, timeout=600)
+    if r.returncode != 0:
+        log(c("  [警告] seed.bat 退出码 %d：%s" % (r.returncode, decode_output(r.stdout)[-300:]), "33"))
+        return False
+    return True
+
+
+# ---------------------------------------------------------------------------
+# 套件执行与结果解析
+# ---------------------------------------------------------------------------
+def parse_suite_result(kind, parse, text, exit_code):
+    """返回 (passed, failed, extra)。无法解析时 passed/failed 为 None，仅信退出码。"""
+    passed = failed = None
+    extra = {}
+    if parse == "py_summary":
+        matches = RE_PY_SUMMARY.findall(text)
+        if matches:
+            passed, failed = int(matches[-1][0]), int(matches[-1][1])
+    elif parse == "ui_flows":
+        m = None
+        for m in RE_UI_FLOWS.finditer(text):
+            pass
+        if m:
+            passed, failed = int(m.group(1)), int(m.group(2))
+            extra["console_errors"] = int(m.group(3))
+    elif parse == "ui_sweep":
+        m = None
+        for m in RE_UI_SWEEP.finditer(text):
+            pass
+        if m:
+            extra["pages"] = int(m.group(1))
+            extra["abnormal_pages"] = int(m.group(2))
+            failed = extra["abnormal_pages"]
+            passed = max(extra["pages"] - extra["abnormal_pages"], 0)
+    elif parse == "shots":
+        ms = RE_SHOTS.findall(text)
+        me = RE_SHOTS_ERR.findall(text)
+        if ms:
+            extra["shots"] = int(ms[-1])
+            extra["page_errors"] = int(me[-1]) if me else 0
+            failed = extra["page_errors"]
+            passed = extra["shots"] - extra["page_errors"]
+    # exit_only：什么都不解析
+    return passed, failed, extra
+
+
+def run_suite(name, meta, run_dir, base, env_extra):
+    script = os.path.join(PROJECT_ROOT, meta["path"])
+    if not os.path.exists(script):
+        return dict(name=name, path=meta["path"], kind=meta["kind"], exit_code=None,
+                    verdict="ERROR", error="脚本不存在: " + meta["path"],
+                    duration_sec=0.0, log=None)
+    cmd = [sys.executable, script] if meta["kind"] == "python" else ["node", script]
+    env = dict(os.environ)
+    env["BASE"] = base
+    if env_extra:
+        env.update(env_extra)
+
+    log("  ▶ %s（%s）" % (name, meta["path"]))
+    started = time.time()
+    try:
+        proc = subprocess.run(cmd, cwd=PROJECT_ROOT, env=env, timeout=meta["timeout"],
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        raw, exit_code, timed_out = proc.stdout, proc.returncode, False
+    except subprocess.TimeoutExpired as e:
+        raw, exit_code, timed_out = e.stdout or b"", None, True
+    duration = time.time() - started
+
+    text = decode_output(raw)
+    text = strip_ansi(text)  # 剥离 ANSI 颜色码，避免干扰汇总行正则解析（见 strip_ansi）
+    log_name = name + ".log"
+    with open(os.path.join(run_dir, log_name), "w", encoding="utf-8", errors="replace") as f:
+        f.write(text)
+    # 控制台回显：只回显汇总相关行，避免刷屏；完整输出在日志文件
+    tail = [ln for ln in text.splitlines()
+            if re.search(r"PASS|FAIL|结果|汇总|流程：|截图完成|错误|ERROR|Error", ln)]
+    for ln in tail[-12:]:
+        log("    " + ln.rstrip())
+
+    if timed_out:
+        return dict(name=name, path=meta["path"], kind=meta["kind"], exit_code=None,
+                    verdict="FAIL", error="超时（>%ds）" % meta["timeout"],
+                    duration_sec=round(duration, 1), log=log_name)
+
+    passed, failed, extra = parse_suite_result(meta["kind"], meta["parse"], text, exit_code)
+    ok = (exit_code == 0) and (failed is None or failed == 0) \
+        and (extra.get("console_errors", 0) == 0)
+    verdict = "PASS" if ok else "FAIL"
+    return dict(name=name, path=meta["path"], kind=meta["kind"], exit_code=exit_code,
+                pass_count=passed, fail_count=failed, extra=extra, verdict=verdict,
+                duration_sec=round(duration, 1), log=log_name)
+
+
+# ---------------------------------------------------------------------------
+# 主流程
+# ---------------------------------------------------------------------------
+def main():
+    ap = argparse.ArgumentParser(
+        description="鲜达生鲜统一回归入口：--tier L0|L1|L2")
+    ap.add_argument("--tier", required=True, choices=["L0", "L1", "L2"],
+                    help="回归层级：L0 冒烟 / L1 核心 / L2 全量")
+    ap.add_argument("--base", default=os.environ.get("BASE", "http://localhost:8081"),
+                    help="后端地址（默认 http://localhost:8081）")
+    ap.add_argument("--seed", action="store_true",
+                    help="跑之前先执行 seed.bat auto 重置演示数据")
+    ap.add_argument("--start-backend", action="store_true",
+                    help="由本脚本拉起后端实例（backend/target 最新 jar），结束后回收")
+    ap.add_argument("--port", type=int, default=8081, help="自管后端端口（默认 8081）")
+    ap.add_argument("--throttle", type=int, default=10,
+                    help="自管后端的 ORDER_THROTTLE_SECONDS（默认 10=生产默认；0=关闭）")
+    ap.add_argument("--skip-ui", action="store_true",
+                    help="跳过 node/UI 套件（无 playwright 环境用）")
+    ap.add_argument("--only", default="",
+                    help="只跑指定套件，逗号分隔（如 api_e2e,scenario_business）")
+    ap.add_argument("--save-baseline", action="store_true",
+                    help="把本次汇总存入 docs/test-report/baseline/ 供 compare_baseline.py 对比")
+    ap.add_argument("--notify", action="store_true",
+                    help="存在失败时调用 tests/notify.py 投递告警")
+    args = ap.parse_args()
+
+    # ---- 套件清单 ----
+    names = list(TIERS[args.tier])
+    if args.only:
+        wanted = [s.strip() for s in args.only.split(",") if s.strip()]
+        unknown = [s for s in wanted if s not in SUITES]
+        if unknown:
+            log(c("[错误] 未知套件：%s（可用：%s）" % (", ".join(unknown), ", ".join(SUITES)), "31"))
+            return 2
+        names = [n for n in names if n in wanted]
+    if args.skip_ui:
+        names = [n for n in names if SUITES[n]["kind"] != "node"]
+    if not names:
+        log(c("[错误] 过滤后没有可执行的套件", "31"))
+        return 2
+    if args.throttle == 0 and THROTTLE_SENSITIVE in names:
+        names.remove(THROTTLE_SENSITIVE)
+        log(c("  [提示] --throttle 0 下 %s 必然失败（它验证的就是默认 10 秒频控），已自动跳过" % THROTTLE_SENSITIVE, "33"))
+
+    # ---- 运行目录 ----
+    run_stamp = now_stamp()
+    run_dir = os.path.join(RUNS_DIR, "%s-%s" % (run_stamp, args.tier))
+    os.makedirs(run_dir, exist_ok=True)
+
+    log("=" * 78)
+    log("鲜达生鲜 · 统一回归  层级=%s  套件=%d 项  目标=%s"
+        % (args.tier, len(names), args.base))
+    log("运行目录：%s" % run_dir)
+    log("=" * 78)
+
+    # ---- 前置条件 ----
+    managed = None
+    if args.start_backend:
+        managed = ManagedBackend(args.port, args.throttle)
+        if not managed.start():
+            return 2
+    if args.seed and not run_seed():
+        log(c("[警告] 种子数据重置失败，继续执行（数据可能不符合预期）", "33"))
+
+    log("  · 健康检查 %s" % args.base)
+    if not wait_healthy(args.base):
+        managed and managed.stop()
+        log(c("[错误] 后端在 %s 不可达（已重试 90 秒）。先启动后端或用 --start-backend。" % args.base, "31"))
+        return 2
+    log("  · 后端就绪")
+
+    # ---- 逐套件执行 ----
+    results = []
+    started_at = _dt.datetime.now()
+    for name in names:
+        meta = SUITES[name]
+        r = run_suite(name, meta, run_dir, args.base, None)
+        results.append(r)
+        badge = c("PASS", "32") if r["verdict"] == "PASS" else c(r["verdict"], "31")
+        counts = ""
+        if r.get("pass_count") is not None:
+            counts = "  PASS=%s FAIL=%s" % (r["pass_count"], r.get("fail_count"))
+        log("  %s %s%s  （%.1fs）" % (badge, name, counts, r["duration_sec"]))
+    finished_at = _dt.datetime.now()
+
+    # ---- 汇总 ----
+    total_pass = sum(r.get("pass_count") or 0 for r in results)
+    total_fail = sum(r.get("fail_count") or 0 for r in results)
+    failed_suites = [r["name"] for r in results if r["verdict"] != "PASS"]
+    verdict = "PASS" if not failed_suites else "FAIL"
+    summary = {
+        "tier": args.tier,
+        "started_at": started_at.isoformat(timespec="seconds"),
+        "finished_at": finished_at.isoformat(timespec="seconds"),
+        "duration_sec": round((finished_at - started_at).total_seconds(), 1),
+        "base": args.base,
+        "throttle_seconds": args.throttle if args.start_backend else None,
+        "suites": results,
+        "total_pass": total_pass,
+        "total_fail": total_fail,
+        "failed_suites": failed_suites,
+        "verdict": verdict,
+        "report_dir": os.path.relpath(run_dir, PROJECT_ROOT),
+    }
+    summary_path = os.path.join(run_dir, "summary.json")
+    with open(summary_path, "w", encoding="utf-8") as f:
+        json.dump(summary, f, ensure_ascii=False, indent=2)
+
+    log("=" * 78)
+    log("【%s】层级 %s 汇总：断言 PASS=%d FAIL=%d，失败套件：%s"
+        % (verdict, args.tier, total_pass, total_fail,
+           ", ".join(failed_suites) if failed_suites else "无"))
+    log("汇总文件：%s" % summary_path)
+    log("=" * 78)
+
+    # ---- 基线 ----
+    if args.save_baseline:
+        if verdict == "PASS":
+            os.makedirs(BASELINE_DIR, exist_ok=True)
+            dst = os.path.join(BASELINE_DIR, "%s-%s.json" % (run_stamp, args.tier))
+            shutil.copyfile(summary_path, dst)
+            log("  · 已存基线：%s" % dst)
+        else:
+            log(c("  · 本次判定 FAIL，不存基线（避免用失败结果污染后续对比，修复后重跑即可）", "33"))
+
+    # ---- 失败通知（必须在回收自管后端之前：告警端点依赖后端在线）----
+    if failed_suites and args.notify:
+        notify = os.path.join(PROJECT_ROOT, "tests", "notify.py")
+        if os.path.exists(notify):
+            log("  · 调用 notify.py 投递回归失败告警")
+            r = subprocess.run([sys.executable, notify, "--summary", summary_path,
+                                "--base", args.base], cwd=PROJECT_ROOT)
+            if r.returncode != 0:
+                log(c("  [警告] notify.py 退出码 %d（告警投递失败不影响回归结论）" % r.returncode, "33"))
+        else:
+            log(c("  [警告] 未找到 tests/notify.py，跳过失败通知", "33"))
+
+    managed and managed.stop()
+    return 0 if verdict == "PASS" else 1
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except KeyboardInterrupt:
+        log("\n已中断")
+        raise SystemExit(130)

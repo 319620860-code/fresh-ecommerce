@@ -1,0 +1,28 @@
+{
+  "total": 4,
+  "passed": 3,
+  "failed": 1,
+  "consoleErrors": [],
+  "results": [
+    {
+      "name": "A4-1 提交订单（库存修复后）",
+      "ok": false,
+      "extra": "http://localhost:8081/order/confirm?cartItemIds=31,70,30"
+    },
+    {
+      "name": "A4-2 模拟支付",
+      "ok": true,
+      "extra": "支付入口已在列表/详情处理"
+    },
+    {
+      "name": "C2-1 用户状态操作按钮",
+      "ok": true,
+      "extra": "禁用/启用按钮数=10"
+    },
+    {
+      "name": "C2-2 禁用/启用切换",
+      "ok": true,
+      "extra": ""
+    }
+  ]
+}

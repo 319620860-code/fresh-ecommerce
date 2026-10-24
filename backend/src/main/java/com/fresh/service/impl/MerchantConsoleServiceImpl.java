@@ -1,0 +1,488 @@
+package com.fresh.service.impl;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.fresh.common.BizException;
+import com.fresh.common.SimpleCache;
+import com.fresh.dto.BusinessOverviewVO;
+import com.fresh.dto.DeliverySettingsForm;
+import com.fresh.dto.DeliverySettingsVO;
+import com.fresh.dto.MerchantProductForm;
+import com.fresh.dto.OrderVO;
+import com.fresh.dto.ProductVO;
+import com.fresh.dto.ReviewAdminVO;
+import com.fresh.dto.SalesTrendVO;
+import com.fresh.entity.Category;
+import com.fresh.entity.Merchant;
+import com.fresh.entity.Order;
+import com.fresh.entity.OrderItem;
+import com.fresh.entity.Product;
+import com.fresh.mapper.CategoryMapper;
+import com.fresh.mapper.MerchantMapper;
+import com.fresh.mapper.OrderItemMapper;
+import com.fresh.mapper.OrderMapper;
+import com.fresh.mapper.ProductMapper;
+import com.fresh.service.MerchantConsoleService;
+import com.fresh.service.OrderService;
+import com.fresh.service.ReviewService;
+import com.fresh.service.StockLogService;
+import com.fresh.service.BatchStockService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.TreeMap;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/**
+ * 商家端实现：所有数据按 merchantId 隔离。
+ */
+@Service
+public class MerchantConsoleServiceImpl implements MerchantConsoleService {
+
+    /** 商品图片地址白名单：/products/<安全文件名>，禁止 ../ 等路径分隔，防穿越 */
+    private static final java.util.regex.Pattern IMAGE_URL_PATTERN =
+            java.util.regex.Pattern.compile("^/products/[A-Za-z0-9._-]+\\.(svg|jpg|jpeg|png|webp|gif)$", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    @Autowired
+    private ProductMapper productMapper;
+    @Autowired
+    private MerchantMapper merchantMapper;
+    @Autowired
+    private CategoryMapper categoryMapper;
+    @Autowired
+    private OrderMapper orderMapper;
+    @Autowired
+    private OrderItemMapper orderItemMapper;
+    @Autowired
+    private OrderService orderService;
+    @Autowired
+    private ReviewService reviewService;
+    @Autowired
+    private StockLogService stockLogService;
+    @Autowired
+    private BatchStockService batchStockService;
+    @Autowired
+    private SimpleCache cache;
+
+    /** 已支付及以上的订单状态（计入经营统计） */
+    private static final List<String> PAID_STATUSES = List.of("PAID", "SHIPPED", "DELIVERED", "COMPLETED");
+
+    // ---------- 商家身份解析 ----------
+
+    /** 由 userId 解析商家 id，并校验审核状态 */
+    private Long resolveMerchantId(Long userId) {
+        Merchant m = merchantMapper.selectOne(
+                new LambdaQueryWrapper<Merchant>().eq(Merchant::getUserId, userId).last("limit 1"));
+        if (m == null) {
+            throw new BizException("当前账号未关联商家店铺");
+        }
+        if (!"APPROVED".equals(m.getAuditStatus())) {
+            throw new BizException("商家店铺尚未通过平台审核，暂无法使用商家中心");
+        }
+        return m.getId();
+    }
+
+    // ---------- 商品 ----------
+
+    @Override
+    public Page<ProductVO> pageProducts(Long userId, String keyword, String status, long page, long size) {
+        Long merchantId = resolveMerchantId(userId);
+        LambdaQueryWrapper<Product> wrapper = new LambdaQueryWrapper<Product>()
+                .eq(Product::getMerchantId, merchantId);
+        if (StringUtils.hasText(keyword)) {
+            // 转义 LIKE 通配符，避免 "%" 之类的输入匹配全表
+            String kw = keyword.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+            wrapper.and(w -> w.like(Product::getName, kw).or().like(Product::getSubtitle, kw));
+        }
+        if (StringUtils.hasText(status)) {
+            wrapper.eq(Product::getStatus, "1".equals(status) ? 1 : 0);
+        }
+        wrapper.orderByDesc(Product::getCreatedAt);
+        Page<Product> p = productMapper.selectPage(new Page<>(page, size), wrapper);
+
+        Map<Long, String> catNames = categoryNames(
+                p.getRecords().stream().map(Product::getCategoryId).distinct().toList());
+        Page<ProductVO> voPage = new Page<>(p.getCurrent(), p.getSize(), p.getTotal());
+        voPage.setRecords(p.getRecords().stream().map(pr -> toProductVO(pr, catNames.get(pr.getCategoryId()))).toList());
+        return voPage;
+    }
+
+    /** 价格/库存合法性：负数或 0 价会污染统计、排序与结算数据（新建与编辑共用） */
+    private void validatePricing(MerchantProductForm form) {
+        if (form.getPrice() != null && form.getPrice().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BizException("商品售价必须大于 0");
+        }
+        if (form.getOriginalPrice() != null && form.getOriginalPrice().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BizException("商品原价必须大于 0");
+        }
+        if (form.getStock() != null && form.getStock() < 0) {
+            throw new BizException("库存不能为负数");
+        }
+        if (form.getAlertThreshold() != null && form.getAlertThreshold() < 0) {
+            throw new BizException("库存预警阈值不能为负数");
+        }
+    }
+
+    public ProductVO createProduct(Long userId, MerchantProductForm form) {
+        Long merchantId = resolveMerchantId(userId);
+        if (!StringUtils.hasText(form.getName())) {
+            throw new BizException("商品名称不能为空");
+        }
+        if (form.getPrice() == null || form.getPrice().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BizException("请输入有效的售价");
+        }
+        if (form.getCategoryId() == null) {
+            throw new BizException("请选择商品分类");
+        }
+        validatePricing(form);
+        Product p = new Product();
+        applyForm(p, form);
+        p.setMerchantId(merchantId);
+        // 新商品默认下架（草稿态），由商家在后台确认后再上架，避免不完整商品被直接发布
+        p.setStatus(0);
+        p.setSales(0);
+        LocalDateTime now = LocalDateTime.now();
+        p.setCreatedAt(now);
+        p.setUpdatedAt(now);
+        productMapper.insert(p);
+        // 记账：新建商品初始库存
+        int initialStock = p.getStock() == null ? 0 : p.getStock();
+        if (initialStock != 0) {
+            stockLogService.record(p.getId(), initialStock, "MANUAL", null, "新建商品初始库存", userId);
+        }
+        // 建批次：商品库存的可售量必须有批次明细支撑，后续才能 FEFO 扣减
+        batchStockService.syncManualStock(p.getId(), initialStock, p.getExpiryDate());
+        cache.evictPrefix("product:hot:"); cache.evictPrefix("product:detail:"); // 商品变更后失效热销榜缓存
+        return toProductVO(p, categoryName(p.getCategoryId()));
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public ProductVO updateProduct(Long userId, Long productId, MerchantProductForm form) {
+        Long merchantId = resolveMerchantId(userId);
+        Product p = ownedProduct(merchantId, productId);
+        // 价格/库存合法性：负数或 0 价会污染统计、排序与结算数据
+        validatePricing(form);
+        int stockBefore = p.getStock() == null ? 0 : p.getStock();
+        applyForm(p, form);
+        p.setUpdatedAt(LocalDateTime.now());
+        productMapper.updateById(p);
+        // 记账：商家后台调整库存（仅库存发生变化时）
+        int stockAfter = p.getStock() == null ? 0 : p.getStock();
+        if (stockAfter != stockBefore) {
+            stockLogService.record(productId, stockAfter - stockBefore, "MANUAL", null,
+                    "后台调整库存（" + stockBefore + " → " + stockAfter + "）", userId);
+        }
+        // 手工改库存同步批次：增加补手工批次，减少按到期日倒序回收
+        batchStockService.syncManualStock(productId, stockAfter, p.getExpiryDate());
+        cache.evictPrefix("product:hot:"); cache.evictPrefix("product:detail:");
+        return toProductVO(p, categoryName(p.getCategoryId()));
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public void setStatus(Long userId, Long productId, Integer status) {
+        Long merchantId = resolveMerchantId(userId);
+        Product p = ownedProduct(merchantId, productId);
+        if (status != null && (status == 0 || status == 1)) {
+            p.setStatus(status);
+            p.setUpdatedAt(LocalDateTime.now());
+            productMapper.updateById(p);
+            cache.evictPrefix("product:hot:"); cache.evictPrefix("product:detail:");
+        }
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public void removeProduct(Long userId, Long productId) {
+        Long merchantId = resolveMerchantId(userId);
+        ownedProduct(merchantId, productId);
+        productMapper.deleteById(productId);
+        cache.evictPrefix("product:hot:"); cache.evictPrefix("product:detail:");
+    }
+
+    /** 校验商品归属当前商家 */
+    private Product ownedProduct(Long merchantId, Long productId) {
+        Product p = productMapper.selectById(productId);
+        if (p == null) {
+            throw new BizException("商品不存在");
+        }
+        if (!Objects.equals(p.getMerchantId(), merchantId)) {
+            throw new BizException("无权操作该商品");
+        }
+        return p;
+    }
+
+    private void applyForm(Product p, MerchantProductForm form) {
+        // 服务层兜底：控制器 @Valid 已拦负数库存，这里再防一手（数据导入/内部调用等绕过校验的路径）
+        if (form.getStock() != null && form.getStock() < 0) {
+            throw new BizException("库存不能为负数");
+        }
+        // 图片地址白名单：仅允许 /products/<安全文件名>，杜绝 ../ 路径穿越读取项目目录任意文件
+        validateImageField(form.getMainImage(), "商品主图");
+        validateImageField(form.getImages(), "商品图集");
+        p.setName(form.getName());
+        p.setSubtitle(form.getSubtitle());
+        p.setMainImage(form.getMainImage());
+        p.setImages(form.getImages());
+        p.setCategoryId(form.getCategoryId());
+        p.setPrice(form.getPrice());
+        p.setOriginalPrice(form.getOriginalPrice());
+        p.setStock(form.getStock() == null ? 0 : form.getStock());
+        p.setAlertThreshold(form.getAlertThreshold());
+        p.setUnit(form.getUnit());
+        p.setSpecWeight(form.getSpecWeight());
+        p.setWeightTolerance(form.getWeightTolerance());
+        p.setQualityReportUrl(form.getQualityReportUrl());
+        p.setQualityReportName(form.getQualityReportName());
+        validateImageField(form.getQualityReportUrl(), "质检报告");
+        p.setServingTag(form.getServingTag());
+        p.setOriginPlace(form.getOriginPlace());
+        p.setShelfLifeDays(form.getShelfLifeDays());
+        p.setProductionDate(form.getProductionDate());
+        p.setExpiryDate(form.getExpiryDate());
+        p.setFreshnessLevel(form.getFreshnessLevel());
+        p.setColdChainRequired(form.getColdChainRequired() == null ? 0 : form.getColdChainRequired());
+        p.setDescription(form.getDescription());
+    }
+
+    /** 商品图片地址白名单：仅允许 /products/ 下的安全文件名，杜绝 ../ 路径穿越 */
+    private void validateImageField(String img, String fieldName) {
+        if (img == null || img.isEmpty()) return;
+        if (!IMAGE_URL_PATTERN.matcher(img).matches()) {
+            throw new BizException(fieldName + "地址非法（仅支持 /products/ 下的图片）");
+        }
+    }
+
+    // ---------- 订单 ----------
+
+    @Override
+    public Page<OrderVO> pageOrders(Long userId, String status, String orderNo, long page, long size) {
+        Long merchantId = resolveMerchantId(userId);
+        return orderService.pageByMerchant(merchantId, status, orderNo, page, size);
+    }
+
+    @Override
+    public OrderVO orderDetail(Long userId, String orderNo) {
+        Long merchantId = resolveMerchantId(userId);
+        return orderService.merchantDetail(merchantId, orderNo);
+    }
+
+    @Override
+    public void auditRefund(Long userId, String orderNo, boolean approve, String remark) {
+        Long merchantId = resolveMerchantId(userId);
+        orderService.auditRefund(merchantId, orderNo, approve, remark);
+    }
+
+    @Override
+    public void cancelOrder(Long userId, String orderNo, String reason) {
+        // 商家隔离与归属校验全部下沉到 orderService.merchantCancel（内部调 merchantDetail）
+        Long merchantId = resolveMerchantId(userId);
+        orderService.merchantCancel(merchantId, orderNo, reason);
+    }
+
+    @Override
+    public void recordActualWeight(Long userId, Long orderItemId, Integer actualWeight) {
+        if (actualWeight == null || actualWeight <= 0) {
+            throw new BizException("实重必须大于 0（克）");
+        }
+        if (actualWeight > 100000) {
+            throw new BizException("实重超出合理范围（≤100kg）");
+        }
+        OrderItem item = orderItemMapper.selectById(orderItemId);
+        if (item == null) {
+            throw new BizException("订单明细不存在");
+        }
+        Order order = orderMapper.selectById(item.getOrderId());
+        if (order == null) {
+            throw new BizException("订单不存在");
+        }
+        Long merchantId = resolveMerchantId(userId);
+        if (!java.util.Objects.equals(order.getMerchantId(), merchantId)) {
+            throw new BizException("无权操作该订单");
+        }
+        item.setActualWeight(actualWeight);
+        orderItemMapper.updateById(item);
+    }
+
+    // ---------- 经营概览 ----------
+
+    @Override
+    public BusinessOverviewVO overview(Long userId) {
+        Long merchantId = resolveMerchantId(userId);
+        BusinessOverviewVO vo = new BusinessOverviewVO();
+
+        // 商品统计
+        List<Product> products = productMapper.selectList(
+                new LambdaQueryWrapper<Product>().eq(Product::getMerchantId, merchantId));
+        vo.setTotalProducts((long) products.size());
+        vo.setOnSaleProducts(products.stream().filter(p -> Integer.valueOf(1).equals(p.getStatus())).count());
+        vo.setLowStockCount(products.stream().filter(p ->
+                p.getAlertThreshold() != null && p.getStock() != null && p.getStock() < p.getAlertThreshold()).count());
+
+        // 订单统计
+        List<Order> orders = orderMapper.selectList(
+                new LambdaQueryWrapper<Order>().eq(Order::getMerchantId, merchantId));
+        LocalDateTime todayStart = LocalDate.now().atStartOfDay();
+        BigDecimal todaySales = BigDecimal.ZERO;
+        long todayOrders = 0;
+        long pendingShip = 0;
+        Map<String, Long> statusCounts = new LinkedHashMap<>();
+        for (Order o : orders) {
+            statusCounts.merge(o.getStatus(), 1L, Long::sum);
+            if (o.getCreatedAt() != null && !o.getCreatedAt().isBefore(todayStart)
+                    && PAID_STATUSES.contains(o.getStatus())) {
+                todayOrders++;
+                if (o.getPayAmount() != null) {
+                    todaySales = todaySales.add(o.getPayAmount());
+                }
+            }
+            if ("PAID".equals(o.getStatus())) {
+                pendingShip++;
+            }
+        }
+        vo.setTodayOrderCount(todayOrders);
+        vo.setTodaySales(todaySales);
+        vo.setPendingShipOrders(pendingShip);
+        vo.setStatusCounts(statusCounts);
+        return vo;
+    }
+
+    // ---------- 销售趋势 ----------
+
+    @Override
+    public SalesTrendVO salesTrend(Long userId, int days) {
+        Long merchantId = resolveMerchantId(userId);
+        int n = days <= 0 ? 7 : Math.min(days, 60);
+        LocalDate today = LocalDate.now();
+
+        // 预聚合：日期 -> (订单数, 销售额)
+        // 注意：销售额必须用 BigDecimal 累加。早期实现用 longValue() 把 12.34 元截成 12 元，
+        // 导致趋势图金额系统性偏小（结算数据失真），已修复。
+        Map<LocalDate, long[]> agg = new TreeMap<>();
+        Map<LocalDate, BigDecimal> amountAgg = new TreeMap<>();
+        List<Order> orders = orderMapper.selectList(
+                new LambdaQueryWrapper<Order>().eq(Order::getMerchantId, merchantId));
+        for (Order o : orders) {
+            if (o.getCreatedAt() == null || !PAID_STATUSES.contains(o.getStatus())) {
+                continue;
+            }
+            LocalDate d = o.getCreatedAt().toLocalDate();
+            agg.computeIfAbsent(d, k -> new long[]{0, 0});
+            agg.get(d)[0]++;
+            if (o.getPayAmount() != null) {
+                amountAgg.merge(d, o.getPayAmount(), BigDecimal::add);
+            }
+        }
+
+        List<String> dates = new ArrayList<>();
+        List<Long> orderCounts = new ArrayList<>();
+        List<BigDecimal> salesAmounts = new ArrayList<>();
+        DateTimeFormatter fmt = DateTimeFormatter.ofPattern("MM-dd");
+        for (int i = n - 1; i >= 0; i--) {
+            LocalDate d = today.minusDays(i);
+            long[] v = agg.getOrDefault(d, new long[]{0, 0});
+            dates.add(d.format(fmt));
+            orderCounts.add(v[0]);
+            salesAmounts.add(amountAgg.getOrDefault(d, BigDecimal.ZERO));
+        }
+        SalesTrendVO vo = new SalesTrendVO();
+        vo.setDates(dates);
+        vo.setOrderCounts(orderCounts);
+        vo.setSalesAmounts(salesAmounts);
+        return vo;
+    }
+
+    // ---------- 私有工具 ----------
+
+    private ProductVO toProductVO(Product p, String categoryName) {
+        ProductVO vo = new ProductVO();
+        vo.setId(p.getId());
+        vo.setName(p.getName());
+        vo.setSubtitle(p.getSubtitle());
+        vo.setMainImage(p.getMainImage());
+        vo.setPrice(p.getPrice());
+        vo.setCostPrice(p.getCostPrice());
+        vo.setOriginalPrice(p.getOriginalPrice());
+        vo.setStock(p.getStock());
+        vo.setAlertThreshold(p.getAlertThreshold());
+        vo.setUnit(p.getUnit());
+        vo.setSpecWeight(p.getSpecWeight());
+        vo.setWeightTolerance(p.getWeightTolerance());
+        vo.setQualityReportUrl(p.getQualityReportUrl());
+        vo.setQualityReportName(p.getQualityReportName());
+        vo.setServingTag(p.getServingTag());
+        vo.setOriginPlace(p.getOriginPlace());
+        vo.setExpiryDate(p.getExpiryDate());
+        vo.setFreshnessLevel(p.getFreshnessLevel());
+        vo.setTempZone(p.getTempZone());
+        vo.setColdChainRequired(p.getColdChainRequired());
+        vo.setSales(p.getSales());
+        vo.setStatus(p.getStatus());
+        vo.setCategoryId(p.getCategoryId());
+        vo.setCategoryName(categoryName);
+        vo.setMerchantId(p.getMerchantId());
+        return vo;
+    }
+
+    private String categoryName(Long id) {
+        if (id == null) return null;
+        Category c = categoryMapper.selectById(id);
+        return c != null ? c.getName() : null;
+    }
+
+    private Map<Long, String> categoryNames(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) return java.util.Collections.emptyMap();
+        return categoryMapper.selectBatchIds(ids).stream()
+                .collect(Collectors.toMap(Category::getId, Category::getName, (a, b) -> a));
+    }
+
+    // ==================== 评价管理（委托 ReviewService，保持商家数据隔离） ====================
+
+    @Override
+    public Page<ReviewAdminVO> pageReviews(Long userId, Integer rating, Integer hasReply, long page, long size) {
+        return reviewService.pageByMerchant(userId, rating, hasReply, page, size);
+    }
+
+    @Override
+    public void replyReview(Long userId, Long reviewId, String content) {
+        reviewService.reply(userId, reviewId, content);
+    }
+
+    @Override
+    public DeliverySettingsVO deliverySettings(Long userId) {
+        Long merchantId = resolveMerchantId(userId);
+        Merchant m = merchantMapper.selectById(merchantId);
+        DeliverySettingsVO vo = new DeliverySettingsVO();
+        vo.setHalfHourEnabled(Integer.valueOf(1).equals(m.getHalfHourEnabled()));
+        vo.setBusinessStart(m.getBusinessStart());
+        vo.setBusinessEnd(m.getBusinessEnd());
+        return vo;
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public void updateDeliverySettings(Long userId, DeliverySettingsForm form) {
+        Long merchantId = resolveMerchantId(userId);
+        Merchant m = merchantMapper.selectById(merchantId);
+        m.setHalfHourEnabled(Boolean.TRUE.equals(form.getHalfHourEnabled()) ? 1 : 0);
+        if (form.getBusinessStart() != null) {
+            m.setBusinessStart(form.getBusinessStart());
+        }
+        if (form.getBusinessEnd() != null) {
+            m.setBusinessEnd(form.getBusinessEnd());
+        }
+        merchantMapper.updateById(m);
+    }
+}

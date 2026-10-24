@@ -1,0 +1,321 @@
+'use strict';
+/**
+ * 鲜达生鲜电商 · 全功能演示服务
+ * - 托管 Vue3 SPA 构建产物（index.html / assets / products）
+ * - 内置 Mock API（/api/**），零第三方依赖
+ * - 数据为内存态 + JSON 持久化（data/state.json，PERSIST=0 可关闭）
+ */
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { App, Ctx, HttpError, isPublic } = require('./lib/core');
+
+const PORT = parseInt(process.env.PORT || '3000', 10);
+const ROOT = __dirname;
+
+const app = new App();
+require('./routes/auth')(app);
+require('./routes/catalog')(app);
+require('./routes/user')(app);
+require('./routes/order')(app);
+require('./routes/activity')(app);
+require('./routes/merchant')(app);
+require('./routes/admin')(app);
+require('./routes/ops')(app);
+require('./routes/growth')(app);
+require('./routes/system')(app);
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.avif': 'image/avif',
+  '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff': 'font/woff',
+  '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.map': 'application/json',
+  '.txt': 'text/plain; charset=utf-8', '.eml': 'message/rfc822'
+};
+
+function safeJoin(base, rel) {
+  const p = path.normalize(path.join(base, rel));
+  return p.startsWith(base) ? p : null;
+}
+
+function sendFile(res, fp, cache) {
+  const ext = path.extname(fp).toLowerCase();
+  const headers = {
+    'Content-Type': MIME[ext] || 'application/octet-stream',
+    'Cache-Control': cache || 'no-cache'
+  };
+  try {
+    const stat = fs.statSync(fp);
+    headers['Content-Length'] = stat.size;
+    res.writeHead(200, headers);
+    if (res.req && res.req.method === 'HEAD') { res.end(); return; }
+    fs.createReadStream(fp).pipe(res);
+  } catch {
+    res.writeHead(404);
+    res.end('Not Found');
+  }
+}
+
+function sendNotFound(res) {
+  res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end('Not Found');
+}
+
+function serveStatic(res, pathname, search) {
+  // 商品图：内置 products/ 优先，回退 uploads/
+  if (pathname.startsWith('/products/')) {
+    const rel = pathname.slice('/products/'.length);
+    for (const base of [path.join(ROOT, 'products'), path.join(ROOT, 'uploads', 'products'), path.join(ROOT, 'uploads')]) {
+      const fp = safeJoin(base, rel);
+      if (fp && fs.existsSync(fp) && fs.statSync(fp).isFile()) {
+        return sendFile(res, fp, 'public, max-age=86400');
+      }
+    }
+    // 商品图缺失：明确 404，不落入 SPA 回退（否则 index.html 会以 200 冒充图片，被浏览器缓存后持续显示占位图）
+    return sendNotFound(res);
+  }
+  // 宣传页：/promo 301 补斜杠（保留查询参数，保证页内相对资源路径与分享参数正确），/promo/ 返回宣传页
+  if (pathname === '/promo') {
+    res.writeHead(301, { Location: '/promo/' + (search || '') });
+    res.end();
+    return;
+  }
+  if (pathname === '/promo/') {
+    const fp = safeJoin(ROOT, 'promo/index.html');
+    if (fp && fs.existsSync(fp)) {
+      // 宣传页按商家多实例：?shop=<商家id> 决定页头店名与页尾导流（data-link/data-qr）；
+      // 无参时回退第一家已配置商家（现有分享链接保持可用），未配置时保持占位
+      let html = fs.readFileSync(fp, 'utf8');
+      const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      const q = new URLSearchParams(search || '');
+      const shopId = parseInt(q.get('shop'), 10) || null;
+      const { merchant, slot } = require('./lib/store').resolvePromoMerchant(shopId);
+      const shopName = merchant ? merchant.shopName : '鲜达生鲜';
+      const isFlagship = !merchant || merchant.shopName === '优选生鲜旗舰店';
+      html = html.replace('<title>鲜达生鲜 · 一个刻度</title>', `<title>${esc(shopName)} · 一个刻度</title>`);
+      html = html.replace('alt="鲜达生鲜的饺子"', `alt="${esc(shopName)}的饺子"`);
+      html = html.replace(
+        '<div class="topbar"><div class="brand"><b>鲜达生鲜</b><span>优选生鲜旗舰店</span></div></div>',
+        `<div class="topbar"><div class="brand"><b>${esc(shopName)}</b>${isFlagship ? '<span>优选生鲜旗舰店</span>' : ''}</div></div>`
+      );
+      html = html.replace(
+        '<p class="fine-brand">鲜达生鲜 · 优选生鲜旗舰店</p>',
+        `<p class="fine-brand">${esc(shopName)}</p>`
+      );
+      let attrs = '';
+      if (merchant && slot) {
+        if (slot.link) attrs += ` data-link="${esc(slot.link)}"`;
+        if (slot.qrFile) attrs += ` data-qr="/api/public/promo-qr?shop=${merchant.id}&v=${encodeURIComponent(slot.updatedAt || '')}"`;
+      }
+      html = html.replace(
+        '<script src="kit/daoliu.js" data-shop="鲜达生鲜"></script>',
+        `<script src="kit/daoliu.js" data-shop="${esc(shopName)}"${attrs}></script>`
+      );
+      // 商家自定义图片：有配置就替换对应 src（首屏主视觉 + 品类六格），未配置保持默认图
+      if (merchant && slot && slot.imgs) {
+        const imgV = encodeURIComponent(slot.updatedAt || '');
+        for (const [slotName, rec] of Object.entries(slot.imgs)) {
+          if (!rec || !rec.file) continue;
+          const def = slotName === 'hero' ? 'hero-dumpling.webp' : `cat-${slotName.slice(4)}.webp`;
+          const custom = `/api/public/promo-img?shop=${merchant.id}&slot=${slotName}&v=${imgV}`;
+          html = html.replaceAll(`src="${def}"`, `src="${custom}"`);
+        }
+      }
+      const buf = Buffer.from(html);
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': buf.length, 'Cache-Control': 'no-cache' });
+      if (res.req && res.req.method === 'HEAD') { res.end(); return; }
+      res.end(buf);
+      return;
+    }
+  }
+  const rel = pathname === '/' ? '/index.html' : pathname;
+  const fp = safeJoin(ROOT, rel);
+  if (fp && fs.existsSync(fp) && fs.statSync(fp).isFile()) {
+    const ext = path.extname(fp).toLowerCase();
+    const cache = ext === '.html' ? 'no-cache' : 'public, max-age=31536000, immutable';
+    return sendFile(res, fp, cache);
+  }
+  // 带扩展名的资源请求（图片/字体/脚本等）不存在时直接 404，避免 SPA 回退把 HTML 当静态资源返回
+  if (/\.[a-zA-Z0-9]{2,5}$/.test(pathname)) return sendNotFound(res);
+  // SPA history fallback
+  const index = path.join(ROOT, 'index.html');
+  if (fs.existsSync(index)) return sendFile(res, index, 'no-cache');
+  return sendNotFound(res);
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > 12 * 1024 * 1024) {
+        reject(new HttpError(200, 400, '请求体过大'));
+        req.destroy();
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+
+function parseMultipart(raw, boundary) {
+  const body = {};
+  const files = {};
+  const text = raw.toString('latin1');
+  let idx = text.indexOf(boundary);
+  while (idx !== -1) {
+    const start = idx + boundary.length;
+    if (text.slice(start, start + 2) === '--') break;
+    const nextIdx = text.indexOf(boundary, start);
+    const partEnd = nextIdx === -1 ? text.length : nextIdx;
+    const part = raw.subarray(start, partEnd);
+    const headerEnd = part.indexOf('\r\n\r\n');
+    if (headerEnd === -1) { idx = nextIdx; continue; }
+    const headers = part.subarray(0, headerEnd).toString('utf8');
+    let data = part.subarray(headerEnd + 4);
+    if (data.length >= 2 && data[data.length - 2] === 13 && data[data.length - 1] === 10) {
+      data = data.subarray(0, data.length - 2);
+    }
+    const disp = headers.match(/name="([^"]*)"/);
+    const fn = headers.match(/filename="([^"]*)"/);
+    if (disp) {
+      if (fn && fn[1]) {
+        files[disp[1]] = {
+          filename: fn[1],
+          contentType: (headers.match(/Content-Type:\s*([^\r\n]+)/i) || [])[1] || 'application/octet-stream',
+          data
+        };
+      } else {
+        body[disp[1]] = data.toString('utf8');
+      }
+    }
+    idx = nextIdx;
+  }
+  return { body, files };
+}
+
+async function parseBody(req) {
+  const type = req.headers['content-type'] || '';
+  const raw = await readBody(req);
+  if (!raw.length) return { body: {}, files: null };
+  if (type.includes('multipart/form-data')) {
+    const m = type.match(/boundary=(?:"([^"]+)"|([^;]+))/);
+    if (!m) return { body: {}, files: null };
+    return parseMultipart(raw, '--' + (m[1] || m[2]));
+  }
+  if (type.includes('application/x-www-form-urlencoded')) {
+    const params = new URLSearchParams(raw.toString('utf8'));
+    const body = {};
+    for (const [k, v] of params) body[k] = v;
+    return { body, files: null };
+  }
+  try {
+    const parsed = JSON.parse(raw.toString('utf8'));
+    return { body: parsed && typeof parsed === 'object' ? parsed : {}, files: null };
+  } catch {
+    throw new HttpError(200, 400, '请求体格式错误');
+  }
+}
+
+function sendJson(res, status, obj) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(obj));
+}
+
+const server = http.createServer(async (req, res) => {
+  res.req = req;
+  const started = Date.now();
+  const finish = (status) => {
+    if (process.env.QUIET === '1') return;
+    const ms = Date.now() - started;
+    if (!req.url.startsWith('/assets') && !req.url.startsWith('/products')) {
+      console.log(`${req.method} ${req.url} -> ${status} (${ms}ms)`);
+    }
+  };
+  try {
+    const url = new URL(req.url, 'http://localhost');
+    const pathname = decodeURIComponent(url.pathname);
+
+    if (pathname.startsWith('/api/')) {
+      const matched = app.match(req.method, pathname);
+      if (!matched) {
+        sendJson(res, 404, { code: 404, message: `接口不存在：${req.method} ${pathname}`, data: null });
+        finish(404);
+        return;
+      }
+      const query = Object.fromEntries(url.searchParams.entries());
+      let body = {};
+      let files = null;
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        try {
+          ({ body, files } = await parseBody(req));
+        } catch (e) {
+          if (e instanceof HttpError) {
+            sendJson(res, e.status === 200 ? 200 : e.status, { code: e.code, message: e.message, data: null });
+            finish(400);
+            return;
+          }
+          throw e;
+        }
+      }
+      // 鉴权闸门（白名单外的接口必须携带有效 JWT）
+      if (!isPublic(req.method, pathname)) {
+        const probe = new Ctx(req, res, matched.params, query, body);
+        if (!probe.user) {
+          sendJson(res, 401, { code: 401, message: '未登录或登录已过期', data: null });
+          finish(401);
+          return;
+        }
+      }
+      const ctx = new Ctx(req, res, matched.params, query, body);
+      ctx.files = files;
+      try {
+        await matched.r.handler(ctx);
+        finish(200);
+      } catch (e) {
+        if (e instanceof HttpError) {
+          if (e.status === 200) {
+            sendJson(res, 200, { code: e.code || 500, message: e.message, data: null });
+          } else {
+            sendJson(res, e.status, { code: e.code, message: e.message, data: null });
+          }
+          finish(e.status === 200 ? 200 : e.status);
+        } else {
+          console.error(`[api-error] ${req.method} ${pathname}`, e);
+          sendJson(res, 200, { code: 500, message: '系统繁忙，请稍后重试', data: null });
+          finish(500);
+        }
+      }
+      return;
+    }
+
+    if (req.method === 'GET' || req.method === 'HEAD') {
+      serveStatic(res, pathname, url.search);
+      finish(200);
+      return;
+    }
+    sendNotFound(res);
+    finish(404);
+  } catch (e) {
+    console.error('[server-error]', e);
+    if (!res.headersSent) {
+      sendJson(res, 500, { code: 500, message: '服务器内部错误', data: null });
+    }
+  }
+});
+
+server.listen(PORT, '0.0.0.0', () => {
+  const db = require('./lib/store');
+  console.log('==========================================');
+  console.log('  鲜达生鲜电商 · 全功能演示服务已启动');
+  console.log(`  地址: http://0.0.0.0:${PORT}`);
+  console.log('  演示账号（密码均为 123456）：');
+  console.log('    消费者 user   |  商家 shop   |  平台管理员 admin');
+  console.log(`  数据规模: 用户 ${db.state.users.length} · 商品 ${db.state.products.length} · 订单 ${db.state.orders.length} · API ${app.routes.length} 个端点`);
+  console.log('==========================================');
+});

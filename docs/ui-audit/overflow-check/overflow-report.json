@@ -1,0 +1,546 @@
+{
+  "base": "http://localhost:8081",
+  "viewport": "1440x900",
+  "pages": [
+    {
+      "role": "user",
+      "name": "home",
+      "url": "/home",
+      "docOverflow": 1536,
+      "hOverflow": 0,
+      "mainOverflow": null,
+      "hasPagination": false,
+      "tables": 0,
+      "tableRows": 0,
+      "tallest": [
+        {
+          "cls": "home-page",
+          "top": 105,
+          "bottom": 2131,
+          "h": 2026
+        }
+      ],
+      "errors": []
+    },
+    {
+      "role": "user",
+      "name": "products",
+      "url": "/products",
+      "docOverflow": 841,
+      "hOverflow": 0,
+      "mainOverflow": null,
+      "hasPagination": true,
+      "tables": 0,
+      "tableRows": 0,
+      "tallest": [
+        {
+          "cls": "product-list-page",
+          "top": 105,
+          "bottom": 1436,
+          "h": 1331
+        }
+      ],
+      "errors": []
+    },
+    {
+      "role": "user",
+      "name": "detail",
+      "url": "/product/1",
+      "docOverflow": 1711,
+      "hOverflow": 0,
+      "mainOverflow": null,
+      "hasPagination": true,
+      "tables": 0,
+      "tableRows": 0,
+      "tallest": [
+        {
+          "cls": "detail-page",
+          "top": 105,
+          "bottom": 2306,
+          "h": 2201
+        }
+      ],
+      "errors": []
+    },
+    {
+      "role": "user",
+      "name": "cart",
+      "url": "/cart",
+      "docOverflow": 0,
+      "hOverflow": 0,
+      "mainOverflow": null,
+      "hasPagination": false,
+      "tables": 1,
+      "tableRows": 0,
+      "tallest": [
+        {
+          "cls": "cart-page",
+          "top": 105,
+          "bottom": 510,
+          "h": 405
+        }
+      ],
+      "errors": []
+    },
+    {
+      "role": "user",
+      "name": "promotion-seckill",
+      "url": "/promotion?type=seckill",
+      "docOverflow": 745,
+      "hOverflow": 0,
+      "mainOverflow": null,
+      "hasPagination": false,
+      "tables": 0,
+      "tableRows": 0,
+      "tallest": [
+        {
+          "cls": "promo-page",
+          "top": 105,
+          "bottom": 1340,
+          "h": 1235
+        }
+      ],
+      "errors": []
+    },
+    {
+      "role": "user",
+      "name": "promotion-presale",
+      "url": "/promotion?type=presale",
+      "docOverflow": 307,
+      "hOverflow": 0,
+      "mainOverflow": null,
+      "hasPagination": false,
+      "tables": 0,
+      "tableRows": 0,
+      "tallest": [
+        {
+          "cls": "promo-page",
+          "top": 105,
+          "bottom": 902,
+          "h": 797
+        }
+      ],
+      "errors": []
+    },
+    {
+      "role": "user",
+      "name": "profile",
+      "url": "/profile",
+      "docOverflow": 1193,
+      "hOverflow": 0,
+      "mainOverflow": null,
+      "hasPagination": false,
+      "tables": 0,
+      "tableRows": 0,
+      "tallest": [
+        {
+          "cls": "profile-page",
+          "top": 105,
+          "bottom": 1788,
+          "h": 1683
+        }
+      ],
+      "errors": []
+    },
+    {
+      "role": "user",
+      "name": "orders",
+      "url": "/orders",
+      "docOverflow": 564,
+      "hOverflow": 0,
+      "mainOverflow": null,
+      "hasPagination": true,
+      "tables": 0,
+      "tableRows": 0,
+      "tallest": [
+        {
+          "cls": "orders-page",
+          "top": 105,
+          "bottom": 1159,
+          "h": 1054
+        }
+      ],
+      "errors": []
+    },
+    {
+      "role": "shop",
+      "name": "dashboard",
+      "url": "/merchant/dashboard",
+      "docOverflow": 0,
+      "hOverflow": 0,
+      "mainOverflow": 0,
+      "hasPagination": false,
+      "tables": 1,
+      "tableRows": 5,
+      "tallest": [
+        {
+          "cls": "merchant-dashboard",
+          "top": 80,
+          "bottom": 872,
+          "h": 792
+        }
+      ],
+      "errors": []
+    },
+    {
+      "role": "shop",
+      "name": "products",
+      "url": "/merchant/products",
+      "docOverflow": 0,
+      "hOverflow": 0,
+      "mainOverflow": 0,
+      "hasPagination": true,
+      "tables": 1,
+      "tableRows": 10,
+      "tallest": [
+        {
+          "cls": "merchant-products",
+          "top": 80,
+          "bottom": 880,
+          "h": 800
+        }
+      ],
+      "errors": []
+    },
+    {
+      "role": "shop",
+      "name": "orders",
+      "url": "/merchant/orders",
+      "docOverflow": 0,
+      "hOverflow": 0,
+      "mainOverflow": 0,
+      "hasPagination": true,
+      "tables": 1,
+      "tableRows": 10,
+      "tallest": [
+        {
+          "cls": "merchant-orders",
+          "top": 80,
+          "bottom": 686,
+          "h": 606
+        }
+      ],
+      "errors": []
+    },
+    {
+      "role": "shop",
+      "name": "cold-chain",
+      "url": "/merchant/cold-chain",
+      "docOverflow": 0,
+      "hOverflow": 0,
+      "mainOverflow": 0,
+      "hasPagination": false,
+      "tables": 0,
+      "tableRows": 0,
+      "tallest": [
+        {
+          "cls": "page-container",
+          "top": 80,
+          "bottom": 880,
+          "h": 800
+        }
+      ],
+      "errors": []
+    },
+    {
+      "role": "shop",
+      "name": "stock-alerts",
+      "url": "/merchant/stock-alerts",
+      "docOverflow": 0,
+      "hOverflow": 0,
+      "mainOverflow": 0,
+      "hasPagination": true,
+      "tables": 1,
+      "tableRows": 10,
+      "tallest": [
+        {
+          "cls": "merchant-stock-alerts",
+          "top": 80,
+          "bottom": 826,
+          "h": 746
+        }
+      ],
+      "errors": []
+    },
+    {
+      "role": "shop",
+      "name": "purchases",
+      "url": "/merchant/purchases",
+      "docOverflow": 0,
+      "hOverflow": 0,
+      "mainOverflow": 0,
+      "hasPagination": true,
+      "tables": 1,
+      "tableRows": 1,
+      "tallest": [
+        {
+          "cls": "merchant-purchases",
+          "top": 80,
+          "bottom": 341,
+          "h": 261
+        }
+      ],
+      "errors": []
+    },
+    {
+      "role": "shop",
+      "name": "suppliers",
+      "url": "/merchant/suppliers",
+      "docOverflow": 0,
+      "hOverflow": 0,
+      "mainOverflow": 0,
+      "hasPagination": true,
+      "tables": 1,
+      "tableRows": 1,
+      "tallest": [
+        {
+          "cls": "merchant-suppliers",
+          "top": 80,
+          "bottom": 314,
+          "h": 234
+        }
+      ],
+      "errors": []
+    },
+    {
+      "role": "shop",
+      "name": "stock-logs",
+      "url": "/merchant/stock-logs",
+      "docOverflow": 0,
+      "hOverflow": 0,
+      "mainOverflow": 0,
+      "hasPagination": true,
+      "tables": 1,
+      "tableRows": 10,
+      "tallest": [
+        {
+          "cls": "merchant-stock-logs",
+          "top": 80,
+          "bottom": 880,
+          "h": 800
+        }
+      ],
+      "errors": []
+    },
+    {
+      "role": "shop",
+      "name": "sales-forecast",
+      "url": "/merchant/sales-forecast",
+      "docOverflow": 0,
+      "hOverflow": 0,
+      "mainOverflow": 0,
+      "hasPagination": false,
+      "tables": 2,
+      "tableRows": 11,
+      "tallest": [
+        {
+          "cls": "merchant-forecast",
+          "top": 80,
+          "bottom": 880,
+          "h": 800
+        }
+      ],
+      "errors": []
+    },
+    {
+      "role": "shop",
+      "name": "dynamic-pricing",
+      "url": "/merchant/dynamic-pricing",
+      "docOverflow": 0,
+      "hOverflow": 0,
+      "mainOverflow": 0,
+      "hasPagination": false,
+      "tables": 1,
+      "tableRows": 9,
+      "tallest": [
+        {
+          "cls": "merchant-pricing",
+          "top": 80,
+          "bottom": 751,
+          "h": 671
+        }
+      ],
+      "errors": []
+    },
+    {
+      "role": "shop",
+      "name": "marketing-templates",
+      "url": "/merchant/marketing-templates",
+      "docOverflow": 0,
+      "hOverflow": 0,
+      "mainOverflow": 16,
+      "hasPagination": true,
+      "tables": 0,
+      "tableRows": 0,
+      "tallest": [
+        {
+          "cls": "mt-page",
+          "top": 80,
+          "bottom": 896,
+          "h": 816
+        }
+      ],
+      "errors": []
+    },
+    {
+      "role": "shop",
+      "name": "activity-recommend",
+      "url": "/merchant/activity-recommend",
+      "docOverflow": 0,
+      "hOverflow": 0,
+      "mainOverflow": 0,
+      "hasPagination": true,
+      "tables": 0,
+      "tableRows": 0,
+      "tallest": [
+        {
+          "cls": "activity-recommend",
+          "top": 80,
+          "bottom": 826,
+          "h": 746
+        }
+      ],
+      "errors": []
+    },
+    {
+      "role": "shop",
+      "name": "activity-mine",
+      "url": "/merchant/activity-mine",
+      "docOverflow": 0,
+      "hOverflow": 0,
+      "mainOverflow": 0,
+      "hasPagination": true,
+      "tables": 1,
+      "tableRows": 10,
+      "tallest": [
+        {
+          "cls": "activity-mine",
+          "top": 80,
+          "bottom": 805,
+          "h": 725
+        }
+      ],
+      "errors": []
+    },
+    {
+      "role": "shop",
+      "name": "reviews",
+      "url": "/merchant/reviews",
+      "docOverflow": 0,
+      "hOverflow": 0,
+      "mainOverflow": 0,
+      "hasPagination": true,
+      "tables": 1,
+      "tableRows": 10,
+      "tallest": [
+        {
+          "cls": "merchant-reviews",
+          "top": 80,
+          "bottom": 880,
+          "h": 800
+        }
+      ],
+      "errors": []
+    },
+    {
+      "role": "admin",
+      "name": "dashboard",
+      "url": "/admin/dashboard",
+      "docOverflow": 0,
+      "hOverflow": 0,
+      "mainOverflow": 0,
+      "hasPagination": false,
+      "tables": 0,
+      "tableRows": 0,
+      "tallest": [
+        {
+          "cls": "admin-dashboard",
+          "top": 80,
+          "bottom": 438,
+          "h": 358
+        }
+      ],
+      "errors": []
+    },
+    {
+      "role": "admin",
+      "name": "users",
+      "url": "/admin/users",
+      "docOverflow": 0,
+      "hOverflow": 0,
+      "mainOverflow": 0,
+      "hasPagination": true,
+      "tables": 1,
+      "tableRows": 10,
+      "tallest": [
+        {
+          "cls": "admin-users",
+          "top": 80,
+          "bottom": 799,
+          "h": 719
+        }
+      ],
+      "errors": []
+    },
+    {
+      "role": "admin",
+      "name": "merchants",
+      "url": "/admin/merchants",
+      "docOverflow": 0,
+      "hOverflow": 0,
+      "mainOverflow": 0,
+      "hasPagination": true,
+      "tables": 1,
+      "tableRows": 0,
+      "tallest": [
+        {
+          "cls": "admin-merchants",
+          "top": 80,
+          "bottom": 318,
+          "h": 238
+        }
+      ],
+      "errors": []
+    },
+    {
+      "role": "admin",
+      "name": "stock-alerts",
+      "url": "/admin/stock-alerts",
+      "docOverflow": 0,
+      "hOverflow": 0,
+      "mainOverflow": 0,
+      "hasPagination": true,
+      "tables": 1,
+      "tableRows": 10,
+      "tallest": [
+        {
+          "cls": "admin-stock-alerts",
+          "top": 80,
+          "bottom": 846,
+          "h": 766
+        }
+      ],
+      "errors": []
+    },
+    {
+      "role": "admin",
+      "name": "analytics",
+      "url": "/admin/analytics",
+      "docOverflow": 0,
+      "hOverflow": 0,
+      "mainOverflow": 0,
+      "hasPagination": false,
+      "tables": 4,
+      "tableRows": 18,
+      "tallest": [
+        {
+          "cls": "admin-analytics",
+          "top": 80,
+          "bottom": 880,
+          "h": 800
+        }
+      ],
+      "errors": []
+    }
+  ]
+}

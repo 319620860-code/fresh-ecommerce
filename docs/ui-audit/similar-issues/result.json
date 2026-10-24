@@ -1,0 +1,17 @@
+{
+  "adminLayout": {
+    "asideH": 900,
+    "bodyScrollH": 900,
+    "viewportH": 900,
+    "mainScrollable": true,
+    "menuItems": 5,
+    "menuScrollable": false
+  },
+  "suppliers": {
+    "pagerVisible": 1,
+    "totalText": "共 1 条",
+    "visibleRows": 1,
+    "switched": "skipped(rows<=pageSize)"
+  },
+  "consoleErrors": []
+}

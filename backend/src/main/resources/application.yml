@@ -1,0 +1,219 @@
+# 应用基本配置
+spring.application.name: fresh-ecommerce-backend
+# 端口 8081：与原「超市信息管理系统」（8080）隔离，可同时运行互不干扰
+server.port: ${SERVER_PORT:8081}
+server.address: 0.0.0.0
+
+# 日志：控制台输出带请求链路号（TraceIdFilter 写入 MDC），一条 traceId 可串起整次请求
+logging.pattern.console: "%clr(%d{yyyy-MM-dd HH:mm:ss.SSS}){faint} %clr(%5p) %clr([%15.15t]){faint} %clr(%-40.40logger{39}){cyan} %clr(:){faint} [trace=%X{traceId:-}] %m%n%wEx"
+
+# Actuator：健康检查 + 运行指标（/actuator/health、/actuator/metrics）
+# Redis 为可选组件（未配置时走内存实现），默认关闭其健康检查，避免 health 因「未部署 Redis」变 DOWN
+management.endpoints.web.exposure.include: health,info,metrics
+management.endpoint.health.show-details: never
+management.health.redis.enabled: ${REDIS_HEALTH_ENABLED:false}
+management.info.env.enabled: true
+info.app.name: 鲜达生鲜电商平台
+info.app.description: Spring Boot 3 + Vue 3 生鲜电商系统（毕业设计）
+info.app.version: 1.0.0
+
+# 数据库配置（与原有 supermarket 库完全独立）
+spring.datasource.url: ${DB_URL:jdbc:mysql://localhost:3306/fresh_ecommerce?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true}
+spring.datasource.username: ${DB_USERNAME:root}
+spring.datasource.password: ${DB_PASSWORD:123456}
+spring.datasource.driver-class-name: com.mysql.cj.jdbc.Driver
+
+# Hikari 连接池容错：连库失败不立即杀死应用，留出排错时间
+spring.datasource.hikari.initialization-fail-timeout: 120000
+spring.datasource.hikari.connection-timeout: 60000
+spring.datasource.hikari.validation-timeout: 5000
+spring.datasource.hikari.maximum-pool-size: 10
+spring.datasource.hikari.minimum-idle: 2
+
+# MyBatis-Plus 配置
+mybatis-plus.type-aliases-package: com.fresh.entity
+mybatis-plus.mapper-locations: classpath:mapper/*.xml
+mybatis-plus.configuration.map-underscore-to-camel-case: true
+
+# 允许循环依赖
+spring.main.allow-circular-references: true
+
+# JWT 配置（HS256 密钥至少 32 字节）。
+# P0-2：生产必须通过环境变量 JWT_SECRET 注入强随机密钥（缺失即启动失败，避免源码内置默认密钥被伪造令牌）。
+# 本地一键演示由 demo.bat / 启动脚本注入随机 JWT_SECRET；请勿在此处回填明文默认值。
+jwt.secret: ${JWT_SECRET}
+jwt.expiration: ${JWT_EXPIRATION:86400000}
+
+# 短信验证码：provider=mock（默认，直接返回验证码）| tencent（真实腾讯云短信，需企业资质+下方凭证）
+#              | cloud（cloud-service 云端 OTP，免资质：云端生成/校验，配置 sms.cloud.* 即可）
+sms.provider: ${SMS_PROVIDER:mock}
+# cloud-service 云端短信（sms.provider=cloud 时生效）：endpoint 与 publishableKey 来自本应用
+# cloud-service publicConfig（公开值，可入库；勿写入日志）。验证码由云端生成，服务端不见明文。
+sms.cloud.endpoint: ${SMS_CLOUD_ENDPOINT:https://fresh-ecommerce.app.workbuddy.host}
+sms.cloud.publishable-key: ${SMS_CLOUD_PUBLISHABLE_KEY:***REMOVED-CREDENTIAL***_iFEObbazYUWPXsNei7uPcy6xyfC2BYLF}
+sms.tencent.secret-id: ${SMS_TENCENT_SECRET_ID:}
+sms.tencent.secret-key: ${SMS_TENCENT_SECRET_KEY:}
+sms.tencent.sdk-app-id: ${SMS_TENCENT_SDK_APP_ID:}
+sms.tencent.sign-name: ${SMS_TENCENT_SIGN_NAME:}
+sms.tencent.template-id: ${SMS_TENCENT_TEMPLATE_ID:}
+sms.tencent.region: ${SMS_TENCENT_REGION:ap-guangzhou}
+# 短信发送频控（P1-1，仅真实短信模式生效）：同一手机号 window-seconds 秒内最多 1 条、每日最多 daily-max 条。
+sms.ratelimit.window-seconds: ${SMS_RATELIMIT_WINDOW_SECONDS:30}
+sms.ratelimit.daily-max: ${SMS_RATELIMIT_DAILY_MAX:20}
+# 通知类短信模板（告警等非验证码场景）：TencentSmsService.notify 使用；为空回落 sms.tencent.template-id。
+# 模板内容建议：「您的店铺有新的告警：{1}，请登录鲜达生鲜及时处理」
+sms.tencent.notify-template-id: ${SMS_TENCENT_NOTIFY_TEMPLATE_ID:}
+
+# ---------- 告警中心（AlertDispatcher，站内信 + 外部通道扇出） ----------
+# 告警统一经派发器按白名单扇出到各通道，单通道故障互不影响、event_key+channel 幂等去重：
+#   inbox  站内信（底座通道，建议始终保留：外部通道全部失败也能在铃铛里看到）
+#   sms    短信（真实发送需 sms.provider=tencent + 腾讯云凭证 + 通知模板；否则 mock 仅日志）
+#   email  邮件兜底（email.provider=smtp + SMTP 凭证后真实投递；默认 mock 仅记日志）
+# 默认 inbox,email：站内信保证必达 + 邮件兜底（需求原文）；未配 SMTP 时 email.provider=mock 仅记日志，
+# 不会误发真实邮件；配了 SMTP 凭证即真实投递。如演示现场需彻底静默外部通道，设 ALERT_CHANNELS=inbox。
+alert.enabled: ${ALERT_ENABLED:true}
+alert.channels: ${ALERT_CHANNELS:inbox,email}
+alert.max-retry: ${ALERT_MAX_RETRY:3}
+# 内部告警入口（POST /api/internal/alerts/dispatch）共享密钥：回归失败通知 tests/notify.py 用。
+# 为空=不开放该入口（默认）；配置后调用方须带请求头 X-Alert-Token: <同值>。
+alert.internal-token: ${ALERT_INTERNAL_TOKEN:}
+
+# ---------- 邮件通道（告警邮件兜底） ----------
+# email.provider: mock（默认，仅记日志不投递）| smtp（真实 SMTP 发送，465 隐式 SSL）
+email.provider: ${EMAIL_PROVIDER:mock}
+# 发件人显示地址（缺省取 email.smtp.username）
+email.from: ${EMAIL_FROM:}
+# smtp 模式凭证（QQ 邮箱等须使用「授权码」而非登录密码）
+email.smtp.host: ${EMAIL_SMTP_HOST:}
+email.smtp.port: ${EMAIL_SMTP_PORT:465}
+email.smtp.username: ${EMAIL_SMTP_USERNAME:}
+email.smtp.password: ${EMAIL_SMTP_PASSWORD:}
+
+# 日志配置
+logging.level.root: INFO
+logging.level.org.apache.ibatis: WARN
+logging.level.com.baomidou.mybatisplus: WARN
+logging.level.com.fresh: INFO
+logging.file.name: logs/fresh.log
+logging.pattern.file: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
+
+# 时间时区配置
+spring.jackson.time-zone: Asia/Shanghai
+spring.jackson.date-format: "yyyy-MM-dd HH:mm:ss"
+
+# 订单支付超时（分钟）：超时未支付自动取消
+order.timeout.minutes: 30
+# 超时扫描间隔（毫秒）
+order.timeout.scan-interval-ms: 60000
+# 自动确认收货（天）：已送达订单超过 N 天用户未手动确认时自动完成；<=0 关闭
+order.auto-receive-days: 7
+# 自动确认收货扫描间隔（毫秒）
+order.auto-receive-scan-interval-ms: 300000
+
+# 售后窗口（天）：已完成订单自收货时间起 N 天内仍可申请退款；<=0 关闭（仅已支付未完结可退）
+refund.after-sale-days: 7
+# 售后极速赔配置（D1：小额凭证齐全自动退；超限自动转人工）
+aftersale:
+  fast:
+    max-amount: 50        # 单笔极速赔金额上限（元）
+    max-count-7d: 3       # 单用户 7 日内极速赔自动通过次数上限
+    max-total-7d: 200     # 单用户 7 日内极速赔自动通过累计金额上限（元）
+  sla-hours: 24           # 工单处理时限（小时），用于前端展示与催办对齐
+# 退款审核超时处置：APPLIED 超过 remind-hours 给商家发站内信催办；
+# 超过 auto-approve-hours 仍无人审核时按策略自动同意（<=0 关闭自动同意，仅催办）
+refund.audit.remind-hours: 24
+refund.audit.auto-approve-hours: 48
+# 退款审核超时扫描间隔（毫秒）
+refund.audit.scan-interval-ms: 300000
+
+# ---------- 商家结算（P3-2） ----------
+# 平台佣金率：订单确认收货时按「(实付-已退款) × (1-该比例)」结算入商家可提现余额；
+# 已结算订单发生退款时按同比例冲回。改为 0 即平台不抽佣。
+settlement.commission-rate: ${SETTLEMENT_COMMISSION_RATE:0.05}
+
+# ---------- 会员资产约束半程（P2-4） ----------
+# 积分有效期（天）：发放即写入 expire_at，到期由 PointsExpireTask 逐笔核销；<=0 表示永久有效。
+member.points.expire-days: ${MEMBER_POINTS_EXPIRE_DAYS:365}
+# 积分到期扫描间隔（毫秒）：默认 10 分钟一轮
+member.points.expire-scan-interval-ms: 600000
+# 会员等级重算间隔（毫秒）：按成长值升降级（原先只升不降），默认 30 分钟一轮
+member.level-review-interval-ms: 1800000
+
+# 满额免运费门槛（元）：订单商品总额达到该值则免运费；<=0 表示不启用（按区域固定运费）。
+# 该值与前端「再买 X 元免运费」凑单提示联动，提升客单价与结算转化。
+order.free.freight.threshold: 49.00
+
+# 物流轨迹进度模拟间隔（毫秒）：已发货订单按发货时间推进节点
+logistics.progress-interval-ms: 60000
+# 库存预警扫描间隔（毫秒）
+stock-alert.scan-interval-ms: 300000
+# 到期商品自动报废扫描间隔（毫秒）
+stock.expiry-writeoff-interval-ms: 300000
+# 冷链 IoT 模拟温度采样间隔（毫秒）：周期性生成探针采样，支撑超温拦截与追溯
+cold-chain.iot-interval-ms: 300000
+# 供应商资质巡检：扫描间隔（毫秒，默认 6 小时）与到期前提醒天数
+supplier.qualification.scan-interval-ms: 21600000
+supplier.qualification.expiring-days: 30
+# 定时任务多实例互斥：配置 Redis 后自动按 key 抢锁，未配置/不可用时降级为单实例各自执行
+scheduled.lock.enabled: ${SCHEDULED_LOCK_ENABLED:true}
+
+# ---------- CORS 跨域（上线前必改） ----------
+# 允许跨域的前端源，逗号分隔；生产务必改为具体域名，例如：
+#   cors.allowed-origins: https://shop.example.com,https://admin.example.com
+# 留空（默认）仅放行本机开发服务器 localhost/127.0.0.1，禁止通配符 *（配合 allowCredentials 等同暴露接口）。
+cors.allowed-origins: ${CORS_ALLOWED_ORIGINS:}
+
+# ---------- 令牌黑名单存储（多实例部署） ----------
+# 控制 TokenBlacklist 实现：memory（默认，进程内 ConcurrentHashMap，零依赖，单实例/中小并发足够）
+#   或 redis（共享存储，多实例部署时吊销即时全局生效，需配置下方 spring.data.redis）。
+# 两种实现均保留「登出 / 禁用即吊销在飞令牌」语义；redis 在 Redis 不可用时自动降级为内存。
+token.blacklist.store: ${TOKEN_BLACKLIST_STORE:memory}
+# 多实例需启用 redis 时取消注释并填写真实地址：
+# spring.data.redis.host: ${REDIS_HOST:127.0.0.1}
+# spring.data.redis.port: ${REDIS_PORT:6379}
+# spring.data.redis.password: ${REDIS_PASSWORD:}
+# spring.data.redis.database: 0
+
+# ---------- 支付确认事件化（多实例部署，对应建议 #2） ----------
+# payment.mq.enabled=false（默认）：本地同步处理，行为与改造前一致，零依赖、无需 broker。
+# 上云多实例时置 true，并将支付确认接入 RocketMQ 做「消费幂等」，避免跨实例行锁竞争：
+#   1) 取消下方 rocketmq.name-server 注释并填写真实 NameServer 地址；
+#   2) RocketMqPaymentEventPublisher 发事件，PaymentConfirmConsumer 以 DB CAS 幂等处理。
+payment.mq.enabled: ${PAYMENT_MQ_ENABLED:false}
+payment.mq.topic: ${PAYMENT_MQ_TOPIC:payment-confirm}
+payment.mq.consumer-group: ${PAYMENT_MQ_CONSUMER_GROUP:payment-confirm-consumer}
+# rocketmq.name-server: ${ROCKETMQ_NAME_SERVER:127.0.0.1:9876}
+
+# ---------- IoT MQTT 温度上报桥接（论文 4.3 真实化演示） ----------
+# 订阅公共 Broker test.mosquitto.org（免注册，1883 TCP）的温度主题，把 MQTT 探针/模拟器上报的
+# JSON {"productId":1,"temp":3.2,"zone":"COLD"} 写入 temperature_record（source=MQTT）。
+# 前端冷链监控页用 WSS 直连同一 Broker 实时渲染；Broker 不可用时自动降级，不影响主流程。
+# 客户端为自实现最小 MQTT 3.1.1（MinimalMqttClient，零依赖，公网镜像缺 Paho 制品）。
+iot.mqtt.enabled: true
+iot.mqtt.host: test.mosquitto.org
+iot.mqtt.port: 1883
+iot.mqtt.topic: fresh/iot/temperature/+
+
+# ---------- 销量预测外生因子（论文「不足与展望」4.1） ----------
+# 节假日/节令乘性因子为内置静态表，默认生效。
+# 天气因子：provider=http 接入公开免费气象服务 wttr.in（免 API Key），按恶劣程度映射需求系数；
+#           provider=config 按 yyyy-MM-dd:系数 配置表离线回灌。网络不可用自动降级为 1.0。
+forecast.weather.enabled: true
+forecast.weather.provider: http
+forecast.weather.city: Chengdu
+# provider=config 时的离线因子表（yyyy-MM-dd:系数 逗号分隔）：
+forecast.weather.factors:
+
+# 定时任务说明：库存预警扫描 / 到期报废 / 订单超时取消 / 物流进度推进 / 冷链采样
+# 均由 Spring @Scheduled 驱动（默认单线程调度器按 fixedDelay 串行执行），
+# 未引入 Quartz（pom 无 spring-boot-starter-quartz 依赖），请勿再配置 spring.quartz.*——
+# 历史遗留的 jdbc job-store 配置不会生效，只会误导排查方向。
+
+# ---------- 图片上传（商家端商品图片编辑器） ----------
+# 上传文件落盘目录（相对运行目录），经下方 static-locations 的 file: 映射对外暴露
+upload.dir: ${UPLOAD_DIR:./uploads}
+# 静态资源位置：保留 Spring 默认四处 + file:./uploads/（上传图片的对外访问根，URL 形如 /products/xxx.jpg）
+spring.web.resources.static-locations: classpath:/META-INF/resources/,classpath:/resources/,classpath:/static/,classpath:/public/,file:./uploads/
+# 上传大小限制（与 FileUploadController 的 5MB 校验保持一致）
+spring.servlet.multipart.max-file-size: 5MB
+spring.servlet.multipart.max-request-size: 10MB

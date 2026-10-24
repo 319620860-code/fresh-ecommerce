@@ -1,0 +1,95 @@
+{
+  "time": "2026-10-22 19:15:12",
+  "ports": {
+    "A": 8091,
+    "B": 8092
+  },
+  "modes": [
+    "redis",
+    "memory"
+  ],
+  "total": 16,
+  "passed": 16,
+  "results": [
+    {
+      "step": "A/B 两实例就绪",
+      "pass": true,
+      "detail": "A:8091 用时 8.6s / B:8092 用时 0.2s（共 8.7s）"
+    },
+    {
+      "step": "A 实例登录",
+      "pass": true,
+      "detail": "token 长度 192"
+    },
+    {
+      "step": "A 实例解析身份",
+      "pass": true,
+      "detail": "userId=3（后续观察 token:blacklist:3）"
+    },
+    {
+      "step": "B 实例用 A 签发的 token 访问",
+      "pass": true,
+      "detail": "HTTP 200 → 放行（跨实例可用）"
+    },
+    {
+      "step": "A 实例执行登出（revokeUser）",
+      "pass": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "step": "Redis 中写入共享吊销键",
+      "pass": true,
+      "detail": "token:blacklist:3 = 1792667696376（TTL 604800 秒 ≈ 7 天）"
+    },
+    {
+      "step": "回到 A 实例（发起的那个）",
+      "pass": true,
+      "detail": "HTTP 401 → 401 已失效"
+    },
+    {
+      "step": "回到 B 实例（另一个 JVM）",
+      "pass": true,
+      "detail": "HTTP 401（预期 401）→ 共享吊销全局即时生效，B 同步拒绝"
+    },
+    {
+      "step": "A/B 两实例就绪",
+      "pass": true,
+      "detail": "A:8091 用时 8.5s / B:8092 用时 0.1s（共 8.7s）"
+    },
+    {
+      "step": "A 实例登录",
+      "pass": true,
+      "detail": "token 长度 192"
+    },
+    {
+      "step": "A 实例解析身份",
+      "pass": true,
+      "detail": "userId=3（后续观察 token:blacklist:3）"
+    },
+    {
+      "step": "B 实例用 A 签发的 token 访问",
+      "pass": true,
+      "detail": "HTTP 200 → 放行（跨实例可用）"
+    },
+    {
+      "step": "A 实例执行登出（revokeUser）",
+      "pass": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "step": "Redis 中【无】吊销键",
+      "pass": true,
+      "detail": "GET token:blacklist:3 = '' → 状态只在本进程内存里"
+    },
+    {
+      "step": "回到 A 实例（发起的那个）",
+      "pass": true,
+      "detail": "HTTP 401 → 401 已失效"
+    },
+    {
+      "step": "回到 B 实例（另一个 JVM）",
+      "pass": true,
+      "detail": "HTTP 200（预期 200）→ B 仍在放行：各实例吊销状态互不可见（这就是必须上 Redis 的原因）"
+    }
+  ]
+}

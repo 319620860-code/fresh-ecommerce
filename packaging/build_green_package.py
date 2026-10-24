@@ -1,0 +1,147 @@
+# -*- coding: utf-8 -*-
+"""打包绿色便携演示版 V3.0：复制 jar + sql + 启动脚本 + 桌面快捷方式，输出 zip。
+
+产出结构：
+  鲜达生鲜-演示版V3.0/
+    app/fresh-ecommerce.jar, leaf.ico
+    sql/schema.sql, seed_demo_data.sql, migration_*.sql
+    config.txt, demo.bat, 停止演示.bat, 使用说明.txt
+    鲜达生鲜.lnk               便携桌面快捷方式（相对路径，解压到任意机器可用）
+    创建桌面快捷方式.bat/.ps1    在目标机器桌面生成快捷方式（自定位，可靠兜底）
+"""
+import os
+import shutil
+import struct
+import zipfile
+import datetime
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TEMPLATE = os.path.join(ROOT, 'packaging', 'template')
+OUT_DIR = os.path.join(ROOT, 'packaging', 'dist')
+PKG_NAME = '鲜达生鲜-演示版V3.0'
+
+JAR_SRC = os.path.join(ROOT, 'backend', 'target', 'fresh-ecommerce-backend-0.0.1-SNAPSHOT.jar')
+SQL_DIR = os.path.join(ROOT, 'sql')
+SCHEMA_SRC = os.path.join(SQL_DIR, 'schema.sql')
+SEED_SRC = os.path.join(SQL_DIR, 'seed_demo_data.sql')
+
+# 打包根目录下的脚本（含中文名），需 CRLF
+BAT_FILES = ['demo.bat', '停止演示.bat', '创建桌面快捷方式.bat']
+TEXT_FILES = ['config.txt', '使用说明.txt']
+PS_FILES = ['创建桌面快捷方式.ps1']  # 保留 UTF-8 BOM（PowerShell 依赖），不参与 CRLF 转换
+VBS_FILES = ['启动鲜达.vbs', '启动后端.vbs']  # 隐藏窗口启动器（静默启动，无命令行窗口）
+
+
+def write_portable_lnk(lnk_path, rel_target, rel_icon=None):
+    """写一个「相对路径」Windows 快捷方式（MS-SHLLINK）。
+
+    目标与图标均相对 .lnk 所在目录解析，绿色包解压到任意机器、任意盘符都能用。
+    仅含 HasRelativePath + IsUnicode + HasIconLocation + DisableLinkPathTracking，
+    不含 LinkTargetIDList / LinkInfo，故无需绝对路径。
+    """
+    flags = 0x08 | 0x80 | 0x00100000  # HasRelativePath | IsUnicode | DisableLinkPathTracking
+    if rel_icon:
+        flags |= 0x40  # HasIconLocation
+
+    clsid = bytes.fromhex('0114020000000000c000000000000046')
+    hdr = b''
+    hdr += struct.pack('<I', 76)      # HeaderSize
+    hdr += clsid                      # LinkCLSID
+    hdr += struct.pack('<I', flags)   # LinkFlags
+    hdr += struct.pack('<I', 0)       # FileAttributes
+    hdr += struct.pack('<Q', 0)       # CreationTime
+    hdr += struct.pack('<Q', 0)       # AccessTime
+    hdr += struct.pack('<Q', 0)       # WriteTime
+    hdr += struct.pack('<I', 0)       # FileSize
+    hdr += struct.pack('<I', 0)       # IconIndex
+    hdr += struct.pack('<I', 1)       # ShowCommand = SW_SHOWNORMAL
+    hdr += struct.pack('<H', 0)       # HotKey
+    hdr += struct.pack('<H', 0)       # Reserved1
+    hdr += struct.pack('<I', 0)       # Reserved2
+    hdr += struct.pack('<I', 0)       # Reserved3
+    assert len(hdr) == 76, len(hdr)
+
+    def sdata(s):
+        # CountCharacters 含结尾 null，字符串 UTF-16LE + null
+        b = s.encode('utf-16-le') + b'\x00\x00'
+        return struct.pack('<H', len(s) + 1) + b
+
+    body = sdata(rel_target)
+    if rel_icon:
+        body += sdata(rel_icon)
+
+    with open(lnk_path, 'wb') as f:
+        f.write(hdr + body)
+
+
+def main():
+    # 校验源文件
+    for p, hint in ((JAR_SRC, 'mvn package 构建'), (SCHEMA_SRC, 'sql/schema.sql'),
+                    (SEED_SRC, 'sql/seed_demo_data.sql')):
+        if not os.path.exists(p):
+            print('[错误] 未找到:', p, '（', hint, '）')
+            return
+
+    # 准备输出目录
+    pkg = os.path.join(OUT_DIR, PKG_NAME)
+    if os.path.exists(pkg):
+        shutil.rmtree(pkg)
+    os.makedirs(os.path.join(pkg, 'app'))
+    os.makedirs(os.path.join(pkg, 'sql'))
+
+    # 复制文件
+    print('复制后端 jar ...')
+    shutil.copy2(JAR_SRC, os.path.join(pkg, 'app', 'fresh-ecommerce.jar'))
+    print('复制 SQL 脚本 ...')
+    for fn in sorted(os.listdir(SQL_DIR)):
+        if fn.lower().endswith('.sql'):
+            shutil.copy2(os.path.join(SQL_DIR, fn), os.path.join(pkg, 'sql', fn))
+    print('复制启动脚本 / 说明 / 图标 ...')
+    for f in BAT_FILES + TEXT_FILES + PS_FILES + VBS_FILES:
+        shutil.copy2(os.path.join(TEMPLATE, f), os.path.join(pkg, f))
+    # 绿叶图标（桌面快捷方式用）
+    icon_src = os.path.join(TEMPLATE, 'app', 'leaf.ico')
+    if os.path.exists(icon_src):
+        shutil.copy2(icon_src, os.path.join(pkg, 'app', 'leaf.ico'))
+
+    # 生成便携相对路径快捷方式（放在包根目录，解压后可直接拖到桌面；指向隐藏启动器）
+    print('生成便携桌面快捷方式 ...')
+    write_portable_lnk(os.path.join(pkg, '鲜达生鲜.lnk'), '启动鲜达.vbs', 'app\\leaf.ico')
+
+    # 关键：cmd 批处理必须 CRLF + UTF-8 无 BOM，否则 for/if 块被错误拆行
+    print('统一批处理换行为 CRLF ...')
+    for f in BAT_FILES + TEXT_FILES:
+        p = os.path.join(pkg, f)
+        with open(p, 'rb') as fp:
+            raw = fp.read()
+        if raw.startswith(b'\xef\xbb\xbf'):
+            raw = raw[3:]
+        text = raw.decode('utf-8').replace('\r\n', '\n').replace('\r', '\n').replace('\n', '\r\n')
+        with open(p, 'wb') as fp:
+            fp.write(text.encode('utf-8'))
+
+    # 打包 zip
+    stamp = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
+    zip_path = os.path.join(OUT_DIR, f'{PKG_NAME}_{stamp}.zip')
+    print('打包 zip ...')
+    with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zf:
+        for root, dirs, files in os.walk(pkg):
+            for fn in files:
+                full = os.path.join(root, fn)
+                arc = os.path.relpath(full, OUT_DIR)
+                zf.write(full, arc)
+
+    size = os.path.getsize(zip_path) / 1024 / 1024
+    print(f'\n打包完成：{zip_path}')
+    print(f'大小：{size:.1f} MB')
+    print('\n目录结构：')
+    for root, dirs, files in os.walk(pkg):
+        level = root.replace(pkg, '').count(os.sep)
+        indent = '  ' * level
+        print(f'{indent}{os.path.basename(root)}/')
+        for f in files:
+            print(f'{indent}  {f}')
+
+
+if __name__ == '__main__':
+    main()

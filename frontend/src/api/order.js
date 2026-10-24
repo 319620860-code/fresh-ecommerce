@@ -1,0 +1,62 @@
+import request from './request'
+
+/** 创建订单（购物车结算或直接购买） */
+export function orderCreate(data) {
+  return request.post('/orders', data)
+}
+
+/** 我的订单分页 */
+export function orderList(params) {
+  return request.get('/orders', { params })
+}
+
+/** 订单详情 */
+export function orderDetail(orderNo) {
+  return request.get(`/orders/${orderNo}`)
+}
+
+/** 配送地图数据（门店坐标+半径、收货地址、骑手；坐标缺失项为 null） */
+export function orderDispatchMap(orderNo) {
+  return request.get(`/orders/${orderNo}/dispatch-map`)
+}
+
+/** 取消订单 */
+export function orderCancel(orderNo, reason) {
+  return request.post(`/orders/${orderNo}/cancel`, null, { params: { reason } })
+}
+
+/** 确认收货 */
+export function orderReceive(orderNo) {
+  return request.post(`/orders/${orderNo}/receive`)
+}
+
+/** 申请退款（仅 PAID/SHIPPED/DELIVERED；被驳回后可再次申请） */
+export function orderRefundApply(orderNo, reason, lines) {
+  // P3-1：lines 非空 = 按行部分退款；为空 = 整单全额
+  const body = { reason }
+  if (Array.isArray(lines) && lines.length) {
+    body.lines = lines
+  }
+  return request.post(`/orders/${orderNo}/refund/apply`, body)
+}
+
+/** 物流轨迹 */
+export function orderTraces(orderNo) {
+  return request.get(`/orders/${orderNo}/traces`)
+}
+
+/** 冷链全程温度（订单维度：发货后按订单/运单绑定的探针记录） */
+export function orderColdChain(orderNo) {
+  // silent：后端未升级到含该路由的版本时，页面降级为「暂无在途温度记录」空态而非报错弹窗
+  return request.get(`/orders/${orderNo}/cold-chain`, { silent: true })
+}
+
+/** 模拟配送推进一步（商家/管理员，演示用） */
+export function orderSimulate(orderNo) {
+  return request.post(`/orders/${orderNo}/simulate-delivery`)
+}
+
+/** 公开配置：满额免运费门槛（驱动购物车/结算页凑单提示） */
+export function configFreight() {
+  return request.get('/config/freight')
+}

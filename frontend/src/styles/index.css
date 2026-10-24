@@ -1,0 +1,1081 @@
+/* ============================================================
+   鲜达生鲜 · 全局设计系统
+   品牌调性：新鲜 · 自然 · 可信 · 高效
+   主色 自然绿（生鲜行业色）；点缀 促销橙 / 价格红
+   —— 三端（用户端 / 商家端 / 管理端）共用同一套品牌语言 ——
+   ============================================================ */
+
+:root {
+  /* —— 品牌主色（自然绿）——
+     交互级主色 #0d8036：白字对比度 5.05:1、作为文字 5.05:1，满足 WCAG AA（原 #0f8a3c 为 4.45:1，临界不达标）
+     大面积品牌识别场景（hero / 侧边栏 / Logo）继续使用品牌绿 --brand-green-identity，保证视觉鲜亮度 */
+  --el-color-primary: #0d8036;
+  --el-color-primary-light-3: #43a75f;
+  --el-color-primary-light-5: #7fc497;
+  --el-color-primary-light-7: #b6e0c4;
+  --el-color-primary-light-8: #d3edda;
+  --el-color-primary-light-9: #eef7f0;
+  --el-color-primary-dark-2: #0a6e2f;
+
+  /* —— Element 语义色品牌化（标签 / 按钮 / 提示全局生效）——
+     各语义色基准值均满足「白字 ≥4.5:1」与「浅底文字 ≥4.5:1」双 AA 场景 */
+  --el-color-success: #0d8036;
+  --el-color-success-light-3: #43a75f;
+  --el-color-success-light-5: #7fc497;
+  --el-color-success-light-7: #b6e0c4;
+  --el-color-success-light-8: #d3edda;
+  --el-color-success-light-9: #eef7f0;
+  --el-color-success-dark-2: #0a6e2f;
+
+  /* 警示色：基准加深至 #b45309，白字 5.02:1 / 浅底文字 4.71:1（原 #f59e0b 白字仅 2.15:1） */
+  --el-color-warning: #b45309;
+  --el-color-warning-light-3: #f7b73e;
+  --el-color-warning-light-5: #facd7a;
+  --el-color-warning-light-7: #fde3b5;
+  --el-color-warning-light-8: #feefd2;
+  --el-color-warning-light-9: #fef7e8;
+  --el-color-warning-dark-2: #92400e;
+
+  /* 危险色：基准加深至 #c62f2f，白字 5.46:1 / 浅底文字 4.81:1（原 #e64545 白字 3.96:1） */
+  --el-color-danger: #c62f2f;
+  --el-color-danger-light-3: #ec7373;
+  --el-color-danger-light-5: #f2a1a1;
+  --el-color-danger-light-7: #f7c7c7;
+  --el-color-danger-light-8: #fadcdc;
+  --el-color-danger-light-9: #fdeded;
+  --el-color-danger-dark-2: #b93434;
+
+  /* 信息色：基准加深至 #5f6b64，白字 5.56:1（原 #8a938e 仅 3.16:1） */
+  --el-color-info: #5f6b64;
+  --el-color-info-light-3: #a5ada8;
+  --el-color-info-light-5: #bfc5c1;
+  --el-color-info-light-7: #d6dad7;
+  --el-color-info-light-8: #e6e9e7;
+  --el-color-info-light-9: #f2f4f3;
+  --el-color-info-dark-2: #4b554f;
+
+  /* —— 品牌语义色 —— */
+  --brand-green-identity: #0f8a3c; /* 品牌识别绿（大面积 hero/侧边栏/Logo 用，不作文字背景） */
+  --brand-green: #0d8036; /* 交互主色·自然绿（文字/按钮/激活态，AA 5.05:1） */
+  --brand-green-hover: #0b6e2e; /* 主色悬停（加深，白字 6.4:1） */
+  --brand-green-deep: #065f38; /* 深绿（页脚 / 侧边栏） */
+  --brand-green-dark: #044a2b; /* 墨绿（渐变终点） */
+  --brand-green-mint: #dcfce7; /* 薄荷底 */
+  --brand-green-tint: #eef7f0; /* 淡绿底 */
+  --brand-accent: #f59e0b; /* 促销 / 预售 暖橙（装饰/大字场景） */
+  --brand-accent-text: #b45309; /* 促销橙·文字级（浅底/白底文字，AA 5.02:1） */
+  --brand-accent-deep: #ea580c; /* 橙渐变终点（装饰） */
+  --brand-price: #c62f2f; /* 价格 红（文字级，白底 5.46:1） */
+  --brand-price-deep: #b93434; /* 价格红加深（渐变） */
+  --brand-flash: #e2543a; /* 秒杀强调红（限时秒杀区倒计时/徽章/秒杀价，区别于日常价格红） */
+  --amber-pulse: #ffe9a8; /* 定位脉冲中间色（通知高亮动画 50% 关键帧） */
+  --brand-bg: #f4f7f4; /* 页面底 淡绿灰 */
+
+  /* —— 文本层级（带绿灰调，统一全站）—— */
+  --text-1: #1f2a24; /* 标题 */
+  --text-2: #2f3a33; /* 正文 */
+  --text-3: #5f6b64; /* 次要（原 #6b756f，加深至 5.56:1） */
+  --text-4: #5f6b64; /* 辅助 / 占位（原 #98a19c 仅 2.65:1，加深至 5.56:1） */
+
+  /* —— 边框 / 背景 —— */
+  --border-1: #e6ece8; /* 分割线 */
+  --border-2: #eef1ee; /* 卡片描边 */
+  --bg-page: #f4f7f4;
+  --bg-card: #ffffff;
+  --bg-hover: #eef7f0; /* 品牌淡绿悬停底 */
+  --bg-table-header: #f0f7f1; /* 表头底 */
+  --text-table-header: #1f4d2e; /* 表头文字 */
+  --scrollbar-thumb: #cfd8d2; /* 滚动条滑块 */
+  --skeleton-from: #eef2f0; /* 骨架屏渐变（三值令牌化） */
+  --skeleton-mid: #e3eae5;
+  --skeleton-to: #eef2f0;
+
+  /* —— 新鲜度视觉语言（生鲜品类专属，底色+文字均过 AA）—— */
+  --tint-fresh-from: #f0fdf4; /* 生鲜·渐变起 */
+  --tint-fresh-to: #dcfce7; /* 生鲜·渐变止 */
+  --tint-fresh-text: #14532d; /* 生鲜·文字（8.3:1） */
+  --tint-cold-from: #eff6ff; /* 冰鲜·渐变起 */
+  --tint-cold-to: #dbeafe; /* 冰鲜·渐变止 */
+  --tint-cold-text: #1e40af; /* 冰鲜·文字（8.0:1） */
+  --tint-frozen-from: #f8fafc; /* 冷冻·渐变起 */
+  --tint-frozen-to: #e2e8f0; /* 冷冻·渐变止 */
+  --tint-frozen-text: #475569; /* 冷冻·文字（6.9:1） */
+
+  /* —— 装饰级 tint 令牌（卡片图标底 / 渐变中段 / 描边，原散落各页的硬编码色统一登记于此）—— */
+  --green-mid: #16a34a; /* 渐变中段绿 */
+  --green-tint-soft: #f0f9eb; /* 浅绿底 */
+  --mint-border: #a7e3c0; /* 薄荷描边 */
+  --accent-lime: #4ade80; /* 亮绿（脉冲点等） */
+  --amber-mid: #fbbf24; /* 中段琥珀（星级/渐变） */
+  --orange-mid: #f97316; /* 中段橙（渐变） */
+  --amber-tint: #fef3c7; /* 琥珀底 */
+  --amber-tint-soft: #fff7ec; /* 琥珀浅底 */
+  --amber-tint-deep: #fdf3e3; /* 琥珀深底 */
+  --accent-tint-warm: #fdeee8; /* 暖橙底 */
+  --accent-tint-deep: #fdf0e0; /* 暖橙深底 */
+  --accent-border-warm: #f6d9b0; /* 暖橙描边 */
+  --teal-tint-bg: #f0fbfa; /* 冷链浅青底 */
+  --teal-tint: #ccfbf1; /* 冷链青 */
+  --teal-600: #0d9488; /* 冷链强调 */
+  --teal-border: #a9e7de; /* 冷链描边 */
+  --red-tint-soft: #fde2e2; /* 红浅底 */
+  --red-tint: #ffe9e9; /* 红底 */
+  --red-border: #f3c1c1; /* 红描边 */
+  --red-400: #ec5a5a; /* 中段红 */
+  --red-800: #9e2b2b; /* 深红文字 */
+  --border-3: #b6bdc4; /* 中性描边 */
+  --bg-neutral: #f0f0f0; /* 中性底 */
+  --text-invert: #ffffff; /* 深色底上的反白文字 */
+
+  /* —— 字阶 Type Scale（新组件统一引用；存量页面字号分批迁移至 P1）—— */
+  --fs-xs: 12px; /* 标签 / 辅助 */
+  --fs-sm: 13px; /* 次要说明 */
+  --fs-base: 14px; /* 正文 */
+  --fs-md: 16px; /* 卡片标题 */
+  --fs-lg: 18px; /* 区块强调 */
+  --fs-xl: 20px; /* 页面标题 */
+  --fs-2xl: 24px; /* 价格 / 大数字 */
+  --fs-3xl: 30px; /* hero 主标题 */
+
+  /* —— D6 银发大字版：html.large-font 时整体放大约 25%（含 Element 组件基准字号） —— */
+  --lf-scale: 1.25;
+
+  /* —— 圆角 —— */
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-full: 999px;
+
+  /* —— 阴影层级 —— */
+  --shadow-sm: 0 1px 3px rgba(16, 24, 20, 0.06);
+  --shadow-md: 0 4px 14px rgba(16, 24, 20, 0.08);
+  --shadow-lg: 0 12px 32px rgba(16, 24, 20, 0.12);
+  --shadow-hover: 0 10px 28px rgba(15, 138, 60, 0.14);
+  /* 品牌动作光晕（加入购物车/立即购买等主 CTA，橙·红·绿三语义各基态+hover 态） */
+  --shadow-brand: 0 4px 12px rgba(22, 163, 74, 0.35);
+  --shadow-accent: 0 4px 12px rgba(234, 88, 12, 0.3);
+  --shadow-accent-hover: 0 8px 20px rgba(234, 88, 12, 0.38);
+  --shadow-danger: 0 6px 16px rgba(230, 69, 69, 0.3);
+  --shadow-danger-hover: 0 8px 20px rgba(230, 69, 69, 0.38);
+  /* 深色底上的白色半透明叠层（hero / 侧边栏 / 横幅装饰） */
+  --overlay-soft: rgba(255, 255, 255, 0.1);
+  --overlay-mid: rgba(255, 255, 255, 0.16);
+  --overlay-strong: rgba(255, 255, 255, 0.55);
+
+  /* —— 动效 —— */
+  --ease-spring: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --transition-fast: 0.18s var(--ease-spring);
+  --transition-base: 0.25s var(--ease-spring);
+
+  /* —— 布局 —— */
+  --page-max: 1200px;
+  --header-h: 60px;
+
+  /* —— 字体 —— */
+  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "HarmonyOS Sans SC",
+    "Microsoft YaHei", "Helvetica Neue", sans-serif;
+}
+
+/* ============================================================
+   全局基础
+   ============================================================ */
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  scroll-behavior: smooth;
+}
+
+/* ===== D6 银发大字版：html.large-font =====
+   1) 放大全局字阶变量（项目组件统一引用 --fs-*，改一处全站生效）；
+   2) 同步放大 Element Plus 组件基准字号（--el-font-size-base）；
+   3) 提高行高与对比，提升长辈用户可读性。 */
+html.large-font {
+  --fs-xs: calc(12px * var(--lf-scale));
+  --fs-sm: calc(13px * var(--lf-scale));
+  --fs-base: calc(14px * var(--lf-scale));
+  --fs-md: calc(16px * var(--lf-scale));
+  --fs-lg: calc(18px * var(--lf-scale));
+  --fs-xl: calc(20px * var(--lf-scale));
+  --fs-2xl: calc(24px * var(--lf-scale));
+  --fs-3xl: calc(30px * var(--lf-scale));
+  --el-font-size-base: calc(14px * var(--lf-scale));
+}
+html.large-font body {
+  font-size: var(--fs-base);
+  line-height: 1.75;
+}
+/* 固定像素字号（未迁移到字阶的存量页面）按比例跟随放大 */
+html.large-font body,
+html.large-font .el-button,
+html.large-font .el-input__inner,
+html.large-font .el-form-item__label,
+html.large-font .el-table,
+html.large-font .el-message,
+html.large-font .el-tag {
+  zoom: var(--lf-scale);
+}
+
+body {
+  font-family: var(--font-sans);
+  background: var(--brand-bg);
+  color: var(--text-2);
+  overflow-x: hidden; /* 防个别装饰元素撑出横向滚动条 */
+}
+
+/* 品牌绿文本选择 */
+::selection {
+  background: var(--brand-green-mint);
+  color: var(--brand-green-deep);
+}
+
+/* 品牌绿焦点环（键盘可达性） */
+:focus-visible {
+  outline: 2px solid var(--brand-green);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}
+
+/* 品牌化细滚动条 */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: var(--radius-full);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--el-color-primary-light-5);
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+/* 页面容器通用内边距 */
+.page-container {
+  max-width: var(--page-max);
+  margin: 0 auto;
+  padding: 20px;
+}
+
+/* ============================================================
+   卡片
+   ============================================================ */
+.custom-card {
+  border: none;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  transition: transform var(--transition-base), box-shadow var(--transition-base);
+}
+.custom-card.el-card.is-hover-shadow:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-hover);
+}
+.el-card {
+  border-radius: var(--radius-md);
+  border-color: var(--border-2);
+}
+.el-card__header {
+  border-bottom: 1px solid var(--border-1);
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+/* 通用悬浮抬升 */
+.hover-lift {
+  transition: transform var(--transition-base), box-shadow var(--transition-base);
+}
+.hover-lift:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-hover);
+}
+
+/* 缺图占位图（统一替代 emoji 兜底，保证全站视觉一致） */
+.ph-img {
+  width: 56%;
+  height: 56%;
+  object-fit: contain;
+  opacity: 0.9;
+}
+
+/* ============================================================
+   商品图片上传 / 编辑器 / 图集（商家端图片编辑器 P0-P1）
+   ============================================================ */
+.img-upload-tile {
+  position: relative;
+  width: 148px;
+  height: 148px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--el-color-primary-light-5);
+  background: var(--bg-hover);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  cursor: pointer;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+.img-upload-tile:hover {
+  border-color: var(--brand-green);
+  box-shadow: var(--shadow-sm);
+}
+.img-upload-tile.is-dragover {
+  border-color: var(--brand-green);
+  background: var(--brand-green-mint);
+}
+.img-upload-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.img-upload-tile .tile-empty {
+  text-align: center;
+  color: var(--text-4);
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+  padding: 8px;
+}
+.img-upload-tile .tile-empty .tile-icon {
+  font-size: 26px;
+  display: block;
+  margin-bottom: 2px;
+}
+.img-upload-tile .tile-mask {
+  position: absolute;
+  inset: 0;
+  background: rgba(6, 78, 59, 0.55);
+  color: #fff;
+  font-size: var(--fs-xs);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity var(--transition-fast);
+}
+.img-upload-tile:hover .tile-mask {
+  opacity: 1;
+}
+
+/* 图集批量上传（商家端图片编辑器 P1） */
+.gallery-upload {
+  width: 100%;
+  min-height: 108px;
+  border: 1px dashed var(--el-color-primary-light-5);
+  border-radius: var(--radius-sm);
+  background: var(--bg-hover);
+  padding: 10px;
+  transition: border-color var(--transition-fast), background var(--transition-fast);
+}
+.gallery-upload.is-dragover {
+  border-color: var(--brand-green);
+  background: var(--brand-green-mint);
+}
+.gallery-upload .gallery-empty {
+  text-align: center;
+  color: var(--text-4);
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+  padding: 18px 8px;
+}
+.gallery-upload .gallery-empty .tile-icon {
+  font-size: 26px;
+  display: block;
+  margin-bottom: 2px;
+}
+.gallery-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.gallery-item {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  border: 1px solid var(--border-2);
+  cursor: pointer;
+  background: var(--bg-card);
+}
+.gallery-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.gallery-item.is-done {
+  border-color: var(--brand-green);
+}
+.gallery-item.is-uploading {
+  opacity: 0.7;
+}
+.gallery-item .gi-mask {
+  position: absolute;
+  inset: 0;
+  background: rgba(6, 78, 59, 0.6);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity var(--transition-fast);
+}
+.gallery-item .gi-mask .el-button {
+  color: #fff;
+  font-size: var(--fs-xs);
+}
+.gallery-item:hover .gi-mask {
+  opacity: 1;
+}
+.gallery-item .gi-ok,
+.gallery-item .gi-flag {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  border-radius: 4px;
+  padding: 1px 6px;
+  pointer-events: none;
+}
+.gallery-item .gi-ok {
+  background: var(--brand-green);
+  color: #fff;
+}
+.gallery-item .gi-flag {
+  background: rgba(31, 42, 36, 0.75);
+  color: #fff;
+}
+.gallery-item .gi-spin {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 22px;
+  height: 22px;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: gi-spin 0.8s linear infinite;
+}
+@keyframes gi-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.gallery-add {
+  width: 96px;
+  height: 96px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--el-color-primary-light-5);
+  background: var(--bg-card);
+  color: var(--text-4);
+  font-size: var(--fs-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-color var(--transition-fast), color var(--transition-fast);
+}
+.gallery-add:hover {
+  border-color: var(--brand-green);
+  color: var(--brand-green);
+}
+.gallery-ops {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+  font-size: var(--fs-xs);
+}
+.gallery-ops .muted {
+  margin-left: 4px;
+}
+
+/* 移动端：图集队列缩略图自适应缩小，操作栏纵向换行 */
+@media (max-width: 560px) {
+  .gallery-item,
+  .gallery-add {
+    width: 76px;
+    height: 76px;
+  }
+  .gallery-ops {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+  .gallery-ops .muted {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+  .img-upload-block {
+    flex-direction: column;
+  }
+}
+
+/* ============================================================
+   Element 组件品牌化（全局生效，覆盖所有页面）
+   ============================================================ */
+
+/* 按钮：圆角 + 字重 + 品牌悬停 */
+.el-button {
+  border-radius: var(--radius-sm);
+  font-weight: 500;
+  transition: all var(--transition-fast);
+}
+.el-button--primary {
+  --el-button-hover-bg-color: var(--brand-green-hover);
+  --el-button-hover-border-color: var(--brand-green-hover);
+  --el-button-active-bg-color: var(--brand-green-deep);
+  --el-button-active-border-color: var(--brand-green-deep);
+}
+.el-button--success {
+  --el-button-hover-bg-color: var(--brand-green-hover);
+  --el-button-hover-border-color: var(--brand-green-hover);
+}
+.el-button--large {
+  border-radius: 10px;
+}
+/* 文字按钮 / 链接按钮 */
+.el-button--text,
+.el-button.is-link {
+  color: var(--brand-green);
+}
+/* 行内文字按钮热区过小（实测 20px 高、padding 2px）：统一补足到 28px 舒适热区，
+   表格操作列与卡片行内操作都是高频点击，20px 极易误触 */
+.el-button.is-link {
+  min-height: 28px;
+  padding: 6px 8px;
+  margin: 0 1px;
+}
+.el-button--text:hover,
+.el-button.is-link:hover {
+  color: var(--brand-green-hover);
+}
+.el-button--danger.is-text,
+.el-button--danger.is-link {
+  color: var(--brand-price);
+}
+
+/* 菜单：激活/悬停 品牌绿 */
+.el-menu {
+  --el-menu-active-color: var(--brand-green);
+  --el-menu-hover-bg-color: var(--bg-hover);
+  --el-menu-border-color: transparent;
+}
+.el-menu--horizontal > .el-menu-item.is-active {
+  border-bottom-color: var(--brand-green);
+}
+.el-menu--horizontal > .el-menu-item:hover {
+  background: var(--bg-hover);
+}
+.el-menu--horizontal {
+  border-bottom: none;
+}
+.el-menu-item.is-active {
+  color: var(--brand-green);
+  font-weight: 600;
+}
+
+/* 标签页：激活品牌绿 */
+.el-tabs__item.is-active,
+.el-tabs__item:hover {
+  color: var(--brand-green);
+}
+.el-tabs__active-bar {
+  background-color: var(--brand-green);
+}
+.el-tabs__nav-wrap::after {
+  height: 1px;
+  background-color: var(--border-1);
+}
+
+/* 单选 / 多选 / 开关 */
+.el-radio__input.is-checked .el-radio__inner,
+.el-checkbox__input.is-checked .el-checkbox__inner {
+  background: var(--brand-green);
+  border-color: var(--brand-green);
+}
+.el-radio__input.is-checked + .el-radio__label,
+.el-checkbox__input.is-checked + .el-checkbox__label {
+  color: var(--brand-green);
+}
+.el-radio-button__inner:hover {
+  color: var(--brand-green);
+}
+.el-radio-button__orig-radio:checked + .el-radio-button__inner {
+  background: var(--brand-green);
+  border-color: var(--brand-green);
+  box-shadow: -1px 0 0 0 var(--brand-green);
+}
+.el-switch.is-checked .el-switch__core {
+  background: var(--brand-green);
+  border-color: var(--brand-green);
+}
+
+/* 输入框 / 文本域：聚焦品牌绿描边 */
+.el-input__wrapper.is-focus,
+.el-textarea__inner:focus,
+.el-select__wrapper.is-focused,
+.el-select__wrapper.is-focus {
+  box-shadow: 0 0 0 1px var(--brand-green) inset;
+}
+.el-input__wrapper,
+.el-textarea__inner {
+  border-radius: var(--radius-sm);
+  transition: box-shadow var(--transition-fast);
+}
+.el-input__wrapper:hover {
+  box-shadow: 0 0 0 1px var(--el-color-primary-light-5) inset;
+}
+
+/* 表格：表头品牌绿淡底 + 行 hover + 圆角容器 */
+.el-table {
+  --el-table-border-color: var(--border-2);
+  --el-table-header-bg-color: var(--bg-table-header);
+  --el-table-header-text-color: var(--text-table-header);
+  --el-table-row-hover-bg-color: var(--bg-hover);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.el-table th.el-table__cell {
+  font-weight: 600;
+}
+.el-table .el-table__row:hover > td.el-table__cell {
+  background: var(--bg-hover) !important;
+}
+
+/* 下拉 / 弹层 / 日期选择 */
+.el-select-dropdown__item.is-selected {
+  color: var(--brand-green);
+  font-weight: 600;
+}
+.el-select-dropdown__item:hover {
+  background: var(--bg-hover);
+}
+.el-popper__arrow::before {
+  border-color: var(--border-1);
+}
+.el-date-table td.today .el-date-table-cell__text {
+  color: var(--brand-green);
+  font-weight: 700;
+}
+.el-date-table td.in-range .el-date-table-cell__text {
+  background: var(--brand-green-mint);
+}
+.el-picker-panel__icon-btn:hover,
+.el-date-picker__header-label:hover {
+  color: var(--brand-green);
+}
+
+/* 分页：激活品牌绿 */
+.el-pagination {
+  justify-content: center;
+  margin-top: 20px;
+  --el-pagination-hover-color: var(--brand-green);
+}
+.el-pagination.is-background .el-pager li:not(.is-active):hover,
+.el-pagination.is-background .btn-prev:hover,
+.el-pagination.is-background .btn-next:hover {
+  color: var(--brand-green);
+}
+.el-pagination.is-background .el-pager li.is-active {
+  background: var(--brand-green);
+}
+.el-pagination.is-background .el-pager li.is-active:hover {
+  background: var(--brand-green-deep);
+}
+
+/* 弹窗：大圆角 + 柔和阴影 */
+.el-dialog {
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+}
+.el-dialog__header {
+  margin-right: 0;
+}
+.el-dialog__title {
+  font-weight: 700;
+  color: var(--text-1);
+}
+.el-dialog__headerbtn .el-dialog__close:hover {
+  color: var(--brand-green);
+}
+.el-message-box {
+  border-radius: var(--radius-md);
+  --el-messagebox-title-color: var(--text-1);
+}
+.el-drawer {
+  border-top-left-radius: var(--radius-lg);
+  border-bottom-left-radius: var(--radius-lg);
+}
+.el-drawer__header {
+  margin-bottom: 0;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border-1);
+  font-weight: 700;
+  color: var(--text-1);
+}
+
+/* 标签：圆角 */
+.el-tag {
+  border-radius: var(--radius-xs);
+  font-weight: 500;
+}
+
+/* 空状态 / 骨架屏 */
+.el-empty__description p {
+  color: var(--text-4);
+}
+.el-empty__description {
+  color: var(--text-4);
+}
+.el-skeleton__item {
+  background: linear-gradient(90deg, var(--skeleton-from) 25%, var(--skeleton-mid) 37%, var(--skeleton-to) 63%);
+  background-size: 400% 100%;
+  animation: el-skeleton-loading 1.4s ease infinite;
+}
+
+/* 步骤条 */
+.el-steps .el-step__title {
+  font-size: 13px;
+}
+.el-step__head.is-finish,
+.el-step__title.is-finish {
+  color: var(--brand-green);
+  border-color: var(--brand-green);
+}
+.el-step__head.is-process,
+.el-step__title.is-process {
+  color: var(--brand-green);
+  border-color: var(--brand-green);
+}
+
+/* 评分 / 进度 / 时间线 / 结果 */
+.el-rate__icon.is-active {
+  color: var(--brand-accent);
+}
+.el-progress-bar__inner,
+.el-progress__text .el-icon {
+  background-color: var(--brand-green);
+}
+.el-progress-bar__inner {
+  background: linear-gradient(90deg, var(--brand-green), var(--brand-green-hover));
+}
+.el-timeline-item__node,
+.el-timeline-item__dot {
+  background: var(--brand-green);
+}
+.el-result__icon .el-result__success svg path {
+  fill: var(--brand-green);
+}
+
+/* 面包屑 / 文字链接 */
+.el-breadcrumb__inner a:hover,
+.el-breadcrumb__inner.is-link:hover {
+  color: var(--brand-green);
+}
+.el-link.el-link--primary {
+  color: var(--brand-green);
+}
+.el-link.el-link--primary:hover {
+  color: var(--brand-green-hover);
+}
+
+/* 表单标签 */
+.el-form-item__label {
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+/* 消息 / 通知 */
+.el-message {
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-md);
+}
+
+/* 回到顶部 */
+.el-backtop {
+  border-radius: var(--radius-full);
+  background: var(--brand-green);
+  box-shadow: var(--shadow-md);
+}
+.el-backtop:hover {
+  background: var(--brand-green-hover);
+}
+
+/* 加载文案色 */
+.el-loading-spinner .el-loading-text,
+.el-loading-spinner .path {
+  color: var(--brand-green);
+  stroke: var(--brand-green);
+}
+
+/* 描述列表 */
+.el-descriptions {
+  border-radius: var(--radius-sm);
+}
+.el-descriptions__label {
+  font-weight: 500;
+  color: var(--text-3);
+}
+
+/* 轮播指示器 */
+.el-carousel__indicator.is-active .el-carousel__button {
+  background: var(--brand-green);
+}
+
+/* ============================================================
+   通用排版工具类
+   ============================================================ */
+
+/* 数字对齐（价格/倒计时/指标） */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 价格通用样式 */
+.price {
+  color: var(--brand-price);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.price .symbol {
+  font-size: 0.72em;
+  margin-right: 1px;
+}
+.price del {
+  color: var(--text-4);
+  font-weight: 400;
+  font-size: 0.8em;
+  margin-left: 6px;
+}
+.price--lg {
+  font-size: 24px;
+}
+
+/* 生鲜渐变横幅（hero 等通用） */
+.fresh-gradient {
+  background: linear-gradient(120deg, var(--brand-green-identity) 0%, #16a34a 45%, var(--el-color-primary-dark-2) 100%);
+}
+.fresh-gradient-deep {
+  background: linear-gradient(135deg, #0f8a3c 0%, #065f38 60%, #044a2b 100%);
+}
+.accent-gradient {
+  background: linear-gradient(120deg, #f59e0b 0%, #ea580c 100%);
+}
+.price-gradient {
+  background: linear-gradient(120deg, #f59e0b 0%, #e64545 100%);
+}
+
+/* 品牌渐变文字 */
+.text-gradient {
+  background: linear-gradient(120deg, var(--brand-green) 0%, var(--brand-green-deep) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* 页面头部（标题区）：左装饰条 + 标题 + 副标题 */
+.page-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.page-head::before {
+  content: "";
+  width: 4px;
+  height: 22px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #16a34a, var(--el-color-primary-dark-2));
+  flex: none;
+}
+.page-head .page-title {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text-1);
+  letter-spacing: 0.5px;
+}
+.page-head .page-sub {
+  font-size: 13px;
+  color: var(--text-4);
+  margin-left: 2px;
+}
+.page-head .page-head-extra {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 区块标题（首页 / 促销页等分区） */
+.section-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.section-title {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text-1);
+  letter-spacing: 0.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.section-title::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 3px;
+  background: linear-gradient(135deg, #22b455, var(--brand-green-deep));
+  box-shadow: 0 0 0 4px var(--brand-green-tint);
+}
+.section-sub {
+  font-size: 13px;
+  color: var(--text-4);
+}
+.section-extra {
+  margin-left: auto;
+}
+
+/* 品牌小药丸（分类 / 服务标签） */
+.brand-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 12px;
+  border-radius: var(--radius-full);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--brand-green-deep);
+  background: var(--brand-green-tint);
+  border: 1px solid var(--el-color-primary-light-7);
+  white-space: nowrap;
+}
+
+/* 状态圆点 */
+.status-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 6px;
+  vertical-align: 1px;
+}
+.status-dot--ok {
+  background: var(--brand-green);
+  box-shadow: 0 0 0 3px var(--brand-green-tint);
+}
+.status-dot--warn {
+  background: var(--brand-accent);
+  box-shadow: 0 0 0 3px var(--el-color-warning-light-9);
+}
+.status-dot--danger {
+  background: var(--brand-price);
+  box-shadow: 0 0 0 3px var(--el-color-danger-light-9);
+}
+.status-dot--info {
+  background: var(--el-color-info);
+  box-shadow: 0 0 0 3px var(--el-color-info-light-9);
+}
+
+/* 统计卡（商家/管理员 dashboard 通用） */
+.stat-card {
+  position: relative;
+  overflow: hidden;
+  border: none;
+  border-radius: var(--radius-md);
+  transition: transform var(--transition-base), box-shadow var(--transition-base);
+}
+.stat-card::after {
+  content: "";
+  position: absolute;
+  right: -24px;
+  top: -24px;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(15, 138, 60, 0.08), transparent 70%);
+  pointer-events: none;
+}
+.stat-card:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-hover);
+}
+
+/* 卡片顶部品牌渐变描边（强调卡） */
+.card-accent-top {
+  position: relative;
+}
+.card-accent-top::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  background: linear-gradient(90deg, var(--brand-green), var(--brand-green-hover), var(--brand-accent));
+}
+
+/* 表格工具栏（筛选 + 操作行） */
+.table-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.table-toolbar .toolbar-left,
+.table-toolbar .toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* 表单操作区（底部右对齐按钮） */
+.form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+/* 品牌文字链接 */
+.link-brand {
+  color: var(--brand-green);
+  cursor: pointer;
+  transition: color var(--transition-fast);
+}
+.link-brand:hover {
+  color: var(--brand-green-hover);
+  text-decoration: underline;
+}
+
+/* 区块间距 */
+.page-section {
+  margin-bottom: 20px;
+}
+
+/* 无障碍：减少动态效果 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

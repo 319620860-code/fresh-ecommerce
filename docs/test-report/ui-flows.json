@@ -1,0 +1,70 @@
+{
+  "results": [
+    {
+      "name": "登录进入首页",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "name": "搜索「苹果」返回商品",
+      "ok": true,
+      "extra": "卡片=1"
+    },
+    {
+      "name": "新鲜度筛选生效",
+      "ok": true,
+      "extra": "12 → 8"
+    },
+    {
+      "name": "价格升序排序生效",
+      "ok": true,
+      "extra": "9.9,14.93,29.9,35.8,39.9"
+    },
+    {
+      "name": "加入购物车成功",
+      "ok": true,
+      "extra": "已加入购物车：山东烟台红富士苹果 5kg 礼盒装 x2"
+    },
+    {
+      "name": "立即购买进入结算页",
+      "ok": true,
+      "extra": "/order/confirm?productId=1&quantity=2"
+    },
+    {
+      "name": "提交订单成功",
+      "ok": true,
+      "extra": "弹窗=1 url=/order/confirm?productId=1&quantity=2"
+    },
+    {
+      "name": "支付完成",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "name": "订单列表可访问",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "name": "商家发货/物流推进可执行",
+      "ok": true,
+      "extra": "发货按钮=0 模拟配送=4"
+    },
+    {
+      "name": "确认收货操作可执行",
+      "ok": true,
+      "extra": "按钮=1"
+    },
+    {
+      "name": "评价弹窗可打开",
+      "ok": true,
+      "extra": ""
+    },
+    {
+      "name": "提交评价成功",
+      "ok": true,
+      "extra": "评价发布成功"
+    }
+  ],
+  "errors": []
+}

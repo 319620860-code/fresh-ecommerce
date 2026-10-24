@@ -1,0 +1,156 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master, dev]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  # ---------- 后端：编译 + 算法单元测试 ----------
+  backend:
+    name: 后端编译与单元测试
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: mvn test（无需数据库）
+        working-directory: backend
+        run: mvn -B -q test
+
+  # ---------- 前端：安装依赖 + 构建 + 规范检查 ----------
+  frontend:
+    name: 前端构建与规范检查
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 安装依赖
+        working-directory: frontend
+        run: npm ci --no-audit --no-fund
+
+      - name: 构建（vite build）
+        working-directory: frontend
+        run: npm run build
+
+      - name: 代码规范（ESLint，阻断）
+        working-directory: frontend
+        run: npm run lint
+
+  # ---------- 端到端回归：后端 + MySQL + Python 验证脚本 ----------
+  # 固化「漏洞与 Bug 排查」修复：主回归 + 修复专项 + 并发压测。
+  # 新增的 tests/fix_verification_e2e.py 与 tests/concurrency_stress.py 作为回归守护，
+  # 任何破坏 P0 越权重置 / P1 支付幂等 / 订单状态机 CAS / 预售限购 的提交都会在此暴露。
+  e2e:
+    name: 端到端回归（安全/并发修复守护）
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: 123456
+          MYSQL_DATABASE: fresh_ecommerce
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -p123456"
+          --health-interval=10s --health-timeout=5s --health-retries=10
+    env:
+      DB_URL: jdbc:mysql://127.0.0.1:3306/fresh_ecommerce?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+      DB_USERNAME: root
+      DB_PASSWORD: 123456
+      SERVER_PORT: 8081
+      # 定时任务在 CI 中加速，便于验证到期报废/资质巡检等异步链路
+      STOCK_EXPIRY_WRITEOFF_INTERVAL_MS: 10000
+      SUPPLIER_QUALIFICATION_SCAN_INTERVAL_MS: 10000
+      # 冷链在途采样加速，便于验证温度记录按订单/运单绑定
+      COLD_CHAIN_IOT_INTERVAL_MS: 5000
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: 初始化数据库 schema 与迁移
+        env:
+          MYSQL_PWD: 123456
+        run: |
+          for f in sql/schema.sql sql/migration_seckill_presale_limit.sql; do
+            [ -f "$f" ] && mysql -h127.0.0.1 -uroot -p123456 fresh_ecommerce < "$f"
+          done
+
+      - name: 启动后端（后台）
+        working-directory: backend
+        run: |
+          mvn -B -q spring-boot:run > /tmp/backend.log 2>&1 &
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8081/api/products/hot || true)
+            [ "$code" = "200" ] && break
+            sleep 2
+          done
+          echo "backend health=$code"
+
+      - name: 健康检查与链路号冒烟
+        run: |
+          curl -fsS http://127.0.0.1:8081/actuator/health | grep -q '"status":"UP"'
+          curl -fsS -D - -o /dev/null http://127.0.0.1:8081/actuator/health | grep -qi 'X-Trace-Id:'
+
+      - name: 运行端到端回归套件
+        env:
+          NO_PROXY: "localhost,127.0.0.1"
+          no_proxy: "localhost,127.0.0.1"
+        run: |
+          python3 tests/api_e2e.py
+          # 下单节流 10s：相邻套件连续下单会命中限流，套件之间留出窗口
+          sleep 11
+          python3 tests/fix_verification_e2e.py
+          python3 tests/concurrency_stress.py 20
+          python3 tests/batch_stock_e2e.py
+          python3 tests/supplier_qualification_e2e.py
+          sleep 11
+          python3 tests/coldchain_order_binding_e2e.py
+
+  preview:
+    name: 演示后端（web-preview）回归
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 启动演示服务（隔离实例，PERSIST=0 不落盘）
+        run: |
+          (cd web-preview && PORT=3121 PERSIST=0 node server.js > /tmp/preview.log 2>&1 &)
+          code=000
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3121/api/products/hot || true)
+            if [ "$code" = "200" ]; then break; fi
+            sleep 1
+          done
+          echo "preview health=$code"
+          [ "$code" = "200" ] || tail -40 /tmp/preview.log
+
+      - name: 用户旅程回归
+        run: node tests/journey_regression.cjs http://127.0.0.1:3121
+
+      - name: 供应商资质准入与冷链订单绑定回归
+        run: node tests/preview_phase24_regression.cjs http://127.0.0.1:3121

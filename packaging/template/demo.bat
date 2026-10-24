@@ -1,0 +1,184 @@
+@echo off
+chcp 65001 >nul
+REM .vbs
+if "%~1"=="__hidden__" goto :main
+start "" wscript.exe "%~dp0启动鲜达.vbs"
+exit /b
+:main
+setlocal enabledelayedexpansion
+cd /d "%~dp0"
+
+title Fresh E-commerce One-Click Demo
+
+echo ============================================================
+echo   Fresh E-commerce Platform - One-Click Demo (Portable Green Package)
+echo   Auto: create DB - load demo data - start backend - open browser
+echo ============================================================
+echo.
+
+REM ============ 1) Read config.txt ============
+set "DB_HOST=localhost"
+set "DB_PORT=3306"
+set "DB_USER=root"
+set "DB_PASS=123456"
+set "DB_NAME=fresh_ecommerce"
+set "SRV_PORT=8081"
+
+if exist config.txt (
+    for /f "usebackq tokens=1,2 delims==" %%a in ("config.txt") do (
+        set "key=%%a"
+        set "val=%%b"
+        if /i "!key!"=="DB_HOST" set "DB_HOST=!val!"
+        if /i "!key!"=="DB_PORT" set "DB_PORT=!val!"
+        if /i "!key!"=="DB_USER" set "DB_USER=!val!"
+        if /i "!key!"=="DB_PASS" set "DB_PASS=!val!"
+        if /i "!key!"=="DB_NAME" set "DB_NAME=!val!"
+        if /i "!key!"=="SRV_PORT" set "SRV_PORT=!val!"
+    )
+)
+
+echo   Database : %DB_USER%@%DB_HOST%:%DB_PORT%/%DB_NAME%
+echo   Port     : %SRV_PORT%
+echo.
+
+REM ============ 2) Environment check ============
+where java >nul 2>&1
+if errorlevel 1 (
+    echo [ERROR] Java not found. Please install JDK 21+ and add it to PATH.
+    goto :end
+)
+for /f "tokens=3" %%v in ('java -version 2^>^&1 ^| findstr /i "version"') do set "JAVAVER=%%~v"
+echo   Java     : !JAVAVER!
+
+set "MYSQL=mysql"
+where mysql >nul 2>&1
+if errorlevel 1 (
+    set "MYSQL="
+    for %%P in (
+        "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe"
+        "C:\Program Files\MySQL\MySQL Server 5.7\bin\mysql.exe"
+        "C:\Program Files\MySQL\MySQL Shell 8.0\bin\mysql.exe"
+        "C:\Program Files (x86)\MySQL\MySQL Server 8.0\bin\mysql.exe"
+    ) do if not defined MYSQL if exist %%P set "MYSQL=%%~P"
+    if not defined MYSQL (
+        echo [ERROR] mysql client not found. Please install MySQL 8.0 and add it to PATH.
+        goto :end
+    )
+)
+echo   MySQL    : !MYSQL!
+
+REM ============ 3) Prepare database and demo data ============
+echo.
+echo [1/4] Preparing database ...
+"%MYSQL%" -h%DB_HOST% -P%DB_PORT% -u%DB_USER% -p%DB_PASS% --default-character-set=utf8mb4 -e "USE %DB_NAME%;" >nul 2>&1
+if errorlevel 1 (
+    echo   Database %DB_NAME% not found, creating from sql\schema.sql ...
+    "%MYSQL%" -h%DB_HOST% -P%DB_PORT% -u%DB_USER% -p%DB_PASS% --default-character-set=utf8mb4 < sql\schema.sql
+    if errorlevel 1 (
+        echo [ERROR] Create database failed. Check DB_USER / DB_PASS in config.txt.
+        goto :end
+    )
+    echo   Database created.
+)
+
+echo   Syncing schema migrations ...
+for %%F in (sql\migration_*.sql) do if exist "%%~F" call :runsql "%%~F"
+for %%F in (sql\migrate_*.sql) do if exist "%%~F" call :runsql "%%~F"
+echo   Schema ready.
+
+echo   Loading demo data from sql\seed_demo_data.sql ...
+"%MYSQL%" -h%DB_HOST% -P%DB_PORT% -u%DB_USER% -p%DB_PASS% --default-character-set=utf8mb4 %DB_NAME% < sql\seed_demo_data.sql
+if errorlevel 1 echo   [WARN] Seed script reported an error, it will be retried after startup.
+echo   Seed script executed (first run may be a no-op on a brand new database).
+
+REM ============ 4) Start backend (frontend embedded) ============
+echo.
+echo [2/4] Starting backend service on port %SRV_PORT% ...
+
+netstat -ano | findstr ":%SRV_PORT% " | findstr "LISTENING" >nul 2>&1
+if not errorlevel 1 (
+    echo [INFO] Port %SRV_PORT% is already in use, service seems running.
+    echo   Just open http://localhost:%SRV_PORT%
+    goto :open
+)
+
+if not exist "app\fresh-ecommerce.jar" (
+    echo [ERROR] app\fresh-ecommerce.jar not found. Package may be incomplete.
+    goto :end
+)
+
+REM Clear conflicting relaxed-binding env vars such as SERVER__PORT, which would
+REM otherwise override application.yml server.port and make startup fail.
+set "SERVER__PORT="
+set "SPRING_DATASOURCE__URL="
+set "SPRING_DATASOURCE__USERNAME="
+set "SPRING_DATASOURCE__PASSWORD="
+
+set "SERVER_PORT=%SRV_PORT%"
+set "DB_URL=jdbc:mysql://%DB_HOST%:%DB_PORT%/%DB_NAME%?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true"
+set "DB_USERNAME=%DB_USER%"
+set "DB_PASSWORD=%DB_PASS%"
+
+REM P0-2: inject a strong random JWT signing key so the app no longer ships a
+REM source-code default key (prevents token forgery if source is published).
+REM If JWT_SECRET is already set in the environment, that value is respected.
+if not defined JWT_SECRET set "JWT_SECRET=***REMOVED-CREDENTIAL***"
+
+echo   Starting backend (hidden) ...
+if not exist "logs" mkdir "logs"
+wscript.exe //B //NoLogo "%~dp0启动后端.vbs"
+echo   (backend log: logs\backend.log)
+
+REM ============ 5) Wait until ready and open browser ============
+echo.
+echo [3/4] Waiting for service ...
+set /a T=0
+:waitloop
+curl -s -o nul http://localhost:%SRV_PORT%/ >nul 2>&1
+if not errorlevel 1 goto :ready
+timeout /t 2 >nul
+set /a T+=2
+if %T% LSS 90 goto :waitloop
+echo [WARN] Startup timeout. You can retry opening the page manually.
+if exist "logs\backend.log" (
+    echo.
+    echo ---- last 20 lines of logs\backend.log ----
+    powershell -NoProfile -Command "Get-Content -Tail 20 'logs\backend.log'"
+    echo -------------------------------------------
+)
+
+:ready
+echo.
+echo [4/4] Refreshing demo data (orders / coupons / notifications) ...
+REM Backend seeds base data (merchant, products, activities) on first startup,
+REM so the demo layer must be (re)applied now that the base rows exist.
+"%MYSQL%" -h%DB_HOST% -P%DB_PORT% -u%DB_USER% -p%DB_PASS% --default-character-set=utf8mb4 %DB_NAME% < sql\seed_demo_data.sql
+if errorlevel 1 echo   [WARN] Demo data refresh failed, the site is still usable.
+echo   Demo data ready.
+
+:open
+echo.
+echo   Opening browser ...
+start "" http://localhost:%SRV_PORT%
+echo ============================================================
+echo   Started. Open: http://localhost:%SRV_PORT%
+echo   Demo accounts （password: see 使用说明.txt）:
+echo     consumer=user      merchant=shop      admin=admin
+echo.
+echo   Stop service: run the stop script (停止演示.bat).
+echo ============================================================
+exit /b 0
+
+:runsql
+"%MYSQL%" -h%DB_HOST% -P%DB_PORT% -u%DB_USER% -p%DB_PASS% --default-character-set=utf8mb4 %DB_NAME% < "%~1" >nul 2>"%TEMP%\fresh_demo_sql_err.txt"
+if errorlevel 1 (
+    echo   [WARN] %~nx1 failed:
+    type "%TEMP%\fresh_demo_sql_err.txt"
+) else (
+    echo   OK  %~nx1
+)
+exit /b 0
+
+:end
+echo.
+pause

@@ -1,0 +1,17 @@
+{
+  "name": "fresh-ecommerce-tests",
+  "version": "1.0.0",
+  "private": true,
+  "description": "鲜达生鲜测试资产（UI 流程/遍历/截图脚本，playwright-core 驱动 Edge）",
+  "scripts": {
+    "test": "node run_all_helper.js",
+    "ui:flows": "node ui_flows.cjs",
+    "ui:sweep": "node ui_sweep.cjs",
+    "shots:sweep": "node shots_full_sweep.cjs",
+    "journey": "node journey_regression.cjs",
+    "traversal": "node interaction_traversal.cjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.49.1"
+  }
+}

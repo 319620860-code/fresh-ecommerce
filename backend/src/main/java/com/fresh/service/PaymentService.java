@@ -1,0 +1,18 @@
+package com.fresh.service;
+
+import com.fresh.dto.PaymentVO;
+
+/**
+ * 支付服务（默认 MOCK 模拟渠道；接口形态与真实网关一致，便于后续切换）。
+ */
+public interface PaymentService {
+
+    /** 为订单创建支付单（已存在待支付单则复用），返回支付单 + 模拟二维码链接 */
+    PaymentVO create(Long userId, Long orderId);
+
+    /** 模拟支付确认（演示链路：置支付成功、订单已支付、扣减库存销量） */
+    PaymentVO confirmMock(Long userId, String payNo);
+
+    /** 查询支付单状态 */
+    PaymentVO getByPayNo(Long userId, String payNo);
+}

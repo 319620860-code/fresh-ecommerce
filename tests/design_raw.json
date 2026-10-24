@@ -1,0 +1,1053 @@
+{
+ "summary": {
+  "styleFiles": 45,
+  "hardcodedHexCount": 69,
+  "hardcodedHexUnique": 37,
+  "hardcodedRgbCount": 87,
+  "fsScatterCount": 17,
+  "fsScatterFiles": 10,
+  "radiusScatterCount": 2,
+  "shadowScatterCount": 21,
+  "importantCount": 5,
+  "dupSelectorGroups": 26
+ },
+ "colors": [
+  {
+   "hex": "#ffffff",
+   "count": 24,
+   "files": [
+    "components\\DeliveryTrackMap.vue",
+    "components\\ImageEditorDialog.vue",
+    "views\\Home.vue",
+    "views\\Login.vue",
+    "views\\merchant\\ActivityRecommend.vue",
+    "views\\merchant\\ActivityRecommendDetail.vue",
+    "views\\merchant\\MarketingTemplates.vue",
+    "views\\NotFound.vue",
+    "views\\Profile.vue"
+   ]
+  },
+  {
+   "hex": "#0d8036",
+   "count": 3,
+   "files": [
+    "components\\DeliveryTrackMap.vue"
+   ]
+  },
+  {
+   "hex": "#e6ece8",
+   "count": 3,
+   "files": [
+    "components\\DeliveryTrackMap.vue"
+   ]
+  },
+  {
+   "hex": "#2f3a33",
+   "count": 2,
+   "files": [
+    "components\\DeliveryTrackMap.vue"
+   ]
+  },
+  {
+   "hex": "#c62f2f",
+   "count": 2,
+   "files": [
+    "components\\DeliveryTrackMap.vue"
+   ]
+  },
+  {
+   "hex": "#5f6b64",
+   "count": 2,
+   "files": [
+    "components\\DeliveryTrackMap.vue"
+   ]
+  },
+  {
+   "hex": "#1f2a24",
+   "count": 2,
+   "files": [
+    "components\\DeliveryTrackMap.vue",
+    "views\\NotFound.vue"
+   ]
+  },
+  {
+   "hex": "#fde68a",
+   "count": 2,
+   "files": [
+    "views\\Profile.vue"
+   ]
+  },
+  {
+   "hex": "#d7ded9",
+   "count": 1,
+   "files": [
+    "components\\DeliveryTrackMap.vue"
+   ]
+  },
+  {
+   "hex": "#e5484d",
+   "count": 1,
+   "files": [
+    "components\\DeliveryTrackMap.vue"
+   ]
+  },
+  {
+   "hex": "#b91c1c",
+   "count": 1,
+   "files": [
+    "components\\DeliveryTrackMap.vue"
+   ]
+  },
+  {
+   "hex": "#f6faf7",
+   "count": 1,
+   "files": [
+    "components\\DeliveryTrackMap.vue"
+   ]
+  },
+  {
+   "hex": "#eef4f0",
+   "count": 1,
+   "files": [
+    "components\\DeliveryTrackMap.vue"
+   ]
+  },
+  {
+   "hex": "#c3cec7",
+   "count": 1,
+   "files": [
+    "components\\DeliveryTrackMap.vue"
+   ]
+  },
+  {
+   "hex": "#fff7ed",
+   "count": 1,
+   "files": [
+    "components\\DeliveryTrackMap.vue"
+   ]
+  },
+  {
+   "hex": "#fed7aa",
+   "count": 1,
+   "files": [
+    "components\\DeliveryTrackMap.vue"
+   ]
+  },
+  {
+   "hex": "#b45309",
+   "count": 1,
+   "files": [
+    "components\\DeliveryTrackMap.vue"
+   ]
+  },
+  {
+   "hex": "#2b2f36",
+   "count": 1,
+   "files": [
+    "components\\DeliveryTrackMap.vue"
+   ]
+  },
+  {
+   "hex": "#cfe8ff",
+   "count": 1,
+   "files": [
+    "components\\DeliveryTrackMap.vue"
+   ]
+  },
+  {
+   "hex": "#1f2329",
+   "count": 1,
+   "files": [
+    "components\\DeliveryTrackMap.vue"
+   ]
+  },
+  {
+   "hex": "#f59e0b",
+   "count": 1,
+   "files": [
+    "components\\DeliveryTrackMap.vue"
+   ]
+  },
+  {
+   "hex": "#fff7f0",
+   "count": 1,
+   "files": [
+    "views\\Home.vue"
+   ]
+  },
+  {
+   "hex": "#e6a23c",
+   "count": 1,
+   "files": [
+    "views\\Home.vue"
+   ]
+  },
+  {
+   "hex": "#1f2d3d",
+   "count": 1,
+   "files": [
+    "views\\Login.vue"
+   ]
+  },
+  {
+   "hex": "#f5f7f6",
+   "count": 1,
+   "files": [
+    "views\\NotFound.vue"
+   ]
+  },
+  {
+   "hex": "#16a34a",
+   "count": 1,
+   "files": [
+    "views\\NotFound.vue"
+   ]
+  },
+  {
+   "hex": "#6b7785",
+   "count": 1,
+   "files": [
+    "views\\NotFound.vue"
+   ]
+  },
+  {
+   "hex": "#23a156",
+   "count": 1,
+   "files": [
+    "views\\OrderList.vue"
+   ]
+  },
+  {
+   "hex": "#0b6b2c",
+   "count": 1,
+   "files": [
+    "views\\Profile.vue"
+   ]
+  },
+  {
+   "hex": "#4a2c00",
+   "count": 1,
+   "files": [
+    "views\\Profile.vue"
+   ]
+  },
+  {
+   "hex": "#f5c451",
+   "count": 1,
+   "files": [
+    "views\\Profile.vue"
+   ]
+  },
+  {
+   "hex": "#a16207",
+   "count": 1,
+   "files": [
+    "views\\Profile.vue"
+   ]
+  },
+  {
+   "hex": "#103a22",
+   "count": 1,
+   "files": [
+    "views\\Profile.vue"
+   ]
+  },
+  {
+   "hex": "#8a6100",
+   "count": 1,
+   "files": [
+    "views\\Profile.vue"
+   ]
+  },
+  {
+   "hex": "#ffe9b3",
+   "count": 1,
+   "files": [
+    "views\\Profile.vue"
+   ]
+  },
+  {
+   "hex": "#ffd66e",
+   "count": 1,
+   "files": [
+    "views\\Profile.vue"
+   ]
+  },
+  {
+   "hex": "#d9b75c",
+   "count": 1,
+   "files": [
+    "views\\Profile.vue"
+   ]
+  }
+ ],
+ "rgbColors": [
+  {
+   "v": "rgba(0,0,0,0.9)",
+   "count": 6
+  },
+  {
+   "v": "rgba(255,255,255,0.22)",
+   "count": 5
+  },
+  {
+   "v": "rgba(255,255,255,0.1)",
+   "count": 5
+  },
+  {
+   "v": "rgba(255,255,255,0.82)",
+   "count": 4
+  },
+  {
+   "v": "rgba(255,255,255,0.66)",
+   "count": 3
+  },
+  {
+   "v": "rgba(255,255,255,0.08)",
+   "count": 3
+  },
+  {
+   "v": "rgba(255,255,255,0.28)",
+   "count": 3
+  },
+  {
+   "v": "rgba(255,255,255,0.6)",
+   "count": 2
+  },
+  {
+   "v": "rgba(13,128,54,0.45)",
+   "count": 2
+  },
+  {
+   "v": "rgba(13,128,54,0)",
+   "count": 2
+  },
+  {
+   "v": "rgba(255,255,255,0.07)",
+   "count": 2
+  },
+  {
+   "v": "rgba(167,227,192,0.4)",
+   "count": 2
+  },
+  {
+   "v": "rgba(255,255,255,0.78)",
+   "count": 2
+  },
+  {
+   "v": "rgba(16,24,20,0.06)",
+   "count": 2
+  },
+  {
+   "v": "rgba(255,255,255,0.96)",
+   "count": 2
+  },
+  {
+   "v": "rgba(255,255,255,0.62)",
+   "count": 2
+  },
+  {
+   "v": "rgba(0,0,0,0.15)",
+   "count": 2
+  },
+  {
+   "v": "rgba(74,222,128,0)",
+   "count": 2
+  },
+  {
+   "v": "rgba(255,255,255,0.12)",
+   "count": 2
+  },
+  {
+   "v": "rgba(255,255,255,0.18)",
+   "count": 2
+  },
+  {
+   "v": "rgba(4,74,43,0.4)",
+   "count": 2
+  },
+  {
+   "v": "rgba(15,138,60,0.25)",
+   "count": 1
+  },
+  {
+   "v": "rgba(255,255,255,0.72)",
+   "count": 1
+  },
+  {
+   "v": "rgba(13,128,54,0.06)",
+   "count": 1
+  },
+  {
+   "v": "rgba(15,118,110,0.05)",
+   "count": 1
+  },
+  {
+   "v": "rgba(0,0,0,0.16)",
+   "count": 1
+  },
+  {
+   "v": "rgba(16,24,20,0.14)",
+   "count": 1
+  },
+  {
+   "v": "rgba(255,255,255,0.9)",
+   "count": 1
+  },
+  {
+   "v": "rgba(31,42,36,0.75)",
+   "count": 1
+  },
+  {
+   "v": "rgba(13,128,54,0.85)",
+   "count": 1
+  },
+  {
+   "v": "rgba(255,255,255,0.68)",
+   "count": 1
+  },
+  {
+   "v": "rgba(255,255,255,0.4)",
+   "count": 1
+  },
+  {
+   "v": "rgba(180,83,9,0.14)",
+   "count": 1
+  },
+  {
+   "v": "rgba(13,128,54,0.14)",
+   "count": 1
+  },
+  {
+   "v": "rgba(74,222,128,0.7)",
+   "count": 1
+  },
+  {
+   "v": "rgba(74,222,128,0.65)",
+   "count": 1
+  },
+  {
+   "v": "rgba(15,90,50,0.16)",
+   "count": 1
+  },
+  {
+   "v": "rgba(13,128,54,0.72)",
+   "count": 1
+  },
+  {
+   "v": "rgba(13,128,54,0.35)",
+   "count": 1
+  },
+  {
+   "v": "rgba(13,128,54,0.65)",
+   "count": 1
+  },
+  {
+   "v": "rgba(31,45,61,0.42)",
+   "count": 1
+  },
+  {
+   "v": "rgba(4,74,43,0.32)",
+   "count": 1
+  },
+  {
+   "v": "rgba(4,74,43,0.45)",
+   "count": 1
+  },
+  {
+   "v": "rgba(13,148,136,0.12)",
+   "count": 1
+  },
+  {
+   "v": "rgba(22,101,60,0.82)",
+   "count": 1
+  },
+  {
+   "v": "rgba(0,0,0,0.08)",
+   "count": 1
+  },
+  {
+   "v": "rgba(74,222,128,0.28)",
+   "count": 1
+  },
+  {
+   "v": "rgba(6,78,59,0.26)",
+   "count": 1
+  },
+  {
+   "v": "rgba(255,255,255,0.86)",
+   "count": 1
+  },
+  {
+   "v": "rgba(255,255,255,0.5)",
+   "count": 1
+  },
+  {
+   "v": "rgba(120,40,20,0.16)",
+   "count": 1
+  }
+ ],
+ "fsScatter": [
+  {
+   "file": "views\\Home.vue",
+   "items": [
+    {
+     "line": 179,
+     "value": "90px",
+     "kind": "raw-px"
+    },
+    {
+     "line": 193,
+     "value": "110px",
+     "kind": "raw-px"
+    },
+    {
+     "line": 198,
+     "value": "70px",
+     "kind": "raw-px"
+    },
+    {
+     "line": 551,
+     "value": "44px",
+     "kind": "raw-px"
+    }
+   ]
+  },
+  {
+   "file": "views\\Login.vue",
+   "items": [
+    {
+     "line": 71,
+     "value": "46px",
+     "kind": "raw-px"
+    },
+    {
+     "line": 94,
+     "value": "88px",
+     "kind": "raw-px"
+    },
+    {
+     "line": 394,
+     "value": "46px",
+     "kind": "raw-px"
+    }
+   ]
+  },
+  {
+   "file": "views\\merchant\\ColdChain.vue",
+   "items": [
+    {
+     "line": 81,
+     "value": "38px",
+     "kind": "raw-px"
+    }
+   ]
+  },
+  {
+   "file": "views\\merchant\\SalesForecast.vue",
+   "items": [
+    {
+     "line": 73,
+     "value": "17px",
+     "kind": "raw-px"
+    }
+   ]
+  },
+  {
+   "file": "views\\NotFound.vue",
+   "items": [
+    {
+     "line": 17,
+     "value": "72px",
+     "kind": "raw-px"
+    }
+   ]
+  },
+  {
+   "file": "views\\OrderList.vue",
+   "items": [
+    {
+     "line": 141,
+     "value": "17px",
+     "kind": "raw-px"
+    }
+   ]
+  },
+  {
+   "file": "views\\ProductDetail.vue",
+   "items": [
+    {
+     "line": 48,
+     "value": "140px",
+     "kind": "raw-px"
+    },
+    {
+     "line": 167,
+     "value": "34px",
+     "kind": "raw-px"
+    },
+    {
+     "line": 311,
+     "value": "34px",
+     "kind": "raw-px"
+    }
+   ]
+  },
+  {
+   "file": "views\\ProductList.vue",
+   "items": [
+    {
+     "line": 419,
+     "value": "17px",
+     "kind": "raw-px"
+    }
+   ]
+  },
+  {
+   "file": "views\\Profile.vue",
+   "items": [
+    {
+     "line": 287,
+     "value": "10px",
+     "kind": "raw-px"
+    }
+   ]
+  },
+  {
+   "file": "views\\Promotions.vue",
+   "items": [
+    {
+     "line": 215,
+     "value": "72px",
+     "kind": "raw-px"
+    }
+   ]
+  }
+ ],
+ "radiusScatter": [
+  {
+   "file": "layouts\\AdminLayout.vue",
+   "items": [
+    {
+     "line": 65,
+     "value": "3px"
+    }
+   ]
+  },
+  {
+   "file": "layouts\\MerchantLayout.vue",
+   "items": [
+    {
+     "line": 65,
+     "value": "3px"
+    }
+   ]
+  }
+ ],
+ "shadowScatter": [
+  {
+   "file": "components\\DeliveryTrackMap.vue",
+   "items": [
+    {
+     "line": 140,
+     "value": "0 8px 22px rgba(16, 24, 20, 0.14)"
+    },
+    {
+     "line": 191,
+     "value": "0 0 0 0 rgba(13, 128, 54, 0.45)"
+    },
+    {
+     "line": 195,
+     "value": "0 0 0 0 rgba(13, 128, 54, 0.45)"
+    },
+    {
+     "line": 196,
+     "value": "0 0 0 7px rgba(13, 128, 54, 0)"
+    },
+    {
+     "line": 197,
+     "value": "0 0 0 0 rgba(13, 128, 54, 0)"
+    }
+   ]
+  },
+  {
+   "file": "layouts\\UserLayout.vue",
+   "items": [
+    {
+     "line": 334,
+     "value": "0 -4px 16px rgba(16, 24, 20, 0.06)"
+    }
+   ]
+  },
+  {
+   "file": "views\\Cart.vue",
+   "items": [
+    {
+     "line": 24,
+     "value": "inset 0 0 0 1px var(--border-2)"
+    }
+   ]
+  },
+  {
+   "file": "views\\Home.vue",
+   "items": [
+    {
+     "line": 64,
+     "value": "0 0 0 0 rgba(74, 222, 128, 0.7)"
+    },
+    {
+     "line": 70,
+     "value": "0 0 0 0 rgba(74, 222, 128, 0.65)"
+    },
+    {
+     "line": 73,
+     "value": "0 0 0 8px rgba(74, 222, 128, 0)"
+    },
+    {
+     "line": 76,
+     "value": "0 0 0 0 rgba(74, 222, 128, 0)"
+    }
+   ]
+  },
+  {
+   "file": "views\\Login.vue",
+   "items": [
+    {
+     "line": 22,
+     "value": "0 24px 64px rgba(15, 90, 50, 0.16)"
+    },
+    {
+     "line": 250,
+     "value": "0 10px 22px rgba(4, 74, 43, 0.32)"
+    },
+    {
+     "line": 258,
+     "value": "0 14px 28px rgba(4, 74, 43, 0.4)"
+    },
+    {
+     "line": 419,
+     "value": "0 22px 56px rgba(4, 74, 43, 0.45)"
+    }
+   ]
+  },
+  {
+   "file": "views\\merchant\\ColdChain.vue",
+   "items": [
+    {
+     "line": 123,
+     "value": "0 2px 10px rgba(13, 148, 136, 0.12)"
+    }
+   ]
+  },
+  {
+   "file": "views\\OrderConfirm.vue",
+   "items": [
+    {
+     "line": 101,
+     "value": "inset 0 0 0 1px var(--border-2)"
+    }
+   ]
+  },
+  {
+   "file": "views\\OrderList.vue",
+   "items": [
+    {
+     "line": 24,
+     "value": "0 0 0 2px var(--brand-green-tint)"
+    }
+   ]
+  },
+  {
+   "file": "views\\Profile.vue",
+   "items": [
+    {
+     "line": 89,
+     "value": "inset 0 0 0 1px var(--border-2)"
+    },
+    {
+     "line": 229,
+     "value": "0 14px 30px rgba(6, 78, 59, 0.26)"
+    }
+   ]
+  },
+  {
+   "file": "views\\Promotions.vue",
+   "items": [
+    {
+     "line": 11,
+     "value": "0 14px 30px rgba(120, 40, 20, 0.16)"
+    }
+   ]
+  }
+ ],
+ "important": [
+  {
+   "file": "components\\DeliveryTrackMap.vue",
+   "count": 1
+  },
+  {
+   "file": "layouts\\AdminLayout.vue",
+   "count": 1
+  },
+  {
+   "file": "layouts\\MerchantLayout.vue",
+   "count": 1
+  },
+  {
+   "file": "views\\merchant\\MarketingTemplates.vue",
+   "count": 1
+  },
+  {
+   "file": "views\\merchant\\StockAlerts.vue",
+   "count": 1
+  }
+ ],
+ "dupSelectors": [
+  {
+   "sel": ".toolbar",
+   "files": [
+    "views\\admin\\Merchants.vue",
+    "views\\admin\\StockAlerts.vue",
+    "views\\admin\\Users.vue",
+    "views\\merchant\\DynamicPricing.vue",
+    "views\\merchant\\Products.vue",
+    "views\\merchant\\Reviews.vue",
+    "views\\merchant\\StockAlerts.vue",
+    "views\\merchant\\StockLogs.vue",
+    "views\\ProductList.vue"
+   ]
+  },
+  {
+   "sel": ".hint",
+   "files": [
+    "views\\admin\\Finance.vue",
+    "views\\admin\\StockAlerts.vue",
+    "views\\merchant\\DynamicPricing.vue",
+    "views\\merchant\\Funds.vue",
+    "views\\merchant\\Reviews.vue",
+    "views\\merchant\\SalesForecast.vue",
+    "views\\merchant\\StockAlerts.vue",
+    "views\\merchant\\Suppliers.vue"
+   ]
+  },
+  {
+   "sel": ".prod-img",
+   "files": [
+    "views\\admin\\StockAlerts.vue",
+    "views\\merchant\\DynamicPricing.vue",
+    "views\\merchant\\Products.vue",
+    "views\\merchant\\Purchases.vue",
+    "views\\merchant\\Reviews.vue",
+    "views\\merchant\\SalesForecast.vue",
+    "views\\merchant\\StockAlerts.vue"
+   ]
+  },
+  {
+   "sel": ".img-fresh",
+   "files": [
+    "views\\Cart.vue",
+    "views\\OrderConfirm.vue",
+    "views\\OrderDetail.vue",
+    "views\\OrderList.vue",
+    "views\\ProductDetail.vue",
+    "views\\ProductList.vue",
+    "views\\Promotions.vue"
+   ]
+  },
+  {
+   "sel": ".img-cold",
+   "files": [
+    "views\\Cart.vue",
+    "views\\OrderConfirm.vue",
+    "views\\OrderDetail.vue",
+    "views\\OrderList.vue",
+    "views\\ProductDetail.vue",
+    "views\\ProductList.vue",
+    "views\\Promotions.vue"
+   ]
+  },
+  {
+   "sel": ".img-frozen",
+   "files": [
+    "views\\Cart.vue",
+    "views\\OrderConfirm.vue",
+    "views\\OrderDetail.vue",
+    "views\\OrderList.vue",
+    "views\\ProductDetail.vue",
+    "views\\ProductList.vue",
+    "views\\Promotions.vue"
+   ]
+  },
+  {
+   "sel": ".emoji",
+   "files": [
+    "views\\admin\\StockAlerts.vue",
+    "views\\merchant\\DynamicPricing.vue",
+    "views\\merchant\\Purchases.vue",
+    "views\\merchant\\Reviews.vue",
+    "views\\merchant\\SalesForecast.vue",
+    "views\\merchant\\StockAlerts.vue"
+   ]
+  },
+  {
+   "sel": ".page-title",
+   "files": [
+    "views\\Cart.vue",
+    "views\\merchant\\ActivityMine.vue",
+    "views\\merchant\\ActivityRecommend.vue",
+    "views\\OrderConfirm.vue",
+    "views\\OrderList.vue"
+   ]
+  },
+  {
+   "sel": ".muted",
+   "files": [
+    "views\\admin\\Merchants.vue",
+    "views\\admin\\Users.vue",
+    "views\\merchant\\DynamicPricing.vue",
+    "views\\merchant\\SalesForecast.vue"
+   ]
+  },
+  {
+   "sel": ".prod",
+   "files": [
+    "views\\admin\\StockAlerts.vue",
+    "views\\merchant\\Purchases.vue",
+    "views\\merchant\\Reviews.vue",
+    "views\\merchant\\StockAlerts.vue"
+   ]
+  },
+  {
+   "sel": ".goods-img",
+   "files": [
+    "views\\Cart.vue",
+    "views\\OrderConfirm.vue",
+    "views\\OrderDetail.vue",
+    "views\\OrderList.vue"
+   ]
+  },
+  {
+   "sel": ".goods-img .emoji",
+   "files": [
+    "views\\Cart.vue",
+    "views\\OrderConfirm.vue",
+    "views\\OrderDetail.vue",
+    "views\\OrderList.vue"
+   ]
+  },
+  {
+   "sel": ".goods-img .prod-img",
+   "files": [
+    "views\\Cart.vue",
+    "views\\OrderConfirm.vue",
+    "views\\OrderDetail.vue",
+    "views\\OrderList.vue"
+   ]
+  },
+  {
+   "sel": ".goods-name",
+   "files": [
+    "views\\Cart.vue",
+    "views\\OrderConfirm.vue",
+    "views\\OrderDetail.vue",
+    "views\\OrderList.vue"
+   ]
+  },
+  {
+   "sel": ".pay-btn",
+   "files": [
+    "components\\PaymentDialog.vue",
+    "views\\OrderDetail.vue",
+    "views\\OrderList.vue"
+   ]
+  },
+  {
+   "sel": ".page-head",
+   "files": [
+    "views\\admin\\Coupons.vue",
+    "views\\merchant\\ActivityMine.vue",
+    "views\\merchant\\ActivityRecommend.vue"
+   ]
+  },
+  {
+   "sel": ".stat-label",
+   "files": [
+    "views\\admin\\Dashboard.vue",
+    "views\\merchant\\Dashboard.vue",
+    "views\\merchant\\Funds.vue"
+   ]
+  },
+  {
+   "sel": ".stat-value",
+   "files": [
+    "views\\admin\\Dashboard.vue",
+    "views\\merchant\\Dashboard.vue",
+    "views\\merchant\\Funds.vue"
+   ]
+  },
+  {
+   "sel": ".head",
+   "files": [
+    "views\\admin\\Finance.vue",
+    "views\\InvoiceList.vue",
+    "views\\merchant\\Funds.vue"
+   ]
+  },
+  {
+   "sel": ".filters",
+   "files": [
+    "views\\admin\\Users.vue",
+    "views\\merchant\\Products.vue",
+    "views\\merchant\\StockLogs.vue"
+   ]
+  },
+  {
+   "sel": ".price",
+   "files": [
+    "views\\Cart.vue",
+    "views\\ProductDetail.vue",
+    "views\\ProductList.vue"
+   ]
+  },
+  {
+   "sel": ".total-price",
+   "files": [
+    "views\\Cart.vue",
+    "views\\OrderConfirm.vue",
+    "views\\OrderDetail.vue"
+   ]
+  },
+  {
+   "sel": ".card-head",
+   "files": [
+    "views\\merchant\\ActivityMine.vue",
+    "views\\merchant\\ActivityRecommend.vue",
+    "views\\merchant\\SalesForecast.vue"
+   ]
+  },
+  {
+   "sel": ".num",
+   "files": [
+    "views\\merchant\\ColdChain.vue",
+    "views\\merchant\\SalesForecast.vue",
+    "views\\OrderDetail.vue"
+   ]
+  },
+  {
+   "sel": ".goods-qty",
+   "files": [
+    "views\\OrderConfirm.vue",
+    "views\\OrderDetail.vue",
+    "views\\OrderList.vue"
+   ]
+  },
+  {
+   "sel": ".original-price",
+   "files": [
+    "views\\ProductDetail.vue",
+    "views\\ProductList.vue",
+    "views\\Promotions.vue"
+   ]
+  }
+ ]
+}

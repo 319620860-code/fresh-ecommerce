@@ -1,0 +1,91 @@
+package com.fresh.task;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.fresh.common.ScheduledLocked;
+import com.fresh.entity.Order;
+import com.fresh.mapper.OrderMapper;
+import com.fresh.service.MerchantFundService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+/**
+ * 自动确认收货任务（P1-4）：已送达订单超过 {@code order.auto-receive-days}（默认 7 天）
+ * 用户仍未手动确认时，自动置为已完成。
+ *
+ * <p>设计要点：</p>
+ * <ul>
+ *   <li><b>不覆盖 receiveTime</b>：DELIVERED 时已写入真实送达时间，自动确认只改状态，
+ *       避免把送达时间篡改为确认时间导致履约 SLA 统计失真（手动 receive 因需记录确认
+ *       动作仍会刷新，属既有语义）；</li>
+ *   <li><b>CAS 幂等</b>：仅 DELIVERED → COMPLETED 更新成功才计数，与用户手动确认收货
+ *       并发时后到者静默跳过，不会重复置态；</li>
+ *   <li>扫描条件兼容 receiveTime 缺失的存量数据：退回以 updatedAt 兜底判定。</li>
+ * </ul>
+ */
+@Component
+public class AutoReceiveTask {
+
+    private static final Logger log = LoggerFactory.getLogger(AutoReceiveTask.class);
+
+    @Autowired
+    private OrderMapper orderMapper;
+
+    @Autowired
+    private MerchantFundService merchantFundService;
+
+    /** 自动确认收货天数：DELIVERED 超过 N 天自动完成；<=0 关闭 */
+    @Value("${order.auto-receive-days:7}")
+    private long autoReceiveDays;
+
+    /** 定时调度壳：每 5 分钟执行一轮，实际逻辑在 {@link #autoConfirm()}（管理端手动触发复用） */
+    @Scheduled(fixedDelayString = "${order.auto-receive-scan-interval-ms:300000}", initialDelayString = "60000")
+    @ScheduledLocked(key = "auto-receive", ttlSeconds = 240)
+    public void scheduledAutoConfirm() {
+        autoConfirm();
+    }
+
+    /**
+     * 执行一轮自动确认（定时任务与管理端手动触发共用）。
+     *
+     * @return 本轮自动确认完成的订单数
+     */
+    public int autoConfirm() {
+        int confirmed = 0;
+        if (autoReceiveDays <= 0) {
+            return confirmed;
+        }
+        LocalDateTime deadline = LocalDateTime.now().minusDays(autoReceiveDays);
+        // DELIVERED 且（送达时间早于截止线；送达时间缺失时以更新时间兜底）
+        List<Order> delivered = orderMapper.selectList(new LambdaQueryWrapper<Order>()
+                .eq(Order::getStatus, "DELIVERED")
+                .and(w -> w.isNull(Order::getReceiveTime).lt(Order::getUpdatedAt, deadline)
+                        .or().lt(Order::getReceiveTime, deadline)));
+
+        for (Order order : delivered) {
+            // CAS：仅 DELIVERED → COMPLETED 成功才生效，防与手动确认收货并发重复置态
+            int rows = orderMapper.update(null, new LambdaUpdateWrapper<Order>()
+                    .eq(Order::getId, order.getId())
+                    .eq(Order::getStatus, "DELIVERED")
+                    .set(Order::getStatus, "COMPLETED"));
+            if (rows > 0) {
+                confirmed++;
+                // P3-2：自动确认收货同样触发结算入账（与手动 receive 共用幂等入口）
+                order.setStatus("COMPLETED");
+                merchantFundService.settleOrder(order);
+                log.info("自动确认收货: orderNo={}, deliveredAt={}", order.getOrderNo(), order.getReceiveTime());
+            }
+        }
+        if (confirmed > 0) {
+            log.info("本轮自动确认收货完成: {} 单", confirmed);
+        }
+        return confirmed;
+    }
+}

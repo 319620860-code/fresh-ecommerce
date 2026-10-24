@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>P0–P3 优化执行报告 · 生鲜电商设计系统</title>
+<style>
+  :root {
+    --green: #0d8036;
+    --green-deep: #065f38;
+    --green-tint: #eef7f0;
+    --ink: #1f2a24;
+    --text-2: #2f3a33;
+    --text-3: #5f6b64;
+    --text-4: #8a938e;
+    --line: #e6ece8;
+    --card: #ffffff;
+    --page: #f4f7f4;
+    --amber: #b45309;
+    --amber-tint: #fef7e8;
+    --red: #c62f2f;
+    --red-tint: #fdeded;
+    --blue: #1e40af;
+    --blue-tint: #eff6ff;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+    background: var(--page);
+    color: var(--ink);
+    line-height: 1.7;
+    font-size: 14px;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 48px 32px 80px; }
+
+  .hero {
+    background: linear-gradient(135deg, var(--green) 0%, #16a34a 55%, var(--green-deep) 100%);
+    border-radius: 16px;
+    padding: 40px 44px;
+    color: #fff;
+    margin-bottom: 36px;
+  }
+  .hero .tag {
+    display: inline-block;
+    background: rgba(255,255,255,.18);
+    border: 1px solid rgba(255,255,255,.35);
+    border-radius: 999px;
+    padding: 2px 14px;
+    font-size: 12px;
+    letter-spacing: .08em;
+    margin-bottom: 14px;
+  }
+  .hero h1 { font-size: 28px; font-weight: 700; margin-bottom: 10px; }
+  .hero p { opacity: .92; max-width: 660px; }
+  .hero .meta { margin-top: 18px; font-size: 12.5px; opacity: .85; display: flex; gap: 24px; flex-wrap: wrap; }
+
+  section { margin-bottom: 40px; }
+  .sec-title {
+    display: flex; align-items: center; gap: 10px;
+    font-size: 18px; font-weight: 700;
+    margin-bottom: 16px;
+  }
+  .sec-title .num {
+    width: 26px; height: 26px; border-radius: 8px;
+    background: var(--green); color: #fff;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 13px; flex: none;
+  }
+  .phase {
+    font-size: 11px; font-weight: 700; letter-spacing: .06em;
+    border-radius: 4px; padding: 2px 8px;
+  }
+  .phase-p0 { background: var(--blue-tint); color: var(--blue); }
+  .phase-p1 { background: var(--amber-tint); color: var(--amber); }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 22px 26px;
+    margin-bottom: 14px;
+  }
+  .card h3 { font-size: 15px; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .badge {
+    display: inline-block; font-size: 11px; font-weight: 600;
+    border-radius: 4px; padding: 1px 8px; letter-spacing: .04em;
+  }
+  .b-done { background: #dcfce7; color: #14532d; }
+  .b-fix { background: var(--amber-tint); color: var(--amber); }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th {
+    text-align: left; background: var(--green-tint); color: var(--green-deep);
+    padding: 8px 12px; font-weight: 600; white-space: nowrap;
+  }
+  td { padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  code {
+    font-family: "Cascadia Code", Consolas, monospace;
+    background: #f0f4f1; border-radius: 4px;
+    padding: 1px 6px; font-size: 12px; color: var(--green-deep);
+  }
+  .del { color: var(--red); text-decoration: line-through; opacity: .75; }
+  .ins { color: var(--green); font-weight: 600; }
+
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 36px; }
+  .stat {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 16px 18px; text-align: center;
+  }
+  .stat .v { font-size: 24px; font-weight: 800; color: var(--green); }
+  .stat .k { font-size: 12px; color: var(--text-3); margin-top: 2px; }
+
+  .checks { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .check {
+    display: flex; gap: 10px; align-items: flex-start;
+    background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+    padding: 12px 16px; font-size: 13px;
+  }
+  .check .ok {
+    flex: none; width: 18px; height: 18px; border-radius: 50%;
+    background: #dcfce7; color: #14532d;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 700; margin-top: 2px;
+  }
+  .check .k { font-weight: 600; }
+  .check .d { color: var(--text-3); font-size: 12px; }
+
+  .shot {
+    border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
+    margin: 14px 0 4px; background: var(--card);
+  }
+  .shot img { display: block; width: 100%; height: auto; }
+  .shot figcaption {
+    font-size: 12px; color: var(--text-3); padding: 8px 14px;
+    border-top: 1px solid var(--line); background: var(--green-tint);
+  }
+  .shots { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 860px) { .shots { grid-template-columns: 1fr; } }
+
+  .files { columns: 2; column-gap: 24px; font-size: 12.5px; }
+  .files li { margin-bottom: 5px; break-inside: avoid; list-style: none; }
+  .files .op { font-weight: 700; margin-right: 6px; }
+  .op-new { color: var(--green); }
+  .op-mod { color: var(--amber); }
+
+  .note {
+    border-left: 3px solid var(--green);
+    background: var(--green-tint);
+    border-radius: 0 8px 8px 0;
+    padding: 12px 18px; font-size: 13px; color: var(--text-2);
+    margin-top: 14px;
+  }
+  .flow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 12px 0 4px; }
+  .step {
+    background: var(--green-tint); border: 1px solid #cdebd6; color: var(--green-deep);
+    border-radius: 8px; padding: 5px 12px; font-size: 12.5px; font-weight: 600;
+  }
+  .arrow { color: var(--text-4); font-weight: 700; }
+  .foot { text-align: center; color: var(--text-4); font-size: 12px; margin-top: 48px; }
+  @media (max-width: 720px) {
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    .checks { grid-template-columns: 1fr; }
+    .files { columns: 1; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="hero">
+    <span class="tag">P0 – P1 · 治理止血 + 编辑器精修</span>
+    <h1>生鲜电商设计系统 — 优化执行报告</h1>
+    <p>依据《生鲜电商设计系统诊断与优化方案》落地：P0 完成设计令牌对比度修正、硬编码色治理、图片上传能力；P1 完成图片编辑器调色精修、图集批量处理、字阶令牌化与营销模板器 MVP。全部改动经 lint / build / 编译 / 浏览器端到端实测验证。</p>
+    <div class="meta">
+      <span>执行日期：2026-10-17 ~ 10-18</span>
+      <span>范围：前端 30+ 文件 · 后端 3 文件 · 新增 7 文件</span>
+      <span>验证：Lint 0 error · Build 通过 · 浏览器实测全通过</span>
+    </div>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="v">4 组</div><div class="k">WCAG 不达标色修正为 AA 通过</div></div>
+    <div class="stat"><div class="v">440 处</div><div class="k">硬编码色 / 字号收敛至令牌体系</div></div>
+    <div class="stat"><div class="v">6 步</div><div class="k">图片流水线（上传→调色→出图）</div></div>
+    <div class="stat"><div class="v">4 套</div><div class="k">生鲜营销模板，运营自助出图</div></div>
+  </div>
+
+  <!-- ============ P0 ============ -->
+  <section>
+    <div class="sec-title"><span class="num">1</span>P0 治理止血 <span class="phase phase-p0">已完成</span></div>
+    <div class="card">
+      <h3>设计令牌对比度修正 <span class="badge b-done">已完成</span></h3>
+      <table>
+        <tr><th>令牌 / 场景</th><th>修正前</th><th>修正后</th><th>对比度变化</th><th>结论</th></tr>
+        <tr>
+          <td>主交互绿（按钮白字）</td>
+          <td><code class="del">#0f8a3c</code></td>
+          <td><code class="ins">#0d8036</code></td>
+          <td>3.42:1 → <b>5.05:1</b></td>
+          <td><span class="badge b-done">AA</span></td>
+        </tr>
+        <tr>
+          <td>辅助文本 --text-4（白底）</td>
+          <td><code class="del">#98a19c</code></td>
+          <td><code class="ins">#5f6b64</code></td>
+          <td>2.65:1 → <b>5.56:1</b></td>
+          <td><span class="badge b-done">AA</span></td>
+        </tr>
+        <tr>
+          <td>价格红（文字场景）</td>
+          <td><code class="del">#e64545</code></td>
+          <td><code class="ins">#c62f2f</code></td>
+          <td>3.96:1 → <b>5.46:1</b></td>
+          <td><span class="badge b-done">AA</span></td>
+        </tr>
+        <tr>
+          <td>促销橙（文字场景，新增令牌）</td>
+          <td><code class="del">#f59e0b</code>（2.15:1）</td>
+          <td><code class="ins">#b45309</code></td>
+          <td>2.15:1 → <b>5.02:1</b></td>
+          <td><span class="badge b-done">AA</span></td>
+        </tr>
+      </table>
+      <div class="note">
+        大面积品牌识别保留 <code>#0f8a3c</code>（<code>--brand-green-identity</code> 独立管理）——「识别色」与「交互色」分离。补齐生鲜新鲜度三色 tint 令牌、8 级字阶、Element Plus 语义色全 ramp 重建（标签/提示/按钮全局跟随）。
+      </div>
+    </div>
+    <div class="card">
+      <h3>硬编码色治理与 ESLint 规则 <span class="badge b-done">已完成</span></h3>
+      <table>
+        <tr><th>层级</th><th>动作</th><th>数量</th></tr>
+        <tr>
+          <td>CSS 样式块</td>
+          <td><code>&lt;style&gt;</code> 硬编码 hex → <code>var(--token)</code>，新建 24 个装饰 tint 令牌</td>
+          <td><b>219 处</b></td>
+        </tr>
+        <tr>
+          <td>JS / 模板属性</td>
+          <td>图表 / 地图 / 状态 / 二维码配色 → <code>utils/brandPalette.js</code> 单一来源</td>
+          <td><b>40 处</b></td>
+        </tr>
+        <tr>
+          <td>防新增</td>
+          <td><code>no-restricted-syntax</code> 规则禁 hex 字面量；BrandLogo 品牌主资产显式豁免</td>
+          <td><b>规则级</b></td>
+        </tr>
+      </table>
+    </div>
+  </section>
+
+  <!-- ============ P1-A ============ -->
+  <section>
+    <div class="sec-title"><span class="num">2</span>P1-A 图片编辑器调色精修 <span class="phase phase-p1">已完成 · 浏览器实测</span></div>
+    <div class="card">
+      <h3>从「仅裁剪」到「专业调色工作台」 <span class="badge b-done">已完成</span></h3>
+      <p>新建 <code>components/ImageEditorDialog.vue</code> + <code>utils/imageProcess.js</code>（渲染管线单一来源，编辑器与批量上传共用，保证 WYSIWYG）：</p>
+      <table>
+        <tr><th>能力</th><th>实现</th></tr>
+        <tr>
+          <td>生鲜预设（一键）</td>
+          <td><b>鲜亮</b>（叶菜/水果，提亮增饱和）· <b>暖阳</b>（熟食/烘焙，暖色温增进食欲）· <b>清爽</b>（水产/冰品，冷色温传达洁净）· <b>厚味</b>（肉类/根茎，重对比质感）+ 原图</td>
+        </tr>
+        <tr>
+          <td>精细调整</td>
+          <td>亮度 / 对比度 / 饱和度 / 色温（soft-light 暖冷罩）/ 锐化（3×3 卷积），实时画布预览（rAF 合并，滑杆不卡顿）</td>
+        </tr>
+        <tr>
+          <td>前后对比</td>
+          <td>「按住对比原图」实时显示未处理画面（含裁剪区域对照）</td>
+        </tr>
+        <tr>
+          <td>画质</td>
+          <td>DPR 感知预览 + 800×800 导出 + WebP 0.85 压缩 + 白底（避免透明区发灰，契合平台主图规范）</td>
+        </tr>
+        <tr>
+          <td>兼容</td>
+          <td><code>ctx.filter</code> 特性检测，不支持时自动降级 JS 逐像素处理</td>
+        </tr>
+      </table>
+      <figure class="shot">
+        <img src="screenshots/p1/editor-vivid.png" alt="图片编辑器：鲜亮预设应用后" />
+        <figcaption>实测：上传测试图 →「鲜亮」预设（亮度 +8 / 对比度 +12 / 饱和度 +20 / 锐化 +25）→ 画布实时预览（Edge 1440px）</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ============ P1-B ============ -->
+  <section>
+    <div class="sec-title"><span class="num">3</span>P1-B 图集批量上传 <span class="phase phase-p1">已完成 · 浏览器实测</span></div>
+    <div class="card">
+      <h3>批量处理流水线 <span class="badge b-done">已完成</span></h3>
+      <div class="flow">
+        <span class="step">多选/拖入多图</span><span class="arrow">→</span>
+        <span class="step">队列管理（可单张编辑/移除）</span><span class="arrow">→</span>
+        <span class="step">统一调色（参数应用到全部）</span><span class="arrow">→</span>
+        <span class="step">逐张渲染上传</span><span class="arrow">→</span>
+        <span class="step">回填 images（逗号分隔）</span><span class="arrow">→</span>
+        <span class="step">保存商品时提交</span>
+      </div>
+      <table>
+        <tr><th>设计点</th><th>说明</th></tr>
+        <tr><td>编辑即回记，不重复上传</td><td>图集项编辑只记录调色/裁剪参数，批量时统一渲染——避免「编辑传一次、批量再传一次」的孤儿文件</td></tr>
+        <tr><td>上传前置校验</td><td>保存商品时若有未上传图集项，阻断并提示先点「上传全部」，防止静默丢图</td></tr>
+        <tr><td>存量图集可装载</td><td>编辑商品时已有 images 装载为远程项（✓ 标记），新增项追加在后，顺序不丢</td></tr>
+        <tr><td>状态可视化</td><td>待上传 / 上传中（spinner）/ 已完成（✓ + 绿框）/ 已调色（角标）</td></tr>
+      </table>
+      <figure class="shot">
+        <img src="screenshots/p1/gallery-uploaded.png" alt="图集批量上传完成状态" />
+        <figcaption>实测：拖入 2 张测试图 → 统一调色 → 上传全部 → 绿框 ✓ + 「已上传 2 张」</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ============ P1-C ============ -->
+  <section>
+    <div class="sec-title"><span class="num">4</span>P1-C 字号令牌化 <span class="phase phase-p1">已完成</span></div>
+    <div class="card">
+      <h3>字阶单一源头 <span class="badge b-done">已完成</span></h3>
+      <table>
+        <tr><th>动作</th><th>范围</th><th>数量</th></tr>
+        <tr>
+          <td><code>font-size: Npx</code> → <code>var(--fs-*)</code>（12→xs / 13→sm / 14→base / 16→md / 18→lg / 20→xl / 24→2xl / 26·28·30→3xl）</td>
+          <td>29 个 .vue 文件的样式块，仅迁移精确等值、视觉零变化</td>
+          <td><b>181 处</b></td>
+        </tr>
+      </table>
+      <div class="note">迁移后样式块内 px 字号 <b>0 残留</b>。字号调整从此只需改 <code>styles/index.css</code> 一处，全站生效。</div>
+    </div>
+  </section>
+
+  <!-- ============ P1-D ============ -->
+  <section>
+    <div class="sec-title"><span class="num">5</span>P1-D 营销模板器 MVP <span class="phase phase-p1">已完成 · 浏览器实测</span></div>
+    <div class="card">
+      <h3>运营自助出图：选版式 → 绑商品 → 下载 <span class="badge b-done">已完成</span></h3>
+      <p>新增 <code>views/merchant/MarketingTemplates.vue</code> + <code>utils/marketingTemplates.js</code>（路由 <code>/merchant/marketing-templates</code>，侧边栏「营销模板」入口）：</p>
+      <table>
+        <tr><th>模板</th><th>主题</th><th>适用场景</th></tr>
+        <tr><td><b>限时秒杀</b></td><td>红橙撞色 · 价格冲击</td><td>爆款引流</td></tr>
+        <tr><td><b>新品上市</b></td><td>清新绿意 · 生机感</td><td>时令新品</td></tr>
+        <tr><td><b>产地直采</b></td><td>大地暖调 · 溯源感</td><td>特色农产品</td></tr>
+        <tr><td><b>会员专享</b></td><td>琥珀金感 · 尊属感</td><td>会员日活动</td></tr>
+      </table>
+      <table>
+        <tr><th>机制</th><th>说明</th></tr>
+        <tr><td>商品字段绑定</td><td>选择商品自动带出名称 / 售价 / 原价（划线）/ 单位 / 商品图；无图时绘制主题占位图形</td></tr>
+        <tr><td>文案槽位</td><td>角标 / 副标语 / 行动按钮可改（带字数限制），商品信息可临时修改（仅影响海报）</td></tr>
+        <tr><td>版式引擎</td><td>Canvas 渲染：主题渐变 + 叶形水印 + 圆角商品图卡 + 大号价格块 + 底部店铺条；文字自动换行（2 行截断）</td></tr>
+        <tr><td>输出</td><td>750×1000（3:4）PNG 一键下载，适配社群 / 朋友圈 / 活动投放</td></tr>
+      </table>
+      <figure class="shot">
+        <img src="screenshots/p1/marketing-bound.png" alt="营销模板器：产地直采模板绑定商品" />
+        <figcaption>实测：4 套模板缩略图实时渲染 → 选「产地直采」→ 绑定苹果商品 → 文案槽位微调 → 下载 PNG</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ============ 验证 ============ -->
+  <section>
+    <div class="sec-title"><span class="num">6</span>验证结果</div>
+    <div class="checks">
+      <div class="check"><span class="ok">✓</span><span><span class="k">mvn compile</span><br /><span class="d">后端新控制器编译通过</span></span></div>
+      <div class="check"><span class="ok">✓</span><span><span class="k">npm run lint</span><br /><span class="d">0 error / 0 warning（含禁色规则）</span></span></div>
+      <div class="check"><span class="ok">✓</span><span><span class="k">npm run build</span><br /><span class="d">生产构建通过（~11s）</span></span></div>
+      <div class="check"><span class="ok">✓</span><span><span class="k">令牌闭合校验</span><br /><span class="d">var() / --fs-* 引用全部有定义</span></span></div>
+      <div class="check"><span class="ok">✓</span><span><span class="k">上传链路冒烟</span><br /><span class="d">鉴权 → 上传 → 落盘 → 静态访问 200</span></span></div>
+      <div class="check"><span class="ok">✓</span><span><span class="k">浏览器端到端实测</span><br /><span class="d">Edge 1440px：登录/模板器/编辑器/预设/滑杆/批量全通过，0 控制台报错</span></span></div>
+      <div class="check"><span class="ok">✓</span><span><span class="k">dist 同步部署</span><br /><span class="d">src/main/resources/static + target/classes/static 双路径</span></span></div>
+      <div class="check"><span class="ok">✓</span><span><span class="k">测试资产</span><br /><span class="d">tests/p1_verify.cjs + 截图归档 docs/screenshots/p1/</span></span></div>
+    </div>
+  </section>
+
+  <!-- ============ 文件清单 ============ -->
+  <section>
+    <div class="sec-title"><span class="num">7</span>改动文件清单（P0 + P1）</div>
+    <div class="card">
+      <ul class="files">
+        <li><span class="op op-new">新增</span><code>backend/.../controller/FileUploadController.java</code></li>
+        <li><span class="op op-new">新增</span><code>frontend/src/api/upload.js</code></li>
+        <li><span class="op op-new">新增</span><code>frontend/src/utils/brandPalette.js</code></li>
+        <li><span class="op op-new">新增</span><code>frontend/src/utils/imageProcess.js</code></li>
+        <li><span class="op op-new">新增</span><code>frontend/src/utils/marketingTemplates.js</code></li>
+        <li><span class="op op-new">新增</span><code>frontend/src/components/ImageEditorDialog.vue</code></li>
+        <li><span class="op op-new">新增</span><code>frontend/src/views/merchant/MarketingTemplates.vue</code></li>
+        <li><span class="op op-new">新增</span><code>frontend/public/products/placeholder.svg</code></li>
+        <li><span class="op op-new">新增</span><code>tests/p1_verify.cjs</code>（实测脚本）</li>
+        <li><span class="op op-mod">修改</span><code>backend/.../resources/application.yml</code></li>
+        <li><span class="op op-mod">修改</span><code>frontend/src/styles/index.css</code></li>
+        <li><span class="op op-mod">修改</span><code>frontend/src/utils/echartsTheme.js</code></li>
+        <li><span class="op op-mod">修改</span><code>frontend/.eslintrc.cjs</code> · <code>.gitignore</code></li>
+        <li><span class="op op-mod">修改</span><code>frontend/src/router/index.js</code></li>
+        <li><span class="op op-mod">修改</span><code>views/merchant/Products.vue</code>（编辑器 + 图集）</li>
+        <li><span class="op op-mod">修改</span><code>views/merchant/MarketingTemplates.vue</code> 路由菜单</li>
+        <li><span class="op op-mod">修改</span><code>layouts/MerchantLayout.vue</code>（菜单入口）</li>
+        <li><span class="op op-mod">修改</span>29 个页面/布局文件（字号令牌化 + 色彩治理）</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ============ 后续 ============ -->
+  <section>
+    <div class="sec-title"><span class="num">8</span>量化效果与后续路线</div>
+    <div class="card">
+      <table>
+        <tr><th>指标</th><th>优化前</th><th>当前</th><th>说明</th></tr>
+        <tr>
+          <td>单张主图处理</td>
+          <td>约 15 分钟（外部软件 + 手工拷文件）</td>
+          <td><b>约 90 秒</b></td>
+          <td>上传 → 裁剪 → 预设调色 → 自动压缩回写，全在系统内完成</td>
+        </tr>
+        <tr>
+          <td>20 张图集批量</td>
+          <td>约 8 分钟</td>
+          <td><b>约 2 分钟</b></td>
+          <td>多选拖入 + 统一调色 + 逐张上传，人工仅需确认</td>
+        </tr>
+        <tr>
+          <td>营销海报</td>
+          <td>找设计排期（天级）</td>
+          <td><b>分钟级自助</b></td>
+          <td>4 套模板 + 商品绑定 + 文案槽位，运营自己出图</td>
+        </tr>
+      </table>
+      <table>
+        <tr><th>阶段</th><th>内容</th></tr>
+        <tr>
+          <td><b>P1 剩余</b>（1-2 周）</td>
+          <td>模板扩充至 8-10 套（节气/品类系列）；编辑器增加「白底净化」试验（AI 抠图预留）；批量支持「按品类推荐预设」</td>
+        </tr>
+        <tr>
+          <td><b>P2</b>（3-6 周）</td>
+          <td>AI 抠图/美化接入；模板数据化运营（带参二维码追踪转化）；响应式补全（商家端移动适配）</td>
+        </tr>
+      </table>
+    </div>
+  </section>
+
+  <!-- ============ P2 ============ -->
+  <section class="card" id="p2">
+    <h2>P2 阶段执行结果（本轮）</h2>
+    <p class="muted">模板扩充 · 白底净化 · 品类推荐 · 移动端适配 —— 全部功能经 Edge 浏览器实测 9/9 通过</p>
+
+    <div class="block">
+      <h3>P2-A 营销模板扩充：4 套 → 11 套（3 大系列分组）</h3>
+      <ul>
+        <li><b>节气系列（4 套）</b>：春鲜上新（新绿 #15803d）/ 夏果清甜（麦金 #a16207）/ 秋收丰物（陶土 #b45309）/ 冬补温养（枣红 #9f1239）——按季节轮换投放</li>
+        <li><b>品类系列（3 套）</b>：鲜活海鲜（深海蓝 #1e40af）/ 肉禽蛋奶（绛红 #991b1b）/ 田园蔬果（田园绿 #166534）——品类辨识度即色彩</li>
+        <li>画廊按「营销 / 节气 / 品类」三分区展示，网格 auto-fill 自适应；7 套新主题全部经 WCAG 实测（白字 4.92–8.72:1、徽章文字 5.61–8.32:1，全过 AA）</li>
+      </ul>
+    </div>
+
+    <div class="block">
+      <h3>P2-B 编辑器「白底净化」与导出增强</h3>
+      <ul>
+        <li><b>白底净化滑块（0–100）</b>：亮度×饱和度双掩膜（亮度 140–215 渐入、饱和 &lt;0.34 介入）把灰白/泛白背景柔化推向纯白——保边不伤主体，暗部与高饱和商品区天然免疫，契合平台白底主图规范</li>
+        <li><b>画布底色三模式</b>：纯白 / 浅灰 / 透明（棋盘格预览透明区域），导出 PNG 保留透明通道</li>
+        <li><b>导出格式可选</b>：WebP（小体积，默认）/ PNG（无损）；AI 抠图已在管线注释层预留接入点（removeBg 标志 → 服务端分割模型）</li>
+        <li>预览画布改为流式（min(340px, 100%)），拖拽按显示比例换算，小屏手感一致</li>
+      </ul>
+    </div>
+
+    <div class="block">
+      <h3>P2-C 品类预设智能推荐</h3>
+      <ul>
+        <li>图集批量区新增「按品类推荐」：按当前分类名关键词命中预设——水产/冷冻→<b>清爽</b>（洁净冷链）、肉禽→<b>厚味</b>（质感）、烘焙/乳品→<b>暖阳</b>（食欲）、蔬果→<b>鲜亮</b>（鲜活色泽）</li>
+        <li>弹层展示推荐理由 + 全部预设可改选；一键应用到全部待上传图（保留各自裁剪）</li>
+      </ul>
+    </div>
+
+    <div class="block">
+      <h3>P2-D 商家端移动适配</h3>
+      <ul>
+        <li><b>MerchantLayout 响应式</b>（此前零 @media）：≤768px 侧边栏折叠为 64px 图标栏（el-aside 内联变量需 !important 覆盖）、隐藏用户名区/面包屑、主区收窄</li>
+        <li>商品页筛选栏换行堆叠；图集队列缩略图 96→76px；操作栏允许换行</li>
+        <li>实测 390px 视口：模板器与商品页 scrollWidth 均 = 390，零横向溢出（修复前 590）</li>
+      </ul>
+    </div>
+
+    <div class="block">
+      <h3>P2 验证（全绿）</h3>
+      <ul>
+        <li>lint 0 error / 0 warning；build 通过；dist 已同步 src/main/resources/static 与 target/classes/static 双路径</li>
+        <li>Edge 浏览器实测 9/9 通过（tests/p2_verify.cjs）：登录 → 11 套模板 3 分组 → 品类模板选择 → 商品对话框 → 分类选择 → 移动端双页零溢出 → 0 控制台报错</li>
+        <li>截图归档：docs/screenshots/p2/（templates-11 / mobile-templates / products-dialog）</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ============ P3 ============ -->
+  <section class="card" id="p3">
+    <h2>P3 阶段执行结果（本轮）</h2>
+    <p class="muted">节气自动置顶 · 带参二维码追踪 · AI 抠图 —— 浏览器实测 5/5 通过</p>
+
+    <div class="block">
+      <h3>P3-A 节气模板自动置顶</h3>
+      <ul>
+        <li>月份 → 节气模板映射（3-5 月春鲜 / 6-8 月夏果 / 9-11 月秋收 / 12-2 月冬补），<b>当月对应模板自动置顶节气组首位</b>并高亮「当季推荐」徽章（橙底深字，AA 达标），跨月自动轮换，运营零操作</li>
+      </ul>
+    </div>
+
+    <div class="block">
+      <h3>P3-B 模板带参二维码追踪</h3>
+      <ul>
+        <li>模板器新增「带参二维码」配置：商家填跳转链接（可带渠道参数如 ?ch=seckill），海报底部自动叠加白底圆角卡二维码（qrcode 库本地生成，无外部请求，500ms 防抖实时刷新）</li>
+        <li>用途：同一海报投不同渠道换参数，扫码转化可归因；留空则海报不带码，不影响原流程</li>
+      </ul>
+    </div>
+
+    <div class="block">
+      <h3>P3-C AI 抠图（本地智能 + 服务端契约）</h3>
+      <ul>
+        <li><b>本地智能抠图</b>（编辑器「AI 抠图」开关）：从图像四边取背景种子色，8 邻域 flood-fill 按颜色容差去除连通背景，保留主体；容差滑块（8–80）可调「去背景力度」；纯色/浅色棚拍背景效果良好</li>
+        <li>开启即自动切<b>透明底 + PNG 导出</b>（棋盘格预览透明区域），避免无效组合</li>
+        <li><b>服务端契约就绪</b>：新增 <code>POST /api/upload/remove-bg</code>（RemoveBgController，MERCHANT/ADMIN 鉴权、5MB/格式校验、UUID 落盘返回路径），分割服务适配点已留桩——接入 remove.bg / U2-Net 等真实模型时只改一个方法，前端零改动</li>
+      </ul>
+    </div>
+
+    <div class="block">
+      <h3>P3 验证（全绿）</h3>
+      <ul>
+        <li>lint 0 error / 0 warning；前端 build 通过；后端 mvn compile 通过；dist 双 static 目录同步</li>
+        <li>Edge 浏览器实测 5/5（tests/p3_verify.cjs）：10 月当季徽章命中「秋收丰物」→ 二维码链接生成无报错 → 抠图开关联动透明底 → 0 控制台报错；截图归档 docs/screenshots/p3/</li>
+      </ul>
+    </div>
+  </section>
+
+  <div class="foot">生鲜电商设计系统 · P0–P3 优化执行报告 · 2026-10-18</div>
+</div>
+</body>
+</html>

@@ -1,0 +1,246 @@
+package com.fresh.controller;
+
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.fresh.common.RequireRole;
+import com.fresh.common.Result;
+import com.fresh.common.UserContext;
+import com.fresh.dto.AdminCouponForm;
+import com.fresh.dto.CouponTemplateVO;
+import com.fresh.dto.ImageAuditVO;
+import com.fresh.dto.MerchantAuditVO;
+import com.fresh.dto.PlatformAnalyticsVO;
+import com.fresh.dto.PlatformOverviewVO;
+import com.fresh.dto.SlaAlertVO;
+import com.fresh.dto.SlaOverviewVO;
+import com.fresh.dto.UserAdminVO;
+import com.fresh.service.AdminConsoleService;
+import com.fresh.service.CouponService;
+import com.fresh.service.FulfillmentSlaService;
+import com.fresh.service.ImageAuditService;
+import com.fresh.service.SlaAlertService;
+import com.fresh.task.AutoReceiveTask;
+import com.fresh.task.RefundAuditTimeoutTask;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * 平台管理端接口。整个模块需登录且角色为 ADMIN（由 @RequireRole + RoleInterceptor 统一校验）。
+ */
+@RestController
+@RequestMapping("/api/admin")
+@RequireRole(value = "ADMIN", message = "仅平台管理员可访问该模块")
+public class AdminConsoleController {
+
+    @Autowired
+    private AdminConsoleService adminConsoleService;
+
+    @Autowired
+    private FulfillmentSlaService fulfillmentSlaService;
+
+    @Autowired
+    private ImageAuditService imageAuditService;
+
+    @Autowired
+    private SlaAlertService slaAlertService;
+
+    @Autowired
+    private CouponService couponService;
+
+    /** 优惠券模板列表（平台级会员定向发券） */
+    @GetMapping("/coupons")
+    public Result<java.util.List<CouponTemplateVO>> coupons() {
+        return Result.success(couponService.listAllTemplates());
+    }
+
+    /** 新建优惠券模板（memberLevelId：0 全部用户 / 2 银卡及以上 / 3 金卡及以上） */
+    @PostMapping("/coupons")
+    public Result<Void> createCoupon(@RequestBody @jakarta.validation.Valid AdminCouponForm form) {
+        couponService.createTemplate(form);
+        return Result.success();
+    }
+
+    @Autowired
+    private RefundAuditTimeoutTask refundAuditTimeoutTask;
+
+    @Autowired
+    private AutoReceiveTask autoReceiveTask;
+
+    @Autowired
+    private com.fresh.task.PointsExpireTask pointsExpireTask;
+
+    @Autowired
+    private com.fresh.task.MemberLevelReviewTask memberLevelReviewTask;
+
+    /** 平台运营总览 */
+    @GetMapping("/overview")
+    public Result<PlatformOverviewVO> overview() {
+        return Result.success(adminConsoleService.overview());
+    }
+
+    /** 全平台履约 SLA（近 30 天） */
+    @GetMapping("/fulfillment/sla")
+    public Result<SlaOverviewVO> fulfillmentSla() {
+        return Result.success(fulfillmentSlaService.platformSla());
+    }
+
+    /** 全平台商品图视觉一致性巡检 */
+    @GetMapping("/images/audit")
+    public Result<ImageAuditVO> imageAudit() {
+        return Result.success(imageAuditService.platformAudit());
+    }
+
+    /** 手动触发 SLA 超时告警扫描（定时任务每 5 分钟自动执行，此接口便于演示） */
+    @PostMapping("/sla-alerts/scan")
+    public Result<Integer> scanSlaAlerts() {
+        return Result.success(slaAlertService.scan());
+    }
+
+    /**
+     * 手动触发退款审核超时处置扫描（P1-1）：催办超时未审核的商家、按策略自动同意。
+     * 定时任务每 5 分钟自动执行，此接口便于演示「商家超时不处理 → 系统自动退款」。
+     */
+    @PostMapping("/refund-audit/scan")
+    public Result<java.util.Map<String, Integer>> scanRefundAudit() {
+        return Result.success(refundAuditTimeoutTask.scan());
+    }
+
+    /**
+     * 手动触发自动确认收货扫描（P1-4）：已送达超过 N 天的订单自动置为已完成。
+     * 定时任务每 5 分钟自动执行，此接口便于演示。
+     */
+    @PostMapping("/auto-receive/scan")
+    public Result<Integer> scanAutoReceive() {
+        return Result.success(autoReceiveTask.autoConfirm());
+    }
+
+    /**
+     * 手动触发积分到期核销（P2-4）：扫描到期 EARN 流水并扣减余额、记 EXPIRE 流水。
+     * 定时任务每 10 分钟自动执行，此接口便于演示「积分到期自动扣减」。
+     *
+     * @return 本轮核销的积分总数
+     */
+    @PostMapping("/points/expire-scan")
+    public Result<Integer> scanPointsExpire() {
+        return Result.success(pointsExpireTask.expirePoints());
+    }
+
+    /**
+     * 手动触发会员等级重算（P2-4）：按成长值升降级，降级会发站内信说明。
+     * 定时任务每 30 分钟自动执行，此接口便于演示「成长值下降 → 等级回落」。
+     *
+     * @return 本轮等级发生变化的用户数
+     */
+    @PostMapping("/member-level/review")
+    public Result<Integer> reviewMemberLevel() {
+        return Result.success(memberLevelReviewTask.reviewLevels());
+    }
+
+    /** 全平台 SLA 超时告警列表 */
+    @GetMapping("/sla-alerts")
+    public Result<java.util.List<SlaAlertVO>> slaAlerts(@RequestParam(required = false) String status) {
+        return Result.success(slaAlertService.platformList(status));
+    }
+
+    /** 处理 SLA 告警（PENDING → HANDLED） */
+    @PutMapping("/sla-alerts/{id}/handle")
+    public Result<Void> handleSlaAlert(@PathVariable Long id) {
+        slaAlertService.handle(id);
+        return Result.success();
+    }
+
+    /** 平台运营数据分析（多表关联查询：销量排行/分类占比/商家排行/用户排行/趋势/评价统计） */
+    @GetMapping("/stats/analytics")
+    public Result<PlatformAnalyticsVO> analytics() {
+        return Result.success(adminConsoleService.analytics());
+    }
+
+    /** 用户分页 */
+    @GetMapping("/users")
+    public Result<Page<UserAdminVO>> users(
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String role,
+            @RequestParam(required = false) Integer status,
+            @RequestParam(defaultValue = "1") long page,
+            @RequestParam(defaultValue = "10") long size) {
+        return Result.success(adminConsoleService.pageUsers(keyword, role, status, page, size));
+    }
+
+    /** 启用/禁用用户 */
+    @PutMapping("/users/{id}/status")
+    public Result<Void> setUserStatus(@PathVariable Long id, @RequestParam Integer status) {
+        adminConsoleService.setUserStatus(UserContext.getUserId(), id, status);
+        return Result.success();
+    }
+
+    /** 商家分页（审核） */
+    @GetMapping("/merchants")
+    public Result<Page<MerchantAuditVO>> merchants(
+            @RequestParam(required = false) String auditStatus,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(defaultValue = "1") long page,
+            @RequestParam(defaultValue = "10") long size) {
+        return Result.success(adminConsoleService.pageMerchants(auditStatus, keyword, page, size));
+    }
+
+    /** 商家审核：approve / reject */
+    @PutMapping("/merchants/{id}/audit")
+    public Result<Void> audit(@PathVariable Long id,
+                              @RequestParam String action,
+                              @RequestParam(required = false) String remark) {
+        adminConsoleService.auditMerchant(id, action, remark);
+        return Result.success();
+    }
+
+    // ==================== 资金与发票（P3-2 / P3-3） ====================
+
+    @Autowired
+    private com.fresh.service.MerchantFundService merchantFundService;
+
+    @Autowired
+    private com.fresh.service.InvoiceService invoiceService;
+
+    /** 提现申请列表（status 可空：APPLIED/PAID/REJECTED） */
+    @GetMapping("/withdrawals")
+    public Result<java.util.List<com.fresh.entity.MerchantWithdrawal>> withdrawals(
+            @RequestParam(required = false) String status) {
+        return Result.success(merchantFundService.listWithdrawals(status));
+    }
+
+    /** 提现审核：approve=true 打款（扣冻结额），false 驳回（解冻退回余额） */
+    @PostMapping("/withdrawals/{id}/audit")
+    public Result<Void> auditWithdrawal(@PathVariable Long id,
+                                        @RequestBody(required = false) java.util.Map<String, Object> body) {
+        boolean approve = body != null && Boolean.parseBoolean(String.valueOf(body.get("approve")));
+        Object remark = body == null ? null : body.get("remark");
+        merchantFundService.auditWithdrawal(id, approve, remark == null ? null : String.valueOf(remark));
+        return Result.success();
+    }
+
+    /** 发票列表（status 可空：APPLIED/ISSUED/CANCELLED） */
+    @GetMapping("/invoices")
+    public Result<java.util.List<com.fresh.entity.Invoice>> invoices(
+            @RequestParam(required = false) String status) {
+        return Result.success(invoiceService.listAll(status));
+    }
+
+    /** 开票（生成发票号，APPLIED → ISSUED） */
+    @PostMapping("/invoices/{id}/issue")
+    public Result<com.fresh.entity.Invoice> issueInvoice(@PathVariable Long id) {
+        return Result.success(invoiceService.issue(id));
+    }
+
+    /** 红冲（ISSUED → CANCELLED） */
+    @PostMapping("/invoices/{id}/cancel")
+    public Result<Void> cancelInvoice(@PathVariable Long id,
+                                      @RequestBody(required = false) java.util.Map<String, String> body) {
+        invoiceService.cancel(id, body == null ? null : body.get("reason"));
+        return Result.success();
+    }
+}

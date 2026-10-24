@@ -1,0 +1,386 @@
+package com.fresh.controller;
+
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.fresh.common.RequireRole;
+import com.fresh.common.Result;
+import com.fresh.common.UserContext;
+import com.fresh.dto.BusinessOverviewVO;
+import com.fresh.dto.DeliverySettingsForm;
+import com.fresh.dto.DeliverySettingsVO;
+import com.fresh.dto.ImageAuditVO;
+import com.fresh.dto.MerchantProductForm;
+import com.fresh.dto.NotificationVO;
+import com.fresh.dto.OrderVO;
+import com.fresh.dto.PricingSuggestionVO;
+import com.fresh.dto.ProductVO;
+import com.fresh.dto.ReviewAdminVO;
+import com.fresh.dto.SalesForecastVO;
+import com.fresh.dto.SlaAlertVO;
+import com.fresh.dto.SalesTrendVO;
+import com.fresh.dto.SlaOverviewVO;
+import com.fresh.service.DynamicPricingService;
+import com.fresh.service.FulfillmentSlaService;
+import com.fresh.service.ImageAuditService;
+import com.fresh.service.MerchantConsoleService;
+import com.fresh.service.NotificationService;
+import com.fresh.service.SalesForecastService;
+import com.fresh.service.SlaAlertService;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import lombok.Data;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+/**
+ * 商家管理端接口。整个模块需登录且角色为 MERCHANT（由 @RequireRole + RoleInterceptor 统一校验）。
+ */
+@RestController
+@RequestMapping("/api/merchant")
+@RequireRole(value = "MERCHANT", message = "仅商家可访问该模块")
+public class MerchantConsoleController {
+
+    @Autowired
+    private MerchantConsoleService merchantConsoleService;
+
+    @Autowired
+    private SalesForecastService salesForecastService;
+
+    @Autowired
+    private DynamicPricingService dynamicPricingService;
+
+    @Autowired
+    private FulfillmentSlaService fulfillmentSlaService;
+
+    @Autowired
+    private ImageAuditService imageAuditService;
+
+    @Autowired
+    private SlaAlertService slaAlertService;
+
+    @Autowired
+    private NotificationService notificationService;
+
+    /** 本店商品分页 */
+    @GetMapping("/products")
+    public Result<Page<ProductVO>> products(
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String status,
+            @RequestParam(defaultValue = "1") long page,
+            @RequestParam(defaultValue = "10") long size) {
+        return Result.success(merchantConsoleService.pageProducts(UserContext.getUserId(), keyword, status, page, size));
+    }
+
+    /** 新建商品 */
+    @PostMapping("/products")
+    public Result<ProductVO> create(@RequestBody @Valid MerchantProductForm form) {
+        return Result.success(merchantConsoleService.createProduct(UserContext.getUserId(), form));
+    }
+
+    /** 编辑商品 */
+    @PutMapping("/products/{id}")
+    public Result<ProductVO> update(@PathVariable Long id, @RequestBody @Valid MerchantProductForm form) {
+        return Result.success(merchantConsoleService.updateProduct(UserContext.getUserId(), id, form));
+    }
+
+    /** 上架/下架 */
+    @PutMapping("/products/{id}/status")
+    public Result<Void> setStatus(@PathVariable Long id, @RequestParam Integer status) {
+        merchantConsoleService.setStatus(UserContext.getUserId(), id, status);
+        return Result.success();
+    }
+
+    /** 删除商品 */
+    @DeleteMapping("/products/{id}")
+    public Result<Void> delete(@PathVariable Long id) {
+        merchantConsoleService.removeProduct(UserContext.getUserId(), id);
+        return Result.success();
+    }
+
+    /** 本店订单分页 */
+    @GetMapping("/orders")
+    public Result<Page<OrderVO>> orders(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String orderNo,
+            @RequestParam(defaultValue = "1") long page,
+            @RequestParam(defaultValue = "10") long size) {
+        return Result.success(merchantConsoleService.pageOrders(UserContext.getUserId(), status, orderNo, page, size));
+    }
+
+    /** 查询半小时达设置 */
+    @GetMapping("/delivery-settings")
+    public Result<DeliverySettingsVO> deliverySettings() {
+        return Result.success(merchantConsoleService.deliverySettings(UserContext.getUserId()));
+    }
+
+    /** 更新半小时达设置 */
+    @PutMapping("/delivery-settings")
+    public Result<Void> updateDeliverySettings(@RequestBody @Valid DeliverySettingsForm form) {
+        merchantConsoleService.updateDeliverySettings(UserContext.getUserId(), form);
+        return Result.success();
+    }
+
+    /** 本店订单详情 */
+    @GetMapping("/orders/{orderNo}")
+    public Result<OrderVO> orderDetail(@PathVariable String orderNo) {
+        return Result.success(merchantConsoleService.orderDetail(UserContext.getUserId(), orderNo));
+    }
+
+    /**
+     * 审核退款申请。body: { "approve": true, "remark": "同意退款" }
+     * approve=true 同意（原子执行退款）；false 驳回（用户可再次申请）。
+     */
+    @PostMapping("/orders/{orderNo}/refund/audit")
+    public Result<Void> auditRefund(@PathVariable String orderNo, @RequestBody java.util.Map<String, Object> body) {
+        Object approveObj = body == null ? null : body.get("approve");
+        boolean approve = Boolean.TRUE.equals(approveObj)
+                || "true".equals(String.valueOf(approveObj)) || "1".equals(String.valueOf(approveObj));
+        Object remarkObj = body == null ? null : body.get("remark");
+        merchantConsoleService.auditRefund(UserContext.getUserId(), orderNo, approve,
+                remarkObj == null ? null : String.valueOf(remarkObj));
+        return Result.success();
+    }
+
+    /**
+     * 商家主动取消订单（P2-1 缺货关单）。body: { "reason": "缺货，无法履约" }
+     * 待支付：直接取消并回补库存；已支付未发货：取消即原路退款；已发货：拒绝（走退款审核）。
+     */
+    @PostMapping("/orders/{orderNo}/cancel")
+    public Result<Void> cancelOrder(@PathVariable String orderNo,
+                                    @RequestBody(required = false) java.util.Map<String, Object> body) {
+        Object reasonObj = body == null ? null : body.get("reason");
+        merchantConsoleService.cancelOrder(UserContext.getUserId(), orderNo,
+                reasonObj == null ? null : String.valueOf(reasonObj));
+        return Result.success();
+    }
+
+    /**
+     * 拣货称重录入实重（D2 规格透明）。body: { "actualWeight": 540 }
+     * 商家在拣货环节按秤读数录入（克），用于缺重公示与售后自动补差比对。
+     */
+    @PostMapping("/order-items/{orderItemId}/weight")
+    public Result<Void> recordActualWeight(@PathVariable Long orderItemId,
+                                           @RequestBody java.util.Map<String, Object> body) {
+        Object w = body == null ? null : body.get("actualWeight");
+        Integer actualWeight = null;
+        if (w instanceof Number n) {
+            actualWeight = n.intValue();
+        } else if (w != null) {
+            actualWeight = Integer.valueOf(String.valueOf(w));
+        }
+        merchantConsoleService.recordActualWeight(UserContext.getUserId(), orderItemId, actualWeight);
+        return Result.success();
+    }
+
+    /** 经营概览 */
+    @GetMapping("/overview")
+    public Result<BusinessOverviewVO> overview() {
+        return Result.success(merchantConsoleService.overview(UserContext.getUserId()));
+    }
+
+    // ==================== 资金：结算与提现（P3-2） ====================
+
+    @Autowired
+    private com.fresh.service.MerchantFundService merchantFundService;
+
+    @Autowired
+    private com.fresh.mapper.MerchantMapper merchantMapper;
+
+    /** 由登录用户解析自己的店铺 ID */
+    private Long currentMerchantId() {
+        Long userId = UserContext.getUserId();
+        com.fresh.entity.Merchant m = merchantMapper.selectOne(
+                new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<com.fresh.entity.Merchant>()
+                        .eq(com.fresh.entity.Merchant::getUserId, userId).last("limit 1"));
+        if (m == null) {
+            throw new com.fresh.common.BizException("未找到店铺信息，请先完成入驻");
+        }
+        return m.getId();
+    }
+
+    /**
+     * 店铺审核状态（唯一不校验审核结果的商家接口）。
+     * 供商家中心在「待审核 / 已驳回」时展示入驻指引，而非让各页面连环报错。
+     */
+    @GetMapping("/shop/status")
+    public Result<java.util.Map<String, Object>> shopStatus() {
+        Long userId = UserContext.getUserId();
+        com.fresh.entity.Merchant m = merchantMapper.selectOne(
+                new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<com.fresh.entity.Merchant>()
+                        .eq(com.fresh.entity.Merchant::getUserId, userId).last("limit 1"));
+        java.util.Map<String, Object> data = new java.util.LinkedHashMap<>();
+        if (m == null) {
+            data.put("auditStatus", "NONE");
+            data.put("shopName", null);
+            data.put("auditRemark", null);
+            data.put("appliedAt", null);
+        } else {
+            data.put("auditStatus", m.getAuditStatus());
+            data.put("shopName", m.getShopName());
+            data.put("auditRemark", m.getAuditRemark());
+            data.put("appliedAt", m.getCreatedAt());
+        }
+        return Result.success(data);
+    }
+
+    /** 资金账户概览：可提现余额 / 冻结中 / 累计结算 / 累计佣金 / 累计提现 */
+    @GetMapping("/funds")
+    public Result<com.fresh.dto.MerchantFundVO> funds() {
+        return Result.success(merchantFundService.overview(currentMerchantId()));
+    }
+
+    /** 结算流水（订单入账 / 退款冲回） */
+    @GetMapping("/funds/settlements")
+    public Result<List<com.fresh.entity.MerchantSettlement>> settlements(
+            @RequestParam(defaultValue = "50") int limit) {
+        return Result.success(merchantFundService.settlements(currentMerchantId(), limit));
+    }
+
+    /** 我的提现记录 */
+    @GetMapping("/funds/withdrawals")
+    public Result<List<com.fresh.entity.MerchantWithdrawal>> withdrawals() {
+        return Result.success(merchantFundService.withdrawals(currentMerchantId()));
+    }
+
+    /** 申请提现（申请即冻结；body: { "amount": 100.00, "remark": "对公账户 xxx" }） */
+    @PostMapping("/funds/withdraw")
+    public Result<com.fresh.entity.MerchantWithdrawal> withdraw(
+            @RequestBody java.util.Map<String, Object> body) {
+        Object amount = body == null ? null : body.get("amount");
+        if (amount == null) {
+            throw new com.fresh.common.BizException("请填写提现金额");
+        }
+        BigDecimal value;
+        try {
+            value = new BigDecimal(String.valueOf(amount));
+        } catch (NumberFormatException e) {
+            throw new com.fresh.common.BizException("提现金额格式不正确");
+        }
+        Object remark = body.get("remark");
+        return Result.success(merchantFundService.applyWithdrawal(currentMerchantId(), value,
+                remark == null ? null : String.valueOf(remark)));
+    }
+
+    /** 履约 SLA（近 30 天按时率 / 迟到 / 在途超时 / 冷链按时率） */
+    @GetMapping("/fulfillment/sla")
+    public Result<SlaOverviewVO> fulfillmentSla() {
+        return Result.success(fulfillmentSlaService.merchantSla(UserContext.getUserId()));
+    }
+
+    /** 商品图视觉一致性巡检（尺寸 / 比例 / 体积 / 可读性） */
+    @GetMapping("/images/audit")
+    public Result<ImageAuditVO> imageAudit() {
+        return Result.success(imageAuditService.merchantAudit(UserContext.getUserId()));
+    }
+
+    /** 本店 SLA 超时告警列表 */
+    @GetMapping("/sla-alerts")
+    public Result<List<SlaAlertVO>> slaAlerts(@RequestParam(required = false) String status) {
+        return Result.success(slaAlertService.merchantList(UserContext.getUserId(), status));
+    }
+
+    /** 本店待处理 SLA 告警数 */
+    @GetMapping("/sla-alerts/pending-count")
+    public Result<Integer> slaPendingCount() {
+        return Result.success(slaAlertService.merchantPendingCount(UserContext.getUserId()));
+    }
+
+    /** 处理 SLA 告警 */
+    @PutMapping("/sla-alerts/{id}/handle")
+    public Result<Void> handleSlaAlert(@PathVariable Long id) {
+        slaAlertService.handle(id);
+        return Result.success();
+    }
+
+    /** 站内信通知列表（unreadOnly=true 仅未读） */
+    @GetMapping("/notifications")
+    public Result<List<NotificationVO>> notifications(
+            @RequestParam(required = false) Boolean unreadOnly,
+            @RequestParam(defaultValue = "20") int limit) {
+        return Result.success(notificationService.list(UserContext.getUserId(), unreadOnly, limit));
+    }
+
+    /** 未读通知数 */
+    @GetMapping("/notifications/unread-count")
+    public Result<Integer> unreadNotificationCount() {
+        return Result.success(notificationService.unreadCount(UserContext.getUserId()));
+    }
+
+    /** 标记通知已读 */
+    @PutMapping("/notifications/{id}/read")
+    public Result<Void> readNotification(@PathVariable Long id) {
+        notificationService.markRead(id, UserContext.getUserId());
+        return Result.success();
+    }
+
+    /** 销售趋势（最近 days 天） */
+    @GetMapping("/sales-trend")
+    public Result<SalesTrendVO> salesTrend(@RequestParam(defaultValue = "7") int days) {
+        return Result.success(merchantConsoleService.salesTrend(UserContext.getUserId(), days));
+    }
+
+    /** 销量预测（未来 days 天，基于历史销量 + 多模型择优） */
+    @GetMapping("/sales-forecast")
+    public Result<SalesForecastVO> salesForecast(
+            @RequestParam(defaultValue = "7") int days,
+            @RequestParam(defaultValue = "60") int historyDays) {
+        return Result.success(salesForecastService.forecast(UserContext.getUserId(), days, historyDays));
+    }
+
+    /** 智能定价建议（按临期/库存/动销计算建议折扣） */
+    @GetMapping("/pricing/suggestions")
+    public Result<List<PricingSuggestionVO>> pricingSuggestions() {
+        return Result.success(dynamicPricingService.suggestions(UserContext.getUserId()));
+    }
+
+    /** 采纳定价建议：写入/更新动态折扣 */
+    @PostMapping("/pricing/apply")
+    public Result<Void> applyPricing(@RequestParam Long productId, @RequestParam BigDecimal rate) {
+        dynamicPricingService.apply(UserContext.getUserId(), productId, rate);
+        return Result.success();
+    }
+
+    /** 撤销动态折扣 */
+    @PostMapping("/pricing/revert")
+    public Result<Void> revertPricing(@RequestParam Long productId) {
+        dynamicPricingService.revert(UserContext.getUserId(), productId);
+        return Result.success();
+    }
+
+    // ==================== 评价管理（商家回复） ====================
+
+    /** 本店商品的评价分页（可按评分 / 是否已回复筛选） */
+    @GetMapping("/reviews")
+    public Result<Page<ReviewAdminVO>> reviews(
+            @RequestParam(required = false) Integer rating,
+            @RequestParam(required = false) Integer hasReply,
+            @RequestParam(defaultValue = "1") long page,
+            @RequestParam(defaultValue = "10") long size) {
+        return Result.success(merchantConsoleService.pageReviews(
+                UserContext.getUserId(), rating, hasReply, page, size));
+    }
+
+    /** 回复评价（已回复则覆盖更新，仅限本店商品） */
+    @PostMapping("/reviews/{id}/reply")
+    public Result<Void> replyReview(@PathVariable Long id, @RequestBody @Valid ReplyForm form) {
+        merchantConsoleService.replyReview(UserContext.getUserId(), id, form.getContent());
+        return Result.success();
+    }
+
+    /** 回复表单 */
+    @Data
+    public static class ReplyForm {
+        @NotBlank(message = "请填写回复内容")
+        private String content;
+    }
+}

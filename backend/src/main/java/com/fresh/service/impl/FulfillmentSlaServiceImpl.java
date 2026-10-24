@@ -1,0 +1,117 @@
+package com.fresh.service.impl;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.fresh.common.BizException;
+import com.fresh.dto.SlaOverviewVO;
+import com.fresh.entity.Merchant;
+import com.fresh.entity.Order;
+import com.fresh.mapper.MerchantMapper;
+import com.fresh.mapper.OrderMapper;
+import com.fresh.service.FulfillmentSlaService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.List;
+
+/**
+ * 履约 SLA 服务实现。
+ *
+ * <p>统计口径（近 30 天，仅统计有 {@code expectedArrivalTime} 的已发货/已送达/已完成订单）：</p>
+ * <ul>
+ *   <li>已送达：实际送达时间（receiveTime，缺失时用 updatedAt）晚于预计到达时间 → 迟到，否则按时；</li>
+ *   <li>在途：当前时间已晚于预计到达时间 → 在途超时（atRisk）；</li>
+ *   <li>冷链按时率：仅统计 {@code deliveryType=COLD_CHAIN} 的已送达订单。</li>
+ * </ul>
+ */
+@Service
+public class FulfillmentSlaServiceImpl implements FulfillmentSlaService {
+
+    @Autowired
+    private OrderMapper orderMapper;
+    @Autowired
+    private MerchantMapper merchantMapper;
+
+    private static final int WINDOW_DAYS = 30;
+
+    @Override
+    public SlaOverviewVO merchantSla(Long userId) {
+        Merchant merchant = merchantMapper.selectOne(new LambdaQueryWrapper<Merchant>()
+                .eq(Merchant::getUserId, userId).last("limit 1"));
+        if (merchant == null) {
+            throw new BizException("商家不存在");
+        }
+        return compute(merchant.getId());
+    }
+
+    @Override
+    public SlaOverviewVO platformSla() {
+        return compute(null);
+    }
+
+    private SlaOverviewVO compute(Long merchantId) {
+        LocalDateTime now = LocalDateTime.now();
+        LambdaQueryWrapper<Order> wrapper = new LambdaQueryWrapper<Order>()
+                .in(Order::getStatus, "SHIPPED", "DELIVERED", "COMPLETED")
+                .gt(Order::getCreatedAt, now.minusDays(WINDOW_DAYS));
+        if (merchantId != null) {
+            wrapper.eq(Order::getMerchantId, merchantId);
+        }
+        List<Order> orders = orderMapper.selectList(wrapper);
+
+        int total = 0, onTime = 0, late = 0, atRisk = 0;
+        int coldTotal = 0, coldOnTime = 0, coldLate = 0;
+        long delaySum = 0;
+        int delayCnt = 0;
+
+        for (Order o : orders) {
+            LocalDateTime expected = o.getExpectedArrivalTime();
+            if (expected == null) {
+                continue; // 无 ETA 的订单不纳入 SLA
+            }
+            total++;
+            boolean cold = "COLD_CHAIN".equals(o.getDeliveryType());
+            if (cold) {
+                coldTotal++;
+            }
+            LocalDateTime delivered = o.getReceiveTime();
+            if (delivered == null && ("DELIVERED".equals(o.getStatus()) || "COMPLETED".equals(o.getStatus()))) {
+                delivered = o.getUpdatedAt(); // 模拟配送置态时未写 receiveTime，用更新时间兜底
+            }
+            if (delivered != null) {
+                if (delivered.isAfter(expected)) {
+                    late++;
+                    if (cold) coldLate++;
+                    delaySum += Duration.between(expected, delivered).toMinutes();
+                    delayCnt++;
+                } else {
+                    onTime++;
+                    if (cold) coldOnTime++;
+                }
+            } else if (now.isAfter(expected)) {
+                atRisk++;
+            }
+        }
+
+        SlaOverviewVO vo = new SlaOverviewVO();
+        vo.setWindowDays(WINDOW_DAYS);
+        vo.setTotalOrders(total);
+        vo.setOnTimeOrders(onTime);
+        vo.setLateOrders(late);
+        vo.setOnTimeRate(rate(onTime, onTime + late));
+        vo.setAtRiskOrders(atRisk);
+        vo.setColdChainOrders(coldTotal);
+        vo.setColdChainOnTimeRate(rate(coldOnTime, coldOnTime + coldLate));
+        vo.setAvgDelayMinutes(delayCnt > 0 ? Math.round(delaySum * 1.0 / delayCnt) : 0);
+        return vo;
+    }
+
+    /** 百分比，保留 1 位小数；分母为 0 时视为 100%（无样本不扣分）。 */
+    private double rate(int ok, int denominator) {
+        if (denominator <= 0) {
+            return 100.0;
+        }
+        return Math.round(ok * 1000.0 / denominator) / 10.0;
+    }
+}

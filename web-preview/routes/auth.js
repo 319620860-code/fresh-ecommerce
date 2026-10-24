@@ -1,0 +1,295 @@
+'use strict';
+/** /api/auth/** 认证中心：注册 / 登录 / 验证码 / 短信 / 改密绑号 / 注销 */
+const db = require('../lib/store');
+const jwt = require('../lib/jwt');
+const U = require('../lib/util');
+const D = require('../lib/domain');
+const { biz } = require('../lib/core');
+
+const CAPTCHA_CHARS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+const SMS_SCENES = ['LOGIN', 'RESET', 'CHANGE', 'BIND'];
+
+function captchaSvg(code) {
+  const rng = U.mulberry32(code.split('').reduce((s, c) => s + c.charCodeAt(0), 7));
+  const colors = ['#e64545', '#2f7cf6', '#18a058', '#8b5cf6', '#d97706'];
+  let texts = '';
+  code.split('').forEach((ch, i) => {
+    const x = 18 + i * 26 + rng() * 6;
+    const y = 26 + rng() * 6;
+    const rot = -18 + rng() * 36;
+    texts += `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-family="Consolas,Monaco,monospace" font-size="26" font-weight="bold" fill="${colors[i % colors.length]}" transform="rotate(${rot.toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)})">${ch}</text>`;
+  });
+  let lines = '';
+  for (let i = 0; i < 4; i++) {
+    lines += `<line x1="${(rng() * 120).toFixed(1)}" y1="${(rng() * 40).toFixed(1)}" x2="${(rng() * 120).toFixed(1)}" y2="${(rng() * 40).toFixed(1)}" stroke="${colors[(i + 2) % colors.length]}" stroke-width="1" opacity="0.5"/>`;
+  }
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40" viewBox="0 0 120 40"><rect width="120" height="40" fill="#f6f7f9"/>${lines}${texts}</svg>`;
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+}
+
+function issueToken(u) {
+  return jwt.sign({ username: u.username, userId: u.id, role: u.role });
+}
+
+/** 签发令牌并种下 HttpOnly 登录 Cookie（发布网关会剥离 Authorization 头，Cookie 兜底） */
+function replyWithToken(ctx, u, extra) {
+  const token = issueToken(u);
+  ctx.setAuthCookie(token);
+  ctx.ok(Object.assign({ token, user: D.userVO(u) }, extra || {}));
+}
+
+function consumeSmsCode(phone, scene, code) {
+  const idx = db.state.smsCodes.findIndex((r) => r.phone === phone && r.scene === scene);
+  const rec = db.state.smsCodes[idx];
+  if (!rec || rec.expireAt < Date.now()) throw biz('验证码错误或已过期');
+  if (rec.code !== String(code || '')) {
+    rec.wrong += 1;
+    if (rec.wrong >= 5) db.state.smsCodes.splice(idx, 1);
+    db.save();
+    throw biz('验证码错误或已过期');
+  }
+  db.state.smsCodes.splice(idx, 1);
+  db.save();
+  return rec;
+}
+
+function validPhone(phone) {
+  return /^1[3-9]\d{9}$/.test(String(phone || ''));
+}
+
+module.exports = function register(app) {
+  /* 注册 */
+  app.post('/api/auth/register', (ctx) => {
+    const { username, password, nickname, phone, role, shopName } = ctx.body;
+    if (!username || !/^[a-zA-Z0-9_\u4e00-\u9fa5]{4,20}$/.test(username)) throw biz('用户名须为 4-20 位字母、数字、下划线或中文');
+    if (!password || password.length < 6 || password.length > 20) throw biz('密码长度须为 6-20 位');
+    if (phone && !validPhone(phone)) throw biz('手机号格式不正确');
+    if (db.state.users.some((u) => u.username === username)) throw biz('用户名已存在');
+    const r = role === 'MERCHANT' ? 'MERCHANT' : 'USER';
+    const id = db.nextId('users');
+    const user = {
+      id, username, password, nickname: nickname || username, phone: phone || null,
+      email: `${username}@fresh.local`, avatar: null, role: r, status: 1,
+      points: 0, growth: 0, memberLevelId: 1, createdAt: Date.now(), revokedAt: null
+    };
+    db.state.users.push(user);
+    if (r === 'MERCHANT') {
+      db.state.merchants.push({
+        id: db.nextId('merchants'), userId: id, shopName: shopName || `${user.nickname}的店铺`, logo: '🏪',
+        description: '', contactName: user.nickname, contactPhone: phone || null, address: '',
+        coldChainCertified: 0, auditStatus: 'PENDING', auditRemark: null,
+        latitude: null, longitude: null, deliveryRadiusKm: 10, halfHourEnabled: 0,
+        businessStart: '09:00', businessEnd: '20:00', commissionRate: 0.05,
+        createdAt: Date.now(), updatedAt: Date.now()
+      });
+    }
+    db.save();
+    ctx.ok(id);
+  });
+
+  /* 密码登录 */
+  app.post('/api/auth/login', (ctx) => {
+    const { username, password } = ctx.body;
+    let u = db.state.users.find((x) => x.username === username);
+    // 手机号 + 密码登录：验证码登录自动注册的账号用户名为 sms_手机号，
+    // 用户无须记忆系统用户名，直接用手机号即可登录
+    if (!u && /^1[3-9]\d{9}$/.test(username || '')) {
+      u = db.state.users.find((x) => x.phone === username);
+    }
+    if (!u || u.password !== password) throw biz('用户名或密码错误');
+    if (u.status === 0) throw biz('账号已被禁用，请联系平台');
+    if (u.status === 2) throw biz('该账号已注销，请使用其他账号');
+    replyWithToken(ctx, u);
+  });
+
+  /* 当前用户 */
+  app.get('/api/auth/profile', (ctx) => {
+    ctx.ok(D.userVO(ctx.requireUser()));
+  });
+
+  /* 登出（吊销全部在飞令牌） */
+  app.post('/api/auth/logout', (ctx) => {
+    const u = ctx.requireUser();
+    u.revokedAt = Date.now();
+    db.save();
+    ctx.clearAuthCookie();
+    ctx.ok(null);
+  });
+
+  /* 图形验证码 */
+  app.get('/api/auth/captcha', (ctx) => {
+    let code = '';
+    for (let i = 0; i < 4; i++) code += CAPTCHA_CHARS[Math.floor(Math.random() * CAPTCHA_CHARS.length)];
+    const key = U.randHex(16);
+    db.state.captchas.push({ key, code, expireAt: Date.now() + 3 * 60e3 });
+    ctx.ok({ key, image: captchaSvg(code) });
+  });
+
+  /* 发送短信验证码（演示模式直接回显） */
+  app.post('/api/auth/sms/send', (ctx) => {
+    const { phone, scene, userId } = ctx.body;
+    if (!SMS_SCENES.includes(scene)) throw biz('不支持的验证码场景');
+    let target = phone;
+    if (scene === 'RESET' && userId) {
+      const u = db.state.users.find((x) => x.id === Number(userId));
+      if (!u) throw biz('账号不存在');
+      target = u.phone;
+    }
+    // CHANGE 场景（登录态修改密码）兜底：userVO 返回的是脱敏手机号（183****9164），前端回传必然
+    // 挂格式校验。验证码必须发往当前账号绑定手机号，直接以登录态解析，同时杜绝发往任意手机号
+    if (!validPhone(target) && scene === 'CHANGE' && ctx.user) target = ctx.user.phone;
+    if (!validPhone(target)) throw biz('手机号格式不正确');
+    // RESET 场景在发码时即校验已注册，避免用户走完验证码流程后才在提交步报「未注册」
+    if (scene === 'RESET' && !db.state.users.some((x) => x.phone === target && x.status === 1)) {
+      throw biz('该手机号未注册');
+    }
+    const code = U.randDigits(6);
+    db.state.smsCodes = db.state.smsCodes.filter((r) => !(r.phone === target && r.scene === scene));
+    db.state.smsCodes.push({ phone: target, scene, code, wrong: 0, expireAt: Date.now() + 5 * 60e3 });
+    db.save();
+    ctx.ok({ mock: true, expireSeconds: 300, phone: U.maskPhone(target), code });
+  });
+
+  /* 验证码登录 */
+  app.post('/api/auth/sms/login', (ctx) => {
+    const { phone, code } = ctx.body;
+    if (!validPhone(phone)) throw biz('手机号格式不正确');
+    const users = db.state.users.filter((u) => u.phone === phone && u.status === 1);
+    if (!users.length) {
+      // 未注册手机号：自动注册
+      consumeSmsCode(phone, 'LOGIN', code);
+      const id = db.nextId('users');
+      const username = `sms_${phone}`;
+      const user = {
+        id, username, password: U.randDigits(10), nickname: `用户${phone.slice(-4)}`, phone,
+        email: `${username}@fresh.local`, avatar: null, role: 'USER', status: 1,
+        points: 0, growth: 0, memberLevelId: 1, createdAt: Date.now(), revokedAt: null
+      };
+      db.state.users.push(user);
+      db.save();
+      replyWithToken(ctx, user, { registered: true, generatedUsername: username });
+      return;
+    }
+    if (users.length > 1) {
+      // 多账号同号：不消费验证码，转 confirm
+      const rec = db.state.smsCodes.find((r) => r.phone === phone && r.scene === 'LOGIN');
+      if (!rec || rec.expireAt < Date.now() || rec.code !== String(code || '')) throw biz('验证码错误或已过期');
+      ctx.ok({
+        needSelect: true,
+        candidates: users.map((u) => ({ id: u.id, username: u.username, nickname: u.nickname, role: u.role }))
+      });
+      return;
+    }
+    consumeSmsCode(phone, 'LOGIN', code);
+    replyWithToken(ctx, users[0]);
+  });
+
+  /* 多账号确认登录 */
+  app.post('/api/auth/sms/login/confirm', (ctx) => {
+    const { phone, code, userId } = ctx.body;
+    consumeSmsCode(phone, 'LOGIN', code);
+    const u = db.state.users.find((x) => x.id === Number(userId));
+    if (!u || u.phone !== phone) throw biz('账号与手机号不匹配');
+    replyWithToken(ctx, u);
+  });
+
+  /* 验证码找回密码 */
+  app.post('/api/auth/sms/reset', (ctx) => {
+    const { phone, code, newPassword } = ctx.body;
+    if (!newPassword || newPassword.length < 6 || newPassword.length > 20) throw biz('新密码长度须为 6-20 位');
+    const users = db.state.users.filter((u) => u.phone === phone && u.status === 1);
+    if (!users.length) throw biz('该手机号未注册');
+    if (users.length > 1) {
+      const rec = db.state.smsCodes.find((r) => r.phone === phone && r.scene === 'RESET');
+      if (!rec || rec.expireAt < Date.now() || rec.code !== String(code || '')) throw biz('验证码错误或已过期');
+      ctx.ok({ needSelect: true, candidates: users.map((u) => ({ id: u.id, username: u.username, nickname: u.nickname, role: u.role })) });
+      return;
+    }
+    consumeSmsCode(phone, 'RESET', code);
+    users[0].password = newPassword;
+    users[0].revokedAt = Date.now();
+    db.save();
+    ctx.ok({ reset: true });
+  });
+
+  app.post('/api/auth/sms/reset/confirm', (ctx) => {
+    const { phone, code, userId, newPassword } = ctx.body;
+    if (!newPassword || newPassword.length < 6 || newPassword.length > 20) throw biz('新密码长度须为 6-20 位');
+    consumeSmsCode(phone, 'RESET', code);
+    let u;
+    if (userId) {
+      u = db.state.users.find((x) => x.id === Number(userId));
+      if (!u || u.phone !== phone) throw biz('账号与手机号不匹配');
+    } else {
+      const list = db.state.users.filter((x) => x.phone === phone && x.status === 1);
+      if (list.length !== 1) throw biz('账号与手机号不匹配');
+      u = list[0];
+    }
+    u.password = newPassword;
+    u.revokedAt = Date.now();
+    db.save();
+    ctx.ok({ reset: true });
+  });
+
+  /* 修改密码（需登录） */
+  app.post('/api/auth/sms/change', (ctx) => {
+    const u = ctx.requireUser();
+    const { code, newPassword } = ctx.body;
+    if (!newPassword || newPassword.length < 6 || newPassword.length > 20) throw biz('新密码长度须为 6-20 位');
+    if (!u.phone) throw biz('当前账号未绑定手机号');
+    consumeSmsCode(u.phone, 'CHANGE', code);
+    if (u.password === newPassword) throw biz('新密码不能与旧密码相同');
+    u.password = newPassword;
+    u.revokedAt = Date.now();
+    db.save();
+    ctx.ok({ changed: true });
+  });
+
+  /* 绑定 / 换绑手机号 */
+  app.post('/api/auth/phone/bind', (ctx) => {
+    const u = ctx.requireUser();
+    const { phone, code } = ctx.body;
+    if (!validPhone(phone)) throw biz('手机号格式不正确');
+    if (phone === u.phone) throw biz('新手机号不能与当前绑定手机号相同');
+    if (db.state.users.some((x) => x.phone === phone && x.id !== u.id && x.status === 1)) throw biz('该手机号已被其他账号绑定');
+    consumeSmsCode(phone, 'BIND', code);
+    const oldPhone = u.phone;
+    u.phone = phone;
+    // 自动生成的用户名跟随新手机号，避免「登录用户名」显示过期号码并误导登录凭证
+    if (u.username === 'sms_' + oldPhone && !db.state.users.some((x) => x.username === 'sms_' + phone && x.id !== u.id)) {
+      u.username = 'sms_' + phone;
+    }
+    db.save();
+    ctx.ok({ bound: true, phone: U.maskPhone(phone) });
+  });
+
+  /* 注销账号 */
+  app.post('/api/auth/deactivate', (ctx) => {
+    const u = ctx.requireUser();
+    const { password } = ctx.body;
+    // 凭证二选一：登录密码，或「登录密码」卡片发出的 CHANGE 短信验证码——
+    // 验证码注册账号的初始密码是随机的，若只认密码则此类账号永远无法注销（死胡同）
+    const byPwd = !!password && u.password === password;
+    let bySms = false;
+    if (!byPwd && password && u.phone) {
+      try { consumeSmsCode(u.phone, 'CHANGE', password); bySms = true; } catch (e) { bySms = false; }
+    }
+    if (!byPwd && !bySms) throw biz('密码或短信验证码不正确，无法注销账号');
+    const active = db.state.orders.some((o) => o.userId === u.id && ['CREATED', 'PAID', 'SHIPPED', 'DELIVERED'].includes(o.status));
+    if (active) throw biz('有进行中的订单，暂无法注销账号');
+    u.status = 2;
+    u.phone = null;
+    u.email = null;
+    u.avatar = null;
+    u.username = `del_${u.id}_${U.randCode(6)}`;
+    u.nickname = '已注销用户';
+    u.points = 0;
+    u.growth = 0;
+    u.memberLevelId = 1;
+    u.revokedAt = Date.now();
+    const m = db.state.merchants.find((x) => x.userId === u.id);
+    if (m) m.auditStatus = 'DISABLED';
+    db.save();
+    ctx.ok(null);
+  });
+};

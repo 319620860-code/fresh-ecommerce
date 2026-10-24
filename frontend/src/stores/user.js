@@ -1,0 +1,75 @@
+import { defineStore } from 'pinia'
+import { login as loginApi, register as registerApi, profile as profileApi, logout as logoutApi } from '@/api/auth'
+
+const TOKEN_KEY = 'fresh_token'
+const USER_KEY = 'fresh_user'
+
+/**
+ * 用户登录态：token 与用户信息持久化到 localStorage，
+ * 刷新页面不丢登录状态。
+ */
+export const useUserStore = defineStore('user', {
+  state: () => ({
+    token: localStorage.getItem(TOKEN_KEY) || '',
+    userInfo: JSON.parse(localStorage.getItem(USER_KEY) || 'null')
+  }),
+
+  getters: {
+    isLoggedIn: (state) => !!state.token,
+    role: (state) => state.userInfo?.role || ''
+  },
+
+  actions: {
+    async login(form) {
+      const res = await loginApi(form)
+      this.setAuth(res.data.token, res.data.user)
+      return res
+    },
+
+    async register(form) {
+      return await registerApi(form)
+    },
+
+    async loadProfile() {
+      const res = await profileApi()
+      this.setAuth(this.token, res.data)
+      return res
+    },
+
+    setAuth(token, user) {
+      this.token = token
+      this.userInfo = user
+      localStorage.setItem(TOKEN_KEY, token)
+      localStorage.setItem(USER_KEY, JSON.stringify(user))
+    },
+
+    async logout() {
+      // 主动登出：带当前令牌通知服务端吊销（加入黑名单），再清本地。
+      // 防重入：401 拦截器等场景重复触发时直接走本地清理，
+      // 避免「请求 → 401 → 再请求 → 401」的循环。
+      if (this._loggingOut) {
+        this.clearLocal()
+        return
+      }
+      this._loggingOut = true
+      try {
+        if (this.token) {
+          await logoutApi()
+        }
+      } catch (e) {
+        // 忽略：服务端不可达或令牌已失效，本地照常清理
+      } finally {
+        this._loggingOut = false
+        this.clearLocal()
+      }
+    },
+
+    /** 仅清理本地登录态（不调用服务端）：供 401 拦截器、改密后等「服务端已吊销」场景使用 */
+    clearLocal() {
+      this.token = ''
+      this.userInfo = null
+      localStorage.removeItem(TOKEN_KEY)
+      localStorage.removeItem(USER_KEY)
+    }
+  }
+})

@@ -1,0 +1,822 @@
+[
+ {
+  "role": "user",
+  "route": "/home",
+  "name": "首页",
+  "fault": "F1-500",
+  "faultDesc": "接口 500",
+  "grade": "OK",
+  "notes": [
+   "有错误提示: Internal Server Error|Internal Server Error|Internal Server Error|Internal Server Error|Internal Server Error"
+  ],
+  "txtLen": 802,
+  "visibleEls": 274,
+  "spinner": 0,
+  "msg": [
+   "Internal Server Error",
+   "Internal Server Error",
+   "Internal Server Error",
+   "Internal Server Error",
+   "Internal Server Error"
+  ],
+  "empty": 0,
+  "jsErrors": []
+ },
+ {
+  "role": "user",
+  "route": "/home",
+  "name": "首页",
+  "fault": "F2-biz",
+  "faultDesc": "业务错误 code=500",
+  "grade": "OK",
+  "notes": [
+   "有错误提示: 库存不足|库存不足|库存不足|库存不足|库存不足"
+  ],
+  "txtLen": 717,
+  "visibleEls": 274,
+  "spinner": 0,
+  "msg": [
+   "库存不足",
+   "库存不足",
+   "库存不足",
+   "库存不足",
+   "库存不足"
+  ],
+  "empty": 0,
+  "jsErrors": []
+ },
+ {
+  "role": "user",
+  "route": "/home",
+  "name": "首页",
+  "fault": "F3-empty",
+  "faultDesc": "空 data",
+  "grade": "OK",
+  "notes": [
+   "有内容无提示"
+  ],
+  "txtLen": 687,
+  "visibleEls": 249,
+  "spinner": 0,
+  "msg": [],
+  "empty": 0,
+  "jsErrors": []
+ },
+ {
+  "role": "user",
+  "route": "/home",
+  "name": "首页",
+  "fault": "F4-timeout",
+  "faultDesc": "网络超时",
+  "grade": "OK",
+  "notes": [
+   "有错误提示: 网络异常，请稍后重试|网络异常，请稍后重试|网络异常，请稍后重试|网络异常，请稍后重试|网络异常，请稍后重试"
+  ],
+  "txtLen": 747,
+  "visibleEls": 274,
+  "spinner": 0,
+  "msg": [
+   "网络异常，请稍后重试",
+   "网络异常，请稍后重试",
+   "网络异常，请稍后重试",
+   "网络异常，请稍后重试",
+   "网络异常，请稍后重试"
+  ],
+  "empty": 0,
+  "jsErrors": []
+ },
+ {
+  "role": "user",
+  "route": "/home",
+  "name": "首页",
+  "fault": "F5-offline",
+  "faultDesc": "请求中断",
+  "grade": "OK",
+  "notes": [
+   "有错误提示: 网络异常，请稍后重试|网络异常，请稍后重试|网络异常，请稍后重试|网络异常，请稍后重试|网络异常，请稍后重试"
+  ],
+  "txtLen": 747,
+  "visibleEls": 274,
+  "spinner": 0,
+  "msg": [
+   "网络异常，请稍后重试",
+   "网络异常，请稍后重试",
+   "网络异常，请稍后重试",
+   "网络异常，请稍后重试",
+   "网络异常，请稍后重试"
+  ],
+  "empty": 0,
+  "jsErrors": []
+ },
+ {
+  "role": "user",
+  "route": "/products",
+  "name": "商品列表",
+  "fault": "F1-500",
+  "faultDesc": "接口 500",
+  "grade": "OK",
+  "notes": [
+   "有错误提示: Internal Server Error|Internal Server Error|Internal Server Error"
+  ],
+  "txtLen": 388,
+  "visibleEls": 210,
+  "spinner": 0,
+  "msg": [
+   "Internal Server Error",
+   "Internal Server Error",
+   "Internal Server Error"
+  ],
+  "empty": 1,
+  "jsErrors": []
+ },
+ {
+  "role": "user",
+  "route": "/products",
+  "name": "商品列表",
+  "fault": "F2-biz",
+  "faultDesc": "业务错误 code=500",
+  "grade": "OK",
+  "notes": [
+   "有错误提示: 库存不足|库存不足|库存不足"
+  ],
+  "txtLen": 337,
+  "visibleEls": 210,
+  "spinner": 0,
+  "msg": [
+   "库存不足",
+   "库存不足",
+   "库存不足"
+  ],
+  "empty": 1,
+  "jsErrors": []
+ },
+ {
+  "role": "user",
+  "route": "/products",
+  "name": "商品列表",
+  "fault": "F3-empty",
+  "faultDesc": "空 data",
+  "grade": "OK",
+  "notes": [
+   "降级为空态"
+  ],
+  "txtLen": 319,
+  "visibleEls": 195,
+  "spinner": 0,
+  "msg": [],
+  "empty": 1,
+  "jsErrors": []
+ },
+ {
+  "role": "user",
+  "route": "/products",
+  "name": "商品列表",
+  "fault": "F4-timeout",
+  "faultDesc": "网络超时",
+  "grade": "OK",
+  "notes": [
+   "有错误提示: 网络异常，请稍后重试|网络异常，请稍后重试|网络异常，请稍后重试"
+  ],
+  "txtLen": 355,
+  "visibleEls": 210,
+  "spinner": 0,
+  "msg": [
+   "网络异常，请稍后重试",
+   "网络异常，请稍后重试",
+   "网络异常，请稍后重试"
+  ],
+  "empty": 1,
+  "jsErrors": []
+ },
+ {
+  "role": "user",
+  "route": "/products",
+  "name": "商品列表",
+  "fault": "F5-offline",
+  "faultDesc": "请求中断",
+  "grade": "OK",
+  "notes": [
+   "有错误提示: 网络异常，请稍后重试|网络异常，请稍后重试|网络异常，请稍后重试"
+  ],
+  "txtLen": 355,
+  "visibleEls": 210,
+  "spinner": 0,
+  "msg": [
+   "网络异常，请稍后重试",
+   "网络异常，请稍后重试",
+   "网络异常，请稍后重试"
+  ],
+  "empty": 1,
+  "jsErrors": []
+ },
+ {
+  "role": "user",
+  "route": "/product/1",
+  "name": "商品详情",
+  "fault": "F1-500",
+  "faultDesc": "接口 500",
+  "grade": "OK",
+  "notes": [
+   "有错误提示: Internal Server Error|Internal Server Error|Internal Server Error"
+  ],
+  "txtLen": 326,
+  "visibleEls": 143,
+  "spinner": 0,
+  "msg": [
+   "Internal Server Error",
+   "Internal Server Error",
+   "Internal Server Error"
+  ],
+  "empty": 1,
+  "jsErrors": []
+ },
+ {
+  "role": "user",
+  "route": "/product/1",
+  "name": "商品详情",
+  "fault": "F2-biz",
+  "faultDesc": "业务错误 code=500",
+  "grade": "OK",
+  "notes": [
+   "有错误提示: 库存不足|库存不足|库存不足"
+  ],
+  "txtLen": 275,
+  "visibleEls": 143,
+  "spinner": 0,
+  "msg": [
+   "库存不足",
+   "库存不足",
+   "库存不足"
+  ],
+  "empty": 1,
+  "jsErrors": []
+ },
+ {
+  "role": "user",
+  "route": "/product/1",
+  "name": "商品详情",
+  "fault": "F3-empty",
+  "faultDesc": "空 data",
+  "grade": "OK",
+  "notes": [
+   "降级为空态"
+  ],
+  "txtLen": 257,
+  "visibleEls": 128,
+  "spinner": 0,
+  "msg": [],
+  "empty": 1,
+  "jsErrors": []
+ },
+ {
+  "role": "user",
+  "route": "/product/1",
+  "name": "商品详情",
+  "fault": "F4-timeout",
+  "faultDesc": "网络超时",
+  "grade": "OK",
+  "notes": [
+   "有错误提示: 网络异常，请稍后重试|网络异常，请稍后重试|网络异常，请稍后重试"
+  ],
+  "txtLen": 293,
+  "visibleEls": 143,
+  "spinner": 0,
+  "msg": [
+   "网络异常，请稍后重试",
+   "网络异常，请稍后重试",
+   "网络异常，请稍后重试"
+  ],
+  "empty": 1,
+  "jsErrors": []
+ },
+ {
+  "role": "user",
+  "route": "/product/1",
+  "name": "商品详情",
+  "fault": "F5-offline",
+  "faultDesc": "请求中断",
+  "grade": "OK",
+  "notes": [
+   "有错误提示: 网络异常，请稍后重试|网络异常，请稍后重试|网络异常，请稍后重试"
+  ],
+  "txtLen": 293,
+  "visibleEls": 143,
+  "spinner": 0,
+  "msg": [
+   "网络异常，请稍后重试",
+   "网络异常，请稍后重试",
+   "网络异常，请稍后重试"
+  ],
+  "empty": 1,
+  "jsErrors": []
+ },
+ {
+  "role": "user",
+  "route": "/cart",
+  "name": "购物车",
+  "fault": "F1-500",
+  "faultDesc": "接口 500",
+  "grade": "OK",
+  "notes": [
+   "有错误提示: Internal Server Error|Internal Server Error|Internal Server Error"
+  ],
+  "txtLen": 378,
+  "visibleEls": 199,
+  "spinner": 0,
+  "msg": [
+   "Internal Server Error",
+   "Internal Server Error",
+   "Internal Server Error"
+  ],
+  "empty": 1,
+  "jsErrors": []
+ },
+ {
+  "role": "user",
+  "route": "/cart",
+  "name": "购物车",
+  "fault": "F2-biz",
+  "faultDesc": "业务错误 code=500",
+  "grade": "OK",
+  "notes": [
+   "有错误提示: 库存不足|库存不足|库存不足"
+  ],
+  "txtLen": 327,
+  "visibleEls": 199,
+  "spinner": 0,
+  "msg": [
+   "库存不足",
+   "库存不足",
+   "库存不足"
+  ],
+  "empty": 1,
+  "jsErrors": []
+ },
+ {
+  "role": "user",
+  "route": "/cart",
+  "name": "购物车",
+  "fault": "F3-empty",
+  "faultDesc": "空 data",
+  "grade": "OK",
+  "notes": [
+   "降级为空态"
+  ],
+  "txtLen": 309,
+  "visibleEls": 184,
+  "spinner": 0,
+  "msg": [],
+  "empty": 1,
+  "jsErrors": []
+ },
+ {
+  "role": "user",
+  "route": "/cart",
+  "name": "购物车",
+  "fault": "F4-timeout",
+  "faultDesc": "网络超时",
+  "grade": "OK",
+  "notes": [
+   "有错误提示: 网络异常，请稍后重试|网络异常，请稍后重试|网络异常，请稍后重试"
+  ],
+  "txtLen": 345,
+  "visibleEls": 199,
+  "spinner": 0,
+  "msg": [
+   "网络异常，请稍后重试",
+   "网络异常，请稍后重试",
+   "网络异常，请稍后重试"
+  ],
+  "empty": 1,
+  "jsErrors": []
+ },
+ {
+  "role": "user",
+  "route": "/cart",
+  "name": "购物车",
+  "fault": "F5-offline",
+  "faultDesc": "请求中断",
+  "grade": "OK",
+  "notes": [
+   "有错误提示: 网络异常，请稍后重试|网络异常，请稍后重试|网络异常，请稍后重试"
+  ],
+  "txtLen": 345,
+  "visibleEls": 199,
+  "spinner": 0,
+  "msg": [
+   "网络异常，请稍后重试",
+   "网络异常，请稍后重试",
+   "网络异常，请稍后重试"
+  ],
+  "empty": 1,
+  "jsErrors": []
+ },
+ {
+  "role": "user",
+  "route": "/orders",
+  "name": "订单列表",
+  "fault": "F1-500",
+  "faultDesc": "接口 500",
+  "grade": "OK",
+  "notes": [
+   "有错误提示: Internal Server Error|Internal Server Error|Internal Server Error"
+  ],
+  "txtLen": 367,
+  "visibleEls": 172,
+  "spinner": 0,
+  "msg": [
+   "Internal Server Error",
+   "Internal Server Error",
+   "Internal Server Error"
+  ],
+  "empty": 1,
+  "jsErrors": []
+ },
+ {
+  "role": "user",
+  "route": "/orders",
+  "name": "订单列表",
+  "fault": "F2-biz",
+  "faultDesc": "业务错误 code=500",
+  "grade": "OK",
+  "notes": [
+   "有错误提示: 库存不足|库存不足|库存不足"
+  ],
+  "txtLen": 316,
+  "visibleEls": 172,
+  "spinner": 0,
+  "msg": [
+   "库存不足",
+   "库存不足",
+   "库存不足"
+  ],
+  "empty": 1,
+  "jsErrors": []
+ },
+ {
+  "role": "user",
+  "route": "/orders",
+  "name": "订单列表",
+  "fault": "F3-empty",
+  "faultDesc": "空 data",
+  "grade": "OK",
+  "notes": [
+   "降级为空态"
+  ],
+  "txtLen": 298,
+  "visibleEls": 157,
+  "spinner": 0,
+  "msg": [],
+  "empty": 1,
+  "jsErrors": []
+ },
+ {
+  "role": "user",
+  "route": "/orders",
+  "name": "订单列表",
+  "fault": "F4-timeout",
+  "faultDesc": "网络超时",
+  "grade": "OK",
+  "notes": [
+   "有错误提示: 网络异常，请稍后重试|网络异常，请稍后重试|网络异常，请稍后重试"
+  ],
+  "txtLen": 334,
+  "visibleEls": 172,
+  "spinner": 0,
+  "msg": [
+   "网络异常，请稍后重试",
+   "网络异常，请稍后重试",
+   "网络异常，请稍后重试"
+  ],
+  "empty": 1,
+  "jsErrors": []
+ },
+ {
+  "role": "user",
+  "route": "/orders",
+  "name": "订单列表",
+  "fault": "F5-offline",
+  "faultDesc": "请求中断",
+  "grade": "OK",
+  "notes": [
+   "有错误提示: 网络异常，请稍后重试|网络异常，请稍后重试|网络异常，请稍后重试"
+  ],
+  "txtLen": 334,
+  "visibleEls": 172,
+  "spinner": 0,
+  "msg": [
+   "网络异常，请稍后重试",
+   "网络异常，请稍后重试",
+   "网络异常，请稍后重试"
+  ],
+  "empty": 1,
+  "jsErrors": []
+ },
+ {
+  "role": "user",
+  "route": "/profile",
+  "name": "个人中心",
+  "fault": "F1-500",
+  "faultDesc": "接口 500",
+  "grade": "OK",
+  "notes": [
+   "有错误提示: Internal Server Error|Internal Server Error|Internal Server Error|Internal Server Error|Internal Server Error|Internal Server Error"
+  ],
+  "txtLen": 722,
+  "visibleEls": 265,
+  "spinner": 0,
+  "msg": [
+   "Internal Server Error",
+   "Internal Server Error",
+   "Internal Server Error",
+   "Internal Server Error",
+   "Internal Server Error",
+   "Internal Server Error"
+  ],
+  "empty": 1,
+  "jsErrors": []
+ },
+ {
+  "role": "user",
+  "route": "/profile",
+  "name": "个人中心",
+  "fault": "F2-biz",
+  "faultDesc": "业务错误 code=500",
+  "grade": "OK",
+  "notes": [
+   "有错误提示: 库存不足|库存不足|库存不足|库存不足|库存不足|库存不足"
+  ],
+  "txtLen": 620,
+  "visibleEls": 265,
+  "spinner": 0,
+  "msg": [
+   "库存不足",
+   "库存不足",
+   "库存不足",
+   "库存不足",
+   "库存不足",
+   "库存不足"
+  ],
+  "empty": 1,
+  "jsErrors": []
+ },
+ {
+  "role": "user",
+  "route": "/profile",
+  "name": "个人中心",
+  "fault": "F3-empty",
+  "faultDesc": "空 data",
+  "grade": "OK",
+  "notes": [
+   "降级为空态"
+  ],
+  "txtLen": 584,
+  "visibleEls": 235,
+  "spinner": 0,
+  "msg": [],
+  "empty": 1,
+  "jsErrors": []
+ },
+ {
+  "role": "user",
+  "route": "/profile",
+  "name": "个人中心",
+  "fault": "F4-timeout",
+  "faultDesc": "网络超时",
+  "grade": "OK",
+  "notes": [
+   "有错误提示: 网络异常，请稍后重试|网络异常，请稍后重试|网络异常，请稍后重试|网络异常，请稍后重试|网络异常，请稍后重试|网络异常，请稍后重试"
+  ],
+  "txtLen": 656,
+  "visibleEls": 265,
+  "spinner": 0,
+  "msg": [
+   "网络异常，请稍后重试",
+   "网络异常，请稍后重试",
+   "网络异常，请稍后重试",
+   "网络异常，请稍后重试",
+   "网络异常，请稍后重试",
+   "网络异常，请稍后重试"
+  ],
+  "empty": 1,
+  "jsErrors": []
+ },
+ {
+  "role": "user",
+  "route": "/profile",
+  "name": "个人中心",
+  "fault": "F5-offline",
+  "faultDesc": "请求中断",
+  "grade": "OK",
+  "notes": [
+   "有错误提示: 网络异常，请稍后重试|网络异常，请稍后重试|网络异常，请稍后重试|网络异常，请稍后重试|网络异常，请稍后重试|网络异常，请稍后重试"
+  ],
+  "txtLen": 656,
+  "visibleEls": 265,
+  "spinner": 0,
+  "msg": [
+   "网络异常，请稍后重试",
+   "网络异常，请稍后重试",
+   "网络异常，请稍后重试",
+   "网络异常，请稍后重试",
+   "网络异常，请稍后重试",
+   "网络异常，请稍后重试"
+  ],
+  "empty": 1,
+  "jsErrors": []
+ },
+ {
+  "role": "shop",
+  "route": "/merchant/orders",
+  "name": "商家订单",
+  "fault": "F1-500",
+  "faultDesc": "接口 500",
+  "grade": "OK",
+  "notes": [
+   "有错误提示: Internal Server Error|Internal Server Error"
+  ],
+  "txtLen": 135,
+  "visibleEls": 85,
+  "spinner": 0,
+  "msg": [
+   "Internal Server Error",
+   "Internal Server Error"
+  ],
+  "empty": 0,
+  "jsErrors": []
+ },
+ {
+  "role": "shop",
+  "route": "/merchant/orders",
+  "name": "商家订单",
+  "fault": "F2-biz",
+  "faultDesc": "业务错误 code=500",
+  "grade": "OK",
+  "notes": [
+   "有错误提示: 库存不足|库存不足"
+  ],
+  "txtLen": 101,
+  "visibleEls": 85,
+  "spinner": 0,
+  "msg": [
+   "库存不足",
+   "库存不足"
+  ],
+  "empty": 0,
+  "jsErrors": []
+ },
+ {
+  "role": "shop",
+  "route": "/merchant/orders",
+  "name": "商家订单",
+  "fault": "F3-empty",
+  "faultDesc": "空 data",
+  "grade": "OK",
+  "notes": [
+   "有内容无提示"
+  ],
+  "txtLen": 105,
+  "visibleEls": 159,
+  "spinner": 0,
+  "msg": [],
+  "empty": 0,
+  "jsErrors": []
+ },
+ {
+  "role": "shop",
+  "route": "/merchant/orders",
+  "name": "商家订单",
+  "fault": "F4-timeout",
+  "faultDesc": "网络超时",
+  "grade": "OK",
+  "notes": [
+   "有错误提示: 网络异常，请稍后重试|网络异常，请稍后重试"
+  ],
+  "txtLen": 113,
+  "visibleEls": 85,
+  "spinner": 0,
+  "msg": [
+   "网络异常，请稍后重试",
+   "网络异常，请稍后重试"
+  ],
+  "empty": 0,
+  "jsErrors": []
+ },
+ {
+  "role": "shop",
+  "route": "/merchant/orders",
+  "name": "商家订单",
+  "fault": "F5-offline",
+  "faultDesc": "请求中断",
+  "grade": "OK",
+  "notes": [
+   "有错误提示: 网络异常，请稍后重试|网络异常，请稍后重试"
+  ],
+  "txtLen": 113,
+  "visibleEls": 85,
+  "spinner": 0,
+  "msg": [
+   "网络异常，请稍后重试",
+   "网络异常，请稍后重试"
+  ],
+  "empty": 0,
+  "jsErrors": []
+ },
+ {
+  "role": "shop",
+  "route": "/merchant/products",
+  "name": "商家商品",
+  "fault": "F1-500",
+  "faultDesc": "接口 500",
+  "grade": "OK",
+  "notes": [
+   "有错误提示: Internal Server Error|Internal Server Error"
+  ],
+  "txtLen": 135,
+  "visibleEls": 85,
+  "spinner": 0,
+  "msg": [
+   "Internal Server Error",
+   "Internal Server Error"
+  ],
+  "empty": 0,
+  "jsErrors": []
+ },
+ {
+  "role": "shop",
+  "route": "/merchant/products",
+  "name": "商家商品",
+  "fault": "F2-biz",
+  "faultDesc": "业务错误 code=500",
+  "grade": "OK",
+  "notes": [
+   "有错误提示: 库存不足|库存不足"
+  ],
+  "txtLen": 101,
+  "visibleEls": 85,
+  "spinner": 0,
+  "msg": [
+   "库存不足",
+   "库存不足"
+  ],
+  "empty": 0,
+  "jsErrors": []
+ },
+ {
+  "role": "shop",
+  "route": "/merchant/products",
+  "name": "商家商品",
+  "fault": "F3-empty",
+  "faultDesc": "空 data",
+  "grade": "OK",
+  "notes": [
+   "有内容无提示"
+  ],
+  "txtLen": 90,
+  "visibleEls": 168,
+  "spinner": 0,
+  "msg": [],
+  "empty": 0,
+  "jsErrors": []
+ },
+ {
+  "role": "shop",
+  "route": "/merchant/products",
+  "name": "商家商品",
+  "fault": "F4-timeout",
+  "faultDesc": "网络超时",
+  "grade": "OK",
+  "notes": [
+   "有错误提示: 网络异常，请稍后重试|网络异常，请稍后重试"
+  ],
+  "txtLen": 113,
+  "visibleEls": 85,
+  "spinner": 0,
+  "msg": [
+   "网络异常，请稍后重试",
+   "网络异常，请稍后重试"
+  ],
+  "empty": 0,
+  "jsErrors": []
+ },
+ {
+  "role": "shop",
+  "route": "/merchant/products",
+  "name": "商家商品",
+  "fault": "F5-offline",
+  "faultDesc": "请求中断",
+  "grade": "OK",
+  "notes": [
+   "有错误提示: 网络异常，请稍后重试|网络异常，请稍后重试"
+  ],
+  "txtLen": 113,
+  "visibleEls": 85,
+  "spinner": 0,
+  "msg": [
+   "网络异常，请稍后重试",
+   "网络异常，请稍后重试"
+  ],
+  "empty": 0,
+  "jsErrors": []
+ }
+]

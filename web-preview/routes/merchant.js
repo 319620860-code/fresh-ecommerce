@@ -1,0 +1,1649 @@
+'use strict';
+/** 商家中心：商品 / 订单 / 资金 / SLA / 库存 / 定价 / 活动 / 进销存 */
+const db = require('../lib/store');
+const U = require('../lib/util');
+const D = require('../lib/domain');
+const { biz } = require('../lib/core');
+const { probe } = require('../lib/imgsize');
+const fs = require('fs');
+const path = require('path');
+
+const parseTime = (s) => new Date(String(s).replace(' ', 'T') + '+08:00').getTime();
+const compact = (d = Date.now()) => U.fmt(d).replace(/[-:]/g, '').replace(' ', '');
+const URGENCY_ORDER = { HIGH: 0, MEDIUM: 1, LOW: 2, NONE: 3 };
+
+const CREDIT_CODE_RE = /^[0-9A-Z]{18}$/;
+const QUAL_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * 供应商资质字段统一校验与写入（与后端 SupplierServiceImpl.applyQualification 同口径）：
+ * 信用代码 18 位数字/大写字母、到期日 YYYY-MM-DD，未填即置空（视为「待完善」）。
+ */
+function qualificationFields(body) {
+  const trim = (v) => (v === undefined || v === null ? null : String(v).trim());
+  const creditCode = trim(body.creditCode);
+  if (creditCode && !CREDIT_CODE_RE.test(creditCode)) throw biz('统一社会信用代码应为 18 位数字或大写字母');
+  const date = (v, label) => {
+    const t = trim(v);
+    if (t && !QUAL_DATE_RE.test(t)) throw biz(`${label}格式应为 YYYY-MM-DD`);
+    return t;
+  };
+  return {
+    creditCode,
+    licenseNo: trim(body.licenseNo),
+    foodLicenseNo: trim(body.foodLicenseNo),
+    licenseExpiry: date(body.licenseExpiry, '营业执照到期日'),
+    foodLicenseExpiry: date(body.foodLicenseExpiry, '食品经营许可证到期日')
+  };
+}
+
+function merchantProducts(m) {
+  return db.state.products.filter((p) => p.merchantId === m.id);
+}
+
+function merchantOrders(m) {
+  return db.state.orders.filter((o) => o.merchantId === m.id);
+}
+
+/** 商品 14 天日均销量 */
+function avgDailyOf(p, days = 14) {
+  return D.avgDaily(p.id, days);
+}
+
+/** 加权移动平均预测（近 7 天权重递减） */
+function wmaForecast(series, horizon) {
+  const W = [0.30, 0.22, 0.16, 0.12, 0.09, 0.06, 0.05];
+  const tail = series.slice(-7);
+  let base = 0;
+  let wSum = 0;
+  tail.forEach((v, i) => { base += v * W[i]; wSum += W[i]; });
+  if (wSum === 0) return 0;
+  base = base / wSum * (7 / Math.max(1, tail.length));
+  const out = [];
+  for (let i = 0; i < horizon; i++) {
+    // 天气因子：按日期确定性生成 0.92~1.08
+    const dayMs = U.startOfDayOffset(U.daysAfter(i + 1));
+    const seed = (dayMs / U.DAY) % 97;
+    const factor = U.round2(0.92 + ((seed * 37) % 16) / 100);
+    out.push({ value: U.round2(base * factor), factor });
+  }
+  return { base: U.round2(base), points: out };
+}
+
+/** 动态定价规则（与后端 PricingRules 对齐） */
+function pricingRate(p, avgDaily, avgAll) {
+  const dte = D.daysToExpiry(p);
+  const dts = avgDaily > 0 ? p.stock / avgDaily : 999;
+  let rate = 1.0;
+  const reasons = [];
+  if (dte <= 2) { rate -= 0.35; reasons.push('临期2天内'); }
+  else if (dte <= 4) { rate -= 0.25; reasons.push('临期4天内'); }
+  else if (dte <= 7) { rate -= 0.15; reasons.push('临期7天内'); }
+  if (dts >= 90) { rate -= 0.30; reasons.push('可售超90天'); }
+  else if (dts >= 45) { rate -= 0.20; reasons.push('可售超45天'); }
+  if (avgDaily > 0 && avgAll > 0 && avgDaily < avgAll / 2 && dts > 30) { rate -= 0.08; reasons.push('动销偏慢'); }
+  if (dts < 7 && dte > 7) return { rate: 1.0, reasons: ['库存紧俏，维持原价'], dte, dts };
+  rate = U.clamp(U.round2(rate), 0.50, 1.00);
+  if (!reasons.length) reasons.push('定价合理');
+  return { rate, reasons, dte, dts };
+}
+
+function urgencyOf(rate) {
+  if (rate <= 0.65) return 'HIGH';
+  if (rate <= 0.80) return 'MEDIUM';
+  if (rate < 1.0) return 'LOW';
+  return 'NONE';
+}
+
+/** 图片文件定位（内置商品图 / 上传图）：URL 形如 /products/xxx.jpg */
+function resolveImage(imgPath) {
+  if (!imgPath || !imgPath.startsWith('/')) return null;
+  const rel = imgPath.replace(/^\/products\//, '');
+  if (!rel || rel.includes('..')) return null;
+  for (const base of [path.join(__dirname, '..', 'products'), path.join(__dirname, '..', 'uploads', 'products')]) {
+    const full = path.join(base, rel);
+    // 防御性校验：解析后必须仍落在允许目录内（防路径穿越）
+    if (full.startsWith(base) && fs.existsSync(full)) return full;
+  }
+  return null;
+}
+
+// 商品图片地址白名单：仅允许 /products/<安全文件名>，杜绝 ../ 穿越
+const IMG_RE = /^\/products\/[A-Za-z0-9._-]+\.(svg|jpg|jpeg|png|webp|gif)$/i;
+function validateImageField(img, fieldName) {
+  if (img === undefined || img === null || img === '') return;
+  if (typeof img !== 'string' || !IMG_RE.test(img)) {
+    throw biz(`${fieldName} 地址非法（仅支持 /products/ 下的图片）`);
+  }
+}
+
+module.exports = function register(app) {
+  /* ================= 商品管理 ================= */
+  app.get('/api/merchant/products', (ctx) => {
+    const m = ctx.requireMerchant();
+    let list = merchantProducts(m);
+    const keyword = ctx.q('keyword');
+    if (keyword) {
+      list = list.filter((p) => p.name.includes(keyword) || (p.subtitle || '').includes(keyword));
+    }
+    if (ctx.q('status') !== undefined && ctx.q('status') !== '') {
+      list = list.filter((p) => p.status === U.toInt(ctx.q('status'), 1));
+    }
+    list = [...list].sort((a, b) => b.createdAt - a.createdAt);
+    const page = U.page(list, ctx.q('page', 1), ctx.q('size', 10));
+    page.records = page.records.map(D.merchantProductVO);
+    ctx.ok(page);
+  });
+
+  app.post('/api/merchant/products', (ctx) => {
+    const m = ctx.requireMerchant();
+    const b = ctx.body;
+    if (!b.name) throw biz('请填写商品名称');
+    if (!b.categoryId) throw biz('请选择商品分类');
+    if (!(Number(b.price) > 0)) throw biz('请填写有效的商品售价');
+    if (b.originalPrice != null && !(Number(b.originalPrice) > 0)) throw biz('商品原价必须大于 0');
+    if (b.stock === undefined || b.stock === null || Number(b.stock) < 0) throw biz('请填写有效的库存数量');
+    const id = db.nextId('products');
+    const now = Date.now();
+    const p = {
+      id, merchantId: m.id, categoryId: Number(b.categoryId), name: b.name,
+      subtitle: b.subtitle || null,
+      mainImage: (() => { validateImageField(b.mainImage, '商品主图'); return b.mainImage || '/products/placeholder.svg'; })(),
+      images: b.images || b.mainImage || null, price: Number(b.price),
+      originalPrice: b.originalPrice != null ? Number(b.originalPrice) : null,
+      stock: 0, alertThreshold: U.toInt(b.alertThreshold, 10),
+      unit: b.unit || null, originPlace: b.originPlace || null,
+      shelfLifeDays: U.toInt(b.shelfLifeDays, 0), productionDate: b.productionDate || null,
+      expiryDate: b.expiryDate || null, freshnessLevel: b.freshnessLevel || 'FRESH',
+      coldChainRequired: U.toBool(b.coldChainRequired) ? 1 : 0,
+      tempZone: b.tempZone || (b.freshnessLevel === 'FROZEN' ? 'FROZEN' : b.freshnessLevel === 'COLD' ? 'COLD' : 'NORMAL'),
+      sales: 0, status: 0, description: b.description || null,
+      dynamicRate: null, dynamicPrice: null, dynamicExpireAt: null,
+      createdAt: now, updatedAt: now
+    };
+    db.state.products.push(p);
+    const initialStock = U.toInt(b.stock, 0);
+    if (initialStock > 0) {
+      D.pushStockLog(p, initialStock, 'MANUAL', 'SEED', '新建商品初始库存', ctx.user.id);
+    }
+    db.save();
+    ctx.ok(D.merchantProductVO(p));
+  });
+
+  app.put('/api/merchant/products/:id', (ctx) => {
+    const m = ctx.requireMerchant();
+    const p = D.P(ctx.params.id);
+    if (!p || p.merchantId !== m.id) throw biz('无权操作该商品');
+    const b = ctx.body;
+    // 价格/库存合法性：负数或 0 价会污染统计、排序与结算数据
+    if (b.price !== undefined && b.price !== null && !(Number(b.price) > 0)) throw biz('商品售价必须大于 0');
+    if (b.originalPrice !== undefined && b.originalPrice !== null && !(Number(b.originalPrice) > 0)) throw biz('商品原价必须大于 0');
+    if (b.stock !== undefined && b.stock !== null && !(Number(b.stock) >= 0)) throw biz('库存不能为负数');
+    if (b.alertThreshold !== undefined && b.alertThreshold !== null && !(Number(b.alertThreshold) >= 0)) throw biz('库存预警阈值不能为负数');
+    const before = p.stock;
+    // 图片字段须先过白名单校验，防止路径穿越
+    validateImageField(b.mainImage, '商品主图');
+    validateImageField(b.images, '商品图集');
+    const fields = ['name', 'subtitle', 'mainImage', 'images', 'categoryId', 'price', 'originalPrice',
+      'alertThreshold', 'unit', 'originPlace', 'shelfLifeDays', 'productionDate', 'expiryDate',
+      'freshnessLevel', 'tempZone', 'description'];
+    for (const f of fields) {
+      if (b[f] !== undefined && b[f] !== null) {
+        p[f] = ['price', 'originalPrice'].includes(f) ? Number(b[f])
+          : ['stock', 'alertThreshold', 'shelfLifeDays', 'categoryId'].includes(f) ? U.toInt(b[f], p[f])
+          : b[f];
+      }
+    }
+    if (b.coldChainRequired !== undefined) p.coldChainRequired = U.toBool(b.coldChainRequired) ? 1 : 0;
+    // 库存单独处理：pushStockLog 为增量语义，须传差值而非绝对值，避免二次叠加
+    if (b.stock !== undefined && b.stock !== null) {
+      const target = U.toInt(b.stock, before);
+      if (target < 0) throw biz('库存数量不能为负数');
+      if (target !== before) {
+        D.pushStockLog(p, target - before, 'MANUAL', null, `后台调整库存（${before} → ${target}）`, ctx.user.id);
+      }
+    }
+    p.updatedAt = Date.now();
+    db.save();
+    ctx.ok(D.merchantProductVO(p));
+  });
+
+  app.put('/api/merchant/products/:id/status', (ctx) => {
+    const m = ctx.requireMerchant();
+    const p = D.P(ctx.params.id);
+    if (!p || p.merchantId !== m.id) throw biz('无权操作该商品');
+    const status = U.toInt(ctx.q('status'), -1);
+    if (status !== 1 && status !== 0) throw biz('status 仅支持 1（上架）/ 0（下架）');
+    p.status = status;
+    p.updatedAt = Date.now();
+    db.save();
+    ctx.ok(null);
+  });
+
+  app.delete('/api/merchant/products/:id', (ctx) => {
+    const m = ctx.requireMerchant();
+    const p = D.P(ctx.params.id);
+    if (!p || p.merchantId !== m.id) throw biz('无权操作该商品');
+    db.state.products = db.state.products.filter((x) => x.id !== p.id);
+    db.state.cartItems = db.state.cartItems.filter((c) => c.productId !== p.id);
+    db.save();
+    ctx.ok(null);
+  });
+
+  /* ================= 订单管理 ================= */
+  app.get('/api/merchant/orders', (ctx) => {
+    const m = ctx.requireMerchant();
+    let list = merchantOrders(m);
+    if (ctx.q('status')) list = list.filter((o) => o.status === ctx.q('status'));
+    list = [...list].sort((a, b) => b.id - a.id);
+    // 通知定位：按订单号精确过滤（前端用「存在性确认 + 分页扫描」跳到所在页并高亮）
+    if (ctx.q('orderNo')) list = list.filter((o) => o.orderNo === ctx.q('orderNo'));
+    const page = U.page(list, ctx.q('page', 1), ctx.q('size', 10));
+    page.records = page.records.map((o) => {
+      const vo = D.orderVO(o);
+      vo.aftersalePending = db.state.aftersaleTickets.some((t) => t.orderId === o.id && t.status === 'PENDING');
+      return vo;
+    });
+    ctx.ok(page);
+  });
+
+  app.get('/api/merchant/orders/:orderNo', (ctx) => {
+    const m = ctx.requireMerchant();
+    const o = merchantOrders(m).find((x) => x.orderNo === ctx.params.orderNo);
+    if (!o) throw biz('订单不存在');
+    const vo = D.orderVO(o);
+    vo.aftersalePending = db.state.aftersaleTickets.some((t) => t.orderId === o.id && t.status === 'PENDING');
+    // 售后工单（最新在前）：与订单级整单退款字段分开呈现，避免误读旧退款原因
+    vo.aftersaleTickets = db.state.aftersaleTickets
+      .filter((t) => t.orderId === o.id)
+      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+      .map((t) => ({
+        id: t.id, ticketNo: t.ticketNo, type: t.type,
+        typeText: { QUALITY: '商品变质', WEIGHT: '缺重少称', DAMAGE: '包装破损', WRONG: '发错商品', OTHER: '其他问题' }[t.type] || t.type,
+        status: t.status,
+        statusText: { PENDING: '待商家处理', REFUNDED: '已退款', CLOSED: '已关闭', REJECTED: '商家已拒绝' }[t.status] || t.status,
+        quantity: t.quantity, productName: t.productName, applyAmount: t.applyAmount,
+        refundDiff: t.refundDiff, specWeight: t.specWeight, actualWeight: t.actualWeight,
+        reason: t.reason, handleRemark: t.handleRemark, createdAt: t.createdAt
+      }));
+    ctx.ok(vo);
+  });
+
+  /** 商家处理售后工单：同意退款 / 拒绝（仅 PENDING 可处理，与 48h 超时自动同意互为补充） */
+  app.post('/api/merchant/aftersale/:ticketNo/handle', (ctx) => {
+    const m = ctx.requireMerchant();
+    const t = db.state.aftersaleTickets.find((x) => x.ticketNo === ctx.params.ticketNo);
+    if (!t) throw biz('售后工单不存在');
+    const order = db.state.orders.find((o) => o.id === t.orderId);
+    if (!order || order.merchantId !== m.id) throw biz('无权处理该工单');
+    if (t.status !== 'PENDING') throw biz('该工单已处理完成，请勿重复操作');
+    const { action, remark } = ctx.body || {};
+    const now = U.fmt(Date.now());
+    if (action === 'APPROVE') {
+      t.status = 'REFUNDED';
+      t.refundNo = `RF${U.fmt(Date.now()).replace(/[-: ]/g, '')}${U.randCode(4)}`;
+      t.refundDiff = t.refundDiff != null ? t.refundDiff : t.applyAmount;
+      t.handledAt = now;
+      t.handleRemark = remark ? `商家同意退款：${remark}` : '商家同意退款，已原路退回';
+      const pay = db.state.payments.find((x) => x.orderId === order.id && x.status === 'SUCCESS');
+      if (pay) {
+        pay.refundNo = t.refundNo;
+        pay.refundAmount = U.round2((pay.refundAmount || 0) + (t.applyAmount || 0));
+        pay.refundTime = now;
+      }
+      db.state.notifications.push({
+        id: db.nextId('notifications'), userId: order.userId, type: 'AFTER_SALE',
+        title: '商家已同意你的售后申请',
+        content: `工单 ${t.ticketNo} 商家已同意退款 ¥${(t.applyAmount || 0).toFixed(2)} 原路退回${remark ? `，备注：${remark}` : ''}。`,
+        readFlag: 0, link: `/order/${order.orderNo}`, bizNo: `AFTER_SALE_MERCHANT:${t.ticketNo}`, createdAt: now
+      });
+    } else if (action === 'REJECT') {
+      t.status = 'REJECTED';
+      t.handledAt = now;
+      t.handleRemark = remark ? `商家拒绝：${remark}` : '商家拒绝了该售后申请';
+      db.state.notifications.push({
+        id: db.nextId('notifications'), userId: order.userId, type: 'AFTER_SALE',
+        title: '售后工单处理结果：商家已拒绝',
+        content: `工单 ${t.ticketNo} 商家已拒绝${remark ? `，原因：${remark}` : ''}。如需继续协商可联系平台客服。`,
+        readFlag: 0, link: `/order/${order.orderNo}`, bizNo: `AFTER_SALE_MERCHANT:${t.ticketNo}`, createdAt: now
+      });
+    } else {
+      throw biz('无效的处理动作');
+    }
+    db.save();
+    ctx.ok({ id: t.id, ticketNo: t.ticketNo, status: t.status });
+  });
+
+  /** 商家主动取消（缺货关单） */
+  app.post('/api/merchant/orders/:orderNo/cancel', (ctx) => {
+    const m = ctx.requireMerchant();
+    const o = merchantOrders(m).find((x) => x.orderNo === ctx.params.orderNo);
+    if (!o) throw biz('订单不存在');
+    const reason = ctx.body.reason || '商家取消订单';
+    const now = U.fmt(Date.now());
+    if (o.status === 'CREATED') {
+      restoreAssets(o);
+      o.status = 'CANCELLED';
+      o.cancelReason = reason;
+      o.updatedAt = now;
+      for (const pay of db.state.payments) if (pay.orderId === o.id && pay.status === 'PENDING') pay.status = 'FAILED';
+      D.pushNotification(o.userId, 'ORDER', '订单已取消', `很抱歉，您的订单 ${o.orderNo} 已被商家取消：${reason}`, `/orders?orderNo=${o.orderNo}`, `CANCEL:${o.orderNo}`);
+      db.save();
+      ctx.ok(null);
+      return;
+    }
+    if (o.status === 'PAID' && !o.shipTime && !o.pickingStarted) {
+      const pay = db.state.payments.find((p) => p.orderId === o.id && p.status === 'SUCCESS');
+      const refundNo = `R${compact()}${U.randCode(8)}`;
+      if (pay) {
+        pay.status = 'REFUNDED';
+        pay.refundNo = refundNo;
+        pay.refundAmount = o.payAmount;
+        pay.refundTime = now;
+      }
+      restoreAssets(o);
+      o.status = 'CANCELLED';
+      o.cancelReason = reason;
+      o.refundStatus = 'REFUNDED';
+      o.refundNo = refundNo;
+      o.refundAmount = o.payAmount;
+      o.refundTime = now;
+      o.updatedAt = now;
+      db.state.refunds.push({
+        id: db.nextId('refunds'), refundNo, orderId: o.id, orderNo: o.orderNo, userId: o.userId,
+        merchantId: m.id, kind: 'FULL', amount: o.payAmount, reason, status: 'REFUNDED',
+        auditRemark: '商家主动取消自动退款', applyTime: now, auditTime: now, refundTime: now, createdAt: now
+      });
+      D.pushNotification(o.userId, 'ORDER', '退款成功', `订单 ${o.orderNo} 已取消，¥${o.payAmount.toFixed(2)} 已原路退回`, `/orders?orderNo=${o.orderNo}`, `REFUND:${refundNo}`);
+      db.save();
+      ctx.ok(null);
+      return;
+    }
+    throw biz('已发货/已拣货订单无法直接取消，请引导用户走退款审核');
+  });
+
+  /** 退款审核 */
+  app.post('/api/merchant/orders/:orderNo/refund/audit', (ctx) => {
+    const m = ctx.requireMerchant();
+    const o = merchantOrders(m).find((x) => x.orderNo === ctx.params.orderNo);
+    if (!o) throw biz('订单不存在');
+    if (o.refundStatus !== 'APPLIED') throw biz('当前退款单状态不支持审核');
+    const approve = U.toBool(ctx.body.approve);
+    const remark = ctx.body.remark || (approve ? '同意退款' : '驳回退款');
+    const refund = db.state.refunds.find((r) => r.orderId === o.id && r.status === 'APPLIED');
+    const now = U.fmt(Date.now());
+    o.refundAuditRemark = remark;
+    o.updatedAt = now;
+    if (!approve) {
+      o.refundStatus = 'REJECTED';
+      if (refund) { refund.status = 'REJECTED'; refund.auditRemark = remark; refund.auditTime = now; }
+      D.pushNotification(o.userId, 'ORDER', '退款申请已驳回', `订单 ${o.orderNo} 的退款申请未通过审核：${remark}，可重新申请`, `/orders?orderNo=${o.orderNo}`, `REFUND_REJECT:${o.orderNo}`);
+      db.save();
+      ctx.ok(null);
+      return;
+    }
+    // 同意退款（CAS）
+    o.refundStatus = 'APPROVED';
+    if (refund) { refund.status = 'APPROVED'; refund.auditRemark = remark; refund.auditTime = now; }
+    const pay = db.state.payments.find((p) => p.orderId === o.id && ['SUCCESS', 'PARTIALLY_REFUNDED'].includes(p.status));
+    if (refund && refund.kind === 'FULL') {
+      if (pay) {
+        pay.status = 'REFUNDED';
+        pay.refundNo = refund.refundNo;
+        pay.refundAmount = refund.amount;
+        pay.refundTime = now;
+      }
+      restoreAssets(o);
+      o.status = 'CANCELLED';
+      o.refundStatus = 'REFUNDED';
+      o.refundTime = now;
+      if (refund) { refund.status = 'REFUNDED'; refund.refundTime = now; }
+      redFlushInvoice(o);
+      D.pushNotification(o.userId, 'ORDER', '退款成功', `订单 ${o.orderNo} 全额退款 ¥${refund.amount.toFixed(2)} 已原路退回`, `/orders?orderNo=${o.orderNo}`, `REFUND:${refund.refundNo}`);
+    } else if (refund) {
+      // 部分退款：订单状态不变，累计部分退款额
+      if (pay) {
+        pay.status = 'PARTIALLY_REFUNDED';
+        pay.refundNo = refund.refundNo;
+        pay.refundAmount = U.round2((pay.refundAmount || 0) + refund.amount);
+        pay.refundTime = now;
+      }
+      o.partialRefundAmount = U.round2((o.partialRefundAmount || 0) + refund.amount);
+      o.refundStatus = 'PARTIAL_REFUNDED';
+      o.refundTime = now;
+      // 库存按行回补
+      for (const ri of db.state.refundItems.filter((x) => x.refundId === refund.id)) {
+        const p = D.P(ri.productId);
+        if (p) D.pushStockLog(p, ri.quantity, 'REFUND_PARTIAL', o.orderNo, '部分退款回补库存', o.userId);
+      }
+      // 积分按比例回退
+      if (o.pointsUsed > 0 && o.payAmount > 0) {
+        const back = Math.round(o.pointsUsed * (refund.amount / o.payAmount));
+        if (back > 0) {
+          const u = db.state.users.find((x) => x.id === o.userId);
+          if (u) {
+            u.points += back;
+            db.state.pointsLogs.push({
+              id: db.nextId('pointsLogs'), userId: u.id, type: 'REFUND', points: back,
+              bizNo: o.orderNo, remark: '部分退款积分回退', expireAt: null, createdAt: now
+            });
+          }
+        }
+      }
+      // 已结算订单：按比例冲回
+      const settled = db.state.settlements.find((s) => s.orderNo === o.orderNo && s.type === 'SETTLE' && !s.refundNo);
+      if (settled) {
+        const back = U.round2(refund.amount * (1 - (m.commissionRate || 0.05)));
+        m.fund.balance = U.round2(Math.max(0, (m.fund.balance || 0) - back));
+        db.state.settlements.push({
+          id: db.nextId('settlements'), merchantId: m.id, orderNo: o.orderNo, type: 'REFUND_BACK',
+          refundNo: refund.refundNo, amount: -back, commission: 0, balanceAfter: m.fund.balance,
+          remark: `订单部分退款冲回（退款 ¥${refund.amount.toFixed(2)}）`, createdAt: now
+        });
+      }
+      if (refund) { refund.status = 'REFUNDED'; refund.refundTime = now; }
+      D.pushNotification(o.userId, 'ORDER', '部分退款成功', `订单 ${o.orderNo} 部分退款 ¥${refund.amount.toFixed(2)} 已原路退回`, `/orders?orderNo=${o.orderNo}`, `REFUND:${refund.refundNo}`);
+    }
+    db.save();
+    ctx.ok(null);
+  });
+
+  /* ================= 经营概览 ================= */
+  app.get('/api/merchant/overview', (ctx) => {
+    const m = ctx.requireMerchant();
+    const today = U.fmtDate(Date.now());
+    const orders = merchantOrders(m);
+    const products = merchantProducts(m);
+    const todayOrders = orders.filter((o) => o.payTime && o.payTime.slice(0, 10) === today && ['PAID', 'SHIPPED', 'DELIVERED', 'COMPLETED'].includes(o.status));
+    const statusCounts = {};
+    for (const o of orders) statusCounts[o.status] = (statusCounts[o.status] || 0) + 1;
+    ctx.ok({
+      todayOrderCount: todayOrders.length,
+      todaySales: U.round2(todayOrders.reduce((s, o) => s + o.payAmount, 0)),
+      totalProducts: products.length,
+      onSaleProducts: products.filter((p) => p.status === 1).length,
+      lowStockCount: products.filter((p) => p.stock <= p.alertThreshold).length,
+      pendingShipOrders: orders.filter((o) => o.status === 'PAID').length,
+      statusCounts
+    });
+  });
+
+  /* ================= 店铺与配送设置 ================= */
+  app.get('/api/merchant/shop/status', (ctx) => {
+    const u = ctx.requireRole('MERCHANT');
+    const m = db.state.merchants.find((x) => x.userId === u.id);
+    if (!m) { ctx.ok({ auditStatus: 'NONE', shopName: null, auditRemark: null, appliedAt: null }); return; }
+    ctx.ok({ auditStatus: m.auditStatus, shopName: m.shopName, auditRemark: m.auditRemark, appliedAt: U.fmt(m.createdAt) });
+  });
+
+  app.get('/api/merchant/delivery-settings', (ctx) => {
+    const m = ctx.requireMerchant();
+    ctx.ok({
+      halfHourEnabled: m.halfHourEnabled === 1,
+      businessStart: m.businessStart, businessEnd: m.businessEnd
+    });
+  });
+
+  app.put('/api/merchant/delivery-settings', (ctx) => {
+    const m = ctx.requireMerchant();
+    if (ctx.body.halfHourEnabled === undefined) throw biz('请设置半小时达开关');
+    m.halfHourEnabled = U.toBool(ctx.body.halfHourEnabled) ? 1 : 0;
+    if (ctx.body.businessStart) m.businessStart = String(ctx.body.businessStart).slice(0, 5);
+    if (ctx.body.businessEnd) m.businessEnd = String(ctx.body.businessEnd).slice(0, 5);
+    m.updatedAt = Date.now();
+    db.save();
+    ctx.ok(null);
+  });
+
+  /* ================= 资金 ================= */
+  app.get('/api/merchant/funds', (ctx) => {
+    const m = ctx.requireMerchant();
+    const f = m.fund || { balance: 0, frozenBalance: 0, totalSettled: 0, totalCommission: 0, totalWithdrawn: 0 };
+    ctx.ok({
+      merchantId: m.id, shopName: m.shopName,
+      balance: U.round2(f.balance || 0), frozenBalance: U.round2(f.frozenBalance || 0),
+      totalSettled: U.round2(f.totalSettled || 0), totalCommission: U.round2(f.totalCommission || 0),
+      totalWithdrawn: U.round2(f.totalWithdrawn || 0), commissionRate: m.commissionRate || 0.05
+    });
+  });
+
+  app.get('/api/merchant/funds/settlements', (ctx) => {
+    const m = ctx.requireMerchant();
+    const limit = U.clamp(U.toInt(ctx.q('limit', 50), 50), 1, 200);
+    const list = db.state.settlements.filter((s) => s.merchantId === m.id)
+      .sort((a, b) => b.id - a.id).slice(0, limit)
+      .map((s) => ({ ...s }));
+    ctx.ok(list);
+  });
+
+  app.get('/api/merchant/funds/withdrawals', (ctx) => {
+    const m = ctx.requireMerchant();
+    const list = db.state.withdrawals.filter((w) => w.merchantId === m.id)
+      .sort((a, b) => b.id - a.id).slice(0, 100).map((w) => ({ ...w }));
+    ctx.ok(list);
+  });
+
+  app.post('/api/merchant/funds/withdraw', (ctx) => {
+    const m = ctx.requireMerchant();
+    const amount = Number(ctx.body.amount);
+    if (!(amount >= 0.01)) throw biz('提现金额格式不正确');
+    const balance = U.round2((m.fund.balance || 0));
+    if (amount > balance) throw biz(`可提现余额不足（当前 ¥${balance.toFixed(2)}）`);
+    const now = U.fmt(Date.now());
+    m.fund.balance = U.round2(balance - amount);
+    m.fund.frozenBalance = U.round2((m.fund.frozenBalance || 0) + amount);
+    const w = {
+      id: db.nextId('withdrawals'), withdrawalNo: `W${compact()}${U.randCode(8)}`, merchantId: m.id,
+      amount: U.round2(amount), status: 'APPLIED', remark: ctx.body.remark || null, auditRemark: null,
+      applyTime: now, auditTime: null, createdAt: now
+    };
+    db.state.withdrawals.push(w);
+    db.save();
+    ctx.ok({ ...w });
+  });
+
+  /* ================= 履约 SLA ================= */
+  app.get('/api/merchant/fulfillment/sla', (ctx) => {
+    const m = ctx.requireMerchant();
+    const since = U.daysAgo(30);
+    const orders = merchantOrders(m).filter((o) => parseTime(o.createdAt) >= since && o.status !== 'CANCELLED');
+    const finished = orders.filter((o) => ['COMPLETED', 'DELIVERED'].includes(o.status));
+    let onTime = 0;
+    let late = 0;
+    let delaySum = 0;
+    for (const o of finished) {
+      if (o.receiveTime && o.expectedArrivalTime && parseTime(o.receiveTime) <= parseTime(o.expectedArrivalTime)) onTime++;
+      else { late++; delaySum += o.delayMinutes || Math.round((parseTime(o.receiveTime || U.fmt(Date.now())) - parseTime(o.expectedArrivalTime)) / 60e3); }
+    }
+    const atRisk = orders.filter((o) => o.status === 'SHIPPED' && o.expectedArrivalTime && parseTime(o.expectedArrivalTime) < Date.now()).length;
+    const cold = orders.filter((o) => o.deliveryType === 'COLD_CHAIN');
+    const coldFinished = cold.filter((o) => ['COMPLETED', 'DELIVERED'].includes(o.status));
+    const coldOnTime = coldFinished.filter((o) => o.receiveTime && o.expectedArrivalTime && parseTime(o.receiveTime) <= parseTime(o.expectedArrivalTime)).length;
+    const total = finished.length;
+    ctx.ok({
+      windowDays: 30, totalOrders: orders.length, onTimeOrders: onTime, lateOrders: late,
+      onTimeRate: total ? U.round2((onTime / total) * 100) : 100,
+      atRiskOrders: atRisk, coldChainOrders: cold.length,
+      coldChainOnTimeRate: coldFinished.length ? U.round2((coldOnTime / coldFinished.length) * 100) : 100,
+      avgDelayMinutes: late ? Math.round(delaySum / late) : 0
+    });
+  });
+
+  app.get('/api/merchant/sla-alerts', (ctx) => {
+    const m = ctx.requireMerchant();
+    let list = db.state.slaAlerts.filter((a) => a.merchantId === m.id);
+    if (ctx.q('status')) list = list.filter((a) => a.status === ctx.q('status'));
+    list = [...list].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)).slice(0, 200);
+    ctx.ok(list.map((a) => ({ ...a })));
+  });
+
+  app.get('/api/merchant/sla-alerts/pending-count', (ctx) => {
+    const m = ctx.requireMerchant();
+    ctx.ok(db.state.slaAlerts.filter((a) => a.merchantId === m.id && a.status === 'PENDING').length);
+  });
+
+  app.put('/api/merchant/sla-alerts/:id/handle', (ctx) => {
+    const m = ctx.requireMerchant();
+    const a = db.state.slaAlerts.find((x) => x.id === Number(ctx.params.id) && x.merchantId === m.id);
+    if (!a) throw biz('告警不存在');
+    if (a.status !== 'PENDING') throw biz('该告警已处理');
+    a.status = 'HANDLED';
+    a.handledAt = U.fmt(Date.now());
+    db.save();
+    ctx.ok(null);
+  });
+
+  /* ================= 商品图巡检 ================= */
+  app.get('/api/merchant/images/audit', (ctx) => {
+    const m = ctx.requireMerchant();
+    const products = merchantProducts(m).filter((p) => p.status === 1 && (p.mainImage || '').startsWith('/'));
+    const issues = [];
+    let passed = 0;
+    for (const p of products) {
+      const full = resolveImage(p.mainImage);
+      const info = full ? probe(full) : null;
+      const sizeBytes = full ? fs.statSync(full).size : 0;
+      const problems = [];
+      if (!info) problems.push('无法读取');
+      else {
+        if (info.width < 300 || info.height < 300) problems.push('尺寸过小 (<300px)');
+        if (info.width > 3000 || info.height > 3000) problems.push('尺寸过大 (>3000px)');
+        const ratio = info.width / info.height;
+        if (ratio < 0.8 || ratio > 1.25) problems.push('比例偏离');
+        if (sizeBytes > 1024 * 1024) problems.push('文件过大 (>1MB)');
+      }
+      if (problems.length) {
+        issues.push({
+          productId: p.id, productName: p.name, image: p.mainImage,
+          width: info ? info.width : 0, height: info ? info.height : 0, sizeBytes, problems
+        });
+      } else {
+        passed++;
+      }
+    }
+    const total = products.length;
+    ctx.ok({
+      total, passed, failed: issues.length,
+      passRate: total ? U.round2((passed / total) * 100) : 100, issues
+    });
+  });
+
+  /* ================= 店铺宣传页（按商家分槽，互不覆盖） ================= */
+  /** 二维码与 state.json 同放 app-data（发布目录之外），重新发布不丢失；文件按商家编号隔离 */
+  const APP_DATA = path.join(__dirname, '..', '..', 'app-data');
+  const QR_MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
+
+  const promoOf = (mid) => db.promoSlots()[mid] || null;
+  /** 宣传页可自定义的图片位：hero=首屏主视觉，cat-*=品类层架六格 */
+  const PROMO_IMG_SLOTS = ['hero', 'cat-fruit', 'cat-egg', 'cat-veg', 'cat-seafood', 'cat-dumpling', 'cat-milk'];
+  const promoPayload = (m) => {
+    const s = promoOf(m.id) || {};
+    const imgs = {};
+    for (const k of PROMO_IMG_SLOTS) {
+      const rec = (s.imgs || {})[k];
+      if (rec && rec.file) imgs[k] = `/api/public/promo-img?shop=${m.id}&slot=${k}&v=${encodeURIComponent(rec.updatedAt || '')}`;
+    }
+    return {
+      merchantId: m.id,
+      shopName: m.shopName,
+      link: s.link || null,
+      qr: s.qrFile ? `/api/public/promo-qr?shop=${m.id}&v=${encodeURIComponent(s.updatedAt || '')}` : null,
+      hasPromo: true,
+      personalized: !!(s.link || s.qrFile),
+      imgs,
+      updatedAt: s.updatedAt || null
+    };
+  };
+
+  app.get('/api/merchant/promo-settings', (ctx) => {
+    const m = ctx.requireMerchant();
+    ctx.ok(promoPayload(m));
+  });
+
+  app.put('/api/merchant/promo-settings', (ctx) => {
+    const m = ctx.requireMerchant();
+    const b = ctx.body;
+    if (b.link != null && b.link !== '') {
+      const link = String(b.link).trim();
+      if (!/^(https?:\/\/|weixin:\/\/)/i.test(link)) throw biz('进店链接须以 http://、https:// 或 weixin:// 开头');
+      if (link.length > 500) throw biz('进店链接过长（≤500 字符）');
+      const slots = db.promoSlots();
+      slots[m.id] = Object.assign({}, slots[m.id] || {}, { link, updatedAt: U.fmt(Date.now()) });
+      db.save();
+    }
+    ctx.ok(promoPayload(m));
+  });
+
+  app.post('/api/merchant/promo-settings/qr', (ctx) => {
+    const m = ctx.requireMerchant();
+    const file = ctx.files && ctx.files.file;
+    if (!file) throw biz('请选择要上传的二维码图片');
+    if (file.data.length > 2 * 1024 * 1024) throw biz('二维码图片不能超过 2MB');
+    const magic = file.data.subarray(0, 12);
+    let ext = null;
+    if (magic[0] === 0x89 && magic[1] === 0x50 && magic[2] === 0x4e && magic[3] === 0x47) ext = 'png';
+    else if (magic[0] === 0xff && magic[1] === 0xd8 && magic[2] === 0xff) ext = 'jpg';
+    else if (magic.toString('ascii', 0, 4) === 'RIFF' && magic.toString('ascii', 8, 12) === 'WEBP') ext = 'webp';
+    if (!ext) throw biz('仅支持 PNG / JPG / WebP 格式，建议使用白底方形码');
+    // 本店同名覆盖（promo-qr-<mid>.<ext>），并清理换格式后遗留的旧文件（含旧版全局 promo-qr.*）
+    const re = new RegExp(`^promo-qr(-${m.id})?\\.(png|jpe?g|webp)$`);
+    for (const old of fs.readdirSync(APP_DATA)) {
+      if (re.test(old)) { try { fs.unlinkSync(path.join(APP_DATA, old)); } catch { /* 忽略 */ } }
+    }
+    const name = `promo-qr-${m.id}.${ext}`;
+    fs.mkdirSync(APP_DATA, { recursive: true });
+    fs.writeFileSync(path.join(APP_DATA, name), file.data);
+    const slots = db.promoSlots();
+    slots[m.id] = Object.assign({}, slots[m.id] || {}, { qrFile: name, updatedAt: U.fmt(Date.now()) });
+    db.save();
+    ctx.ok(promoPayload(m));
+  });
+
+  app.delete('/api/merchant/promo-settings/qr', (ctx) => {
+    const m = ctx.requireMerchant();
+    const s = promoOf(m.id);
+    if (s && s.qrFile) {
+      try { fs.unlinkSync(path.join(APP_DATA, s.qrFile)); } catch { /* 文件可能已不存在 */ }
+      s.qrFile = null;
+      s.updatedAt = U.fmt(Date.now());
+      db.save();
+    }
+    ctx.ok(promoPayload(m));
+  });
+
+  /** 公开商家列表（品牌馆）：过审店铺均可展示宣传页（零配置时页面用默认素材，页尾显示待配置占位） */
+  app.get('/api/public/promo-shops', (ctx) => {
+    const slots = db.promoSlots();
+    const list = db.state.merchants
+      .filter((m) => m.auditStatus === 'APPROVED')
+      .map((m) => {
+        const s = slots[m.id] || {};
+        return {
+          id: m.id, shopName: m.shopName, logo: m.logo, description: m.description,
+          hasPromo: true,
+          personalized: !!(s.link || s.qrFile)
+        };
+      });
+    ctx.ok(list);
+  });
+
+  /* ---------- 宣传页自定义图片（按商家分槽） ---------- */
+
+  app.post('/api/merchant/promo-settings/img', (ctx) => {
+    const m = ctx.requireMerchant();
+    const slot = String(ctx.q('slot') || '');
+    if (!PROMO_IMG_SLOTS.includes(slot)) throw biz('未知的图片位置');
+    const file = ctx.files && ctx.files.file;
+    if (!file) throw biz('请选择要上传的图片');
+    if (file.data.length > 2 * 1024 * 1024) throw biz('图片不能超过 2MB');
+    const magic = file.data.subarray(0, 12);
+    let ext = null;
+    if (magic[0] === 0x89 && magic[1] === 0x50 && magic[2] === 0x4e && magic[3] === 0x47) ext = 'png';
+    else if (magic[0] === 0xff && magic[1] === 0xd8 && magic[2] === 0xff) ext = 'jpg';
+    else if (magic.toString('ascii', 0, 4) === 'RIFF' && magic.toString('ascii', 8, 12) === 'WEBP') ext = 'webp';
+    if (!ext) throw biz('仅支持 PNG / JPG / WebP 格式');
+    fs.mkdirSync(APP_DATA, { recursive: true });
+    // 先落盘再探测尺寸（probe 读取文件头）；不合格即删，不产生脏文件
+    const name = `promo-img-${m.id}-${slot}.${ext}`;
+    const fp = path.join(APP_DATA, name);
+    fs.writeFileSync(fp, file.data);
+    const info = probe(fp);
+    if (!info || info.width < 300 || info.height < 300) {
+      try { fs.unlinkSync(fp); } catch { /* 忽略 */ }
+      throw biz('图片尺寸过小（建议 ≥600×600，至少 300×300）');
+    }
+    if (info.width > 3000 || info.height > 3000) {
+      try { fs.unlinkSync(fp); } catch { /* 忽略 */ }
+      throw biz('图片尺寸过大（≤3000×3000）');
+    }
+    // 同位覆盖：清理本店本位旧格式遗留
+    const re = new RegExp(`^promo-img-${m.id}-${slot}\\.(png|jpe?g|webp)$`);
+    for (const old of fs.readdirSync(APP_DATA)) {
+      if (old !== name && re.test(old)) { try { fs.unlinkSync(path.join(APP_DATA, old)); } catch { /* 忽略 */ } }
+    }
+    const slots = db.promoSlots();
+    const cur = slots[m.id] || {};
+    const now = U.fmt(Date.now());
+    slots[m.id] = Object.assign({}, cur, {
+      imgs: Object.assign({}, cur.imgs, { [slot]: { file: name, updatedAt: now } }),
+      updatedAt: now
+    });
+    db.save();
+    ctx.ok(promoPayload(m));
+  });
+
+  app.delete('/api/merchant/promo-settings/img', (ctx) => {
+    const m = ctx.requireMerchant();
+    const slot = String(ctx.q('slot') || '');
+    if (!PROMO_IMG_SLOTS.includes(slot)) throw biz('未知的图片位置');
+    const s = promoOf(m.id);
+    const rec = s && s.imgs && s.imgs[slot];
+    if (rec && rec.file) {
+      try { fs.unlinkSync(path.join(APP_DATA, rec.file)); } catch { /* 文件可能已不存在 */ }
+      delete s.imgs[slot];
+      s.updatedAt = U.fmt(Date.now());
+      db.save();
+    }
+    ctx.ok(promoPayload(m));
+  });
+
+  /** 公开二维码图片（?shop= 按商家取，缺省回退第一家已配置商家）；已在白名单放行 */
+  app.get('/api/public/promo-qr', (ctx) => {
+    const shopId = U.toInt(ctx.q('shop'), 0) || null;
+    const { slot } = db.resolvePromoMerchant(shopId);
+    const fp = slot && slot.qrFile ? path.join(APP_DATA, slot.qrFile) : null;
+    if (!fp || !fp.startsWith(APP_DATA) || !fs.existsSync(fp)) {
+      ctx.res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+      ctx.res.end('Not Found');
+      return;
+    }
+    ctx.res.writeHead(200, {
+      'Content-Type': QR_MIME[path.extname(fp).toLowerCase()] || 'application/octet-stream',
+      'Cache-Control': 'no-store'
+    });
+    fs.createReadStream(fp).pipe(ctx.res);
+  });
+
+  /** 公开宣传页自定义图片（?shop=商家id&slot=hero/cat-*）；已在白名单放行 */
+  app.get('/api/public/promo-img', (ctx) => {
+    const shopId = U.toInt(ctx.q('shop'), 0) || null;
+    const slot = String(ctx.q('slot') || '');
+    if (!PROMO_IMG_SLOTS.includes(slot)) { ctx.res.writeHead(404); ctx.res.end('Not Found'); return; }
+    const { slot: ps } = db.resolvePromoMerchant(shopId);
+    const rec = ps && ps.imgs && ps.imgs[slot];
+    const fp = rec && rec.file ? path.join(APP_DATA, rec.file) : null;
+    if (!fp || !fp.startsWith(APP_DATA) || !fs.existsSync(fp)) {
+      ctx.res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+      ctx.res.end('Not Found');
+      return;
+    }
+    ctx.res.writeHead(200, {
+      'Content-Type': QR_MIME[path.extname(fp).toLowerCase()] || 'application/octet-stream',
+      'Cache-Control': 'public, max-age=300'
+    });
+    fs.createReadStream(fp).pipe(ctx.res);
+  });
+
+  /* ================= 站内信 ================= */
+  app.get('/api/merchant/notifications', (ctx) => {
+    const m = ctx.requireMerchant();
+    const u = db.state.users.find((x) => x.id === m.userId);
+    let list = db.state.notifications.filter((n) => n.userId === u.id);
+    if (ctx.qBool('unreadOnly')) list = list.filter((n) => n.readFlag === 0);
+    const limit = U.clamp(U.toInt(ctx.q('limit', 20), 20), 1, 100);
+    list = [...list].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)).slice(0, limit);
+    ctx.ok(list.map(D.notifyVO));
+  });
+
+  app.get('/api/merchant/notifications/unread-count', (ctx) => {
+    const m = ctx.requireMerchant();
+    const u = db.state.users.find((x) => x.id === m.userId);
+    ctx.ok(db.state.notifications.filter((n) => n.userId === u.id && n.readFlag === 0).length);
+  });
+
+  app.put('/api/merchant/notifications/:id/read', (ctx) => {
+    const m = ctx.requireMerchant();
+    const u = db.state.users.find((x) => x.id === m.userId);
+    const n = db.state.notifications.find((x) => x.id === Number(ctx.params.id) && x.userId === u.id);
+    if (!n) throw biz('通知不存在或无权操作');
+    n.readFlag = 1;
+    db.save();
+    ctx.ok(null);
+  });
+
+  /* ================= 销售趋势 / 预测 ================= */
+  app.get('/api/merchant/sales-trend', (ctx) => {
+    const m = ctx.requireMerchant();
+    const days = U.clamp(U.toInt(ctx.q('days', 7), 7), 1, 60);
+    const productIds = new Set(merchantProducts(m).map((p) => p.id));
+    const dates = [];
+    const orderCounts = [];
+    const salesAmounts = [];
+    for (let i = days - 1; i >= 0; i--) {
+      const dayMs = U.startOfDayOffset(U.daysAgo(i));
+      const key = U.fmtDate(dayMs);
+      dates.push(U.fmtMD(dayMs));
+      const rows = db.state.salesDaily.filter((r) => productIds.has(r.productId) && r.statDate === key);
+      salesAmounts.push(U.round2(rows.reduce((s, r) => s + r.amount, 0)));
+      const orderCount = merchantOrders(m).filter((o) =>
+        o.payTime && o.payTime.slice(0, 10) === key && ['PAID', 'SHIPPED', 'DELIVERED', 'COMPLETED'].includes(o.status)).length;
+      orderCounts.push(orderCount);
+    }
+    ctx.ok({ dates, orderCounts, salesAmounts });
+  });
+
+  app.get('/api/merchant/sales-forecast', (ctx) => {
+    const m = ctx.requireMerchant();
+    const horizon = U.clamp(U.toInt(ctx.q('days', 7), 7), 1, 30);
+    const historyDays = U.clamp(U.toInt(ctx.q('historyDays', 60), 60), 7, 180);
+    const productIds = new Set(merchantProducts(m).map((p) => p.id));
+    // 全店历史序列
+    const hist = [];
+    for (let i = historyDays - 1; i >= 0; i--) {
+      const dayMs = U.startOfDayOffset(U.daysAgo(i));
+      const key = U.fmtDate(dayMs);
+      const rows = db.state.salesDaily.filter((r) => productIds.has(r.productId) && r.statDate === key);
+      hist.push({ date: U.fmtMD(dayMs), value: rows.reduce((s, r) => s + r.qty, 0) });
+    }
+    const series = hist.map((h) => h.value);
+    const fc = wmaForecast(series, horizon);
+    // 样本内误差（用前 7 天预测最近 7 天）
+    const tail7 = series.slice(-7);
+    const prev7 = series.slice(-14, -7);
+    const pred7 = wmaForecast(prev7, 7).points.map((p) => p.value);
+    let mae = 0, mape = 0, rmse = 0;
+    for (let i = 0; i < 7; i++) {
+      const err = Math.abs(pred7[i] - tail7[i]);
+      mae += err;
+      mape += tail7[i] ? err / tail7[i] : 0;
+      rmse += err * err;
+    }
+    mae = U.round2(mae / 7);
+    mape = U.round2((mape / 7) * 100);
+    rmse = U.round2(Math.sqrt(rmse / 7));
+    const forecastDates = [];
+    const forecastValues = [];
+    const lowerBounds = [];
+    const upperBounds = [];
+    const adjustFactors = [];
+    const adjustNotes = [];
+    for (let i = 0; i < horizon; i++) {
+      const dayMs = U.startOfDayOffset(U.daysAfter(i + 1));
+      forecastDates.push(U.fmtMD(dayMs));
+      const pt = fc.points[i];
+      forecastValues.push(pt.value);
+      lowerBounds.push(U.round2(pt.value * 0.85));
+      upperBounds.push(U.round2(pt.value * 1.15));
+      adjustFactors.push(pt.factor);
+      adjustNotes.push(pt.factor !== 1 ? `天气${pt.factor.toFixed(2)}` : '');
+    }
+    // 补货建议
+    const replenishment = [];
+    for (const p of merchantProducts(m).filter((x) => x.status === 1)) {
+      const pSeries = [];
+      for (let i = historyDays - 1; i >= 0; i--) {
+        const key = U.fmtDate(U.startOfDayOffset(U.daysAgo(i)));
+        const row = db.state.salesDaily.find((r) => r.productId === p.id && r.statDate === key);
+        pSeries.push(row ? row.qty : 0);
+      }
+      const pFc = wmaForecast(pSeries, horizon);
+      const forecastTotal = U.round2(pFc.points.reduce((s, x) => s + x.value, 0));
+      const avg = avgDailyOf(p);
+      const daysToStockout = avg > 0 ? U.round2(p.stock / avg) : 999;
+      const suggest = Math.max(0, Math.ceil(forecastTotal + avg * 3 - p.stock));
+      replenishment.push({
+        productId: p.id, productName: p.name, productImage: p.mainImage,
+        stock: p.stock, alertThreshold: p.alertThreshold, avgDaily: avg,
+        forecastTotal, suggestReplenish: suggest, daysToStockout,
+        urgency: daysToStockout < 2 ? 'HIGH' : daysToStockout < 5 ? 'MEDIUM' : 'LOW'
+      });
+    }
+    replenishment.sort((a, b) => URGENCY_ORDER[a.urgency] - URGENCY_ORDER[b.urgency] || a.daysToStockout - b.daysToStockout);
+    ctx.ok({
+      horizonDays: horizon,
+      historyDates: hist.map((h) => h.date), historyValues: series,
+      forecastDates, forecastValues, lowerBounds, upperBounds, adjustFactors, adjustNotes,
+      weatherEnabled: true,
+      metrics: {
+        model: '加权移动平均', mae, mape, rmse,
+        avgDaily: U.round2(series.reduce((s, v) => s + v, 0) / series.length), historyDays,
+        candidates: [{ model: '加权移动平均', mae, mape, rmse }]
+      },
+      replenishment
+    });
+  });
+
+  /* ================= 智能定价 ================= */
+  app.get('/api/merchant/pricing/suggestions', (ctx) => {
+    const m = ctx.requireMerchant();
+    const products = merchantProducts(m).filter((p) => p.status === 1);
+    const avgAll = products.length
+      ? U.round2(products.reduce((s, p) => s + avgDailyOf(p), 0) / products.length) : 0;
+    const list = products.map((p) => {
+      const avgDaily = avgDailyOf(p);
+      const { rate, reasons, dte, dts } = pricingRate(p, avgDaily, avgAll);
+      return {
+        productId: p.id, productName: p.name, productImage: p.mainImage,
+        price: p.price, originalPrice: p.originalPrice, stock: p.stock,
+        expiryDate: p.expiryDate, daysToExpiry: dte, avgDaily,
+        daysToStockout: avgDaily > 0 ? U.round2(p.stock / avgDaily) : 999,
+        suggestRate: rate, suggestPrice: U.round2(p.price * rate),
+        reason: reasons.join('，'), urgency: urgencyOf(rate),
+        currentRate: p.dynamicRate, currentDiscountPrice: p.dynamicPrice
+      };
+    });
+    list.sort((a, b) => URGENCY_ORDER[a.urgency] - URGENCY_ORDER[b.urgency] || a.daysToStockout - b.daysToStockout);
+    ctx.ok(list);
+  });
+
+  app.post('/api/merchant/pricing/apply', (ctx) => {
+    const m = ctx.requireMerchant();
+    const p = D.P(ctx.q('productId'));
+    if (!p || p.merchantId !== m.id) throw biz('无权操作该商品');
+    const rate = U.clamp(Number(ctx.q('rate') || 1), 0.50, 1.00);
+    const expireMs = Math.min(Date.now() + 7 * U.DAY,
+      p.expiryDate ? parseTime(p.expiryDate) + U.DAY - 1 : Infinity);
+    p.dynamicRate = U.round2(rate);
+    p.dynamicPrice = U.round2(p.price * rate);
+    p.dynamicExpireAt = U.fmt(expireMs);
+    p.updatedAt = Date.now();
+    db.save();
+    ctx.ok(null);
+  });
+
+  app.post('/api/merchant/pricing/revert', (ctx) => {
+    const m = ctx.requireMerchant();
+    const p = D.P(ctx.q('productId'));
+    if (!p || p.merchantId !== m.id) throw biz('无权操作该商品');
+    p.dynamicRate = null;
+    p.dynamicPrice = null;
+    p.dynamicExpireAt = null;
+    p.updatedAt = Date.now();
+    db.save();
+    ctx.ok(null);
+  });
+
+  /* ================= 评价管理 ================= */
+  app.get('/api/merchant/reviews', (ctx) => {
+    const m = ctx.requireMerchant();
+    const productIds = new Set(merchantProducts(m).map((p) => p.id));
+    let list = db.state.reviews.filter((r) => productIds.has(r.productId));
+    if (ctx.q('rating')) list = list.filter((r) => r.rating === U.toInt(ctx.q('rating'), 0));
+    if (ctx.q('hasReply') !== undefined && ctx.q('hasReply') !== '') {
+      const has = U.toInt(ctx.q('hasReply'), 0);
+      list = list.filter((r) => (r.reply ? 1 : 0) === has);
+    }
+    list = [...list].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+    const page = U.page(list, ctx.q('page', 1), ctx.q('size', 10));
+    page.records = page.records.map((r) => {
+      const p = D.P(r.productId);
+      const item = db.state.orderItems.find((i) => i.id === r.orderItemId);
+      const order = item ? db.state.orders.find((o) => o.id === item.orderId) : null;
+      const u = db.state.users.find((x) => x.id === r.userId);
+      return {
+        id: r.id, productId: r.productId, productName: p ? p.name : '', productImage: p ? p.mainImage : '',
+        orderNo: order ? order.orderNo : null,
+        userNickname: r.anonymous === 1 ? '匿名用户' : U.maskNickname(u?.nickname || '用户'),
+        rating: r.rating, content: r.content, images: r.images, reply: r.reply, createdAt: r.createdAt
+      };
+    });
+    ctx.ok(page);
+  });
+
+  app.post('/api/merchant/reviews/:id/reply', (ctx) => {
+    const m = ctx.requireMerchant();
+    const r = db.state.reviews.find((x) => x.id === Number(ctx.params.id));
+    if (!r) throw biz('评价不存在');
+    const p = D.P(r.productId);
+    if (!p || p.merchantId !== m.id) throw biz('无权回复该评价');
+    const content = ctx.body.content;
+    if (!content || !content.trim()) throw biz('请填写回复内容');
+    r.reply = content.trim();
+    db.save();
+    ctx.ok(null);
+  });
+
+  /* ================= 智能活动 ================= */
+  app.get('/api/merchant/activity-recommendations', (ctx) => {
+    const m = ctx.requireMerchant();
+    const products = merchantProducts(m).filter((p) => p.status === 1);
+    const avgAll = products.length
+      ? U.round2(products.reduce((s, p) => s + avgDailyOf(p), 0) / products.length) : 0;
+    const seckill = [];
+    const presale = [];
+    const skipped = [];
+    for (const p of products) {
+      const avgDaily = avgDailyOf(p);
+      const { rate, dte, dts } = pricingRate(p, avgDaily, avgAll);
+      const pSeries = [];
+      for (let i = 59; i >= 0; i--) {
+        const key = U.fmtDate(U.startOfDayOffset(U.daysAgo(i)));
+        const row = db.state.salesDaily.find((r) => r.productId === p.id && r.statDate === key);
+        pSeries.push(row ? row.qty : 0);
+      }
+      const forecastDemand = Math.ceil(wmaForecast(pSeries, 7).points.reduce((s, x) => s + x.value, 0));
+      const inputs = {
+        stock: p.stock, alertThreshold: p.alertThreshold, avgDaily,
+        daysToStockout: avgDaily > 0 ? U.round2(p.stock / avgDaily) : 999,
+        daysToExpiry: dte, forecastDemand, price: p.price
+      };
+      if (dts < 7 && dte > 7) {
+        skipped.push({ productId: p.id, productName: p.name, reason: '库存紧俏，维持原价' });
+        continue;
+      }
+      if (p.freshnessLevel === 'FRESH' && p.productionDate && dte > 14 && avgDaily > 0) {
+        const start = U.startOfDayOffset(U.daysAfter(1)) + 10 * 3600e3;
+        const end = start + 3 * U.DAY;
+        const lead = U.clamp(Math.round((p.shelfLifeDays || 7) / 2), 1, 6);
+        presale.push({
+          productId: p.id, productName: p.name, productImage: p.mainImage, categoryId: p.categoryId,
+          freshnessLevel: p.freshnessLevel,
+          suggestTitle: `${p.name} · 产地预售`,
+          suggestPresalePrice: U.round2(p.price * Math.max(0.90, rate)),
+          suggestRate: U.round2(Math.max(0.90, rate)),
+          suggestStock: Math.max(10, Math.ceil(forecastDemand * 1.5)), limitPerUser: 3,
+          startTime: U.fmt(start), endTime: U.fmt(end), deliveryTime: U.fmt(end + lead * U.DAY),
+          inputs, reasons: ['产地直发新鲜品', '提前锁量'], urgency: 'MEDIUM', score: 75
+        });
+        continue;
+      }
+      if (dte <= 7 || dts >= 45 || (avgDaily > 0 && avgAll > 0 && avgDaily < avgAll / 2)) {
+        // 排期：今天10点 / 今天18点 / 明天10点 中首个 ≥ now+30min 的档位
+        const todayStart = U.startOfDayOffset();
+        const slots = [todayStart + 10 * 3600e3, todayStart + 18 * 3600e3, U.startOfDayOffset(U.daysAfter(1)) + 10 * 3600e3];
+        const start = slots.find((s) => s >= Date.now() + 30 * 60e3) || slots[slots.length - 1];
+        const end = start + 2 * 3600e3;
+        const stockCap = dts >= 45 ? 6 : 4;
+        const urgency = rate <= 0.65 ? 'HIGH' : rate <= 0.80 ? 'MEDIUM' : 'LOW';
+        seckill.push({
+          productId: p.id, productName: p.name, productImage: p.mainImage, categoryId: p.categoryId,
+          freshnessLevel: p.freshnessLevel,
+          suggestTitle: `${p.name} · 秒杀清仓`,
+          suggestSeckillPrice: U.round2(p.price * rate), suggestRate: U.round2(rate),
+          suggestStock: Math.min(p.stock, Math.max(10, Math.ceil(forecastDemand * stockCap))), limitPerUser: 2,
+          startTime: U.fmt(start), endTime: U.fmt(end),
+          inputs,
+          reasons: dte <= 7 ? ['临期7天内', dts >= 45 ? '库存偏高' : '动销偏慢'] : dts >= 45 ? ['库存偏高', '动销偏慢'] : ['动销偏慢'],
+          urgency, score: Math.round(100 - rate * 30)
+        });
+        continue;
+      }
+      skipped.push({ productId: p.id, productName: p.name, reason: '暂无适配活动' });
+    }
+    seckill.sort((a, b) => b.score - a.score);
+    presale.sort((a, b) => b.score - a.score);
+    ctx.ok({
+      generatedAt: U.fmt(Date.now()),
+      config: {
+        seckillWindowHours: 2, presaleWindowDays: 3, presaleDeliveryLeadDays: 3,
+        minRate: 0.50, stockSafetyFactor: 4.0, dataAsOf: U.fmtDate(Date.now()), forecastModel: '加权移动平均'
+      },
+      seckill, presale, skipped
+    });
+  });
+
+  app.get('/api/merchant/activities', (ctx) => {
+    const m = ctx.requireMerchant();
+    const productIds = new Set(merchantProducts(m).map((p) => p.id));
+    const list = [];
+    for (const sk of db.state.seckills.filter((s) => productIds.has(s.productId))) {
+      const p = D.P(sk.productId);
+      const now = Date.now();
+      const s = parseTime(sk.startTime);
+      const e = parseTime(sk.endTime);
+      const activityStatus = sk.status !== 1 ? 'DISABLED' : now < s ? 'UPCOMING' : now >= e ? 'ENDED' : 'ONGOING';
+      list.push({
+        id: sk.id, type: 'SECKILL', productId: sk.productId, productName: p ? p.name : '',
+        productImage: p ? p.mainImage : '', title: sk.title, price: sk.seckillPrice,
+        stock: sk.seckillStock, limitPerUser: sk.limitPerUser,
+        startTime: sk.startTime, endTime: sk.endTime, deliveryTime: null,
+        status: sk.status, activityStatus, createdAt: sk.createdAt
+      });
+    }
+    for (const ps of db.state.presales.filter((s) => productIds.has(s.productId))) {
+      const p = D.P(ps.productId);
+      const now = Date.now();
+      const s = parseTime(ps.startTime);
+      const e = parseTime(ps.endTime);
+      const activityStatus = ps.status !== 1 ? 'DISABLED' : now < s ? 'UPCOMING' : now >= e ? 'ENDED' : 'ONGOING';
+      list.push({
+        id: ps.id, type: 'PRESALE', productId: ps.productId, productName: p ? p.name : '',
+        productImage: p ? p.mainImage : '', title: ps.title, price: ps.presalePrice,
+        stock: ps.presaleStock, limitPerUser: ps.limitPerUser,
+        startTime: ps.startTime, endTime: ps.endTime, deliveryTime: ps.deliveryTime,
+        status: ps.status, activityStatus, createdAt: ps.createdAt
+      });
+    }
+    list.sort((a, b) => (a.startTime < b.startTime ? 1 : -1));
+    ctx.ok(list);
+  });
+
+  app.post('/api/merchant/activities', (ctx) => {
+    const m = ctx.requireMerchant();
+    const b = ctx.body;
+    const type = b.type === 'PRESALE' ? 'PRESALE' : b.type === 'SECKILL' ? 'SECKILL' : null;
+    if (!type) throw biz('活动类型仅支持 SECKILL / PRESALE');
+    const p = D.P(b.productId);
+    if (!p || p.merchantId !== m.id) throw biz('商品不存在或不属于本店');
+    if (!(Number(b.price) > 0)) throw biz('请填写有效的活动价格');
+    if (b.stock === undefined || Number(b.stock) < 0) throw biz('请填写有效的活动库存');
+    if (!b.startTime || !b.endTime) throw biz('请填写活动起止时间');
+    if (type === 'PRESALE' && !b.deliveryTime) throw biz('预售活动须填写发货时间');
+    const start = parseTime(b.startTime);
+    const end = parseTime(b.endTime);
+    if (!(start < end)) throw biz('活动开始时间须早于结束时间');
+    const now = Date.now();
+    const common = {
+      productId: p.id, title: b.title || `${p.name} · ${type === 'SECKILL' ? '秒杀' : '预售'}`,
+      price: U.round2(Number(b.price)), stock: U.toInt(b.stock, 0),
+      limitPerUser: U.toInt(b.limitPerUser, type === 'SECKILL' ? 1 : 2),
+      startTime: U.fmt(start), endTime: U.fmt(end), status: 1, createdAt: now
+    };
+    if (type === 'SECKILL') {
+      const sk = { id: db.nextId('seckills'), seckillPrice: common.price, seckillStock: common.stock, soldCount: 0, ...common };
+      db.state.seckills.push(sk);
+      db.save();
+      ctx.ok({ id: sk.id, type: 'SECKILL', productId: sk.productId, productName: p.name, productImage: p.mainImage, title: sk.title, price: sk.seckillPrice, stock: sk.seckillStock, limitPerUser: sk.limitPerUser, startTime: sk.startTime, endTime: sk.endTime, deliveryTime: null, status: 1, activityStatus: 'UPCOMING', createdAt: U.fmt(now) });
+    } else {
+      const ps = { id: db.nextId('presales'), presalePrice: common.price, presaleStock: common.stock, soldCount: 0, deliveryTime: U.fmt(parseTime(b.deliveryTime)), ...common };
+      db.state.presales.push(ps);
+      db.save();
+      ctx.ok({ id: ps.id, type: 'PRESALE', productId: ps.productId, productName: p.name, productImage: p.mainImage, title: ps.title, price: ps.presalePrice, stock: ps.presaleStock, limitPerUser: ps.limitPerUser, startTime: ps.startTime, endTime: ps.endTime, deliveryTime: ps.deliveryTime, status: 1, activityStatus: 'UPCOMING', createdAt: U.fmt(now) });
+    }
+  });
+
+  app.put('/api/merchant/activities/:id', (ctx) => {
+    const m = ctx.requireMerchant();
+    const b = ctx.body;
+    const type = b.type === 'PRESALE' ? 'PRESALE' : 'SECKILL';
+    const id = Number(ctx.params.id);
+    const productIds = new Set(merchantProducts(m).map((p) => p.id));
+    if (type === 'SECKILL') {
+      const sk = db.state.seckills.find((x) => x.id === id);
+      if (!sk || !productIds.has(sk.productId)) throw biz('活动不存在或不属于本店');
+      if (b.title) sk.title = b.title;
+      if (b.price) sk.seckillPrice = U.round2(Number(b.price));
+      if (b.stock !== undefined) sk.seckillStock = U.toInt(b.stock, sk.seckillStock);
+      if (b.limitPerUser !== undefined) sk.limitPerUser = U.toInt(b.limitPerUser, sk.limitPerUser);
+      if (b.startTime) sk.startTime = U.fmt(parseTime(b.startTime));
+      if (b.endTime) sk.endTime = U.fmt(parseTime(b.endTime));
+      const p = D.P(sk.productId);
+      db.save();
+      ctx.ok({ id: sk.id, type: 'SECKILL', productId: sk.productId, productName: p.name, productImage: p.mainImage, title: sk.title, price: sk.seckillPrice, stock: sk.seckillStock, limitPerUser: sk.limitPerUser, startTime: sk.startTime, endTime: sk.endTime, deliveryTime: null, status: sk.status, activityStatus: 'UPCOMING', createdAt: U.fmt(sk.createdAt) });
+    } else {
+      const ps = db.state.presales.find((x) => x.id === id);
+      if (!ps || !productIds.has(ps.productId)) throw biz('活动不存在或不属于本店');
+      if (b.title) ps.title = b.title;
+      if (b.price) ps.presalePrice = U.round2(Number(b.price));
+      if (b.stock !== undefined) ps.presaleStock = U.toInt(b.stock, ps.presaleStock);
+      if (b.limitPerUser !== undefined) ps.limitPerUser = U.toInt(b.limitPerUser, ps.limitPerUser);
+      if (b.startTime) ps.startTime = U.fmt(parseTime(b.startTime));
+      if (b.endTime) ps.endTime = U.fmt(parseTime(b.endTime));
+      if (b.deliveryTime) ps.deliveryTime = U.fmt(parseTime(b.deliveryTime));
+      const p = D.P(ps.productId);
+      db.save();
+      ctx.ok({ id: ps.id, type: 'PRESALE', productId: ps.productId, productName: p.name, productImage: p.mainImage, title: ps.title, price: ps.presalePrice, stock: ps.presaleStock, limitPerUser: ps.limitPerUser, startTime: ps.startTime, endTime: ps.endTime, deliveryTime: ps.deliveryTime, status: ps.status, activityStatus: 'UPCOMING', createdAt: U.fmt(ps.createdAt) });
+    }
+  });
+
+  app.delete('/api/merchant/activities/:id', (ctx) => {
+    const m = ctx.requireMerchant();
+    const type = ctx.q('type') === 'PRESALE' ? 'PRESALE' : 'SECKILL';
+    const id = Number(ctx.params.id);
+    const productIds = new Set(merchantProducts(m).map((p) => p.id));
+    if (type === 'SECKILL') {
+      const sk = db.state.seckills.find((x) => x.id === id);
+      if (!sk || !productIds.has(sk.productId)) throw biz('活动不存在或不属于本店');
+      sk.status = 0;
+    } else {
+      const ps = db.state.presales.find((x) => x.id === id);
+      if (!ps || !productIds.has(ps.productId)) throw biz('活动不存在或不属于本店');
+      ps.status = 0;
+    }
+    db.save();
+    ctx.ok(null);
+  });
+
+  /* ================= 供应商 ================= */
+  /* 供应商服务端分页（keyword 模糊匹配名称/联系人） */
+  app.get('/api/merchant/suppliers/page', (ctx) => {
+    const m = ctx.requireMerchant();
+    let list = db.state.suppliers.filter((s) => s.merchantId === m.id);
+    const kw = ctx.q('keyword');
+    if (kw) list = list.filter((s) => (s.name || '').includes(kw) || (s.contact || '').includes(kw));
+    list = [...list].sort((a, b) => b.id - a.id);
+    const page = U.page(list, ctx.q('page', 1), ctx.q('size', 10));
+    page.records = page.records.map((s) => D.supplierVO(s));
+    ctx.ok(page);
+  });
+
+  app.get('/api/merchant/suppliers', (ctx) => {
+    const m = ctx.requireMerchant();
+    ctx.ok(db.state.suppliers.filter((s) => s.merchantId === m.id)
+      .sort((a, b) => b.id - a.id).map((s) => D.supplierVO(s)));
+  });
+
+  app.post('/api/merchant/suppliers', (ctx) => {
+    const m = ctx.requireMerchant();
+    const { name, contact, phone, remark } = ctx.body;
+    if (!name || !name.trim()) throw biz('请填写供应商名称');
+    const dup = db.state.suppliers.find((x) => x.merchantId === m.id && x.name === name.trim());
+    if (dup) throw biz('同名供应商已存在');
+    const s = {
+      id: db.nextId('suppliers'), merchantId: m.id, name: name.trim(),
+      contact: contact || null, phone: phone || null, remark: remark || null, createdAt: U.fmt(Date.now()),
+      ...qualificationFields(ctx.body)
+    };
+    db.state.suppliers.push(s);
+    db.save();
+    ctx.ok(D.supplierVO(s));
+  });
+
+  app.put('/api/merchant/suppliers/:id', (ctx) => {
+    const m = ctx.requireMerchant();
+    const s = db.state.suppliers.find((x) => x.id === Number(ctx.params.id) && x.merchantId === m.id);
+    if (!s) throw biz('供应商不存在');
+    const { name, contact, phone, remark } = ctx.body;
+    if (!name || !name.trim()) throw biz('请填写供应商名称');
+    const dup = db.state.suppliers.find((x) => x.merchantId === m.id && x.id !== s.id && x.name === name.trim());
+    if (dup) throw biz('同名供应商已存在');
+    s.name = name.trim();
+    if (contact !== undefined) s.contact = contact;
+    if (phone !== undefined) s.phone = phone;
+    if (remark !== undefined) s.remark = remark;
+    Object.assign(s, qualificationFields(ctx.body));
+    db.save();
+    ctx.ok(D.supplierVO(s));
+  });
+
+  app.delete('/api/merchant/suppliers/:id', (ctx) => {
+    const m = ctx.requireMerchant();
+    const idx = db.state.suppliers.findIndex((x) => x.id === Number(ctx.params.id) && x.merchantId === m.id);
+    if (idx < 0) throw biz('供应商不存在');
+    const sid = db.state.suppliers[idx].id;
+    const referenced = db.state.purchases.some((x) => x.supplierId === sid && x.status !== 'CANCELLED');
+    if (referenced) throw biz('该供应商已被采购单引用，无法删除');
+    db.state.suppliers.splice(idx, 1);
+    db.save();
+    ctx.ok(null);
+  });
+
+  /* ================= 采购 ================= */
+  const purchaseVO = (x, p) => ({
+    id: x.id, purchaseNo: x.purchaseNo, productId: x.productId,
+    productName: p ? p.name : '', productImage: p ? p.mainImage : '',
+    quantity: x.quantity, supplierId: x.supplierId ?? null, supplier: x.supplier ?? null,
+    unitPrice: x.unitPrice ?? null,
+    amount: x.unitPrice != null ? U.round2(Number(x.unitPrice) * x.quantity) : null,
+    returnedQty: U.toInt(x.returnedQty, 0),
+    batchNo: x.batchNo ?? null, producedAt: x.producedAt ?? null, expiresAt: x.expiresAt ?? null,
+    status: x.status,
+    statusText: x.status === 'STOCKED' ? '已入库' : x.status === 'CANCELLED' ? '已作废' : '待入库',
+    remark: x.remark ?? null, createdAt: x.createdAt, stockedAt: x.stockedAt ?? null
+  });
+
+  /* 采购统计：金额汇总 / 各状态单数 / 供应商供货排行 / 近 30 天趋势 */
+  app.get('/api/merchant/purchases/stats', (ctx) => {
+    const m = ctx.requireMerchant();
+    const list = db.state.purchases.filter((x) => x.merchantId === m.id);
+    const amt = (x) => (x.unitPrice != null ? Number(x.unitPrice) * x.quantity : 0);
+    const stocked = list.filter((x) => x.status === 'STOCKED');
+    const pending = list.filter((x) => x.status === 'PENDING');
+    const cancelled = list.filter((x) => x.status === 'CANCELLED');
+    const bySupplier = new Map();
+    for (const x of stocked) {
+      const name = x.supplier || '未填供应商';
+      bySupplier.set(name, U.round2((bySupplier.get(name) || 0) + amt(x)));
+    }
+    const supplierRank = [...bySupplier.entries()]
+      .map(([supplierName, amount]) => ({ supplierName, amount }))
+      .sort((a, b) => b.amount - a.amount).slice(0, 5);
+    const trend = [];
+    const dayOf = (x) => (typeof x.createdAt === 'number' ? U.fmtDate(x.createdAt) : String(x.createdAt || '').slice(0, 10));
+    for (let i = 29; i >= 0; i--) {
+      const day = U.fmtDate(U.daysAgo(i));
+      const amount = U.round2(list
+        .filter((x) => x.status !== 'CANCELLED' && dayOf(x) === day)
+        .reduce((s, x) => s + amt(x), 0));
+      trend.push({ date: day, amount });
+    }
+    ctx.ok({
+      totalAmount: U.round2(stocked.reduce((s, x) => s + amt(x), 0)),
+      pendingAmount: U.round2(pending.reduce((s, x) => s + amt(x), 0)),
+      pendingCount: pending.length, stockedCount: stocked.length, cancelledCount: cancelled.length,
+      supplierRank, trend
+    });
+  });
+
+  /* 批次级视图：已入库单即批次，按到期日升序（FIFO / 临期精度） */
+  app.get('/api/merchant/purchases/batches', (ctx) => {
+    const m = ctx.requireMerchant();
+    let list = db.state.purchases.filter((x) => x.merchantId === m.id && x.status === 'STOCKED');
+    if (ctx.q('productId')) list = list.filter((x) => x.productId === Number(ctx.q('productId')));
+    const now = Date.now();
+    const batches = list.map((x) => {
+      const p = D.P(x.productId);
+      const daysLeft = x.expiresAt ? Math.ceil((new Date(x.expiresAt).getTime() - now) / U.DAY) : null;
+      return {
+        id: x.id, purchaseNo: x.purchaseNo, productId: x.productId,
+        productName: p ? p.name : '', productImage: p ? p.mainImage : '',
+        batchNo: x.batchNo || x.purchaseNo,
+        supplier: x.supplier ?? null,
+        quantity: x.quantity, remaining: x.quantity - U.toInt(x.returnedQty, 0),
+        producedAt: x.producedAt ?? null, expiresAt: x.expiresAt ?? null,
+        daysLeft, stockedAt: x.stockedAt
+      };
+    }).sort((a, b) => (a.daysLeft == null ? 99999 : a.daysLeft) - (b.daysLeft == null ? 99999 : b.daysLeft));
+    ctx.ok(batches);
+  });
+
+  app.get('/api/merchant/purchases', (ctx) => {
+    const m = ctx.requireMerchant();
+    let list = db.state.purchases.filter((x) => x.merchantId === m.id);
+    if (ctx.q('status')) list = list.filter((x) => x.status === ctx.q('status'));
+    list = [...list].sort((a, b) => b.id - a.id);
+    const page = U.page(list, ctx.q('page', 1), ctx.q('size', 10));
+    page.records = page.records.map((x) => purchaseVO(x, D.P(x.productId)));
+    ctx.ok(page);
+  });
+
+  const resolveSupplier = (m, b) => {
+    let supplierName = b.supplier || null;
+    let supplierId = b.supplierId ? Number(b.supplierId) : null;
+    if (supplierId) {
+      const s = db.state.suppliers.find((x) => x.id === supplierId && x.merchantId === m.id);
+      if (!s) throw biz('供应商不存在');
+      supplierName = s.name;
+    }
+    return { supplierId, supplierName };
+  };
+
+  const validPrice = (v, label) => {
+    if (v != null && !(Number(v) > 0)) throw biz(`${label}采购单价必须大于 0`);
+    return v != null ? Number(v) : null;
+  };
+
+  const buildPurchase = (m, id, purchaseNo, it, supplierId, supplierName, remark, now) => ({
+    id, purchaseNo, merchantId: m.id, productId: it.productId, quantity: it.quantity,
+    supplierId, supplier: supplierName, unitPrice: validPrice(it.unitPrice, ''),
+    batchNo: it.batchNo || null, producedAt: it.producedAt || null, expiresAt: it.expiresAt || null,
+    status: 'PENDING', remark: remark || null, createdAt: now, stockedAt: null
+  });
+
+  app.post('/api/merchant/purchases', (ctx) => {
+    const m = ctx.requireMerchant();
+    const b = ctx.body;
+    const p = D.P(b.productId);
+    if (!p || p.merchantId !== m.id) throw biz('商品不存在或不属于本店');
+    const quantity = U.toInt(b.quantity, 0);
+    if (quantity < 1) throw biz('采购数量须 ≥ 1');
+    const { supplierId, supplierName } = resolveSupplier(m, b);
+    const now = U.fmt(Date.now());
+    const purchase = buildPurchase(m, db.nextId('purchases'), `CG${Date.now()}${U.randCode(4)}`,
+      { ...b, quantity }, supplierId, supplierName, b.remark, now);
+    db.state.purchases.push(purchase);
+    db.save();
+    ctx.ok(purchaseVO(purchase, p));
+  });
+
+  /* 批量建单：一次提交多行明细（≤20 行），单号「主单号-序号」批内归组 */
+  app.post('/api/merchant/purchases/batch', (ctx) => {
+    const m = ctx.requireMerchant();
+    const b = ctx.body || {};
+    const items = Array.isArray(b.items) ? b.items : [];
+    if (!items.length) throw biz('请至少提交一行采购明细');
+    if (items.length > 20) throw biz('一次最多提交 20 行采购明细');
+    const { supplierId, supplierName } = resolveSupplier(m, b);
+    const now = U.fmt(Date.now());
+    const mainNo = `CG${Date.now()}${U.randCode(4)}`;
+    const created = [];
+    items.forEach((it, i) => {
+      const p = D.P(it.productId);
+      if (!p || p.merchantId !== m.id) throw biz(`第 ${i + 1} 行商品不存在或不属于本店`);
+      const quantity = U.toInt(it.quantity, 0);
+      if (quantity < 1) throw biz(`第 ${i + 1} 行采购数量须 ≥ 1`);
+      validPrice(it.unitPrice, `第 ${i + 1} 行`);
+      const purchase = buildPurchase(m, db.nextId('purchases'),
+        `${mainNo}-${String(i + 1).padStart(2, '0')}`, { ...it, quantity },
+        supplierId, supplierName, b.remark, now);
+      db.state.purchases.push(purchase);
+      created.push(purchaseVO(purchase, p));
+    });
+    db.save();
+    ctx.ok(created);
+  });
+
+  /* 作废：仅待入库可转 CANCELLED */
+  app.post('/api/merchant/purchases/:id/cancel', (ctx) => {
+    const m = ctx.requireMerchant();
+    const x = db.state.purchases.find((y) => y.id === Number(ctx.params.id) && y.merchantId === m.id);
+    if (!x) throw biz('采购单不存在');
+    if (x.status !== 'PENDING') throw biz('仅待入库的采购单可作废');
+    x.status = 'CANCELLED';
+    x.cancelledAt = U.fmt(Date.now());
+    db.save();
+    ctx.ok(purchaseVO(x, D.P(x.productId)));
+  });
+
+  app.post('/api/merchant/purchases/:id/receive', (ctx) => {
+    const m = ctx.requireMerchant();
+    const x = db.state.purchases.find((y) => y.id === Number(ctx.params.id) && y.merchantId === m.id);
+    if (!x) throw biz('采购单不存在');
+    if (x.status !== 'PENDING') throw biz('该采购单已入库，请勿重复操作');
+    // 供应商资质准入：任一证件过期即拦截入库（未录入资质的历史供应商放行，不阻塞存量业务）
+    if (x.supplierId) {
+      const sup = db.state.suppliers.find((s) => s.id === x.supplierId);
+      if (D.hasExpiredQualification(sup, U.fmtDate(new Date()))) {
+        throw biz(`供应商「${sup.name}」资质已过期，禁止入库；请先在供应商档案更新营业执照/食品经营许可证有效期`);
+      }
+    }
+    const p = D.P(x.productId);
+    if (!p) throw biz('商品不存在');
+    /* 移动加权平均成本价：入库前快照旧库存/旧成本 */
+    const price = x.unitPrice != null ? Number(x.unitPrice) : null;
+    if (price != null && price > 0) {
+      const oldStock = p.stock || 0;
+      const oldCost = p.costPrice != null ? Number(p.costPrice) : price;
+      const total = oldStock + x.quantity;
+      p.costPrice = total > 0 ? U.round2((oldStock * oldCost + x.quantity * price) / total) : price;
+    }
+    x.status = 'STOCKED';
+    x.stockedAt = U.fmt(Date.now());
+    D.pushStockLog(p, x.quantity, 'PURCHASE_IN', x.purchaseNo, '采购入库', ctx.user.id);
+    /* 批次到期日：最早批次驱动商品级临期预警（FIFO 语义） */
+    if (x.expiresAt) {
+      const exp = String(x.expiresAt).slice(0, 10);
+      if (!p.expiryDate || exp < p.expiryDate) p.expiryDate = exp;
+    }
+    // 联动解除低库存预警
+    for (const a of db.state.stockAlerts) {
+      if (a.productId === p.id && a.alertType === 'LOW_STOCK' && a.status === 'PENDING') {
+        a.status = 'HANDLED';
+        a.handledAt = U.fmt(Date.now());
+      }
+    }
+    db.save();
+    ctx.ok(purchaseVO(x, p));
+  });
+
+  /* 退货：已入库单按量退货，库存原子扣减 + 反向 PURCHASE_RETURN 流水 */
+  app.post('/api/merchant/purchases/:id/return', (ctx) => {
+    const m = ctx.requireMerchant();
+    const b = ctx.body || {};
+    const x = db.state.purchases.find((y) => y.id === Number(ctx.params.id) && y.merchantId === m.id);
+    if (!x) throw biz('采购单不存在');
+    if (x.status !== 'STOCKED') throw biz('仅已入库的采购单可退货');
+    const qty = U.toInt(b.quantity, 0);
+    if (qty < 1) throw biz('退货数量须 ≥ 1');
+    const returned = U.toInt(x.returnedQty, 0);
+    if (qty + returned > x.quantity) throw biz(`累计退货量不得超过采购量 ${x.quantity}`);
+    const p = D.P(x.productId);
+    if (!p) throw biz('商品不存在');
+    if ((p.stock || 0) < qty) throw biz(`当前库存仅 ${p.stock}，不足以退货`);
+    D.pushStockLog(p, -qty, 'PURCHASE_RETURN', x.purchaseNo, b.reason ? `采购退货：${b.reason}` : '采购退货', ctx.user.id);
+    x.returnedQty = returned + qty;
+    db.save();
+    ctx.ok(purchaseVO(x, p));
+  });
+
+  /* ================= 库存流水 ================= */
+  app.get('/api/merchant/stock-logs', (ctx) => {
+    const m = ctx.requireMerchant();
+    const productIds = new Set(merchantProducts(m).map((p) => p.id));
+    let list = db.state.stockLogs.filter((l) => productIds.has(l.productId));
+    if (ctx.q('productId')) list = list.filter((l) => l.productId === Number(ctx.q('productId')));
+    if (ctx.q('bizType')) list = list.filter((l) => l.bizType === ctx.q('bizType'));
+    list = [...list].sort((a, b) => b.id - a.id);
+    const page = U.page(list, ctx.q('page', 1), ctx.q('size', 10));
+    page.records = page.records.map((l) => {
+      const p = D.P(l.productId);
+      return {
+        id: l.id, productId: l.productId, productName: p ? p.name : '',
+        changeQty: l.changeQty, beforeStock: l.beforeStock, afterStock: l.afterStock,
+        bizType: l.bizType, bizTypeText: D.BIZ_TYPE_TEXT[l.bizType] || l.bizType,
+        bizNo: l.bizNo, remark: l.remark, createdAt: l.createdAt
+      };
+    });
+    ctx.ok(page);
+  });
+
+  app.post('/api/merchant/stock-logs/loss', (ctx) => {
+    const m = ctx.requireMerchant();
+    const b = ctx.body;
+    const p = D.P(b.productId);
+    if (!p || p.merchantId !== m.id) throw biz('商品不存在或不属于本店');
+    const quantity = U.toInt(b.quantity, 0);
+    if (quantity < 1) throw biz('损耗数量须 ≥ 1');
+    const lossType = b.lossType === 'EXPIRE' ? 'EXPIRE' : 'DAMAGE';
+    if (p.stock < quantity) throw biz(`库存不足，当前仅剩 ${p.stock} 件`);
+    D.pushStockLog(p, -quantity, lossType, null, b.reason || (lossType === 'EXPIRE' ? '过期报废' : '损耗出库'), ctx.user.id);
+    // 复查预警
+    if (p.stock <= p.alertThreshold && !db.state.stockAlerts.some((a) => a.productId === p.id && a.alertType === 'LOW_STOCK' && a.status === 'PENDING')) {
+      db.state.stockAlerts.push({
+        id: db.nextId('stockAlerts'), productId: p.id, alertType: 'LOW_STOCK', alertThreshold: p.alertThreshold,
+        currentStock: p.stock, remark: '库存低于预警阈值', status: 'PENDING', handledBy: null,
+        handledAt: null, createdAt: U.fmt(Date.now())
+      });
+    }
+    db.save();
+    ctx.ok(null);
+  });
+
+  app.get('/api/merchant/stock-logs/health', (ctx) => {
+    const m = ctx.requireMerchant();
+    const products = merchantProducts(m);
+    const productIds = new Set(products.map((p) => p.id));
+    const logs = db.state.stockLogs.filter((l) => productIds.has(l.productId));
+    const lossQty = logs.filter((l) => ['DAMAGE', 'EXPIRE'].includes(l.bizType)).reduce((s, l) => s + Math.abs(l.changeQty), 0);
+    const outQty = logs.filter((l) => l.changeQty < 0).reduce((s, l) => s + Math.abs(l.changeQty), 0);
+    const inQty = logs.filter((l) => l.changeQty > 0 && l.bizType !== 'MANUAL').reduce((s, l) => s + l.changeQty, 0);
+    const onSale = products.filter((p) => p.status === 1);
+    const riskCount = onSale.filter((p) => {
+      const avg = avgDailyOf(p);
+      return avg > 0 && p.stock / avg < 3;
+    }).length;
+    const expiringCount = onSale.filter((p) => D.daysToExpiry(p) <= 7).length;
+    const lossRate = (inQty + outQty) > 0 ? U.round2((lossQty / (inQty + outQty)) * 100) : 0;
+    const riskRate = onSale.length ? U.round2((riskCount / onSale.length) * 100) : 0;
+    const topLoss = products.map((p) => {
+      const pl = logs.filter((l) => l.productId === p.id);
+      const lq = pl.filter((l) => ['DAMAGE', 'EXPIRE'].includes(l.bizType)).reduce((s, l) => s + Math.abs(l.changeQty), 0);
+      const iq = pl.filter((l) => l.changeQty > 0 && l.bizType !== 'MANUAL').reduce((s, l) => s + l.changeQty, 0);
+      return { productId: p.id, productName: p.name, productImage: p.mainImage, lossQty: lq, inQty: iq, lossRate: iq ? U.round2((lq / iq) * 100) : 0 };
+    }).filter((x) => x.lossQty > 0).sort((a, b) => b.lossQty - a.lossQty).slice(0, 5);
+    let conclusion = '损耗与缺货风险相对均衡';
+    if (lossRate >= 8) conclusion = '库存结构偏向损耗侧，建议加强动销与折扣清仓';
+    else if (riskRate >= 20) conclusion = '库存结构偏向缺货侧，建议提高补货频次';
+    ctx.ok({ lossQty, inQty, lossRate, onSaleCount: onSale.length, stockoutRiskCount: riskCount, stockoutRiskRate: riskRate, expiringCount, topLoss, conclusion });
+  });
+
+  /* ================= D2：拣货录入实重（按重量售卖商品） ================= */
+  app.post('/api/merchant/order-items/:orderItemId/weight', (ctx) => {
+    const m = ctx.requireMerchant();
+    const item = db.state.orderItems.find((i) => i.id === Number(ctx.params.orderItemId));
+    if (!item) throw biz('订单明细不存在');
+    const order = db.state.orders.find((o) => o.id === item.orderId);
+    if (!order || order.merchantId !== m.id) throw biz('无权操作该订单');
+    if (!['PAID', 'PICKING', 'PACKED'].includes(order.status)) throw biz('仅已支付待发货订单可录入实重');
+    const aw = Number((ctx.body || {}).actualWeight);
+    if (!aw || aw <= 0) throw biz('请填写有效实重（克）');
+    item.actualWeight = Math.round(aw * 10) / 10;
+    db.save();
+    ctx.ok({ id: item.id, actualWeight: item.actualWeight });
+  });
+
+  /* ================= 内部辅助（供订单取消/退款共用） ================= */
+  function restoreAssets(order) {
+    for (const it of db.state.orderItems.filter((i) => i.orderId === order.id)) {
+      const p = D.P(it.productId);
+      if (p) D.pushStockLog(p, it.quantity, 'ORDER_CANCEL', order.orderNo, '取消订单回补库存', order.userId);
+    }
+    if (order.couponIds) {
+      for (const cid of String(order.couponIds).split(',').filter(Boolean)) {
+        const uc = db.state.userCoupons.find((c) => c.id === Number(cid));
+        if (uc && uc.status === 'USED') { uc.status = 'UNUSED'; uc.usedAt = null; uc.orderNo = null; }
+      }
+    }
+    if (order.pointsUsed > 0) {
+      const u = db.state.users.find((x) => x.id === order.userId);
+      if (u) {
+        u.points += order.pointsUsed;
+        db.state.pointsLogs.push({
+          id: db.nextId('pointsLogs'), userId: u.id, type: 'REFUND', points: order.pointsUsed,
+          bizNo: order.orderNo, remark: '订单取消积分回退', expireAt: null, createdAt: U.fmt(Date.now())
+        });
+      }
+    }
+    db.state.seckillOrders = db.state.seckillOrders.filter((s) => s.orderId !== order.id);
+    db.state.presaleOrders = db.state.presaleOrders.filter((s) => s.orderId !== order.id);
+  }
+
+  function redFlushInvoice(order) {
+    for (const inv of db.state.invoices) {
+      if (inv.orderId === order.id && inv.status === 'ISSUED') {
+        inv.status = 'CANCELLED';
+        inv.cancelTime = U.fmt(Date.now());
+      }
+    }
+  }
+};

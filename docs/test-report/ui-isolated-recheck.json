@@ -1,0 +1,57 @@
+{
+  "base": "http://localhost:8081",
+  "at": "2026-10-20T16:51:05.023Z",
+  "results": [
+    {
+      "id": "products-next",
+      "role": "user",
+      "url": "/products",
+      "text": "下一页",
+      "expect": "仅 1 页时「下一页」按钮为禁用态（el-pagination is-disabled），不可点属预期",
+      "count": 0,
+      "btnCount": 0,
+      "result": "NOT_FOUND",
+      "note": "页面上不存在该文本元素（可能因数据为空而未渲染）"
+    },
+    {
+      "id": "promotion-buy",
+      "role": "user",
+      "url": "/promotion",
+      "text": "立即抢购",
+      "expect": "场次未开始/已结束时按钮禁用；开抢场次可点并进入确认页",
+      "count": 1,
+      "disabled": false,
+      "dialogOpened": true,
+      "urlChanged": false,
+      "result": "OK_DIALOG"
+    },
+    {
+      "id": "reviews-reply",
+      "role": "shop",
+      "url": "/merchant/reviews",
+      "text": "回复",
+      "expect": "首次点击应弹出回复对话框（连续点击时后续被遮罩拦截，属级联误报）",
+      "count": 1,
+      "disabled": false,
+      "dialogOpened": true,
+      "urlChanged": false,
+      "result": "OK_DIALOG"
+    },
+    {
+      "id": "marketing-download",
+      "role": "shop",
+      "url": "/merchant/marketing-templates",
+      "text": "下载海报 PNG",
+      "expect": "未选中模板时按钮禁用；先选中模板后应可下载",
+      "count": 1,
+      "disabled": false,
+      "dialogOpened": false,
+      "urlChanged": false,
+      "result": "OK_CLICK"
+    }
+  ],
+  "summary": {
+    "total": 4,
+    "pass": 3
+  }
+}

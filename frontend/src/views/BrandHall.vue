@@ -1,0 +1,127 @@
+<template>
+  <div class="brand-hall page-container">
+    <!-- 页头 -->
+    <section class="hall-head">
+      <div class="section-head">
+        <h2 class="section-title">品牌馆</h2>
+        <span class="section-sub">每一家入驻店铺，都有一页讲得清的信任链</span>
+      </div>
+      <p class="hall-desc">
+        产地直采、全程冷链、新鲜度分级——这些不是口号，是每家店铺在平台系统里被实时盯着的能力。
+        点开一家的品牌故事，看看它凭什么上你的餐桌。
+      </p>
+    </section>
+
+    <!-- 商家卡片 -->
+    <el-row :gutter="20" v-loading="loading">
+      <el-col :xs="24" :sm="12" v-for="s in shops" :key="s.id">
+        <el-card class="shop-card custom-card" shadow="hover">
+          <div class="shop-inner">
+            <span class="shop-logo">{{ s.logo || '🏪' }}</span>
+            <div class="shop-body">
+              <h3 class="shop-name">{{ s.shopName }}</h3>
+              <p class="shop-desc">{{ s.description || '产地直供，全程冷链' }}</p>
+              <div class="shop-foot">
+                <el-tag size="small" type="success" effect="plain" round>平台认证</el-tag>
+                <el-tag v-if="!s.personalized" size="small" type="info" effect="plain" round>通用版</el-tag>
+                <el-button type="primary" size="small" round plain @click="openPromo(s)"
+                  >看品牌故事 →</el-button
+                >
+              </div>
+            </div>
+          </div>
+        </el-card>
+      </el-col>
+    </el-row>
+
+    <el-empty v-if="!loading && !shops.length" description="暂无入驻店铺" />
+  </div>
+</template>
+
+<script setup>
+import { onMounted, ref } from 'vue'
+import { publicPromoShops } from '@/api/promo'
+
+const loading = ref(true)
+const shops = ref([])
+
+onMounted(async () => {
+  try {
+    const res = await publicPromoShops()
+    shops.value = res.data || []
+  } catch (e) {
+    shops.value = []
+  } finally {
+    loading.value = false
+  }
+})
+
+/** 品牌故事是新窗口打开的独立宣传页，不打断商城浏览动线 */
+function openPromo(s) {
+  window.open(`/promo/?shop=${s.id}`, '_blank')
+}
+</script>
+
+<style scoped>
+.brand-hall {
+  padding-top: 24px;
+  padding-bottom: 40px;
+}
+
+.hall-head {
+  margin-bottom: 20px;
+}
+.hall-desc {
+  margin: 8px 0 0;
+  color: var(--text-3, #5f6b64);
+  font-size: 14px;
+  line-height: 1.7;
+  max-width: 640px;
+}
+
+.shop-card {
+  margin-bottom: 20px;
+  cursor: default;
+}
+.shop-inner {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+}
+.shop-logo {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  background: var(--tint-cold-from, #eff6ff);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 30px;
+}
+.shop-body {
+  flex: 1;
+  min-width: 0;
+}
+.shop-name {
+  margin: 0 0 4px;
+  font-size: 17px;
+}
+.shop-desc {
+  margin: 0 0 12px;
+  color: var(--text-3, #5f6b64);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.shop-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+@media (max-width: 768px) {
+  .hall-head {
+    margin-bottom: 14px;
+  }
+}
+</style>

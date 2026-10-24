@@ -1,0 +1,205 @@
+package com.fresh.service.impl;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.fresh.alert.AlertDispatcher;
+import com.fresh.alert.AlertMessage;
+import com.fresh.common.BizException;
+import com.fresh.dto.SlaAlertVO;
+import com.fresh.entity.Merchant;
+import com.fresh.entity.Order;
+import com.fresh.entity.SlaAlert;
+import com.fresh.entity.User;
+import com.fresh.mapper.MerchantMapper;
+import com.fresh.mapper.OrderMapper;
+import com.fresh.mapper.SlaAlertMapper;
+import com.fresh.mapper.UserMapper;
+import com.fresh.service.SlaAlertService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Duration;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
+
+/**
+ * SLA 超时告警服务实现。
+ *
+ * <p>D4 履约承诺分层：超时不止「告警给商家」，还向用户<b>主动赔付配送费</b>——
+ * 承诺超时即赔，无需用户申请。赔付挂在首次告警生成上（告警一单一条），
+ * 天然幂等：只有第一次扫描发现超时才赔一次。</p>
+ */
+@Service
+public class SlaAlertServiceImpl implements SlaAlertService {
+
+    @Autowired
+    private SlaAlertMapper slaAlertMapper;
+    @Autowired
+    private OrderMapper orderMapper;
+    @Autowired
+    private MerchantMapper merchantMapper;
+    @Autowired
+    private UserMapper userMapper;
+    @Autowired
+    private AlertDispatcher alertDispatcher;
+    @Autowired
+    private com.fresh.service.OrderService orderService;
+    @Autowired
+    private com.fresh.service.NotificationService notificationService;
+
+    /** 超时自动退配送费开关（D4 主动赔，默认开） */
+    @Value("${sla.auto-compensate:true}")
+    private boolean autoCompensate;
+
+    @Override
+    @Transactional
+    public int scan() {
+        LocalDateTime now = LocalDateTime.now();
+        List<Order> atRisk = orderMapper.selectList(new LambdaQueryWrapper<Order>()
+                .eq(Order::getStatus, "SHIPPED")
+                .isNotNull(Order::getExpectedArrivalTime)
+                .lt(Order::getExpectedArrivalTime, now));
+        int created = 0;
+        for (Order o : atRisk) {
+            // 一单一条告警：已存在（无论是否已处理）则跳过
+            Long existed = slaAlertMapper.selectCount(new LambdaQueryWrapper<SlaAlert>()
+                    .eq(SlaAlert::getOrderId, o.getId()));
+            if (existed != null && existed > 0) {
+                continue;
+            }
+            SlaAlert alert = new SlaAlert();
+            alert.setOrderId(o.getId());
+            alert.setOrderNo(o.getOrderNo());
+            alert.setMerchantId(o.getMerchantId());
+            alert.setExpectedArrivalTime(o.getExpectedArrivalTime());
+            alert.setOverdueMinutes(Duration.between(o.getExpectedArrivalTime(), now).toMinutes());
+            alert.setStatus("PENDING");
+            try {
+                slaAlertMapper.insert(alert);
+                created++;
+                // 经告警派发器扇出（站内信为底座；短信/邮件通道启用后随白名单扇出，联系方式取自账号档案）
+                // 旁路能力：任何异常都不影响告警生成
+                try {
+                    Merchant m = merchantMapper.selectById(o.getMerchantId());
+                    if (m != null && m.getUserId() != null) {
+                        User owner = userMapper.selectById(m.getUserId());
+                        alertDispatcher.dispatch(AlertMessage.builder()
+                                .eventKey("SLA_ALERT:" + o.getId())
+                                .eventType("SLA_ALERT")
+                                .targetUserId(m.getUserId())
+                                .merchantId(o.getMerchantId())
+                                .phone(owner == null ? null : owner.getPhone())
+                                .email(owner == null ? null : owner.getEmail())
+                                .title("订单履约超时提醒")
+                                .content("订单 " + o.getOrderNo() + " 已超预计送达 "
+                                        + alert.getOverdueMinutes() + " 分钟，请及时跟进配送")
+                                .link("/merchant/orders")
+                                .build());
+                    }
+                } catch (Exception ignored) {
+                    // 通知失败不影响告警
+                }
+            } catch (DuplicateKeyException ignored) {
+                // 并发扫描下唯一键兜底，重复插入忽略
+            }
+
+            // D4 超时主动赔：首次判定超时（告警落库成功）即自动退配送费，无需用户申请。
+            // 幂等由「告警一单一条」保证——existed>0 或 DuplicateKey 分支都不会走到这里。
+            if (autoCompensate) {
+                compensateFreight(o, alert.getOverdueMinutes());
+            }
+        }
+        return created;
+    }
+
+    /** 超时主动退配送费（freightAmount>0 时），失败不影响告警主流程 */
+    private void compensateFreight(Order o, Long overdueMinutes) {
+        try {
+            BigDecimal freight = o.getFreightAmount();
+            if (freight == null || freight.compareTo(BigDecimal.ZERO) <= 0) {
+                return;
+            }
+            String reason = "【履约超时主动赔】订单超预计送达 " + overdueMinutes + " 分钟，配送费自动退回";
+            String refundNo = orderService.compensate(o.getUserId(), o.getOrderNo(), reason, freight);
+            notificationService.create(o.getUserId(), "SLA",
+                    "履约超时，配送费已自动退回",
+                    "订单 " + o.getOrderNo() + " 超预计送达 " + overdueMinutes
+                            + " 分钟，按「超时必赔」承诺已自动退还配送费 ¥" + freight.toPlainString()
+                            + "（单号 " + refundNo + "），无需申请，请注意查收。",
+                    "SLA_COMPENSATE:" + o.getId(), "/order/" + o.getOrderNo());
+        } catch (Exception e) {
+            // 主动赔失败不阻断告警：商家仍会收到催办，人工兜底
+        }
+    }
+
+    @Override
+    public List<SlaAlertVO> merchantList(Long userId, String status) {
+        return list(merchantIdOf(userId), status);
+    }
+
+    @Override
+    public List<SlaAlertVO> platformList(String status) {
+        return list(null, status);
+    }
+
+    @Override
+    public int merchantPendingCount(Long userId) {
+        Long count = slaAlertMapper.selectCount(new LambdaQueryWrapper<SlaAlert>()
+                .eq(SlaAlert::getMerchantId, merchantIdOf(userId))
+                .eq(SlaAlert::getStatus, "PENDING"));
+        return count == null ? 0 : count.intValue();
+    }
+
+    @Override
+    @Transactional
+    public void handle(Long alertId) {
+        int rows = slaAlertMapper.update(null, new LambdaUpdateWrapper<SlaAlert>()
+                .eq(SlaAlert::getId, alertId)
+                .eq(SlaAlert::getStatus, "PENDING")
+                .set(SlaAlert::getStatus, "HANDLED")
+                .set(SlaAlert::getHandledAt, LocalDateTime.now()));
+        if (rows == 0) {
+            throw new BizException("告警不存在或已处理");
+        }
+    }
+
+    private List<SlaAlertVO> list(Long merchantId, String status) {
+        LambdaQueryWrapper<SlaAlert> wrapper = new LambdaQueryWrapper<SlaAlert>()
+                .orderByDesc(SlaAlert::getCreatedAt);
+        if (merchantId != null) {
+            wrapper.eq(SlaAlert::getMerchantId, merchantId);
+        }
+        if (status != null && !status.isBlank()) {
+            wrapper.eq(SlaAlert::getStatus, status);
+        }
+        wrapper.last("limit 200");
+        return slaAlertMapper.selectList(wrapper).stream().map(this::toVO).toList();
+    }
+
+    private SlaAlertVO toVO(SlaAlert a) {
+        SlaAlertVO vo = new SlaAlertVO();
+        vo.setId(a.getId());
+        vo.setOrderId(a.getOrderId());
+        vo.setOrderNo(a.getOrderNo());
+        vo.setMerchantId(a.getMerchantId());
+        vo.setExpectedArrivalTime(a.getExpectedArrivalTime());
+        vo.setOverdueMinutes(a.getOverdueMinutes());
+        vo.setStatus(a.getStatus());
+        vo.setCreatedAt(a.getCreatedAt());
+        vo.setHandledAt(a.getHandledAt());
+        return vo;
+    }
+
+    private Long merchantIdOf(Long userId) {
+        Merchant merchant = merchantMapper.selectOne(new LambdaQueryWrapper<Merchant>()
+                .eq(Merchant::getUserId, userId).last("limit 1"));
+        if (merchant == null) {
+            throw new BizException("商家不存在");
+        }
+        return merchant.getId();
+    }
+}

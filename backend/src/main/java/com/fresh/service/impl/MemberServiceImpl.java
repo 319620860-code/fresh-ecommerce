@@ -1,0 +1,396 @@
+package com.fresh.service.impl;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.fresh.common.BizException;
+import com.fresh.dto.MemberInfoVO;
+import com.fresh.entity.MemberLevel;
+import com.fresh.entity.Order;
+import com.fresh.entity.PointsLedger;
+import com.fresh.entity.User;
+import com.fresh.mapper.MemberLevelMapper;
+import com.fresh.mapper.PointsLedgerMapper;
+import com.fresh.mapper.UserMapper;
+import com.fresh.service.MemberService;
+import com.fresh.service.NotificationService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDateTime;
+import java.util.List;
+
+/**
+ * 会员与积分服务实现。
+ */
+@Service
+public class MemberServiceImpl implements MemberService {
+
+    @Autowired
+    private UserMapper userMapper;
+    @Autowired
+    private MemberLevelMapper memberLevelMapper;
+    @Autowired
+    private PointsLedgerMapper pointsLedgerMapper;
+
+    @Autowired
+    private com.fresh.mapper.OrderMapper orderMapper;
+    @Autowired
+    private NotificationService notificationService;
+
+    /** 积分有效期（天）：0 或负数表示永久有效（P2-4 会员资产约束半程） */
+    @Value("${member.points.expire-days:365}")
+    private int pointsExpireDays;
+
+    @Override
+    public MemberInfoVO getMemberInfo(Long userId) {
+        User u = userMapper.selectById(userId);
+        if (u == null) {
+            throw new BizException("用户不存在");
+        }
+        Long levelId = u.getMemberLevelId() == null ? 1L : u.getMemberLevelId();
+        MemberLevel level = memberLevelMapper.selectById(levelId);
+        if (level == null) {
+            level = memberLevelMapper.selectOne(new LambdaQueryWrapper<MemberLevel>()
+                    .eq(MemberLevel::getLevel, 1).last("limit 1"));
+        }
+        MemberLevel next = memberLevelMapper.selectOne(new LambdaQueryWrapper<MemberLevel>()
+                .gt(MemberLevel::getGrowthMin, level.getGrowthMin())
+                .orderByAsc(MemberLevel::getGrowthMin).last("limit 1"));
+
+        int growth = u.getGrowth() == null ? 0 : u.getGrowth();
+        MemberInfoVO vo = new MemberInfoVO();
+        vo.setUserId(u.getId());
+        vo.setNickname(u.getNickname());
+        vo.setPoints(u.getPoints() == null ? 0L : u.getPoints());
+        vo.setGrowth(growth);
+        vo.setMemberLevelId(levelId);
+        vo.setLevelName(level == null ? "普通会员" : level.getName());
+        vo.setDiscountRate(level == null || level.getDiscountRate() == null ? BigDecimal.ONE : level.getDiscountRate());
+        vo.setPointsRate(level == null || level.getPointsRate() == null ? BigDecimal.ONE : level.getPointsRate());
+        if (next != null) {
+            vo.setNextLevelName(next.getName());
+            vo.setNextDiscountRate(next.getDiscountRate());
+            vo.setNextPointsRate(next.getPointsRate());
+            vo.setNextGrowthMin(next.getGrowthMin());
+            vo.setGapToNext(Math.max(0, next.getGrowthMin() - growth));
+        }
+        // D5 权益透明「已省金额一页清」：历史订单的会员折扣 + 优惠券抵扣聚合
+        fillSaved(vo, userId);
+        return vo;
+    }
+
+    /** 聚合「已省金额」：全量（会员折扣+券抵扣）与本年度口径，无记录时为 0 */
+    private void fillSaved(MemberInfoVO vo, Long userId) {
+        try {
+            java.util.List<com.fresh.entity.Order> orders = orderMapper.selectList(
+                    new LambdaQueryWrapper<com.fresh.entity.Order>()
+                            .eq(com.fresh.entity.Order::getUserId, userId)
+                            .ne(com.fresh.entity.Order::getStatus, "CANCELLED"));
+            java.math.BigDecimal total = java.math.BigDecimal.ZERO;
+            java.math.BigDecimal year = java.math.BigDecimal.ZERO;
+            long savedOrders = 0;
+            int yearStart = java.time.LocalDate.now().getYear();
+            for (com.fresh.entity.Order o : orders) {
+                java.math.BigDecimal saved = nz(o.getMemberDiscount()).add(nz(o.getCouponDiscount()));
+                if (saved.signum() > 0) {
+                    savedOrders++;
+                    total = total.add(saved);
+                    if (o.getCreatedAt() != null && o.getCreatedAt().getYear() == yearStart) {
+                        year = year.add(saved);
+                    }
+                }
+            }
+            vo.setTotalSaved(total.setScale(2, java.math.RoundingMode.HALF_UP));
+            vo.setSavedThisYear(year.setScale(2, java.math.RoundingMode.HALF_UP));
+            vo.setSavedOrderCount(savedOrders);
+        } catch (Exception ignored) {
+            // 聚合失败不阻断会员中心：金额留空由前端隐藏展示
+        }
+    }
+
+    private static java.math.BigDecimal nz(java.math.BigDecimal v) {
+        return v == null ? java.math.BigDecimal.ZERO : v;
+    }
+
+    @Override
+    public BigDecimal getDiscountRate(Long userId) {
+        User u = userMapper.selectById(userId);
+        if (u == null || u.getMemberLevelId() == null) {
+            return BigDecimal.ONE;
+        }
+        MemberLevel level = memberLevelMapper.selectById(u.getMemberLevelId());
+        if (level == null || level.getDiscountRate() == null) {
+            return BigDecimal.ONE;
+        }
+        return level.getDiscountRate();
+    }
+
+    @Override
+    @Transactional
+    public void grantOrderPoints(Order order) {
+        if (order == null || order.getUserId() == null) {
+            return;
+        }
+        // 幂等：同一订单已发过积分则跳过
+        Long existed = pointsLedgerMapper.selectCount(new LambdaQueryWrapper<PointsLedger>()
+                .eq(PointsLedger::getBizNo, "EARN:" + order.getOrderNo())
+                .eq(PointsLedger::getChangeType, "EARN"));
+        if (existed != null && existed > 0) {
+            return;
+        }
+        User u = userMapper.selectById(order.getUserId());
+        if (u == null) {
+            return;
+        }
+        MemberLevel level = memberLevelMapper.selectById(u.getMemberLevelId() == null ? 1L : u.getMemberLevelId());
+        BigDecimal rate = level != null && level.getPointsRate() != null ? level.getPointsRate() : BigDecimal.ONE;
+        // 实付金额（含运费）按倍率转积分，向下取整
+        BigDecimal base = order.getPayAmount() == null ? BigDecimal.ZERO : order.getPayAmount();
+        int earned = base.multiply(rate).setScale(0, RoundingMode.DOWN).intValue();
+        if (earned <= 0) {
+            return;
+        }
+        int growthAdd = base.setScale(0, RoundingMode.DOWN).intValue();
+        // R-03：积分/成长值改为原子累加（DB 侧 points = points + N），消除并发下单的丢失更新；
+        // 不再读取快照后 updateById 整行回写（旧实现会丢失并发的另一笔积分变更）。
+        userMapper.update(null, new LambdaUpdateWrapper<User>()
+                .eq(User::getId, u.getId())
+                .setSql("points = COALESCE(points,0) + " + earned
+                        + ", growth = COALESCE(growth,0) + " + growthAdd));
+        // 重新读取最新值用于登记流水与等级重算（避免基于陈旧快照计算）
+        User after = userMapper.selectById(u.getId());
+        int newGrowth = after.getGrowth() == null ? 0 : after.getGrowth();
+        // 升级判定：成长值达到更高等级门槛则提升（升级发站内信告知新权益，降级由重算任务处理）
+        // R-14 口径：此处 up 只会 ≥ 当前档（正常消费成长值只增不减），本方法不会主动降级；
+        // 仅管理端调账可能把成长值改低 → 由等级重算任务统一降级并必发通知（与其口径一致），
+        // 消费路径无需在此重复降级通知逻辑。
+        int prevLevelId = after.getMemberLevelId() == null ? 1 : (int) (long) after.getMemberLevelId();
+        MemberLevel up = memberLevelMapper.selectOne(new LambdaQueryWrapper<MemberLevel>()
+                .le(MemberLevel::getGrowthMin, newGrowth)
+                .orderByDesc(MemberLevel::getGrowthMin).last("limit 1"));
+        if (up != null && up.getId() > prevLevelId) {
+            // 仅更新等级列，避免整行回写覆盖并发的积分/成长值变更（R-03）
+            userMapper.update(null, new LambdaUpdateWrapper<User>()
+                    .eq(User::getId, u.getId())
+                    .set(User::getMemberLevelId, up.getId()));
+            notificationService.create(after.getId(), "MEMBER", "会员升级啦",
+                    "恭喜！您已升级为" + up.getName() + "，全场商品享 "
+                            + up.getDiscountRate().multiply(new BigDecimal(10)).stripTrailingZeros().toPlainString()
+                            + " 折会员价、积分 " + up.getPointsRate().stripTrailingZeros().toPlainString()
+                            + " 倍，快去逛逛吧",
+                    "MEMBER_UP:" + up.getId(), "/profile");
+        }
+
+        PointsLedger ledger = new PointsLedger();
+        ledger.setUserId(after.getId());
+        ledger.setChangeType("EARN");
+        ledger.setPoints(earned);
+        ledger.setBalance((int) (long) after.getPoints());
+        ledger.setBizNo("EARN:" + order.getOrderNo());
+        ledger.setRemark("订单消费得积分");
+        // P2-4：发放即定有效期（默认 365 天），到期由 PointsExpireTask 核销；
+        // <=0 视为永久有效（保留「永不过期」配置能力）。
+        ledger.setExpired(0);
+        if (pointsExpireDays > 0) {
+            ledger.setExpireAt(LocalDateTime.now().plusDays(pointsExpireDays));
+        }
+        pointsLedgerMapper.insert(ledger);
+    }
+
+    @Override
+    @Transactional
+    public void spendPoints(Long userId, int points, String orderNo) {
+        if (points <= 0) {
+            return;
+        }
+        // R-03：原子扣减并校验余额（WHERE points >= #{points}）。
+        // 旧实现读取快照后 updateById，并发两单各扣 100 而实有 100 时会被「静默夹 0」导致积分超花；
+        // 现改为 DB 侧原子扣减，余额不足时影响行数=0 → 抛异常，杜绝超花。
+        int rows = userMapper.update(null, new LambdaUpdateWrapper<User>()
+                .eq(User::getId, userId)
+                .ge(User::getPoints, points)
+                .setSql("points = COALESCE(points,0) - " + points));
+        if (rows == 0) {
+            throw new BizException("积分余额不足，无法用积分抵扣");
+        }
+        User after = userMapper.selectById(userId);
+
+        PointsLedger ledger = new PointsLedger();
+        ledger.setUserId(userId);
+        ledger.setChangeType("SPEND");
+        ledger.setPoints(points);
+        ledger.setBalance((int) (long) after.getPoints());
+        ledger.setBizNo("SPEND:" + orderNo);
+        ledger.setRemark("积分抵扣现金");
+        pointsLedgerMapper.insert(ledger);
+    }
+
+    /**
+     * 取消订单时退还已抵扣的积分（增量语义，见 {@link #refundPoints(Long, int, String, String)}）。
+     */
+    @Override
+    @Transactional
+    public void refundPoints(Long userId, int points, String orderNo) {
+        refundPoints(userId, points, orderNo, null);
+    }
+
+    /**
+     * 退还订单抵扣的积分（R-01 增量核算）。
+     *
+     * <p>同一订单可能先经过多次部分退款（每次按比例退还一部分），最终再退剩余——
+     * 本方法以「该订单全部 REFUND 流水合计」为已退基线，只补退差额：
+     * 多次退款累计恰好等于全额退一次，既不会少退（旧实现按 bizNo 精确幂等，
+     * 部分退款后的第二次调用被静默拦截，用户白白损失剩余抵扣积分），也不会多退。</p>
+     *
+     * <p>幂等：基线已 ≥ 目标额时直接返回；重复执行同一退款不会重复加回。</p>
+     *
+     * @param idemSuffix 非空时作为 bizNo 后缀区分同一订单的多次退款流水（传退款单号）；
+     *                   首次退还用无后缀的 {@code REFUND:orderNo}，保持历史口径
+     */
+    @Override
+    @Transactional
+    public void refundPoints(Long userId, int points, String orderNo, String idemSuffix) {
+        if (points <= 0 || userId == null || orderNo == null) {
+            return;
+        }
+        // 已退基线：该订单名下的全部 REFUND 流水（REFUND:orderNo 或 REFUND:orderNo:后缀）
+        List<PointsLedger> prior = pointsLedgerMapper.selectList(new LambdaQueryWrapper<PointsLedger>()
+                .eq(PointsLedger::getUserId, userId)
+                .eq(PointsLedger::getChangeType, "REFUND")
+                .and(w -> w.eq(PointsLedger::getBizNo, "REFUND:" + orderNo)
+                        .or().likeRight(PointsLedger::getBizNo, "REFUND:" + orderNo + ":")));
+        int alreadyRefunded = prior.stream()
+                .mapToInt(p -> p.getPoints() == null ? 0 : p.getPoints()).sum();
+        int delta = points - alreadyRefunded;
+        if (delta <= 0) {
+            return; // 已退足（幂等）：部分退款累计已达全额，或重复执行
+        }
+        // R-03：原子加回，消除并发退款的丢失更新
+        userMapper.update(null, new LambdaUpdateWrapper<User>()
+                .eq(User::getId, userId)
+                .setSql("points = COALESCE(points,0) + " + delta));
+        User after = userMapper.selectById(userId);
+
+        PointsLedger ledger = new PointsLedger();
+        ledger.setUserId(userId);
+        ledger.setChangeType("REFUND");
+        ledger.setPoints(delta);
+        ledger.setBalance((int) (long) after.getPoints());
+        ledger.setBizNo(alreadyRefunded > 0 && idemSuffix != null
+                ? "REFUND:" + orderNo + ":" + idemSuffix : "REFUND:" + orderNo);
+        ledger.setRemark("订单取消/退款，退还抵扣积分");
+        pointsLedgerMapper.insert(ledger);
+    }
+
+    /**
+     * 退款时扣回该单支付赠送的积分（R-01 增量核算 + 幂等）。
+     *
+     * <p>扣回量 = 原发放量 - 该单已扣回量（含历次部分退款按比例扣回的
+     * {@code REFUND_EARN_PART:orderNo:*} 流水）——以「累计扣回不超过原发放量」
+     * 为上限闸门：部分退过再退剩余时只补扣差额，不会超过原发放量；
+     * 重复执行时差额为 0，直接返回（幂等）。</p>
+     *
+     * <p>余额不足（用户已花掉）时按现有余额扣，不产生负积分；成长值不扣回。</p>
+     */
+    @Override
+    @Transactional
+    public void revokeEarnedPoints(Long userId, String orderNo) {
+        if (userId == null || orderNo == null) {
+            return;
+        }
+        // 找到该单的 EARN 流水，按原发放数量扣回（原单可能因倍率为 0 未发积分）
+        PointsLedger earn = pointsLedgerMapper.selectOne(new LambdaQueryWrapper<PointsLedger>()
+                .eq(PointsLedger::getBizNo, "EARN:" + orderNo)
+                .eq(PointsLedger::getChangeType, "EARN")
+                .last("limit 1"));
+        if (earn == null || earn.getPoints() == null || earn.getPoints() <= 0) {
+            return;
+        }
+        // 已扣回基线：全额扣回流水（REFUND_EARN:orderNo）+ 历次部分退款按比例扣回流水
+        List<PointsLedger> prior = pointsLedgerMapper.selectList(new LambdaQueryWrapper<PointsLedger>()
+                .eq(PointsLedger::getUserId, userId)
+                .eq(PointsLedger::getChangeType, "DEDUCT")
+                .and(w -> w.eq(PointsLedger::getBizNo, "REFUND_EARN:" + orderNo)
+                        .or().likeRight(PointsLedger::getBizNo, "REFUND_EARN_PART:" + orderNo + ":")));
+        int alreadyRevoked = prior.stream()
+                .mapToInt(p -> p.getPoints() == null ? 0 : p.getPoints()).sum();
+        int revoke = earn.getPoints() - alreadyRevoked;
+        if (revoke <= 0) {
+            return; // 已扣足（幂等）：部分退款累计扣满原发放量，或重复执行
+        }
+        // R-03：原子扣回，GREATEST 兜底不产生负积分；消除并发退款的丢失更新
+        userMapper.update(null, new LambdaUpdateWrapper<User>()
+                .eq(User::getId, userId)
+                .setSql("points = GREATEST(COALESCE(points,0) - " + revoke + ", 0)"));
+        User after = userMapper.selectById(userId);
+        if (after == null) {
+            return;
+        }
+
+        PointsLedger ledger = new PointsLedger();
+        ledger.setUserId(after.getId());
+        ledger.setChangeType("DEDUCT");
+        ledger.setPoints(revoke);
+        ledger.setBalance((int) (long) after.getPoints());
+        ledger.setBizNo("REFUND_EARN:" + orderNo);
+        ledger.setRemark("订单退款，扣回赠送积分");
+        pointsLedgerMapper.insert(ledger);
+    }
+
+    /**
+     * 部分退款按比例扣回赠送积分（P3-1）。
+     *
+     * <p>扣回量 = 原发放积分 × (本次退款额 / 实付额)，向下取整（宁可少扣，不让用户积分变负）。
+     * 幂等键为「订单号 + 退款单号」——同一订单多次部分退款各扣各的；累计由
+     * {@link #revokeEarnedPoints} 的上限闸门收敛，不会超过原发放量。</p>
+     */
+    @Override
+    @Transactional
+    public void revokeEarnedPointsPartial(Long userId, String orderNo, BigDecimal ratio, String refundNo) {
+        if (userId == null || orderNo == null || refundNo == null
+                || ratio == null || ratio.signum() <= 0) {
+            return;
+        }
+        // 幂等键带订单号前缀：退款核心按 REFUND_EARN_PART:orderNo:* 汇总该单已扣回量（R-01）
+        String bizNo = "REFUND_EARN_PART:" + orderNo + ":" + refundNo;
+        Long existed = pointsLedgerMapper.selectCount(new LambdaQueryWrapper<PointsLedger>()
+                .eq(PointsLedger::getBizNo, bizNo)
+                .eq(PointsLedger::getChangeType, "DEDUCT"));
+        if (existed != null && existed > 0) {
+            return;
+        }
+        PointsLedger earn = pointsLedgerMapper.selectOne(new LambdaQueryWrapper<PointsLedger>()
+                .eq(PointsLedger::getBizNo, "EARN:" + orderNo)
+                .eq(PointsLedger::getChangeType, "EARN")
+                .last("limit 1"));
+        if (earn == null || earn.getPoints() == null || earn.getPoints() <= 0) {
+            return;
+        }
+        int revoke = BigDecimal.valueOf(earn.getPoints()).multiply(ratio)
+                .setScale(0, RoundingMode.DOWN).intValue();
+        if (revoke <= 0) {
+            return;
+        }
+        // R-03：原子扣回，GREATEST 兜底；消除并发退款的丢失更新
+        userMapper.update(null, new LambdaUpdateWrapper<User>()
+                .eq(User::getId, userId)
+                .setSql("points = GREATEST(COALESCE(points,0) - " + revoke + ", 0)"));
+        User after = userMapper.selectById(userId);
+        if (after == null) {
+            return;
+        }
+
+        PointsLedger ledger = new PointsLedger();
+        ledger.setUserId(after.getId());
+        ledger.setChangeType("DEDUCT");
+        ledger.setPoints(revoke);
+        ledger.setBalance((int) (long) after.getPoints());
+        ledger.setBizNo(bizNo);
+        ledger.setRemark("部分退款，按比例扣回赠送积分");
+        pointsLedgerMapper.insert(ledger);
+    }
+}

@@ -1,0 +1,42 @@
+{
+  "sidebar": {
+    "asideH": 900,
+    "menuScrollable": false,
+    "subExpanded": true,
+    "subItems": [
+      {
+        "txt": "活动推荐",
+        "pad": "46px",
+        "fontSize": "13px"
+      },
+      {
+        "txt": "我的活动",
+        "pad": "46px",
+        "fontSize": "13px"
+      }
+    ],
+    "mainItemPad": "20px",
+    "viewportH": 900,
+    "bodyScrollH": 900
+  },
+  "seckillRows": 6,
+  "presaleRows": 3,
+  "kpiCount": 4,
+  "detail": {
+    "firstName": "丹东 99 草莓 2盒装",
+    "detailName": "丹东 99 草莓 2盒装",
+    "match": true,
+    "metricCount": 6,
+    "formFields": 5,
+    "hasAdoptBtn": 1
+  },
+  "pagination": {
+    "pagerVisible": 1,
+    "pagerTotalText": "共 16 条",
+    "firstPageFirstRow": "预售清远鸡 1只（约2.2斤）清远鸡预售",
+    "page2FirstRow": "秒杀低温鲜牛奶 2提（12盒）鲜牛奶秒杀",
+    "page2Active": "2",
+    "switched": true
+  },
+  "consoleErrors": []
+}

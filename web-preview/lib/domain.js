@@ -1,0 +1,380 @@
+'use strict';
+/** 领域共享逻辑：VO 构建、促销引擎、运费/温区、订单状态机文案 */
+const db = require('./store');
+const U = require('./util');
+
+const STATUS_TEXT = {
+  CREATED: '待支付', PAID: '已支付', SHIPPED: '已发货', DELIVERED: '已收货',
+  COMPLETED: '已完成', CANCELLED: '已取消'
+};
+const ORDER_TYPE_TEXT = { NORMAL: '普通订单', SECKILL: '秒杀订单', PRESALE: '预售订单' };
+const DELIVERY_TYPE_TEXT = { NORMAL: '普通配送', COLD_CHAIN: '冷链配送' };
+const DELIVERY_MODE_TEXT = { STANDARD: '标准配送', HALF_HOUR: '半小时达' };
+const REFUND_STATUS_TEXT = {
+  NONE: '无退款', APPLIED: '退款审核中', APPROVED: '已同意退款', REJECTED: '已驳回退款',
+  REFUNDED: '已退款', PARTIAL_REFUNDED: '部分退款'
+};
+const BIZ_TYPE_TEXT = {
+  ORDER_RESERVE: '下单预占', ORDER_CANCEL: '取消回补', PURCHASE_IN: '采购入库',
+  MANUAL: '后台调整', DAMAGE: '损耗出库', EXPIRE: '过期报废', REFUND_PARTIAL: '部分退款回补'
+};
+const NOTIFY_TYPE_TEXT = { ORDER: '订单通知', COUPON: '优惠券', SLA_ALERT: '履约告警', STOCK: '库存预警', SUPPLIER: '供应商资质', SYSTEM: '系统通知' };
+
+const P = (id) => db.state.products.find((p) => p.id === Number(id));
+const merchantName = (id) => db.state.merchants.find((m) => m.id === id)?.shopName || null;
+const catNameOf = (id) => db.state.categories.find((c) => c.id === id)?.name || '';
+
+/** 商品生效价：动态折扣 > 临期折扣 > 售价 */
+function effPrice(p) {
+  if (p.dynamicPrice != null && p.dynamicExpireAt && new Date(p.dynamicExpireAt.replace(' ', 'T') + '+08:00').getTime() > Date.now()) {
+    return p.dynamicPrice;
+  }
+  if (p.discountPrice != null) return p.discountPrice;
+  return p.price;
+}
+
+function memberLevel(user) {
+  return db.state.memberLevels.find((l) => l.id === user.memberLevelId) || db.state.memberLevels[0];
+}
+
+/**
+ * 成长值变动后的等级复核：取 growthMin <= growth 的最高档。
+ * 只升不降（成长值不扣回口径）；升级发站内信引导查看新权益。返回是否发生升级。
+ */
+function checkMemberUpgrade(user) {
+  const levels = [...db.state.memberLevels].sort((a, b) => a.growthMin - b.growthMin);
+  const target = [...levels].reverse().find((l) => (user.growth || 0) >= l.growthMin);
+  if (!target || target.id <= (user.memberLevelId || levels[0].id)) return false;
+  user.memberLevelId = target.id;
+  pushNotification(
+    user.id, 'MEMBER', '会员升级啦',
+    `恭喜！您已升级为${target.name}，全场商品享 ${Math.round(target.discountRate * 100) / 10} 折会员价、积分 ${target.pointsRate} 倍，快去逛逛吧`,
+    '/profile', `MEMBER_UP:${target.id}`
+  );
+  return true;
+}
+
+function userVO(u) {
+  return {
+    id: u.id, username: u.username, nickname: u.nickname,
+    // 与 Spring 后端 toVO 契约一致：本人手机号不下发脱敏值（前端展示时统一本地 maskPhone），
+    // 否则「个人中心-修改密码」会拿 183****9164 去发短信，被手机号格式校验拒绝
+    phone: u.phone,
+    email: u.email, avatar: u.avatar, role: u.role
+  };
+}
+
+function productVO(p, extra = {}) {
+  return {
+    id: p.id, name: p.name, subtitle: p.subtitle, mainImage: p.mainImage,
+    price: effPrice(p), originalPrice: p.originalPrice,
+    discountPrice: p.discountPrice ?? null, discountRate: p.discountRate ?? null,
+    stock: p.stock, unit: p.unit, originPlace: p.originPlace, expiryDate: p.expiryDate,
+    specWeight: p.specWeight ?? null, weightTolerance: p.weightTolerance ?? null,
+    servingTag: p.servingTag ?? null,
+    qualityReportUrl: p.qualityReportUrl ?? null, qualityReportName: p.qualityReportName ?? null,
+    freshnessLevel: p.freshnessLevel, coldChainRequired: p.coldChainRequired, sales: p.sales,
+    categoryId: p.categoryId, categoryName: catNameOf(p.categoryId),
+    merchantId: p.merchantId, merchantName: merchantName(p.merchantId), ...extra
+  };
+}
+
+function merchantProductVO(p) {
+  return {
+    ...productVO(p, { merchantName: null }),
+    alertThreshold: p.alertThreshold, status: p.status, tempZone: p.tempZone,
+    costPrice: p.costPrice ?? null,
+    images: p.images, shelfLifeDays: p.shelfLifeDays, productionDate: p.productionDate,
+    description: p.description, createdAt: U.fmt(p.createdAt),
+    dynamicRate: p.dynamicRate ?? null, dynamicPrice: p.dynamicPrice ?? null,
+    dynamicExpireAt: p.dynamicExpireAt ?? null
+  };
+}
+
+function productDetailVO(p) {
+  const images = (p.images || '').split(',').filter(Boolean);
+  const related = db.state.products
+    .filter((x) => x.id !== p.id && x.categoryId === p.categoryId && x.status === 1)
+    .sort((a, b) => b.sales - a.sales)
+    .slice(0, 4)
+    .map((x) => productVO(x));
+  return {
+    ...productVO(p),
+    images: images.length ? images : [p.mainImage],
+    shelfLifeDays: p.shelfLifeDays, productionDate: p.productionDate,
+    description: p.description, merchantLogo: null,
+    merchantColdChainCertified: db.state.merchants.find((m) => m.id === p.merchantId)?.coldChainCertified ?? 0,
+    relatedProducts: related
+  };
+}
+
+/** 购物车条目 VO（含失效判定） */
+function cartItemVO(item) {
+  const p = P(item.productId);
+  if (!p || p.status !== 1) {
+    return { ...item, name: '商品已下架', mainImage: p?.mainImage || '/products/placeholder.svg', price: 0, subtotal: 0, invalid: true, invalidReason: '商品已下架' };
+  }
+  const price = effPrice(p);
+  let invalid = false;
+  let invalidReason = null;
+  if (p.stock <= 0) { invalid = true; invalidReason = '商品已售罄'; }
+  else if (item.quantity > p.stock) { invalid = true; invalidReason = `库存不足，仅剩 ${p.stock} 件`; }
+  else if (activePresaleOf(p.id)) { invalid = true; invalidReason = '商品预售中，请前往预售频道预约'; }
+  return {
+    id: item.id, productId: item.productId, name: p.name, subtitle: p.subtitle,
+    mainImage: p.mainImage, price, originalPrice: p.originalPrice, discountPrice: effPrice(p),
+    unit: p.unit, stock: p.stock, freshnessLevel: p.freshnessLevel, coldChainRequired: p.coldChainRequired,
+    quantity: item.quantity, checked: invalid ? 0 : item.checked,
+    subtotal: invalid ? 0 : U.round2(price * item.quantity), invalid, invalidReason
+  };
+}
+
+function activePresaleOf(productId) {
+  const now = Date.now();
+  return db.state.presales.find((a) => {
+    if (a.productId !== productId || a.status !== 1) return false;
+    const s = new Date(a.startTime.replace(' ', 'T') + '+08:00').getTime();
+    const e = new Date(a.endTime.replace(' ', 'T') + '+08:00').getTime();
+    return now >= s && now < e;
+  });
+}
+
+/** 我的券 VO */
+function userCouponVO(uc) {
+  const t = db.state.couponTemplates.find((x) => x.id === uc.templateId) || {};
+  return {
+    id: uc.id, templateId: uc.templateId, name: t.name, type: t.type, threshold: t.threshold,
+    amount: t.amount, discountRate: t.discountRate, discountCap: t.discountCap,
+    status: uc.status, couponCode: uc.couponCode,
+    claimedAt: uc.claimedAt, expireAt: uc.expireAt
+  };
+}
+
+/** 可用券（UNUSED 未过期 模板启用） */
+function availableCoupons(user, productTotal) {
+  const now = Date.now();
+  return db.state.userCoupons
+    .filter((uc) => uc.userId === user.id && uc.status === 'UNUSED')
+    .filter((uc) => new Date(uc.expireAt.replace(' ', 'T') + '+08:00').getTime() > now)
+    .map((uc) => ({ uc, t: db.state.couponTemplates.find((x) => x.id === uc.templateId) }))
+    .filter(({ t }) => t && t.status === 1)
+    .map(({ uc, t }) => userCouponVO(uc))
+    .filter((c) => productTotal == null || c.threshold <= productTotal);
+}
+
+/** 促销试算引擎（与下单同一口径：会员价 → 券 → 积分） */
+function computePromotion(user, lines, couponIds, usePoints) {
+  const rate = memberLevel(user).discountRate;
+  const perItemPrice = {};
+  let rawTotal = 0;
+  let productTotal = 0;
+  for (const line of lines) {
+    const p = P(line.productId);
+    if (!p) throw new Error('商品不存在');
+    const qty = Math.max(1, parseInt(line.quantity, 10) || 1);
+    const base = line.price != null ? Number(line.price) : effPrice(p);
+    const unit = line.price != null ? base : U.round2(base * rate);
+    perItemPrice[line.productId] = unit;
+    rawTotal += base * qty;
+    productTotal += unit * qty;
+  }
+  productTotal = U.round2(productTotal);
+  const memberDiscount = U.round2(rawTotal - productTotal);
+
+  // 优惠券：满减与折扣各取同类最优，可叠加，封顶商品总额
+  let couponDiscount = 0;
+  const usedCoupons = [];
+  if (couponIds && couponIds.length) {
+    const now = Date.now();
+    const mine = db.state.userCoupons.filter((uc) => uc.userId === user.id && uc.status === 'UNUSED' && couponIds.includes(uc.id));
+    let bestFull = null;
+    let bestDisc = null;
+    for (const uc of mine) {
+      const t = db.state.couponTemplates.find((x) => x.id === uc.templateId);
+      if (!t || t.status !== 1) continue;
+      if (new Date(uc.expireAt.replace(' ', 'T') + '+08:00').getTime() <= now) continue;
+      if (t.threshold > productTotal) continue;
+      if (t.type === 'FULL_REDUCTION') {
+        if (!bestFull || t.amount > bestFull.t.amount) bestFull = { uc, t };
+      } else if (t.type === 'DISCOUNT') {
+        const value = U.round2(Math.min(t.discountCap || Infinity, productTotal * (1 - t.discountRate)));
+        if (!bestDisc || value > bestDisc.value) bestDisc = { uc, t, value };
+      }
+    }
+    if (bestFull) { couponDiscount += bestFull.t.amount; usedCoupons.push(userCouponVO(bestFull.uc)); }
+    if (bestDisc) { couponDiscount = U.round2(couponDiscount + bestDisc.value); usedCoupons.push(userCouponVO(bestDisc.uc)); }
+    couponDiscount = U.round2(Math.min(couponDiscount, productTotal));
+  }
+
+  // 积分：100 积分 = 1 元，上限为券后金额的 50%
+  let pointsUsed = 0;
+  let pointsDiscount = 0;
+  if (usePoints) {
+    const afterCoupon = U.round2(productTotal - couponDiscount);
+    pointsUsed = Math.min(user.points, Math.floor(afterCoupon * 0.5 * 100));
+    pointsDiscount = U.round2(pointsUsed / 100);
+  }
+  const payable = U.round2(productTotal - couponDiscount - pointsDiscount);
+  return {
+    productTotal, memberDiscount, couponDiscount, pointsUsed, pointsDiscount, payable,
+    memberRate: rate, perItemPrice,
+    usedCoupon: usedCoupons[0] || null, usedCoupons,
+    availableCoupons: availableCoupons(user, productTotal)
+  };
+}
+
+/** 按地址城市匹配配送区域（双向包含），校验起送价；allowBelowMin 用于活动订单豁免起送价 */
+function zoneFor(city, productTotal, allowBelowMin = false) {
+  const zones = db.state.deliveryZones;
+  const matched = zones.filter((z) => z.city === city || (city || '').includes(z.city) || z.city.includes(city || ''));
+  if (allowBelowMin) return matched[0] || null;
+  for (const z of matched) {
+    if (productTotal >= z.minOrderAmount) return z;
+  }
+  if (matched.length) {
+    throw Object.assign(new Error(`未达到起送价（${matched[0].zoneName} 起送 ¥${matched[0].minOrderAmount.toFixed(2)}）`), { biz: true });
+  }
+  return null;
+}
+
+const FREE_FREIGHT_THRESHOLD = 49.0;
+
+function freightFor(zone, productTotal) {
+  if (!zone) return 0;
+  return productTotal >= FREE_FREIGHT_THRESHOLD ? 0 : zone.deliveryFee;
+}
+
+/** 发货/拣货前冷链校验：最近 3 条采样任一超温即拦截 */
+function coldChainBreach(productIds) {
+  const cold = db.state.products.filter((p) => productIds.includes(p.id) && p.coldChainRequired === 1);
+  for (const p of cold) {
+    const recs = db.state.temperatureRecords
+      .filter((r) => r.productId === p.id)
+      .sort((a, b) => (a.recordedAt < b.recordedAt ? 1 : -1))
+      .slice(0, 3);
+    if (recs.some((r) => r.status === 'WARN')) return p;
+  }
+  return null;
+}
+
+/* ================= 供应商资质口径（与后端 com.fresh.common.SupplierQualification 同规则） ================= */
+const QUAL_UNVERIFIED = 'UNVERIFIED';
+const QUAL_VERIFIED = 'VERIFIED';
+const QUAL_EXPIRED = 'EXPIRED';
+
+const hasText = (v) => !!v && String(v).trim() !== '';
+/** 到期日（YYYY-MM-DD 字符串）早于今天才算过期，到期当天仍有效 */
+const qualExpiredOn = (expiry, today) => !!expiry && String(expiry) < today;
+
+/** 资质状态：无资质信息→UNVERIFIED；任证件过期→EXPIRED；三证齐全且未过期→VERIFIED；否则 UNVERIFIED */
+function qualificationStatus(s, today) {
+  if (!s) return QUAL_UNVERIFIED;
+  const anyInfo = hasText(s.creditCode) || hasText(s.licenseNo) || hasText(s.foodLicenseNo)
+    || hasText(s.licenseExpiry) || hasText(s.foodLicenseExpiry);
+  if (!anyInfo) return QUAL_UNVERIFIED;
+  if (qualExpiredOn(s.licenseExpiry, today) || qualExpiredOn(s.foodLicenseExpiry, today)) return QUAL_EXPIRED;
+  const complete = hasText(s.creditCode) && hasText(s.licenseNo) && hasText(s.foodLicenseNo);
+  return complete ? QUAL_VERIFIED : QUAL_UNVERIFIED;
+}
+
+/** 是否有已过期证件（采购入库准入用） */
+function hasExpiredQualification(s, today) {
+  return !!s && (qualExpiredOn(s.licenseExpiry, today) || qualExpiredOn(s.foodLicenseExpiry, today));
+}
+
+/** 最早到期日，均未填返回 null */
+function earliestQualExpiry(s) {
+  if (!s) return null;
+  const a = hasText(s.licenseExpiry) ? s.licenseExpiry : null;
+  const b = hasText(s.foodLicenseExpiry) ? s.foodLicenseExpiry : null;
+  if (!a) return b;
+  if (!b) return a;
+  return a < b ? a : b;
+}
+
+/** 供应商 VO：列表/分页统一带出资质状态，前端档案页直接展示 */
+function supplierVO(s, today) {
+  return { ...s, qualificationStatus: qualificationStatus(s, today || U.fmtDate(new Date())) };
+}
+
+/** 订单 VO（列表/详情/商家端共用） */
+function orderVO(o) {
+  const items = db.state.orderItems
+    .filter((i) => i.orderId === o.id)
+    .map((i) => ({
+      id: i.id, productId: i.productId, productName: i.productName, productImage: i.productImage,
+      price: i.price, quantity: i.quantity, subtotal: i.subtotal, freshnessLevel: i.freshnessLevel
+    }));
+  const vo = {
+    ...o, items,
+    statusText: STATUS_TEXT[o.status],
+    orderTypeText: ORDER_TYPE_TEXT[o.orderType],
+    deliveryTypeText: DELIVERY_TYPE_TEXT[o.deliveryType],
+    deliveryModeText: DELIVERY_MODE_TEXT[o.deliveryMode],
+    refundStatusText: REFUND_STATUS_TEXT[o.refundStatus] || '无退款'
+  };
+  if (o.status === 'CREATED') {
+    const created = new Date(o.createdAt.replace(' ', 'T') + '+08:00').getTime();
+    vo.remainSeconds = Math.max(0, 30 * 60 - Math.floor((Date.now() - created) / 1000));
+  }
+  return vo;
+}
+
+function notifyVO(n) {
+  return {
+    id: n.id, type: n.type, title: n.title, content: n.content, readFlag: n.readFlag,
+    link: n.link, bizNo: n.bizNo, createdAt: n.createdAt
+  };
+}
+
+/** 站内信（bizNo 幂等） */
+function pushNotification(userId, type, title, content, link, bizNo) {
+  if (bizNo) {
+    const dup = db.state.notifications.find((n) => n.bizNo === bizNo && n.userId === userId);
+    if (dup) return dup;
+  }
+  const n = {
+    id: db.nextId('notifications'), userId, type, title, content, readFlag: 0,
+    link: link || null, bizNo: bizNo || null, createdAt: U.fmt(Date.now())
+  };
+  db.state.notifications.push(n);
+  db.save();
+  return n;
+}
+
+/** 库存流水 */
+function pushStockLog(product, changeQty, bizType, bizNo, remark, operatorId) {
+  const before = product.stock;
+  const after = before + changeQty;
+  product.stock = after;
+  db.state.stockLogs.push({
+    id: db.nextId('stockLogs'), merchantId: product.merchantId, productId: product.id,
+    changeQty, beforeStock: before, afterStock: after, bizType, bizNo: bizNo || null,
+    remark: remark || null, operatorId: operatorId || null, createdAt: U.fmt(Date.now())
+  });
+  db.save();
+}
+
+/** 近 N 天日均销量（基于 salesDaily） */
+function avgDaily(productId, days = 14) {
+  const from = U.fmtDate(U.daysAgo(days - 1));
+  const rows = db.state.salesDaily.filter((r) => r.productId === productId && r.statDate >= from);
+  if (!rows.length) return 0;
+  return U.round2(rows.reduce((s, r) => s + r.qty, 0) / rows.length);
+}
+
+function daysToExpiry(p) {
+  if (!p.expiryDate) return 999;
+  const d = Math.ceil((new Date(p.expiryDate + 'T00:00:00+08:00').getTime() - U.startOfDayOffset()) / U.DAY);
+  return Math.max(0, d);
+}
+
+module.exports = {
+  STATUS_TEXT, ORDER_TYPE_TEXT, DELIVERY_TYPE_TEXT, DELIVERY_MODE_TEXT, REFUND_STATUS_TEXT,
+  BIZ_TYPE_TEXT, NOTIFY_TYPE_TEXT,
+  P, merchantName, catNameOf, effPrice, memberLevel, checkMemberUpgrade, userVO, productVO, merchantProductVO,
+  productDetailVO, cartItemVO, activePresaleOf, userCouponVO, availableCoupons, computePromotion,
+  zoneFor, freightFor, coldChainBreach, orderVO, notifyVO, pushNotification, pushStockLog,
+  qualificationStatus, hasExpiredQualification, earliestQualExpiry, supplierVO,
+  avgDaily, daysToExpiry, FREE_FREIGHT_THRESHOLD
+};

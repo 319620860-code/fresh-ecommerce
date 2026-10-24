@@ -1,0 +1,148 @@
+'use strict';
+/** 通用工具：时间（UTC+8）、金额、ID、随机码、分页 */
+
+const DAY = 86400000;
+
+function pad(n, w = 2) {
+  return String(n).padStart(w, '0');
+}
+
+/** 服务器可能运行在 UTC 时区，统一按 Asia/Shanghai (UTC+8) 格式化 */
+function shift8(d) {
+  const t = d instanceof Date ? d.getTime() : Number(d);
+  return new Date(t + 8 * 3600 * 1000);
+}
+
+function fmt(d) {
+  const t = shift8(d);
+  return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())} ${pad(t.getUTCHours())}:${pad(t.getUTCMinutes())}:${pad(t.getUTCSeconds())}`;
+}
+
+function fmtDate(d) {
+  const t = shift8(d);
+  return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}`;
+}
+
+function fmtClock(d) {
+  const t = shift8(d);
+  return `${pad(t.getUTCHours())}:${pad(t.getUTCMinutes())}`;
+}
+
+/** 'MM-dd'，用于图表类接口 */
+function fmtMD(d) {
+  const t = shift8(d);
+  return `${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}`;
+}
+
+function round2(n) {
+  // 先消除二进制浮点噪声（如 37.904999999999995 → 37.905），再四舍五入到分
+  const clean = Number((Number(n) || 0).toPrecision(12));
+  return Math.round(clean * 100) / 100;
+}
+
+/** 确定性伪随机（mulberry32），保证种子数据可复现 */
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function randCode(n, rng = Math.random) {
+  let s = '';
+  for (let i = 0; i < n; i++) s += CODE_CHARS[Math.floor(rng() * CODE_CHARS.length)];
+  return s;
+}
+
+function randDigits(n, rng = Math.random) {
+  let s = '';
+  for (let i = 0; i < n; i++) s += Math.floor(rng() * 10);
+  return s;
+}
+
+function randHex(n) {
+  let s = '';
+  for (let i = 0; i < n; i++) s += Math.floor(Math.random() * 16).toString(16);
+  return s;
+}
+
+/** 当天 00:00（UTC+8 口径的毫秒偏移量，直接参与毫秒运算） */
+function startOfDayOffset(d = new Date()) {
+  const ms = d instanceof Date ? d.getTime() : Number(d);
+  const t = shift8(ms);
+  return ms - (t.getUTCHours() * 3600 + t.getUTCMinutes() * 60 + t.getUTCSeconds()) * 1000 - t.getUTCMilliseconds();
+}
+
+function daysAgo(n, from = Date.now()) {
+  return from - n * DAY;
+}
+
+function daysAfter(n, from = Date.now()) {
+  return from + n * DAY;
+}
+
+/** MyBatis-Plus Page 结构 */
+function page(arr, pageNo = 1, size = 10) {
+  const p = Math.max(1, parseInt(pageNo, 10) || 1);
+  const s = Math.max(1, parseInt(size, 10) || 10);
+  const total = arr.length;
+  const pages = Math.max(1, Math.ceil(total / s));
+  const current = Math.min(p, pages);
+  const records = arr.slice((current - 1) * s, current * s);
+  return { records, total, size: s, current, pages };
+}
+
+/**  Haversine 距离（km） */
+function distanceKm(lat1, lon1, lat2, lon2) {
+  const toRad = (x) => (x * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return round2(2 * R * Math.asin(Math.sqrt(a)));
+}
+
+function maskPhone(phone) {
+  if (!phone || phone.length < 7) return phone || '';
+  return phone.slice(0, 3) + '****' + phone.slice(-4);
+}
+
+function maskNickname(name) {
+  if (!name) return '';
+  if (name.length <= 1) return name;
+  if (name.length === 2) return name[0] + '*';
+  return name[0] + '*'.repeat(name.length - 2) + name[name.length - 1];
+}
+
+function clamp(n, min, max) {
+  return Math.min(max, Math.max(min, n));
+}
+
+function toInt(v, dft = 0) {
+  const n = parseInt(v, 10);
+  return Number.isNaN(n) ? dft : n;
+}
+
+function toNum(v, dft = 0) {
+  const n = Number(v);
+  return Number.isNaN(n) ? dft : n;
+}
+
+/** 宽松布尔：1/'1'/true/'true' → true */
+function toBool(v) {
+  if (v === true || v === 1) return true;
+  if (typeof v === 'string') return v === '1' || v.toLowerCase() === 'true';
+  return false;
+}
+
+module.exports = {
+  DAY, fmt, fmtDate, fmtClock, fmtMD, round2, mulberry32, randCode, randDigits, randHex,
+  startOfDayOffset, daysAgo, daysAfter, page, distanceKm, maskPhone, maskNickname,
+  clamp, toInt, toNum, toBool, shift8, pad
+};

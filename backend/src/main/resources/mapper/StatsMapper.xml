@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+  平台运营统计 SQL（多表关联查询）
+  统计口径：仅纳入「已支付及以上」订单 PAID / SHIPPED / DELIVERED / COMPLETED
+-->
+<mapper namespace="com.fresh.mapper.StatsMapper">
+
+    <!-- 有效订单状态（各查询复用，避免重复书写） -->
+    <sql id="paidStatuses">
+        ('PAID', 'SHIPPED', 'DELIVERED', 'COMPLETED')
+    </sql>
+
+    <!-- ① 商品销量排行 TOP N：order_item ⋈ order ⋈ product ⋈ category ⋈ merchant（五表关联） -->
+    <select id="productSalesRank" resultType="com.fresh.dto.ProductSalesRankVO">
+        SELECT p.id                                      AS productId,
+               p.name                                    AS productName,
+               p.main_image                              AS mainImage,
+               c.name                                    AS categoryName,
+               m.shop_name                               AS merchantName,
+               SUM(oi.quantity)                          AS soldQty,
+               SUM(oi.quantity * oi.price)               AS salesAmount
+        FROM order_item oi
+                 INNER JOIN `order` o ON o.id = oi.order_id
+                 INNER JOIN product p ON p.id = oi.product_id
+                 LEFT JOIN category c ON c.id = p.category_id
+                 LEFT JOIN merchant m ON m.id = p.merchant_id
+        WHERE o.status IN <include refid="paidStatuses"/>
+        GROUP BY p.id, p.name, p.main_image, c.name, m.shop_name
+        ORDER BY soldQty DESC, salesAmount DESC
+        LIMIT #{limit}
+    </select>
+
+    <!-- ② 分类销售占比：order_item ⋈ order ⋈ product ⋈ category（四表关联 + COUNT DISTINCT 去重） -->
+    <select id="categorySales" resultType="com.fresh.dto.CategorySalesVO">
+        SELECT c.id                          AS categoryId,
+               c.name                        AS categoryName,
+               COUNT(DISTINCT o.id)          AS orderCount,
+               SUM(oi.quantity)              AS soldQty,
+               SUM(oi.quantity * oi.price)   AS salesAmount
+        FROM order_item oi
+                 INNER JOIN `order` o ON o.id = oi.order_id
+                 INNER JOIN product p ON p.id = oi.product_id
+                 INNER JOIN category c ON c.id = p.category_id
+        WHERE o.status IN <include refid="paidStatuses"/>
+        GROUP BY c.id, c.name
+        ORDER BY salesAmount DESC
+    </select>
+
+    <!-- ③ 商家经营排行：merchant LEFT JOIN order LEFT JOIN order_item + 商品数相关子查询
+         （LEFT JOIN 保证无成交商家也出现在榜单中，销售额以 IFNULL 兜底为 0） -->
+    <select id="merchantRank" resultType="com.fresh.dto.MerchantRankVO">
+        SELECT m.id                                              AS merchantId,
+               m.shop_name                                       AS shopName,
+               COUNT(DISTINCT o.id)                              AS orderCount,
+               IFNULL(SUM(oi.quantity * oi.price), 0)            AS salesAmount,
+               (SELECT COUNT(*) FROM product p2
+                WHERE p2.merchant_id = m.id)                     AS productCount
+        FROM merchant m
+                 LEFT JOIN `order` o
+                           ON o.merchant_id = m.id
+                               AND o.status IN <include refid="paidStatuses"/>
+                 LEFT JOIN order_item oi ON oi.order_id = o.id
+        GROUP BY m.id, m.shop_name
+        ORDER BY salesAmount DESC
+    </select>
+
+    <!-- ④ 用户消费排行 TOP N：user ⋈ order（聚合 + 客单价 = 累计消费 / 订单数） -->
+    <select id="userConsumeRank" resultType="com.fresh.dto.UserConsumeRankVO">
+        SELECT u.id                                                          AS userId,
+               u.username                                                    AS username,
+               u.nickname                                                    AS nickname,
+               COUNT(DISTINCT o.id)                                          AS orderCount,
+               IFNULL(SUM(o.pay_amount), 0)                                  AS totalAmount,
+               IFNULL(ROUND(SUM(o.pay_amount) / COUNT(DISTINCT o.id), 2), 0) AS avgAmount
+        FROM `user` u
+                 INNER JOIN `order` o ON o.user_id = u.id
+        WHERE o.status IN <include refid="paidStatuses"/>
+          AND u.role = 'USER'
+        GROUP BY u.id, u.username, u.nickname
+        ORDER BY totalAmount DESC
+        LIMIT #{limit}
+    </select>
+
+    <!-- ⑤ 平台近 N 日销售趋势：order 按日分组（DATE() 函数 + 范围过滤） -->
+    <select id="dailyTrend" resultType="com.fresh.dto.DailySalesTrendVO">
+        SELECT DATE(o.created_at)          AS statDate,
+               COUNT(DISTINCT o.id)        AS orderCount,
+               IFNULL(SUM(o.pay_amount), 0) AS salesAmount
+        FROM `order` o
+        WHERE o.status IN <include refid="paidStatuses"/>
+          AND o.created_at &gt;= DATE_SUB(CURDATE(), INTERVAL #{days} DAY)
+        GROUP BY DATE(o.created_at)
+        ORDER BY statDate ASC
+    </select>
+
+    <!-- ⑥ 商品评价统计 TOP N：product LEFT JOIN review
+         （CASE WHEN 条件统计好评数 + HAVING 过滤无评价商品） -->
+    <select id="productReviewStat" resultType="com.fresh.dto.ProductReviewStatVO">
+        SELECT p.id                                                         AS productId,
+               p.name                                                       AS productName,
+               COUNT(r.id)                                                  AS reviewCount,
+               IFNULL(ROUND(AVG(r.rating), 1), 0)                           AS avgRating,
+               SUM(CASE WHEN r.rating &gt;= 4 THEN 1 ELSE 0 END)            AS goodCount
+        FROM product p
+                 LEFT JOIN review r ON r.product_id = p.id
+        GROUP BY p.id, p.name
+        HAVING COUNT(r.id) &gt; 0
+        ORDER BY avgRating DESC, reviewCount DESC
+        LIMIT #{limit}
+    </select>
+
+    <!-- ⑦ 商家商品损耗统计：product LEFT JOIN stock_log，外层派生表再算损耗率
+         · 内层派生表：CASE WHEN 按业务类型分别聚合（损耗 DAMAGE/EXPIRE / 累计出库）
+         · 入库总量采用「库存守恒口径」：当前库存 + 累计出库量
+           （因商品存量可能来自期初盘点而非采购流程，只用 PURCHASE_IN 会导致分母缺失、损耗率虚高）
+         · 外层用 NULLIF 防止除零，损耗率 = 损耗 / 入库总量，对齐行业口径（叮咚 1.5%、行业平均 8%） -->
+    <select id="productLossByMerchant" resultType="com.fresh.dto.ProductLossVO">
+        SELECT t.productId                                                              AS productId,
+               t.productName                                                            AS productName,
+               t.lossQty                                                                AS lossQty,
+               t.inQty                                                                  AS inQty,
+               IFNULL(ROUND(t.lossQty * 100.0 / NULLIF(t.inQty, 0), 2), 0)              AS lossRate
+        FROM (
+                 SELECT p.id                                                            AS productId,
+                        p.name                                                          AS productName,
+                        IFNULL(SUM(CASE WHEN sl.biz_type IN ('DAMAGE', 'EXPIRE')
+                                        THEN -sl.change_qty ELSE 0 END), 0)             AS lossQty,
+                        p.stock + IFNULL(SUM(CASE WHEN sl.change_qty &lt; 0
+                                                  THEN -sl.change_qty ELSE 0 END), 0)   AS inQty
+                 FROM product p
+                          LEFT JOIN stock_log sl ON sl.product_id = p.id
+                 WHERE p.merchant_id = #{merchantId}
+                 GROUP BY p.id, p.name, p.stock
+             ) t
+        WHERE t.lossQty &gt; 0
+           OR t.inQty &gt; 0
+        ORDER BY t.lossQty DESC, lossRate DESC
+    </select>
+
+</mapper>

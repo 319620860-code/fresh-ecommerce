@@ -1,0 +1,266 @@
+#!/usr/bin/env python3
+"""鲜达生鲜 · 接口端到端回归测试（零依赖，仅用标准库）。
+
+用途
+----
+覆盖「用户端下单主链路 + 角色鉴权 + 智能推荐 + 评价回复 + 参数校验 +
+库存预警 + 管理端」，并对关键数据做「调用前后」数据库比对。
+
+前提
+----
+1. 后端已启动（默认 http://localhost:8081），数据库已初始化演示数据；
+2. 本机可执行 mysql 客户端（用于校验落库；不装也可运行，仅跳过 DB 断言）。
+
+运行
+----
+    python tests/api_e2e.py
+    BASE=http://localhost:8081 API_PREFIX=/api python tests/api_e2e.py
+
+环境变量
+--------
+    BASE        后端根地址（默认 http://localhost:8081）
+    API_PREFIX  接口前缀（默认 /api）
+    MYSQL       校验用命令（默认 "mysql -uroot -p123456 fresh_ecommerce"）
+"""
+import json
+import os
+import subprocess
+import urllib.error
+import urllib.request
+
+BASE = os.environ.get("BASE", "http://localhost:8081")
+API = BASE + os.environ.get("API_PREFIX", "/api")
+MYSQL = os.environ.get("MYSQL", "mysql -uroot -p123456 fresh_ecommerce")
+
+PASS = FAIL = 0
+TOKENS = {}
+
+
+def req(method, path, token=None, body=None):
+    """返回 (body_dict, http_status)。body_dict 为后端统一响应 {code,message,data}。"""
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    r = urllib.request.Request(API + path, data=data, method=method)
+    r.add_header("Content-Type", "application/json")
+    if token:
+        r.add_header("Authorization", "Bearer " + token)
+    try:
+        with urllib.request.urlopen(r, timeout=20) as x:
+            return json.loads(x.read().decode("utf-8")), x.status
+    except urllib.error.HTTPError as e:
+        raw = e.read().decode("utf-8", "ignore")
+        try:
+            return json.loads(raw), e.code
+        except Exception:
+            return {"raw": raw[:200]}, e.code
+    except Exception as e:  # 连接失败等
+        return {"raw": str(e)}, 0
+
+
+def db(sql):
+    """执行一条 SQL 并返回字符串结果（无 mysql 客户端时返回空串）。"""
+    try:
+        out = subprocess.run(MYSQL.split() + ["-N", "-e", sql], capture_output=True, timeout=20)
+        return out.stdout.decode("utf-8", "ignore").strip()
+    except Exception:
+        return ""
+
+
+def check(name, cond, detail=""):
+    global PASS, FAIL
+    if cond:
+        PASS += 1
+        print("  \033[32mPASS\033[0m  %-46s %s" % (name, detail))
+    else:
+        FAIL += 1
+        print("  \033[31mFAIL\033[0m  %-46s %s" % (name, detail))
+
+
+def group(title):
+    print("\n" + "=" * 92)
+    print("【%s】" % title)
+
+
+def login(username, password, role=None):
+    body = {"username": username, "password": password}
+    if role:
+        body["role"] = role
+    r, _ = req("POST", "/auth/login", body=body)
+    return ((r.get("data") or {}).get("token")) or None
+
+
+def main():
+    print("=" * 92)
+    print("鲜达生鲜 · 接口端到端回归  BASE=%s  API=%s" % (BASE, API))
+
+    # ---------- 认证 ----------
+    group("认证与角色")
+    TOKENS["user"] = login("user", "123456")
+    TOKENS["shop"] = login("shop", "123456")
+    TOKENS["admin"] = login("admin", "123456", "ADMIN")
+    check("消费者登录", bool(TOKENS["user"]))
+    check("商家登录", bool(TOKENS["shop"]))
+    check("管理员登录", bool(TOKENS["admin"]))
+    r, _ = req("POST", "/auth/login", body={"username": "user", "password": "wrong"})
+    check("错误密码被拒绝", r.get("code") != 200, "code=%s" % r.get("code"))
+
+    # ---------- 公开接口 ----------
+    group("公开浏览接口")
+    r, _ = req("GET", "/categories")
+    check("分类树", r.get("code") == 200 and len(r.get("data") or []) > 0)
+    r, _ = req("GET", "/products?page=1&size=5")
+    page = r.get("data") or {}
+    check("商品分页（total 正常）", r.get("code") == 200 and page.get("total", 0) > 0,
+          "total=%s" % page.get("total"))
+    first_pid = (page.get("records") or [{}])[0].get("id")
+    # 可加购商品：在售 + 有库存 + 不在进行中的预售活动。
+    # 不能沿用列表首条——演示数据 created_at 全部相同，ORDER BY created_at DESC 无稳定次序，
+    # 首条可能落到「预售中」商品（按产品设计禁止加购，须走预售预约），导致购物车用例偶发失败。
+    first_pid = db("SELECT p.id FROM product p WHERE p.status=1 AND p.stock>0 "
+                   "AND p.id NOT IN (SELECT product_id FROM presale_activity WHERE end_time > NOW()) "
+                   "ORDER BY p.id LIMIT 1")
+    first_pid = int(first_pid) if first_pid.strip().isdigit() else first_pid
+    r, _ = req("GET", "/products/%s" % first_pid)
+    check("商品详情", r.get("code") == 200 and (r.get("data") or {}).get("id") == first_pid)
+    r, _ = req("GET", "/products/hot?limit=5")
+    check("热销榜（进程内缓存）", r.get("code") == 200 and len(r.get("data") or []) == 5)
+    r, _ = req("GET", "/seckills")
+    check("秒杀活动列表", r.get("code") == 200)
+    r, _ = req("GET", "/presales")
+    check("预售活动列表", r.get("code") == 200)
+
+    # ---------- 智能推荐 ----------
+    group("智能推荐")
+    r, _ = req("GET", "/products/recommend?limit=6")
+    rec = r.get("data") or []
+    check("匿名猜你喜欢", r.get("code") == 200 and len(rec) == 6, "n=%d" % len(rec))
+    check("推荐结果带理由", all(x.get("recommendReason") for x in rec))
+    r, _ = req("GET", "/products/recommend?productId=%s&limit=4" % first_pid)
+    ids = [x.get("id") for x in (r.get("data") or [])]
+    check("相似推荐排除自身", r.get("code") == 200 and first_pid not in ids, "ids=%s" % ids)
+    r, _ = req("GET", "/products/recommend?limit=5", TOKENS["user"])
+    check("登录用户个性化推荐", r.get("code") == 200 and len(r.get("data") or []) == 5)
+
+    # ---------- 角色鉴权（@RequireRole） ----------
+    group("角色鉴权（注解式 @RequireRole）")
+    r, _ = req("GET", "/admin/overview", TOKENS["shop"])
+    check("商家越权访问管理端被拦", r.get("code") == 500, "msg=%s" % r.get("message"))
+    r, _ = req("GET", "/merchant/products?page=1&size=1", TOKENS["admin"])
+    check("管理员越权访问商家端被拦", r.get("code") == 500, "msg=%s" % r.get("message"))
+    r, _ = req("GET", "/stock-alerts?page=1&size=1", TOKENS["user"])
+    check("消费者访问库存预警被拦", r.get("code") == 500, "msg=%s" % r.get("message"))
+    r, _ = req("GET", "/merchant/products?page=1&size=1", TOKENS["shop"])
+    check("商家访问本店商品放行", r.get("code") == 200)
+    r, _ = req("GET", "/admin/overview", TOKENS["admin"])
+    check("管理员访问平台总览放行", r.get("code") == 200)
+
+    # ---------- 参数校验（JSR-303） ----------
+    group("参数校验（JSR-303）")
+    r, _ = req("POST", "/orders", TOKENS["user"], {})
+    check("下单缺收货地址被拦", r.get("code") == 500 and "收货地址" in (r.get("message") or ""),
+          "msg=%s" % r.get("message"))
+    r, _ = req("POST", "/orders", TOKENS["user"], {"addressId": 1, "productId": first_pid, "quantity": 0})
+    check("数量 < 1 被拦", r.get("code") == 500, "msg=%s" % r.get("message"))
+    r, _ = req("POST", "/merchant/products", TOKENS["shop"],
+               {"name": "", "categoryId": 1, "price": 1, "stock": 1})
+    check("商品名为空被拦", r.get("code") == 500 and "名称" in (r.get("message") or ""))
+    r, _ = req("POST", "/merchant/products", TOKENS["shop"],
+               {"name": "校验测试", "categoryId": 1, "price": -1, "stock": 1})
+    check("非法售价被拦", r.get("code") == 500 and "售价" in (r.get("message") or ""))
+    r, _ = req("POST", "/merchant/products", TOKENS["shop"],
+               {"name": "校验测试", "categoryId": 1, "price": 1, "stock": 1, "freshnessLevel": "BAD"})
+    check("非法新鲜度被拦", r.get("code") == 500 and "新鲜度" in (r.get("message") or ""))
+    check("非法请求未产生脏数据", db("SELECT COUNT(*) FROM product WHERE name='校验测试';") in ("", "0"))
+
+    # ---------- 购物车主链路 ----------
+    group("购物车 → 下单 → 支付 → 发货 → 收货（主链路）")
+    r, _ = req("GET", "/cart", TOKENS["user"])
+    check("购物车列表", r.get("code") == 200)
+    r, _ = req("POST", "/cart", TOKENS["user"], {"productId": first_pid, "quantity": 1})
+    check("加入购物车", r.get("code") == 200)
+    r, _ = req("GET", "/cart", TOKENS["user"])
+    items = r.get("data") or []
+    mine = [it for it in items if it.get("productId") == first_pid]
+    check("购物车包含新条目", len(mine) >= 1)
+    r, _ = req("GET", "/addresses", TOKENS["user"])
+    addrs = r.get("data") or []
+    check("收货地址列表", r.get("code") == 200 and len(addrs) >= 1)
+    if addrs and mine:
+        addr_id = addrs[0]["id"]
+        cart_ids = [it["id"] for it in mine]
+        so_before = db("SELECT COUNT(*) FROM `order`;")
+        r, _ = req("POST", "/orders", TOKENS["user"],
+                   {"addressId": addr_id, "cartItemIds": cart_ids[:1], "remark": "CI 回归"})
+        order = r.get("data") or {}
+        order_no = order.get("orderNo")
+        order_id = order.get("id")
+        check("创建订单", r.get("code") == 200 and bool(order_no), "orderNo=%s" % order_no)
+        if order_no and order_id:
+            check("订单落库", so_before == "" or db("SELECT COUNT(*) FROM `order`;") != so_before)
+            r, _ = req("POST", "/payments/create", TOKENS["user"], {"orderId": order_id})
+            pay_no = (r.get("data") or {}).get("payNo")
+            check("创建支付单", r.get("code") == 200 and bool(pay_no), "payNo=%s" % pay_no)
+            if pay_no:
+                r, _ = req("POST", "/payments/%s/confirm" % pay_no, TOKENS["user"])
+                check("确认支付", r.get("code") == 200)
+                st = db("SELECT status FROM `order` WHERE order_no='%s';" % order_no)
+                # 普通订单支付后应推进为 PAID；半小时达订单支付后自动拣货进入 SHIPPED（均为正确状态）
+                check("订单状态推进（已支付/已发货）", st in ("", "PAID", "SHIPPED"), "status=%s" % st)
+                if st == "PAID":
+                    r, _ = req("POST", "/orders/%s/ship" % order_no, TOKENS["shop"])
+                    check("商家发货", r.get("code") == 200, "msg=%s" % r.get("message"))
+                else:
+                    check("半小时达订单支付后自动发货，跳过手动发货", True)
+        # 清理：删除本次测试产生的购物车条目
+        for cid in cart_ids:
+            req("DELETE", "/cart/%s" % cid, TOKENS["user"])
+
+    # ---------- 商家端 ----------
+    group("商家管理端")
+    r, _ = req("GET", "/merchant/overview", TOKENS["shop"])
+    check("经营概览", r.get("code") == 200)
+    r, _ = req("GET", "/merchant/sales-trend?days=7", TOKENS["shop"])
+    check("销售趋势（ECharts 数据）", r.get("code") == 200 and len((r.get("data") or {}).get("dates") or []) == 7)
+    r, _ = req("GET", "/merchant/sales-forecast?days=7", TOKENS["shop"])
+    m = (r.get("data") or {}).get("metrics") or {}
+    check("销量预测（多模型择优）", r.get("code") == 200 and bool(m.get("model")), "model=%s" % m.get("model"))
+    r, _ = req("GET", "/merchant/pricing/suggestions", TOKENS["shop"])
+    check("智能定价建议", r.get("code") == 200 and len(r.get("data") or []) > 0)
+    r, _ = req("GET", "/merchant/reviews?page=1&size=5", TOKENS["shop"])
+    rev = r.get("data") or {}
+    check("本店评价列表", r.get("code") == 200, "total=%s" % rev.get("total"))
+    recs = rev.get("records") or []
+    if recs:
+        rid = recs[0]["id"]
+        r, _ = req("POST", "/merchant/reviews/%s/reply" % rid, TOKENS["shop"],
+                   {"content": "感谢支持，我们会继续保持新鲜品质！"})
+        check("回复评价", r.get("code") == 200, "msg=%s" % r.get("message"))
+        r, _ = req("GET", "/merchant/reviews?hasReply=1&page=1&size=5", TOKENS["shop"])
+        check("已回复筛选命中", (r.get("data") or {}).get("total", 0) >= 1)
+        # 还原演示数据（把刚才的测试回复清空）
+        if db("SELECT 1;"):
+            subprocess.run(MYSQL.split() + ["-e", "UPDATE review SET reply=NULL WHERE id=%s;" % rid],
+                           capture_output=True)
+    else:
+        print("  \033[33mSKIP\033[0m  本店暂无评价，跳过回复测试")
+
+    # ---------- 管理端 ----------
+    group("平台管理端")
+    r, _ = req("GET", "/admin/users?page=1&size=5", TOKENS["admin"])
+    check("用户分页", r.get("code") == 200 and (r.get("data") or {}).get("total", 0) >= 1,
+          "total=%s" % (r.get("data") or {}).get("total"))
+    r, _ = req("GET", "/admin/merchants?page=1&size=5", TOKENS["admin"])
+    check("商家分页", r.get("code") == 200)
+    r, _ = req("GET", "/stock-alerts?page=1&size=5", TOKENS["admin"])
+    check("管理端库存预警（同接口放行 ADMIN）", r.get("code") == 200)
+    r, _ = req("PUT", "/admin/users/1/status?status=0", TOKENS["admin"])
+    check("禁止禁用管理员自己", r.get("code") == 500, "msg=%s" % r.get("message"))
+
+    # ---------- 收尾 ----------
+    print("\n" + "=" * 92)
+    print("结果：PASS=%d  FAIL=%d" % (PASS, FAIL))
+    print("=" * 92)
+    return 0 if FAIL == 0 else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

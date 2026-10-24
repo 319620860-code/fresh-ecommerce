@@ -1,0 +1,38 @@
+{
+  "name": "fresh-ecommerce-frontend",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "B2C生鲜电商平台前端（毕业设计）：用户端 / 商家管理端 / 平台管理端",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "lint": "eslint . --ext .js,.vue --max-warnings 200",
+    "lint:fix": "eslint . --ext .js,.vue --fix",
+    "format": "prettier --write \"src/**/*.{js,vue,css}\"",
+    "format:check": "prettier --check \"src/**/*.{js,vue,css}\"",
+    "clean": "node -e \"const fs=require('fs');const rm=f=>fs.rmSync(f,{recursive:true,force:true});const dirs=fs.readdirSync('.').filter(x=>x.startsWith('dist_'));const tmpl=fs.readdirSync('.').filter(x=>/^vite\\.config\\.js\\.timestamp-.*\\.mjs$/.test(x));const logs=fs.readdirSync('.').filter(x=>x.endsWith('.log'));dirs.forEach(rm);tmpl.forEach(rm);logs.forEach(rm);console.log('cleaned: '+dirs.length+' dist_* / '+tmpl.length+' vite timestamp / '+logs.length+' log')\""
+  },
+  "dependencies": {
+    "@element-plus/icons-vue": "^2.3.1",
+    "axios": "^1.7.7",
+    "echarts": "^5.5.1",
+    "element-plus": "^2.8.6",
+    "leaflet": "^1.9.4",
+    "mqtt": "^5.16.1",
+    "pinia": "^2.2.2",
+    "qrcode": "^1.5.4",
+    "vue": "^3.4.38",
+    "vue-router": "^4.4.3"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^5.1.3",
+    "autoprefixer": "^10.6.1",
+    "eslint": "^8.57.0",
+    "eslint-plugin-vue": "^9.27.0",
+    "prettier": "^3.3.3",
+    "unplugin-vue-components": "^32.1.0",
+    "vite": "^5.4.3"
+  }
+}

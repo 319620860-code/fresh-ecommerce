@@ -1,0 +1,688 @@
+{
+  "base": "http://localhost:8081",
+  "takenAt": "2026-10-22T11:11:47.318Z",
+  "shots": [
+    {
+      "name": "01_login",
+      "role": "anonymous",
+      "url": "/login",
+      "group": "准入与鉴权",
+      "caption": "登录页：账号密码登录，演示账号一键填充，角色自动路由到对应工作台",
+      "title": "登录",
+      "counts": {},
+      "bodyText": "登录",
+      "errors": []
+    },
+    {
+      "name": "02_login_error",
+      "role": "anonymous",
+      "url": "/login",
+      "group": "准入与鉴权",
+      "caption": "异常分支：错误密码被拦截，提示语不泄露账号是否存在",
+      "title": "登录失败",
+      "counts": {},
+      "bodyText": "用户名或密码错误",
+      "errors": []
+    },
+    {
+      "name": "50_404",
+      "role": "anonymous",
+      "url": "/no-such-page-xyz",
+      "group": "异常与边界",
+      "caption": "未知路由兜底：catch-all 回落到首页，不出现白屏或 Vue 报错路由",
+      "title": "未知路由",
+      "counts": {},
+      "bodyText": "404\n页面不存在\n\n您访问的页面可能已被移动、删除，或链接有误。\n\n返回商城\n回到首页\n返回上一页",
+      "errors": []
+    },
+    {
+      "name": "03_home",
+      "role": "user",
+      "url": "/home",
+      "caption": "首页：品牌横幅、分类导航、限时秒杀与产地预售入口、猜你喜欢推荐位",
+      "group": "消费者端 · 浏览与选购",
+      "title": "今天想吃点新鲜的？",
+      "counts": {
+        ".banner, .hero": 1,
+        ".rec-card": 8,
+        ".service-strip, .el-divider": 1,
+        ".el-table__row": 0,
+        ".el-card": 15,
+        ".product-card, .prod-card, .rec-card": 8
+      },
+      "bodyText": "鲜达生鲜\n首页\n限时促销\n全部商品\n购物车\n我的订单\n我的发票\n搜索\n99+\n鲜\n鲜达用户\n生鲜分类\n🍎时令水果\n🥩肉禽蛋品\n🦐海鲜水产\n🥟冷冻面点\n🥬蔬菜豆制品\n🥛乳品烘焙\n🥬\n🍎\n🦐\n产地直采 · 全程冷链 · 新鲜度分级\n今天想吃点新鲜的？\n\n时令果蔬、肉禽蛋品、海鲜水产 · 最快 30 分钟从产地到餐桌\n\n开始购物\n去秒杀\n100+\n产地直采好物\n30 分钟\n最快从产地到餐桌\n3 级\n新鲜度透明分级\n全程\n冷链",
+      "errors": []
+    },
+    {
+      "name": "04_products",
+      "role": "user",
+      "url": "/products",
+      "caption": "全部商品：分类侧栏、新鲜度/冷链筛选、商品卡片网格（1:1 图区）",
+      "group": "消费者端 · 浏览与选购",
+      "title": "商品列表 - 鲜达生鲜",
+      "counts": {
+        ".product-card, .prod-card": 12,
+        ".filter, .el-radio-group": 2,
+        ".el-table__row": 0,
+        ".el-card": 12,
+        ".product-card, .prod-card, .rec-card": 12
+      },
+      "bodyText": "鲜达生鲜\n首页\n限时促销\n全部商品\n购物车\n我的订单\n我的发票\n搜索\n99+\n鲜\n鲜达用户\n生鲜分类\n🍎时令水果\n🥩肉禽蛋品\n🦐海鲜水产\n🥟冷冻面点\n🥬蔬菜豆制品\n🥛乳品烘焙\n商品分类\n全部商品\n🍎\n时令水果\n🥩\n肉禽蛋品\n🦐\n海鲜水产\n🥟\n冷冻面点\n🥬\n蔬菜豆制品\n🥛\n乳品烘焙\n搜索\n新鲜度\n全部\n生鲜\n冰鲜\n冷冻\n筛选\n仅看冷链\n临期折扣\n排序\n综合\n销量\n价格 ↑\n价格 ↓\n散养土鸡蛋 30枚\n林下散养 ·",
+      "errors": []
+    },
+    {
+      "name": "05_search",
+      "role": "user",
+      "url": "/products?keyword=苹果",
+      "caption": "搜索结果：关键词「苹果」，命中商品即时渲染",
+      "group": "消费者端 · 浏览与选购",
+      "title": "商品列表 - 鲜达生鲜",
+      "counts": {
+        ".product-card, .prod-card": 1,
+        ".el-table__row": 0,
+        ".el-card": 1,
+        ".product-card, .prod-card, .rec-card": 1
+      },
+      "bodyText": "鲜达生鲜\n首页\n限时促销\n全部商品\n购物车\n我的订单\n我的发票\n搜索\n99+\n鲜\n鲜达用户\n生鲜分类\n🍎时令水果\n🥩肉禽蛋品\n🦐海鲜水产\n🥟冷冻面点\n🥬蔬菜豆制品\n🥛乳品烘焙\n商品分类\n全部商品\n🍎\n时令水果\n🥩\n肉禽蛋品\n🦐\n海鲜水产\n🥟\n冷冻面点\n🥬\n蔬菜豆制品\n🥛\n乳品烘焙\n搜索\n新鲜度\n全部\n生鲜\n冰鲜\n冷冻\n筛选\n仅看冷链\n临期折扣\n排序\n综合\n销量\n价格 ↑\n价格 ↓\n山东烟台红富士苹果 5kg 礼盒",
+      "errors": []
+    },
+    {
+      "name": "06_detail",
+      "role": "user",
+      "url": "/product/1",
+      "caption": "商品详情：主图 1:1、缩略图组、价格/新鲜度/冷链标识、加购与立即购买",
+      "group": "消费者端 · 浏览与选购",
+      "title": "山东烟台红富士苹果 5kg 礼盒装",
+      "counts": {
+        ".gallery, .main-img": 1,
+        ".price, .detail-price": 5,
+        "button": 12,
+        ".el-table__row": 0,
+        ".el-card": 6,
+        ".product-card, .prod-card, .rec-card": 0
+      },
+      "bodyText": "鲜达生鲜\n首页\n限时促销\n全部商品\n购物车\n我的订单\n我的发票\n搜索\n99+\n鲜\n鲜达用户\n生鲜分类\n🍎时令水果\n🥩肉禽蛋品\n🦐海鲜水产\n🥟冷冻面点\n🥬蔬菜豆制品\n🥛乳品烘焙\n首页\n/\n苹果香蕉\n/\n山东烟台红富士苹果 5kg 礼盒装\n山东烟台红富士苹果 5kg 礼盒装\n\n脆甜多汁 · 霜降后采摘 · 果园直发\n\n到手价\n¥\n39.90\n¥59.90\n产地直发 · 现货速发\n新鲜度\n生鲜\n配送\n普通配送\n产地\n山东烟台\n规格",
+      "errors": []
+    },
+    {
+      "name": "07_cart",
+      "role": "user",
+      "url": "/cart",
+      "caption": "购物车：商品勾选、数量步进、免运费进度提示、合计与去结算",
+      "group": "消费者端 · 交易链路",
+      "title": "我的购物车",
+      "counts": {
+        ".cart-item, .el-table__row": 2,
+        ".el-checkbox": 4,
+        ".el-table__row": 2,
+        ".el-card": 1,
+        ".product-card, .prod-card, .rec-card": 0
+      },
+      "bodyText": "鲜达生鲜\n首页\n限时促销\n全部商品\n购物车\n我的订单\n我的发票\n搜索\n99+\n鲜\n鲜达用户\n生鲜分类\n🍎时令水果\n🥩肉禽蛋品\n🦐海鲜水产\n🥟冷冻面点\n🥬蔬菜豆制品\n🥛乳品烘焙\n我的购物车\n共 2 件可结算\n\t\n商品\n\t\n单价\n\t\n数量\n\t\n小计\n\t\n操作\n\t\n山东烟台红富士苹果 5kg 礼盒装\n脆甜多汁 · 霜降后采摘 · 果园直发\n生鲜\n\t\n¥39.90¥59.90\n\t\n\t\n¥79.80\n\t\n删除\n\n\n\t\n散养土鸡蛋 30",
+      "errors": []
+    },
+    {
+      "name": "08_order_confirm",
+      "role": "user",
+      "url": "/cart",
+      "caption": "确认订单：收货地址、配送方式、商品清单、优惠券/积分抵扣、金额明细",
+      "group": "消费者端 · 交易链路",
+      "title": "我的购物车",
+      "counts": {
+        ".el-card": 1,
+        ".goods-head": 0,
+        ".el-table__row": 2,
+        ".product-card, .prod-card, .rec-card": 0
+      },
+      "bodyText": "鲜达生鲜\n首页\n限时促销\n全部商品\n购物车\n我的订单\n我的发票\n搜索\n99+\n鲜\n鲜达用户\n生鲜分类\n🍎时令水果\n🥩肉禽蛋品\n🦐海鲜水产\n🥟冷冻面点\n🥬蔬菜豆制品\n🥛乳品烘焙\n我的购物车\n共 2 件可结算\n\t\n商品\n\t\n单价\n\t\n数量\n\t\n小计\n\t\n操作\n\t\n山东烟台红富士苹果 5kg 礼盒装\n脆甜多汁 · 霜降后采摘 · 果园直发\n生鲜\n\t\n¥39.90¥59.90\n\t\n\t\n¥79.80\n\t\n删除\n\n\n\t\n散养土鸡蛋 30",
+      "errors": []
+    },
+    {
+      "name": "10_orders",
+      "role": "user",
+      "url": "/orders",
+      "caption": "我的订单：状态标签页、订单卡片、去支付/查看物流入口",
+      "group": "消费者端 · 交易链路",
+      "title": "我的订单",
+      "counts": {
+        ".order-card, .el-card": 5,
+        ".el-tabs__item": 7,
+        ".el-table__row": 0,
+        ".el-card": 1,
+        ".product-card, .prod-card, .rec-card": 0
+      },
+      "bodyText": "鲜达生鲜\n首页\n限时促销\n全部商品\n购物车\n我的订单\n我的发票\n搜索\n99+\n鲜\n鲜达用户\n生鲜分类\n🍎时令水果\n🥩肉禽蛋品\n🦐海鲜水产\n🥟冷冻面点\n🥬蔬菜豆制品\n🥛乳品烘焙\n我的订单\n查看订单状态与物流轨迹\n全部\n待支付\n已支付\n已发货\n已收货\n已完成\n已取消\n订单号：F202610221859289B95C1\n2026-10-22T18:59:28\n待支付\n预售\n⚡半小时达\n泰国金枕榴莲 1个（约3-4斤）\nx1\n实付：",
+      "errors": []
+    },
+    {
+      "name": "11_order_detail",
+      "role": "user",
+      "url": "/orders",
+      "caption": "订单详情：状态时间线、冷链物流轨迹、商品明细与金额",
+      "group": "消费者端 · 交易链路",
+      "title": "我的订单",
+      "counts": {
+        ".el-timeline, .el-card": 1,
+        ".el-table__row": 0,
+        ".el-card": 1,
+        ".product-card, .prod-card, .rec-card": 0
+      },
+      "bodyText": "鲜达生鲜\n首页\n限时促销\n全部商品\n购物车\n我的订单\n我的发票\n搜索\n99+\n鲜\n鲜达用户\n生鲜分类\n🍎时令水果\n🥩肉禽蛋品\n🦐海鲜水产\n🥟冷冻面点\n🥬蔬菜豆制品\n🥛乳品烘焙\n我的订单\n查看订单状态与物流轨迹\n全部\n待支付\n已支付\n已发货\n已收货\n已完成\n已取消\n订单号：F202610221859289B95C1\n2026-10-22T18:59:28\n待支付\n预售\n⚡半小时达\n泰国金枕榴莲 1个（约3-4斤）\nx1\n实付：",
+      "errors": []
+    },
+    {
+      "name": "12_profile",
+      "role": "user",
+      "url": "/profile",
+      "caption": "个人中心：会员等级卡（成长值/积分/折扣）、优惠券票券、地址管理",
+      "group": "消费者端 · 权益中心",
+      "title": "个人中心",
+      "counts": {
+        ".mc-ring, .member-card": 3,
+        ".tk-body, .ticket": 22,
+        ".el-table__row": 0,
+        ".el-card": 7,
+        ".product-card, .prod-card, .rec-card": 0
+      },
+      "bodyText": "鲜达生鲜\n首页\n限时促销\n全部商品\n购物车\n我的订单\n我的发票\n搜索\n99+\n鲜\n鲜达用户\n生鲜分类\n🍎时令水果\n🥩肉禽蛋品\n🦐海鲜水产\n🥟冷冻面点\n🥬蔬菜豆制品\n🥛乳品烘焙\n个人中心\n管理你的账号、订单与地址\n鲜\n鲜达用户\n消费者\n账号：user\n银卡会员\n全场会员价 9.5折\n鲜达用户\nFRESH MEMBER\n成长值 1268 / 2000\n再获 732 成长值升级 金卡会员\n460\n积分\n1268\n成长值\n1.2\n积",
+      "errors": []
+    },
+    {
+      "name": "13_profile_coupon",
+      "role": "user",
+      "url": "/profile",
+      "caption": "我的券包：票券造型、面额、门槛与有效期，可用/即将过期/已过期分组",
+      "group": "消费者端 · 权益中心",
+      "title": "个人中心",
+      "counts": {
+        ".tk-body, .ticket": 22,
+        ".el-table__row": 0,
+        ".el-card": 7,
+        ".product-card, .prod-card, .rec-card": 0
+      },
+      "bodyText": "鲜达生鲜\n首页\n限时促销\n全部商品\n购物车\n我的订单\n我的发票\n搜索\n99+\n鲜\n鲜达用户\n生鲜分类\n🍎时令水果\n🥩肉禽蛋品\n🦐海鲜水产\n🥟冷冻面点\n🥬蔬菜豆制品\n🥛乳品烘焙\n个人中心\n管理你的账号、订单与地址\n鲜\n鲜达用户\n消费者\n账号：user\n银卡会员\n全场会员价 9.5折\n鲜达用户\nFRESH MEMBER\n成长值 1268 / 2000\n再获 732 成长值升级 金卡会员\n460\n积分\n1268\n成长值\n1.2\n积",
+      "errors": []
+    },
+    {
+      "name": "14_promotion",
+      "role": "user",
+      "url": "/promotion",
+      "caption": "促销聚合页：秒杀场次倒计时（进行中/即将开始）与产地预售",
+      "group": "消费者端 · 营销活动",
+      "title": "限时秒杀",
+      "counts": {
+        ".promo-grid, .promo-card": 1,
+        ".banner": 0,
+        ".el-table__row": 0,
+        ".el-card": 3,
+        ".product-card, .prod-card, .rec-card": 0
+      },
+      "bodyText": "鲜达生鲜\n首页\n限时促销\n全部商品\n购物车\n我的订单\n我的发票\n搜索\n99+\n鲜\n鲜达用户\n生鲜分类\n🍎时令水果\n🥩肉禽蛋品\n🦐海鲜水产\n🥟冷冻面点\n🥬蔬菜豆制品\n🥛乳品烘焙\n限时秒杀\n\n产地直发 · 手慢无 · 当前场次正在抢\n\n10/2010点场\n已结束\n预订中\n1天14小时\n昨天22点场\n已结束\n进行中\n47:38\n今天20点场\n即将开抢\n明天10点场\n即将开抢\n明天14点场\n即将开抢\n后天10点场\n即将开抢\n全部 ·",
+      "errors": []
+    },
+    {
+      "name": "15_seckill",
+      "role": "user",
+      "url": "/seckill",
+      "caption": "限时秒杀：场次切换、活动价与倒计时、秒杀库存进度",
+      "group": "消费者端 · 营销活动",
+      "title": "限时秒杀",
+      "counts": {
+        ".el-card, .el-tabs__item": 3,
+        ".el-table__row": 0,
+        ".el-card": 3,
+        ".product-card, .prod-card, .rec-card": 0
+      },
+      "bodyText": "鲜达生鲜\n首页\n限时促销\n全部商品\n购物车\n我的订单\n我的发票\n搜索\n99+\n鲜\n鲜达用户\n生鲜分类\n🍎时令水果\n🥩肉禽蛋品\n🦐海鲜水产\n🥟冷冻面点\n🥬蔬菜豆制品\n🥛乳品烘焙\n限时秒杀\n\n产地直发 · 手慢无 · 当前场次正在抢\n\n10/2010点场\n已结束\n预订中\n1天14小时\n昨天22点场\n已结束\n进行中\n47:35\n今天20点场\n即将开抢\n明天10点场\n即将开抢\n明天14点场\n即将开抢\n后天10点场\n即将开抢\n全部 ·",
+      "errors": []
+    },
+    {
+      "name": "16_presale",
+      "role": "user",
+      "url": "/presale",
+      "caption": "产地预售：定金/尾款、预计发货时间、预售库存",
+      "group": "消费者端 · 营销活动",
+      "title": "产地预售",
+      "counts": {
+        ".el-card": 2,
+        ".el-table__row": 0,
+        ".product-card, .prod-card, .rec-card": 0
+      },
+      "bodyText": "鲜达生鲜\n首页\n限时促销\n全部商品\n购物车\n我的订单\n我的发票\n搜索\n99+\n鲜\n鲜达用户\n生鲜分类\n🍎时令水果\n🥩肉禽蛋品\n🦐海鲜水产\n🥟冷冻面点\n🥬蔬菜豆制品\n🥛乳品烘焙\n产地预售\n\n提前锁价 · 按需采摘 · 到点发货 · 未来场次提前订\n\n10/2010点场\n已结束\n预订中\n1天14小时\n昨天22点场\n已结束\n进行中\n47:33\n今天20点场\n即将开抢\n明天10点场\n即将开抢\n明天14点场\n即将开抢\n后天10点场\n即",
+      "errors": []
+    },
+    {
+      "name": "45_user_invoices",
+      "role": "user",
+      "url": "/invoices",
+      "caption": "我的发票：开票状态、发票号码、抬头与金额",
+      "group": "消费者端 · 交易链路",
+      "title": "我的发票 - 鲜达生鲜",
+      "counts": {
+        ".el-card": 1,
+        ".el-table__row": 9,
+        ".product-card, .prod-card, .rec-card": 0
+      },
+      "bodyText": "鲜达生鲜\n首页\n限时促销\n全部商品\n购物车\n我的订单\n我的发票\n搜索\n99+\n鲜\n鲜达用户\n生鲜分类\n🍎时令水果\n🥩肉禽蛋品\n🦐海鲜水产\n🥟冷冻面点\n🥬蔬菜豆制品\n🥛乳品烘焙\n我的发票\n去订单开票\n订单号\n\t\n类型\n\t\n发票抬头\n\t\n金额\n\t\n发票号码\n\t\n状态\n\t\n申请时间\nF20261022185707837B55\n\t\n企业\n\t\n成都鲜达科技有限公司\n\t\n¥66.41\n\t\nFP202610221857102AD97D\n\t",
+      "errors": []
+    },
+    {
+      "name": "20_merchant_dashboard",
+      "role": "shop",
+      "url": "/merchant/dashboard",
+      "caption": "经营概览：销售趋势图、核心指标卡（订单/GMV/客单价）、待办提醒",
+      "group": "商家端 · 经营分析",
+      "title": "经营概览 - 鲜达生鲜",
+      "counts": {
+        "canvas": 0,
+        ".el-card": 11,
+        ".el-table__row": 5,
+        ".product-card, .prod-card, .rec-card": 0
+      },
+      "bodyText": "鲜达生鲜\n商家中心\n经营概览\n商品供应\n订单履约\n营销运营\n智能决策\n经营概览\n鲜达生鲜 / 商家中心\n2\n优\n优选生鲜旗舰店\n返回商城\n退出登录\n经营看板\n销售趋势\n配送设置\n今日订单\n30\n今日销售额(元)\n2982.00\n在售商品\n14/ 14\n库存预警 ›\n0\n履约 SLA（近 30 天）\n100%\n按时率\n0\n迟到订单\n0\n在途超时\n100%\n冷链按时率（54 单）\n⚠ 待处理超时告警 2 条（系统每 5 分钟自动扫描在途超时",
+      "errors": []
+    },
+    {
+      "name": "21_merchant_forecast",
+      "role": "shop",
+      "url": "/merchant/sales-forecast",
+      "caption": "销量预测：三模型评分、置信带曲线、补货建议",
+      "group": "商家端 · 经营分析",
+      "title": "销量预测 - 鲜达生鲜",
+      "counts": {
+        "canvas, .el-table__row": 15,
+        ".el-card": 5,
+        ".el-table__row": 14,
+        ".product-card, .prod-card, .rec-card": 0
+      },
+      "bodyText": "鲜达生鲜\n商家中心\n经营概览\n商品供应\n订单履约\n营销运营\n智能决策\n销量预测\n智能定价\n销量预测\n鲜达生鲜 / 商家中心\n2\n优\n优选生鲜旗舰店\n返回商城\n退出登录\n采用模型\nHolt线性趋势\n预测准确度 MAPE\n3.77%\nMAE / RMSE\n7.25 / 7.58\n历史日均销量\n55.15\n销量预测（历史 60 天 · 未来 7 天）\n预测 7 天\n预测 14 天\n实线为历史日销量，虚线为模型预测，浅色带为 95% 置信区间；",
+      "errors": []
+    },
+    {
+      "name": "22_merchant_pricing",
+      "role": "shop",
+      "url": "/merchant/dynamic-pricing",
+      "caption": "智能定价：折扣建议列表、一键采纳/撤销、生效状态",
+      "group": "商家端 · 经营分析",
+      "title": "智能定价 - 鲜达生鲜",
+      "counts": {
+        ".el-table__row": 8,
+        ".el-card": 1,
+        ".product-card, .prod-card, .rec-card": 0
+      },
+      "bodyText": "鲜达生鲜\n商家中心\n经营概览\n商品供应\n订单履约\n营销运营\n智能决策\n销量预测\n智能定价\n智能定价\n鲜达生鲜 / 商家中心\n2\n优\n优选生鲜旗舰店\n返回商城\n退出登录\n智能定价：系统按 临期紧迫度 + 库存周转 + 动销热度 自动给出建议折扣，采纳后前台商品页即时显示折后价。\n需调价\n全部在售\n共 14 件，其中 8 件建议调价\n一键采纳全部建议（8）\n商品\n\t\n日均\n\t\n可售\n\t\n建议折扣\n\t\n建议价(可改)\n\t\n依据\n\t\n操作\n\t\n",
+      "errors": []
+    },
+    {
+      "name": "23_merchant_products",
+      "role": "shop",
+      "url": "/merchant/products",
+      "caption": "商品管理：表格、上下架、图片编辑器入口、新建商品",
+      "group": "商家端 · 商品与库存",
+      "title": "商品管理 - 鲜达生鲜",
+      "counts": {
+        ".el-table__row": 10,
+        ".el-card": 1,
+        ".product-card, .prod-card, .rec-card": 0
+      },
+      "bodyText": "鲜达生鲜\n商家中心\n经营概览\n商品供应\n商品管理\n采购入库\n供应商档案\n订单履约\n营销运营\n智能决策\n商品管理\n鲜达生鲜 / 商家中心\n2\n优\n优选生鲜旗舰店\n返回商城\n退出登录\n状态\n查询\n导出 CSV\n+ 新建商品\nID\n\t\n商品\n\t\n售价\n\t\n库存\n\t\n预警阈值\n\t\n状态\n\t\n销量\n\t\n操作\n1\n\t\n山东烟台红富士苹果 5kg 礼盒装\n苹果香蕉\n\t\n¥39.9\n\t\n42\n\t\n10\n\t\n上架中\n\t\n1844\n\t\n编辑\n下架\n删除\n\n",
+      "errors": []
+    },
+    {
+      "name": "24_merchant_alerts",
+      "role": "shop",
+      "url": "/merchant/stock-alerts",
+      "caption": "库存预警：「预计 N 天后缺货」智能预警与补货入口",
+      "group": "商家端 · 商品与库存",
+      "title": "库存预警 - 鲜达生鲜",
+      "counts": {
+        ".el-table__row, .el-card": 11,
+        ".el-table__row": 10,
+        ".el-card": 1,
+        ".product-card, .prod-card, .rec-card": 0
+      },
+      "bodyText": "鲜达生鲜\n商家中心\n经营概览\n商品供应\n订单履约\n订单管理\n资金中心\n冷链监控\n库存预警\n库存流水\n营销运营\n智能决策\n库存预警\n鲜达生鲜 / 商家中心\n2\n优\n优选生鲜旗舰店\n返回商城\n退出登录\n待处理\n已处理\n全部\n库存低于阈值、或商品临近到期（7 天内）时会自动出现在这里（每 5 分钟扫描一次）；「预计断货」按近 14 天日均销量预测\n导出 CSV\n类型\n\t\n商品\n\t\n当前库存\n\t\n预警阈值\n\t\n日均销量\n\t\n预计断货\n\t\n状态\n",
+      "errors": []
+    },
+    {
+      "name": "25_merchant_stocklogs",
+      "role": "shop",
+      "url": "/merchant/stock-logs",
+      "caption": "库存流水：入库/出库/预占/报废全链路记录",
+      "group": "商家端 · 商品与库存",
+      "title": "库存流水 - 鲜达生鲜",
+      "counts": {
+        ".el-table__row": 10,
+        ".el-card": 2,
+        ".product-card, .prod-card, .rec-card": 0
+      },
+      "bodyText": "鲜达生鲜\n商家中心\n经营概览\n商品供应\n订单履约\n订单管理\n资金中心\n冷链监控\n库存预警\n库存流水\n营销运营\n智能决策\n库存流水\n鲜达生鲜 / 商家中心\n2\n优\n优选生鲜旗舰店\n返回商城\n退出登录\n库存健康度\n生鲜核心矛盾：备货多了 → 损耗；备货少了 → 缺货\n损耗率（损耗 ÷ 入库总量）\n10.61%\n814 件损耗 / 7673 件入库 · 行业平均 8%（叮咚 1.5%）\n缺货风险占比\n14.29%\n2 个商品预计 3 天内断货",
+      "errors": []
+    },
+    {
+      "name": "26_merchant_purchases",
+      "role": "shop",
+      "url": "/merchant/purchases",
+      "caption": "采购入库：采购单列表、入库确认流程",
+      "group": "商家端 · 商品与库存",
+      "title": "采购入库 - 鲜达生鲜",
+      "counts": {
+        ".el-table__row, .el-card": 2,
+        ".el-table__row": 1,
+        ".el-card": 1,
+        ".product-card, .prod-card, .rec-card": 0
+      },
+      "bodyText": "鲜达生鲜\n商家中心\n经营概览\n商品供应\n商品管理\n采购入库\n供应商档案\n订单履约\n营销运营\n智能决策\n采购入库\n鲜达生鲜 / 商家中心\n2\n优\n优选生鲜旗舰店\n返回商城\n退出登录\n待入库\n已入库\n全部\n新建采购单\n采购单号\n\t\n商品\n\t\n采购数量\n\t\n供应商\n\t\n采购单价\n\t\n状态\n\t\n创建时间\n\t\n操作\nCG1791990611253\n\t\n阳澄湖大闸蟹 8只礼盒（公3.5母2.5）\n\t\n10\n\t\nyangcheng-supplier\n",
+      "errors": []
+    },
+    {
+      "name": "27_merchant_suppliers",
+      "role": "shop",
+      "url": "/merchant/suppliers",
+      "caption": "供应商档案：联系人、结算方式、合作状态",
+      "group": "商家端 · 商品与库存",
+      "title": "供应商档案 - 鲜达生鲜",
+      "counts": {
+        ".el-table__row": 1,
+        ".el-card": 1,
+        ".product-card, .prod-card, .rec-card": 0
+      },
+      "bodyText": "鲜达生鲜\n商家中心\n经营概览\n商品供应\n商品管理\n采购入库\n供应商档案\n订单履约\n营销运营\n智能决策\n供应商档案\n鲜达生鲜 / 商家中心\n2\n优\n优选生鲜旗舰店\n返回商城\n退出登录\n供应商档案：采购入库时可选关联，实现「出入库供货商联动」\n新增供应商\n供应商名称\n\t\n联系人\n\t\n联系电话\n\t\n备注\n\t\n创建时间\n\t\n操作\nyangcheng-supplier\n\t\nli\n\t\n13900000000\n\t\ncrab farm\n\t\n2026-1",
+      "errors": []
+    },
+    {
+      "name": "28_merchant_orders",
+      "role": "shop",
+      "url": "/merchant/orders",
+      "caption": "订单管理：状态筛选、发货操作、订单明细抽屉",
+      "group": "商家端 · 履约与营销",
+      "title": "订单管理 - 鲜达生鲜",
+      "counts": {
+        ".el-table__row, .el-card": 11,
+        ".el-table__row": 10,
+        ".el-card": 1,
+        ".product-card, .prod-card, .rec-card": 0
+      },
+      "bodyText": "鲜达生鲜\n商家中心\n经营概览\n商品供应\n订单履约\n订单管理\n资金中心\n冷链监控\n库存预警\n库存流水\n营销运营\n智能决策\n订单管理\n鲜达生鲜 / 商家中心\n2\n优\n优选生鲜旗舰店\n返回商城\n退出登录\n全部\n待发货\n已发货\n已完成\n已取消\n导出 CSV\n订单号\n\t\n状态\n\t\n类型\n\t\n实付\n\t\n收货人\n\t\n电话\n\t\n退款\n\t\n下单时间\n\t\n操作\nF202610221859289B95C1\n\t\n待支付\n\t\n预售\n\t\n¥79.9\n\t\n演示消费者",
+      "errors": []
+    },
+    {
+      "name": "29_merchant_coldchain",
+      "role": "shop",
+      "url": "/merchant/cold-chain",
+      "caption": "冷链监控：IoT 温度实时曲线、超温告警记录",
+      "group": "商家端 · 履约与营销",
+      "title": "冷链监控 - 鲜达生鲜",
+      "counts": {
+        "canvas, .el-table__row": 1,
+        ".el-table__row": 0,
+        ".el-card": 2,
+        ".product-card, .prod-card, .rec-card": 0
+      },
+      "bodyText": "鲜达生鲜\n商家中心\n经营概览\n商品供应\n订单履约\n订单管理\n资金中心\n冷链监控\n库存预警\n库存流水\n营销运营\n智能决策\n冷链监控\n鲜达生鲜 / 商家中心\n2\n优\n优选生鲜旗舰店\n返回商城\n退出登录\n冷链 IoT 实时温控\nMQTT 探针上报 · 温度直接驱动发货超温拦截\n已连接 · 实时接收\ntest.mosquitto.org:8081 · fresh/iot/temperature/+\n丹东 99 草莓 2盒装\n常温\n21.4℃\n1",
+      "errors": []
+    },
+    {
+      "name": "30_merchant_reviews",
+      "role": "shop",
+      "url": "/merchant/reviews",
+      "caption": "评价管理：评分分布、评价列表、商家回复",
+      "group": "商家端 · 履约与营销",
+      "title": "评价管理 - 鲜达生鲜",
+      "counts": {
+        ".el-card, .el-table__row": 11,
+        ".el-table__row": 10,
+        ".el-card": 1,
+        ".product-card, .prod-card, .rec-card": 0
+      },
+      "bodyText": "鲜达生鲜\n商家中心\n经营概览\n商品供应\n订单履约\n营销运营\n营销模板\n活动推荐\n我的活动\n评价管理\n智能决策\n评价管理\n鲜达生鲜 / 商家中心\n2\n优\n优选生鲜旗舰店\n返回商城\n退出登录\n全部\n待回复\n已回复\n全部评分\n共 36 条评价 · 回复会展示在商品评价下方\n导出 CSV\n商品\n\t\n订单号\n\t\n评价人\n\t\n评分\n\t\n评价内容\n\t\n商家回复\n\t\n评价时间\n\t\n操作\n山东烟台红富士苹果 5kg 礼盒装\n\t\nF202610221853",
+      "errors": []
+    },
+    {
+      "name": "31_merchant_marketing",
+      "role": "shop",
+      "url": "/merchant/marketing-templates",
+      "caption": "营销模板：11 套模板分组，当季模板自动置顶并加徽章",
+      "group": "商家端 · 履约与营销",
+      "title": "营销模板 - 鲜达生鲜",
+      "counts": {
+        ".tpl-card, .el-card": 0,
+        ".el-table__row": 0,
+        ".el-card": 0,
+        ".product-card, .prod-card, .rec-card": 0
+      },
+      "bodyText": "鲜达生鲜\n商家中心\n经营概览\n商品供应\n订单履约\n营销运营\n营销模板\n活动推荐\n我的活动\n评价管理\n智能决策\n营销模板\n鲜达生鲜 / 商家中心\n2\n优\n优选生鲜旗舰店\n返回商城\n退出登录\n营销模板\n\n选择版式 → 绑定商品 → 一键出图。图片符合平台视觉规范，可直接用于社群分享与活动投放。\n\n模板库\n11 套 · 当前第 1 / 3 页\n营销系列\n限时秒杀\n红橙撞色 · 价格冲击 · 适合爆款引流\n营销系列\n新品上市\n清新绿意 · 生机",
+      "errors": []
+    },
+    {
+      "name": "46_merchant_funds",
+      "role": "shop",
+      "url": "/merchant/funds",
+      "caption": "资金中心：可提现余额、结算流水（入账/冲回）、提现记录",
+      "group": "商家端 · 履约与营销",
+      "title": "资金中心 - 鲜达生鲜",
+      "counts": {
+        ".stat-row": 1,
+        ".el-table__row": 87,
+        ".el-card": 5,
+        ".product-card, .prod-card, .rec-card": 0
+      },
+      "bodyText": "鲜达生鲜\n商家中心\n经营概览\n商品供应\n订单履约\n订单管理\n资金中心\n冷链监控\n库存预警\n库存流水\n营销运营\n智能决策\n资金中心\n鲜达生鲜 / 商家中心\n2\n优\n优选生鲜旗舰店\n返回商城\n退出登录\n可提现余额\n¥2223.85\n提现审核中\n¥0.00\n累计结算（已扣佣）\n¥2293.84\n累计平台佣金\n¥192.38\n订单确认收货后自动结算：(实付 − 已退款) × (1 − 5%) 计入可提现余额；已结算订单退款按同比例冲回\n申请提现",
+      "errors": []
+    },
+    {
+      "name": "40_admin_dashboard",
+      "role": "admin",
+      "url": "/admin/dashboard",
+      "caption": "平台总览：用户/商家/订单/GMV 核心指标与趋势图",
+      "group": "平台管理端",
+      "title": "平台总览 - 鲜达生鲜",
+      "counts": {
+        "canvas, .el-card": 7,
+        ".el-table__row": 0,
+        ".el-card": 7,
+        ".product-card, .prod-card, .rec-card": 0
+      },
+      "bodyText": "鲜达生鲜\n平台管理\n平台总览\n用户与商家\n平台监控\n平台总览\n鲜达生鲜 / 平台管理\n2\n平\n平台管理员\n返回商城\n退出登录\n平台用户\n73\n商家总数\n5/ 待审 1\n在售商品\n14\n累计订单\n375\n累计销售额(元)\n34016.20\n今日销售额(元) · 今日订单\n2982.00 / 30 单\n快捷入口\n用户管理\n商家审核\n1",
+      "errors": []
+    },
+    {
+      "name": "41_admin_users",
+      "role": "admin",
+      "url": "/admin/users",
+      "caption": "用户管理：角色筛选、积分/会员等级展示、禁用/启用",
+      "group": "平台管理端",
+      "title": "用户管理 - 鲜达生鲜",
+      "counts": {
+        ".el-table__row": 10,
+        ".el-card": 1,
+        ".product-card, .prod-card, .rec-card": 0
+      },
+      "bodyText": "鲜达生鲜\n平台管理\n平台总览\n用户与商家\n用户管理\n商家审核\n平台监控\n用户管理\n鲜达生鲜 / 平台管理\n2\n平\n平台管理员\n返回商城\n退出登录\n角色\n状态\n查询\n导出 CSV\nID\n\t\n用户名\n\t\n昵称\n\t\n手机号\n\t\n角色\n\t\n状态\n\t\n注册时间\n\t\n操作\n252\n\t\ndel_252_11d444\n\t\n已注销用户\n\t\n\t\n消费者\n\t\n已禁用\n\t\n2026-10-22T18:57:10\n\t\n启用\n\n\n250\n\t\nqa_thr_9266",
+      "errors": []
+    },
+    {
+      "name": "42_admin_merchants",
+      "role": "admin",
+      "url": "/admin/merchants",
+      "caption": "商家审核：待审核列表、通过/驳回操作",
+      "group": "平台管理端",
+      "title": "商家审核 - 鲜达生鲜",
+      "counts": {
+        ".el-table__row, .el-card": 2,
+        ".el-table__row": 1,
+        ".el-card": 1,
+        ".product-card, .prod-card, .rec-card": 0
+      },
+      "bodyText": "鲜达生鲜\n平台管理\n平台总览\n用户与商家\n用户管理\n商家审核\n平台监控\n商家审核\n鲜达生鲜 / 平台管理\n2\n平\n平台管理员\n返回商城\n退出登录\n待审核\n已通过\n已驳回\n全部\n查询\n导出 CSV\n店铺\n\t\n联系人\n\t\n电话\n\t\n地址\n\t\n冷链\n\t\n审核状态\n\t\n操作\n青禾蔬菜直供店\n@shoptest10\n\t\n\t\n\t\n\t\n无\n\t\n待审核\n\t\n通过\n驳回\n共 1 条\n1",
+      "errors": []
+    },
+    {
+      "name": "43_admin_alerts",
+      "role": "admin",
+      "url": "/admin/stock-alerts",
+      "caption": "全平台库存预警：跨商家预警聚合",
+      "group": "平台管理端",
+      "title": "库存预警 - 鲜达生鲜",
+      "counts": {
+        ".el-table__row, .el-card": 11,
+        ".el-table__row": 10,
+        ".el-card": 1,
+        ".product-card, .prod-card, .rec-card": 0
+      },
+      "bodyText": "鲜达生鲜\n平台管理\n平台总览\n用户与商家\n平台监控\n库存预警\n数据分析\n资金与发票\n库存预警\n鲜达生鲜 / 平台管理\n2\n平\n平台管理员\n返回商城\n退出登录\n待处理\n已处理\n全部\n全平台低库存预警（每 5 分钟自动扫描）；「预计断货」按近 14 天日均销量预测\n导出 CSV\n商品\n\t\n当前库存\n\t\n预警阈值\n\t\n日均销量\n\t\n预计断货\n\t\n状态\n\t\n预警时间\n\t\n操作\n厄瓜多尔冻白虾 2kg（40/50规格）\n\t\n0\n\t\n≤ 10\n\t\n",
+      "errors": []
+    },
+    {
+      "name": "44_admin_analytics",
+      "role": "admin",
+      "url": "/admin/analytics",
+      "caption": "数据分析：销售/品类/商家多维图表",
+      "group": "平台管理端",
+      "title": "数据分析 - 鲜达生鲜",
+      "counts": {
+        "canvas": 2,
+        ".el-table__row": 25,
+        ".el-card": 6,
+        ".product-card, .prod-card, .rec-card": 0
+      },
+      "bodyText": "鲜达生鲜\n平台管理\n平台总览\n用户与商家\n平台监控\n库存预警\n数据分析\n资金与发票\n数据分析\n鲜达生鲜 / 平台管理\n2\n平\n平台管理员\n返回商城\n退出登录\n本页数据全部来自多表关联查询（INNER JOIN / LEFT JOIN + GROUP BY 聚合 + CASE WHEN + 子查询），SQL 见 StatsMapper.xml\n销售分析\n经营排行\n分类销售占比（4 表关联）\n近 7 日平台销售趋势（按日聚合）\n商品销量排行",
+      "errors": []
+    },
+    {
+      "name": "47_admin_finance",
+      "role": "admin",
+      "url": "/admin/finance",
+      "caption": "资金与发票：提现审核（打款/驳回）与发票开具红冲",
+      "group": "平台管理端",
+      "title": "资金与发票 - 鲜达生鲜",
+      "counts": {
+        ".el-tabs__item": 2,
+        ".el-table__row": 0,
+        ".el-card": 1,
+        ".product-card, .prod-card, .rec-card": 0
+      },
+      "bodyText": "鲜达生鲜\n平台管理\n平台总览\n用户与商家\n平台监控\n库存预警\n数据分析\n资金与发票\n资金与发票\n鲜达生鲜 / 平台管理\n2\n平\n平台管理员\n返回商城\n退出登录\n提现审核\n发票管理\n商家申请提现时金额即冻结；通过则打款扣减冻结额，驳回则解冻退回可提现余额\n全部\n待审核\n已打款\n已驳回\n提现单号\n\t\n商家 ID\n\t\n金额\n\t\n状态\n\t\n收款备注\n\t\n审核备注\n\t\n申请时间\n\t\n操作\n暂无数据",
+      "errors": []
+    },
+    {
+      "name": "08_order_confirm",
+      "role": "user",
+      "url": "/order/confirm?cartItemIds=4806,4805",
+      "caption": "确认订单：收货地址、配送方式、商品清单、优惠券/积分抵扣、金额明细",
+      "group": "消费者端 · 交易链路",
+      "title": "确认订单",
+      "counts": {
+        ".el-card": 4,
+        ".goods-head": 1,
+        ".el-table__row": 0,
+        ".product-card, .prod-card, .rec-card": 0
+      },
+      "bodyText": "鲜达生鲜\n首页\n限时促销\n全部商品\n购物车\n我的订单\n我的发票\n搜索\n99+\n鲜\n鲜达用户\n生鲜分类\n🍎时令水果\n🥩肉禽蛋品\n🦐海鲜水产\n🥟冷冻面点\n🥬蔬菜豆制品\n🥛乳品烘焙\n确认订单\n核对商品与收货信息，提交后完成支付\n收货地址\n新增地址\n演示消费者\n138****0003\n冷链覆盖\n四川省 成都市 武侯区 天府大道北段 100 号 鲜达大厦 808 室\n配送时间\n送达日期\n尽快送达\n今天\n明天\n冷链直送 · 预计 30 ",
+      "errors": []
+    },
+    {
+      "name": "09_payment",
+      "role": "user",
+      "url": "/order/confirm?cartItemIds=4806,4805",
+      "group": "消费者端 · 交易链路",
+      "caption": "收银台：订单号、应付金额、模拟支付通道、30 分钟支付倒计时（超时自动取消并回滚库存/券/积分）",
+      "title": "收银台",
+      "counts": {
+        ".el-dialog": 1
+      },
+      "bodyText": "订单支付 支付金额 ¥147.74  请使用微信 / 支付宝扫码支付  支付剩余时间：29:57 ，超时订单将自动取消 模拟支付成功",
+      "errors": []
+    },
+    {
+      "name": "11_order_detail",
+      "role": "user",
+      "url": "/order/F2026102219134479A393",
+      "group": "消费者端 · 交易链路",
+      "caption": "订单详情：状态时间线、冷链物流轨迹（含温度）、商品明细与金额构成",
+      "title": "",
+      "counts": {},
+      "bodyText": "",
+      "errors": []
+    },
+    {
+      "name": "60_m_home",
+      "role": "user",
+      "url": "/home",
+      "group": "移动端适配（390×844）",
+      "caption": "移动端 · 首页：单列推荐流、底部 5 项标签栏",
+      "title": "",
+      "counts": {
+        ".mobile-tabbar": 1
+      },
+      "bodyText": "",
+      "errors": []
+    },
+    {
+      "name": "61_m_products",
+      "role": "user",
+      "url": "/products",
+      "group": "移动端适配（390×844）",
+      "caption": "移动端 · 商品列表：分类横向滚动条、双列商品卡",
+      "title": "",
+      "counts": {
+        ".mobile-tabbar": 1
+      },
+      "bodyText": "",
+      "errors": []
+    },
+    {
+      "name": "62_m_detail",
+      "role": "user",
+      "url": "/product/1",
+      "group": "移动端适配（390×844）",
+      "caption": "移动端 · 商品详情：纵向堆叠，加购按钮吸附底部",
+      "title": "",
+      "counts": {
+        ".mobile-tabbar": 1
+      },
+      "bodyText": "",
+      "errors": []
+    },
+    {
+      "name": "63_m_cart",
+      "role": "user",
+      "url": "/cart",
+      "group": "移动端适配（390×844）",
+      "caption": "移动端 · 购物车：条目重排，结算条固定",
+      "title": "",
+      "counts": {
+        ".mobile-tabbar": 1
+      },
+      "bodyText": "",
+      "errors": []
+    },
+    {
+      "name": "64_m_promotion",
+      "role": "user",
+      "url": "/promotion",
+      "group": "移动端适配（390×844）",
+      "caption": "移动端 · 促销页：场次卡片单列排布",
+      "title": "",
+      "counts": {
+        ".mobile-tabbar": 1
+      },
+      "bodyText": "",
+      "errors": []
+    },
+    {
+      "name": "65_m_profile",
+      "role": "user",
+      "url": "/profile",
+      "group": "移动端适配（390×844）",
+      "caption": "移动端 · 个人中心：会员卡与券包自适应",
+      "title": "",
+      "counts": {
+        ".mobile-tabbar": 1
+      },
+      "bodyText": "",
+      "errors": []
+    }
+  ],
+  "notes": []
+}

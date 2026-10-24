@@ -1,0 +1,1511 @@
+{
+  "report": [
+    {
+      "role": "user",
+      "route": "/home",
+      "hit": [
+        {
+          "label": "限时秒杀",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "产地预售",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "全部商品",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "我的订单",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "购物车",
+          "w": 39,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "个人中心",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "冷链商品",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "临期折扣",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "商家入驻",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "新鲜度分级",
+          "w": 65,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "冰鲜专区",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "冷冻专区",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        }
+      ],
+      "noLabel": [],
+      "tiny": [
+        {
+          "fs": 11,
+          "text": "偏好分类·浏览/加购过"
+        },
+        {
+          "fs": 11,
+          "text": "偏好分类·浏览/加购过·临期折扣"
+        },
+        {
+          "fs": 11,
+          "text": "偏好分类"
+        },
+        {
+          "fs": 11,
+          "text": "产地直采 · 冷链直达"
+        }
+      ],
+      "iconBtn": [],
+      "noAlt": 0,
+      "fixed": [],
+      "jsErr": []
+    },
+    {
+      "role": "user",
+      "route": "/products",
+      "hit": [
+        {
+          "label": "限时秒杀",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "产地预售",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "全部商品",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "我的订单",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "购物车",
+          "w": 39,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "个人中心",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "冷链商品",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "临期折扣",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "商家入驻",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "新鲜度分级",
+          "w": 65,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "冰鲜专区",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "冷冻专区",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        }
+      ],
+      "noLabel": [],
+      "tiny": [
+        {
+          "fs": 10.9,
+          "text": "¥"
+        },
+        {
+          "fs": 11,
+          "text": "已售 2305"
+        },
+        {
+          "fs": 11,
+          "text": "已售 1520"
+        },
+        {
+          "fs": 11,
+          "text": "已售 1200"
+        },
+        {
+          "fs": 11,
+          "text": "已售 990"
+        },
+        {
+          "fs": 11,
+          "text": "已售 890"
+        },
+        {
+          "fs": 11,
+          "text": "已售 760"
+        },
+        {
+          "fs": 11,
+          "text": "已售 610"
+        },
+        {
+          "fs": 11,
+          "text": "已售 540"
+        },
+        {
+          "fs": 11,
+          "text": "已售 450"
+        },
+        {
+          "fs": 11,
+          "text": "已售 340"
+        },
+        {
+          "fs": 11,
+          "text": "已售 320"
+        },
+        {
+          "fs": 11,
+          "text": "已售 210"
+        },
+        {
+          "fs": 11,
+          "text": "临期价 省 ¥43.97"
+        },
+        {
+          "fs": 11,
+          "text": "产地直采 · 冷链直达"
+        }
+      ],
+      "iconBtn": [],
+      "noAlt": 0,
+      "fixed": [],
+      "jsErr": []
+    },
+    {
+      "role": "user",
+      "route": "/product/1",
+      "hit": [
+        {
+          "label": "限时秒杀",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "产地预售",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "全部商品",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "我的订单",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "购物车",
+          "w": 39,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "个人中心",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "冷链商品",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "临期折扣",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "商家入驻",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "新鲜度分级",
+          "w": 65,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "冰鲜专区",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "冷冻专区",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        }
+      ],
+      "noLabel": [],
+      "tiny": [
+        {
+          "fs": 11,
+          "text": "产地直采 · 冷链直达"
+        }
+      ],
+      "iconBtn": [],
+      "noAlt": 0,
+      "fixed": [],
+      "jsErr": []
+    },
+    {
+      "role": "user",
+      "route": "/cart",
+      "hit": [
+        {
+          "label": "限时秒杀",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "产地预售",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "全部商品",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "我的订单",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "购物车",
+          "w": 39,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "个人中心",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "冷链商品",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "临期折扣",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "商家入驻",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "新鲜度分级",
+          "w": 65,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "冰鲜专区",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "冷冻专区",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        }
+      ],
+      "noLabel": [],
+      "tiny": [
+        {
+          "fs": 11,
+          "text": "产地直采 · 冷链直达"
+        }
+      ],
+      "iconBtn": [],
+      "noAlt": 0,
+      "fixed": [],
+      "jsErr": []
+    },
+    {
+      "role": "user",
+      "route": "/orders",
+      "hit": [
+        {
+          "label": "限时秒杀",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "产地预售",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "全部商品",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "我的订单",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "购物车",
+          "w": 39,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "个人中心",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "冷链商品",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "临期折扣",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "商家入驻",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "新鲜度分级",
+          "w": 65,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "冰鲜专区",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "冷冻专区",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        }
+      ],
+      "noLabel": [],
+      "tiny": [
+        {
+          "fs": 11,
+          "text": "产地直采 · 冷链直达"
+        }
+      ],
+      "iconBtn": [],
+      "noAlt": 0,
+      "fixed": [],
+      "jsErr": []
+    },
+    {
+      "role": "user",
+      "route": "/profile",
+      "hit": [
+        {
+          "label": "限时秒杀",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "产地预售",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "全部商品",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "我的订单",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "购物车",
+          "w": 39,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "个人中心",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "冷链商品",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "临期折扣",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "商家入驻",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "新鲜度分级",
+          "w": 65,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "冰鲜专区",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "冷冻专区",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        }
+      ],
+      "noLabel": [],
+      "tiny": [
+        {
+          "fs": 10,
+          "text": "FRESH MEMBER"
+        },
+        {
+          "fs": 11,
+          "text": "成长值 770 / 2000"
+        },
+        {
+          "fs": 11,
+          "text": "再获 1230 成长值升级金卡会员（9折"
+        },
+        {
+          "fs": 11,
+          "text": "积分"
+        },
+        {
+          "fs": 11,
+          "text": "成长值"
+        },
+        {
+          "fs": 11,
+          "text": "积分倍率"
+        },
+        {
+          "fs": 11,
+          "text": "满¥30可用"
+        },
+        {
+          "fs": 11,
+          "text": "已领 1/1 张"
+        },
+        {
+          "fs": 11,
+          "text": "满¥99可用"
+        },
+        {
+          "fs": 11,
+          "text": "已领 2/2 张"
+        },
+        {
+          "fs": 11,
+          "text": "满¥199可用"
+        },
+        {
+          "fs": 11,
+          "text": "最高减¥30"
+        },
+        {
+          "fs": 11,
+          "text": "满¥299可用"
+        },
+        {
+          "fs": 11,
+          "text": "满¥59可用"
+        },
+        {
+          "fs": 11,
+          "text": "满¥29可用"
+        },
+        {
+          "fs": 11,
+          "text": "升级金卡后可领"
+        },
+        {
+          "fs": 11,
+          "text": "6"
+        },
+        {
+          "fs": 10,
+          "text": "待使用"
+        },
+        {
+          "fs": 11,
+          "text": "有效期至 2026-11-23"
+        },
+        {
+          "fs": 11,
+          "text": "有效期至 2026-11-22"
+        },
+        {
+          "fs": 11,
+          "text": "产地直采 · 冷链直达"
+        }
+      ],
+      "iconBtn": [],
+      "noAlt": 0,
+      "fixed": [],
+      "jsErr": []
+    },
+    {
+      "role": "user",
+      "route": "/promotion?type=seckill",
+      "hit": [
+        {
+          "label": "限时秒杀",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "产地预售",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "全部商品",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "我的订单",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "购物车",
+          "w": 39,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "个人中心",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "冷链商品",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "临期折扣",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "商家入驻",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "新鲜度分级",
+          "w": 65,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "冰鲜专区",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "冷冻专区",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        }
+      ],
+      "noLabel": [],
+      "tiny": [
+        {
+          "fs": 11,
+          "text": "坏果包赔"
+        },
+        {
+          "fs": 11,
+          "text": "7天无理由"
+        },
+        {
+          "fs": 11,
+          "text": "按需采摘"
+        },
+        {
+          "fs": 11,
+          "text": "产地直采 · 冷链直达"
+        }
+      ],
+      "iconBtn": [],
+      "noAlt": 0,
+      "fixed": [],
+      "jsErr": []
+    },
+    {
+      "role": "user",
+      "route": "/invoices",
+      "hit": [
+        {
+          "label": "限时秒杀",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "产地预售",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "全部商品",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "我的订单",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "购物车",
+          "w": 39,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "个人中心",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "冷链商品",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "临期折扣",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "商家入驻",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "新鲜度分级",
+          "w": 65,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "冰鲜专区",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "冷冻专区",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        }
+      ],
+      "noLabel": [],
+      "tiny": [
+        {
+          "fs": 11,
+          "text": "产地直采 · 冷链直达"
+        }
+      ],
+      "iconBtn": [],
+      "noAlt": 0,
+      "fixed": [],
+      "jsErr": []
+    },
+    {
+      "role": "user",
+      "route": "/coupons",
+      "hit": [],
+      "noLabel": [],
+      "tiny": [],
+      "iconBtn": [],
+      "noAlt": 0,
+      "fixed": [],
+      "jsErr": []
+    },
+    {
+      "role": "user",
+      "route": "/login",
+      "hit": [
+        {
+          "label": "限时秒杀",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "产地预售",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "全部商品",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "我的订单",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "购物车",
+          "w": 39,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "个人中心",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "冷链商品",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "临期折扣",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "商家入驻",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "新鲜度分级",
+          "w": 65,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "冰鲜专区",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        },
+        {
+          "label": "冷冻专区",
+          "w": 52,
+          "h": 23,
+          "where": "footer"
+        }
+      ],
+      "noLabel": [],
+      "tiny": [
+        {
+          "fs": 11,
+          "text": "偏好分类·浏览/加购过"
+        },
+        {
+          "fs": 11,
+          "text": "偏好分类·浏览/加购过·临期折扣"
+        },
+        {
+          "fs": 11,
+          "text": "偏好分类"
+        },
+        {
+          "fs": 11,
+          "text": "产地直采 · 冷链直达"
+        }
+      ],
+      "iconBtn": [],
+      "noAlt": 0,
+      "fixed": [],
+      "jsErr": []
+    },
+    {
+      "role": "shop",
+      "route": "/merchant/dashboard",
+      "hit": [],
+      "noLabel": [],
+      "tiny": [],
+      "iconBtn": [],
+      "noAlt": 0,
+      "fixed": [],
+      "jsErr": []
+    },
+    {
+      "role": "shop",
+      "route": "/merchant/orders",
+      "hit": [
+        {
+          "label": "开始拣货",
+          "w": 74,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "拣货完成",
+          "w": 74,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "发货",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "取消订单",
+          "w": 74,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "详情",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "开始拣货",
+          "w": 74,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "拣货完成",
+          "w": 74,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "发货",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "取消订单",
+          "w": 74,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "详情",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "开始拣货",
+          "w": 74,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "拣货完成",
+          "w": 74,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "发货",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "取消订单",
+          "w": 74,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "详情",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "开始拣货",
+          "w": 74,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "拣货完成",
+          "w": 74,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "发货",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "取消订单",
+          "w": 74,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "详情",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "详情",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "开始拣货",
+          "w": 74,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "拣货完成",
+          "w": 74,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "发货",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "取消订单",
+          "w": 74,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "详情",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "退款审核",
+          "w": 74,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "开始拣货",
+          "w": 74,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "拣货完成",
+          "w": 74,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "发货",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "取消订单",
+          "w": 74,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "详情",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "详情",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "详情",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "模拟配送",
+          "w": 74,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "详情",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        }
+      ],
+      "noLabel": [],
+      "tiny": [],
+      "iconBtn": [],
+      "noAlt": 0,
+      "fixed": [],
+      "jsErr": []
+    },
+    {
+      "role": "shop",
+      "route": "/merchant/products",
+      "hit": [
+        {
+          "label": "编辑",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "下架",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "删除",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "编辑",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "下架",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "删除",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "编辑",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "下架",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "删除",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "编辑",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "下架",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "删除",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "编辑",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "下架",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "删除",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "编辑",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "下架",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "删除",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "编辑",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "下架",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "删除",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "编辑",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "下架",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "删除",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "编辑",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "下架",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "删除",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "编辑",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "下架",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "删除",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        }
+      ],
+      "noLabel": [],
+      "tiny": [],
+      "iconBtn": [],
+      "noAlt": 0,
+      "fixed": [],
+      "jsErr": []
+    },
+    {
+      "role": "admin",
+      "route": "/admin/dashboard",
+      "hit": [],
+      "noLabel": [],
+      "tiny": [],
+      "iconBtn": [],
+      "noAlt": 0,
+      "fixed": [],
+      "jsErr": []
+    },
+    {
+      "role": "admin",
+      "route": "/admin/users",
+      "hit": [
+        {
+          "label": "禁用",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "禁用",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "禁用",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "禁用",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "禁用",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "禁用",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "禁用",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "禁用",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "禁用",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        },
+        {
+          "label": "禁用",
+          "w": 46,
+          "h": 28,
+          "where": "body"
+        }
+      ],
+      "noLabel": [],
+      "tiny": [],
+      "iconBtn": [],
+      "noAlt": 0,
+      "fixed": [],
+      "jsErr": []
+    }
+  ],
+  "summary": {
+    "hit": 184,
+    "noLabel": 0,
+    "tiny": 52,
+    "iconBtn": 0,
+    "noAlt": 0,
+    "fixed": 0,
+    "jsErr": 0
+  }
+}
