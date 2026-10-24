@@ -217,7 +217,7 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { Timer, Sunny, Present, Bell, Van, Medal, Apple, Refrigerator, Shop } from '@element-plus/icons-vue'
+import { Timer, Sunny, Present, Bell, Van, Medal, Apple, Refrigerator, Shop, Star } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
 import { productRecommend, invalidateProductCache } from '@/api/product'
 import { categoryTree } from '@/api/category'
@@ -370,7 +370,7 @@ watch(() => userStore.token, () => {
   loadRepurchase()
 })
 
-// 特色卡片点击 → 秒杀直达限时促销页（进行中场次），品牌故事进品牌馆（多商家并列，谁也不偏袒），其余带筛选条件进入商品列表
+// 特色卡片点击 → 秒杀/预售直达限时促销页对应 tab，其余带筛选条件进入商品列表
 function onFeatureClick(f) {
   if (f.route) {
     router.push(f.route)
@@ -379,6 +379,8 @@ function onFeatureClick(f) {
     window.open(f.href, '_blank')
   } else if (f.query && f.query.seckill) {
     router.push('/promotion?type=seckill')
+  } else if (f.query && f.query.presale) {
+    router.push('/promotion?type=presale')
   } else if (f.query) {
     router.push({ path: '/products', query: f.query })
   } else {
@@ -411,9 +413,9 @@ const services = [
     color: FEATURE_TINT.teal.text
   },
   {
-    icon: Sunny,
-    title: '新鲜度分级',
-    desc: '生鲜 / 冰鲜 / 冷冻',
+    icon: Star,
+    title: '真实评价',
+    desc: '真实购买评价 · 帮你挑更新鲜的好货',
     bg: FEATURE_TINT.amber.bg,
     color: FEATURE_TINT.amber.text
   },
@@ -426,13 +428,22 @@ const services = [
   }
 ]
 
+// 特色功能网格：固定 6 项，md 三列 × 两行刚好铺满，不出现末行孤卡。
+// 每一项都必须带真实目标（route / query），避免点击后落到无差别商品列表。
 const features = [
   {
     icon: Timer,
     title: '秒杀预售',
-    desc: '每日限时秒杀与产地预售，产地直发锁定最低价',
+    desc: '每日限时秒杀，产地直发锁定最低价',
     color: FEATURE_TINT.amber.bg,
     query: { seckill: 'true' }
+  },
+  {
+    icon: Present,
+    title: '产地预售',
+    desc: '当季新品未上市先订，产地直采按单采摘',
+    color: FEATURE_TINT.orange.bg,
+    query: { presale: 'true' }
   },
   {
     icon: Van,
@@ -445,7 +456,8 @@ const features = [
     icon: Sunny,
     title: '新鲜度分级',
     desc: '生鲜 / 冰鲜 / 冷冻三级分类展示，保质期透明可查',
-    color: FEATURE_TINT.green.bg
+    color: FEATURE_TINT.green.bg,
+    query: { freshnessLevel: 'FRESH' }
   },
   {
     icon: Bell,
@@ -454,8 +466,6 @@ const features = [
     color: FEATURE_TINT.red.bg,
     query: { discount: 'true' }
   },
-  { icon: Medal, title: '品质保障', desc: '商家资质审核 + 冷链资质认证，售后无忧', color: FEATURE_TINT.purple.bg },
-  { icon: Present, title: '评价晒单', desc: '真实购买评价，帮你挑选更新鲜的好货', color: FEATURE_TINT.orange.bg },
   {
     icon: Shop,
     title: '品牌馆',

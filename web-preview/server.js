@@ -111,8 +111,8 @@ function serveStatic(res, pathname, search) {
         if (slot.qrFile) attrs += ` data-qr="/api/public/promo-qr?shop=${merchant.id}&v=${encodeURIComponent(slot.updatedAt || '')}"`;
       }
       html = html.replace(
-        '<script src="kit/daoliu.js" data-shop="鲜达生鲜"></script>',
-        `<script src="kit/daoliu.js" data-shop="${esc(shopName)}"${attrs}></script>`
+        '<script src="kit/daoliu.js?v=20261024b" data-shop="鲜达生鲜"></script>',
+        `<script src="kit/daoliu.js?v=20261024b" data-shop="${esc(shopName)}"${attrs}></script>`
       );
       // 商家自定义图片：有配置就替换对应 src（首屏主视觉 + 品类六格），未配置保持默认图
       if (merchant && slot && slot.imgs) {
