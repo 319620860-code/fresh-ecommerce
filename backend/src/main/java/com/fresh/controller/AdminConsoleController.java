@@ -14,6 +14,7 @@ import com.fresh.dto.SlaAlertVO;
 import com.fresh.dto.SlaOverviewVO;
 import com.fresh.dto.UserAdminVO;
 import com.fresh.service.AdminConsoleService;
+import com.fresh.service.ColdChainService;
 import com.fresh.service.CouponService;
 import com.fresh.service.FulfillmentSlaService;
 import com.fresh.service.ImageAuditService;
@@ -78,6 +79,12 @@ public class AdminConsoleController {
     @Autowired
     private com.fresh.task.MemberLevelReviewTask memberLevelReviewTask;
 
+    @Autowired
+    private com.fresh.task.ExpiryWriteOffTask expiryWriteOffTask;
+
+    @Autowired
+    private ColdChainService coldChainService;
+
     /** 平台运营总览 */
     @GetMapping("/overview")
     public Result<PlatformOverviewVO> overview() {
@@ -140,6 +147,29 @@ public class AdminConsoleController {
     @PostMapping("/member-level/review")
     public Result<Integer> reviewMemberLevel() {
         return Result.success(memberLevelReviewTask.reviewLevels());
+    }
+
+    /**
+     * 手动触发到期批次报废（批次级库存 + FEFO）：把「已过期且仍有可用量」的批次清零并记 EXPIRE 流水。
+     * 定时任务每 5 分钟自动执行，此接口便于演示「批次到期 → 自动报废」，也让回归可确定性复跑。
+     *
+     * @return 本轮报废的批次数
+     */
+    @PostMapping("/expiry-writeoff/scan")
+    public Result<Integer> scanExpiryWriteOff() {
+        return Result.success(expiryWriteOffTask.autoWriteOff());
+    }
+
+    /**
+     * 手动触发一轮冷链 IoT 探针采样：给全部冷链商品补一条仓内采样，并给在途（已发货的冷链订单）
+     * 按订单+运单绑定补采样。定时任务每 5 分钟自动执行，此接口便于演示「发货 → 在途温度链」，
+     * 也让回归可确定性复跑。
+     *
+     * @return 本轮写入的采样条数
+     */
+    @PostMapping("/cold-chain/sample")
+    public Result<Integer> sampleColdChain() {
+        return Result.success(coldChainService.mockSample());
     }
 
     /** 全平台 SLA 超时告警列表 */

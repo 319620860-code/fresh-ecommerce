@@ -13,6 +13,7 @@
 """
 import json
 import os
+import random
 import subprocess
 import urllib.error
 import urllib.request
@@ -45,11 +46,13 @@ def req(method, path, token=None, body=None):
 
 
 def db(sql):
-    try:
-        out = subprocess.run(MYSQL.split() + ["-N", "-e", sql], capture_output=True, timeout=20)
-        return out.stdout.decode("utf-8", "ignore").strip()
-    except Exception:
-        return ""
+    # 不能吞掉 mysql 的失败：MYSQL 环境变量写错（缺库名/路径）时，返回空串会让
+    # 「销量未累加」「订单不存在」这类断言变红，报的是产品缺陷而实际是夹具没跑通。
+    out = subprocess.run(MYSQL.split() + ["-N", "-e", sql], capture_output=True, timeout=20)
+    if out.returncode != 0:
+        raise RuntimeError("mysql 执行失败（检查 MYSQL 环境变量是否为「可执行文件 -u… -p… 库名」）: %s"
+                           % out.stderr.decode("utf-8", "ignore").strip())
+    return out.stdout.decode("utf-8", "ignore").strip()
 
 
 def check(name, cond, detail=""):
@@ -75,13 +78,31 @@ def login(username, password, role=None):
     return (r.get("data") or {}).get("token")
 
 
+def tmp_user(prefix):
+    """注册一次性账号（随机后缀），返回 (username, phone, uid)。
+
+    安全类用例不能借用种子数据里的手机号：种子一改（换号/清空/被测试重建），
+    取码就返回「该手机号未注册」，套件报的是夹具缺失而不是防护失效。自注册后
+    用例自带前提，可重复跑。
+    """
+    rnd = random.randint(10000000, 99999999)
+    username = "%s_%d" % (prefix, rnd)
+    phone = "139%08d" % rnd
+    req("POST", "/auth/register", body={"username": username, "password": "123456",
+                                        "phone": phone, "role": "USER", "nickname": "验证临时"})
+    r, _ = req("POST", "/auth/login", body={"username": username, "password": "123456"})
+    uid = (r.get("data") or {}).get("user", {}).get("id")
+    CLEANUP_SQL.append("DELETE FROM user WHERE username='%s';" % username)
+    return username, phone, uid
+
+
 def main():
     print("=" * 92)
     print("鲜达生鲜 · 修复专项验证  BASE=%s" % BASE)
 
     # ---------- P0：短信越权重置（账号接管） ----------
     group("P0 短信验证码越权重置（账号接管防护）")
-    attacker_phone = "13710000001"   # 用户 c1 (id=11) 的真实手机号
+    _, attacker_phone, _ = tmp_user("qa_atk")
     victim_user_id = 1               # ADMIN
 
     # 攻击方只控制自己的手机号，向自己的手机号申请 RESET 验证码
@@ -99,20 +120,16 @@ def main():
           "code=%s msg=%s" % (r.get("code"), msg))
 
     # 正向：本人手机号可正常重置自身密码（证明接口未被一刀切禁用）
-    # 注册一个临时用户，避免污染演示账号
-    tmp_phone = "13700009999"
-    req("POST", "/auth/register", body={"username": "tmp_verify_x",
-         "password": "123456", "phone": tmp_phone, "role": "USER", "nickname": "验证临时"})
-    rt, _ = req("POST", "/auth/login", body={"username": "tmp_verify_x", "password": "123456"})
-    tmp_uid = (rt.get("data") or {}).get("user", {}).get("id")
-    rs, _ = req("POST", "/auth/sms/send", body={"phone": tmp_phone, "scene": "RESET"})
-    tmp_code = (rs.get("data") or {}).get("code")
+    # 一次性账号，避免污染演示账号，且可重复执行
+    _, self_phone, self_uid = tmp_user("qa_self")
+    rs, _ = req("POST", "/auth/sms/send", body={"phone": self_phone, "scene": "RESET"})
+    self_code = (rs.get("data") or {}).get("code")
+    # 重置为与注册密码不同的新密码：改密接口有「新旧密码相同」拦截（2026-10-20 手机号绑定专项）
     rl, _ = req("POST", "/auth/sms/reset/confirm",
-                body={"phone": tmp_phone, "code": tmp_code,
-                      "userId": tmp_uid, "newPassword": "123456"})
-    check("本人手机号重置自身密码成功（正向）", rl.get("code") == 200, "code=%s" % rl.get("code"))
-    # 还原临时用户密码为 123456（BCrypt 由接口完成），便于清理
-    CLEANUP_SQL.append("DELETE FROM user WHERE username='tmp_verify_x';")
+                body={"phone": self_phone, "code": self_code,
+                      "userId": self_uid, "newPassword": "SelfReset123"})
+    check("本人手机号重置自身密码成功（正向）", rl.get("code") == 200,
+          "code=%s msg=%s" % (rl.get("code"), rl.get("message")))
 
     # ---------- P1：重复支付幂等（防销量双累加） ----------
     group("P1 支付确认重复调用幂等（防销量双累加）")
@@ -150,13 +167,25 @@ def main():
                   "before=%d after1=%d after2=%d" % (sales_before, sales_after1, sales_after2))
             check("订单状态稳定（已支付/已发货）", st in ("PAID", "SHIPPED"), "status=%s" % st)
             # 清理：支付后无法取消，直接物理删除测试订单及相关记录
+            # 顺序要求：先按 order_item 明细归还库存，再删明细。CLEANUP_SQL 按顺序执行，
+            # 若先删 order_item，归还语句里的 SUM(quantity) 取到 0，测试单扣掉的库存永远还不回去
+            # （现象：每跑一轮演示商品库存少 1）。销量同理，按本轮真实累加值回退。
+            sales_delta = 1 if sales_after1 == sales_before + 1 else 0
+            CLEANUP_SQL.append(
+                "UPDATE product SET stock = stock + (SELECT COALESCE(SUM(quantity),0) FROM order_item WHERE order_id=%s),"
+                " sales = GREATEST(sales - %d, 0) WHERE id=%s;" % (order_id, sales_delta, pid))
+            # 批次表也要同步归还：正常下单走 FEFO，扣了 product.stock 也扣了 product_batch；
+            # 只回补 product.stock 会让「批次合计 = 商品库存」这条不变式每轮差 1（批次回归 B1e 会误报漂移）。
+            # 归还到最早到期批次，与扣减时选的批次一致。必须在删除 order_item 之前执行。
+            CLEANUP_SQL.append(
+                "UPDATE product_batch b JOIN (SELECT id FROM product_batch WHERE product_id=%s"
+                " ORDER BY expires_at LIMIT 1) t ON b.id=t.id"
+                " SET b.available_qty = b.available_qty + (SELECT COALESCE(SUM(quantity),0) FROM order_item WHERE order_id=%s);"
+                % (pid, order_id))
             CLEANUP_SQL.append(
                 "DELETE oi FROM order_item oi JOIN `order` o ON oi.order_id=o.id WHERE o.order_no='%s';" % order_no)
             CLEANUP_SQL.append("DELETE FROM payment WHERE order_id=%s;" % order_id)
             CLEANUP_SQL.append("DELETE FROM `order` WHERE order_no='%s';" % order_no)
-            # 归还被扣库存（下单时已扣，避免污染演示库存）
-            CLEANUP_SQL.append(
-                "UPDATE product SET stock = stock + (SELECT COALESCE(SUM(quantity),0) FROM order_item WHERE order_id=%s) WHERE id=%s;" % (order_id, pid))
             req("DELETE", "/cart/%s" % cid, tu)
 
     # ---------- P1：禁用用户 JWT 即时失效 ----------
@@ -180,30 +209,50 @@ def main():
 
     # ---------- 预售限购 >1（复合唯一键 + 服务层限购） ----------
     group("预售限购 >1（复合唯一键修复 + 服务层限购）")
-    tu3 = login("user", "123456")
+    # 夹具用一次性账号：limit_per_user=2 是「按人已参与数」判定的，借用种子 user 会让
+    # 上一轮未清干净的预约直接把这一轮的第 1 次预约顶到限购上限，报的是限购生效而非唯一键失效。
+    pu, _, puid = tmp_user("qa_presale")
+    tu3 = login(pu, "123456")
+    if puid:
+        CLEANUP_SQL.append("DELETE FROM address WHERE user_id=%s;" % puid)
     if tu3:
+        # 预约下单走 resolveAddress：临时账号没有地址会被引导先添加，这里自带一条默认地址
+        ra, _ = req("POST", "/addresses", tu3, {
+            "receiver": "预售临时", "phone": "13800000000", "province": "四川省",
+            "city": "", "district": "武侯区", "detail": "预售限购验证地址",
+            "inColdZone": 0, "isDefault": 1})
+        if ra.get("code") != 200:
+            check("预售夹具：临时账号建地址", False, "code=%s msg=%s" % (ra.get("code"), ra.get("message")))
         # 活动 1 演示 limit_per_user=2
+        reserved = 0
         for i in range(1, 4):
             rr, _ = req("POST", "/presales/1/reserve", tu3)
             code = rr.get("code")
             ono = (rr.get("data") or {}).get("orderNo")
-            if i == 1:
-                check("第 1 次预约成功", code == 200, "code=%s" % code)
-                if ono:
-                    CLEANUP_SQL.append("DELETE poi FROM presale_order poi JOIN `order` o ON poi.order_id=o.id WHERE o.order_no='%s';" % ono)
-                    CLEANUP_SQL.append("DELETE FROM `order` WHERE order_no='%s';" % ono)
-            elif i == 2:
+            if i <= 2:
                 # 关键：修复前 (activity,user) 唯一键会让第 2 次预约直接报 DuplicateKeyException 失败
-                check("第 2 次预约成功（复合唯一键允许同人多单）", code == 200, "code=%s msg=%s" % (code, rr.get("message")))
+                check("第 %d 次预约成功%s" % (i, "（复合唯一键允许同人多单）" if i == 2 else ""),
+                      code == 200, "code=%s msg=%s" % (code, rr.get("message")))
                 if ono:
+                    reserved += 1
                     CLEANUP_SQL.append("DELETE poi FROM presale_order poi JOIN `order` o ON poi.order_id=o.id WHERE o.order_no='%s';" % ono)
                     CLEANUP_SQL.append("DELETE FROM `order` WHERE order_no='%s';" % ono)
             else:
                 check("第 3 次被限购拦截（服务层 limit=2）",
                       code != 200 and ("限购" in (rr.get("message") or "")),
                       "code=%s msg=%s" % (code, rr.get("message")))
-        # 归还预售库存（cancel 不回补预售库存）
-        CLEANUP_SQL.append("UPDATE presale_activity SET presale_stock = presale_stock + 2 WHERE id=1;")
+        # 归还本轮真实扣减的预售库存（cancel 不回补预售库存），按成功次数归还不写死 2
+        if reserved:
+            CLEANUP_SQL.append("UPDATE presale_activity SET presale_stock = presale_stock + %d WHERE id=1;" % reserved)
+            # 预约同时按下单量扣了商品库存与最早批次（stock_log 的 ORDER_RESERVE），删单不会回补；
+            # 只回补 product.stock 会让「批次合计 = 商品库存」漂移，批次回归 B1e 每轮误报。
+            CLEANUP_SQL.append(
+                "UPDATE product SET stock = stock + %d WHERE id = (SELECT product_id FROM presale_activity WHERE id=1);"
+                % reserved)
+            CLEANUP_SQL.append(
+                "UPDATE product_batch b JOIN (SELECT id FROM product_batch"
+                " WHERE product_id=(SELECT product_id FROM presale_activity WHERE id=1)"
+                " ORDER BY expires_at LIMIT 1) t ON b.id=t.id SET b.available_qty = b.available_qty + %d;" % reserved)
 
     # ---------- BUG-18/19：登出与改密吊销令牌（第三轮修复） ----------
     group("令牌吊销链路（BUG-18 退出登录 / BUG-19 改密）")
@@ -229,12 +278,19 @@ def main():
     # ---------- 清理 ----------
     group("测试数据清理")
     if CLEANUP_SQL:
+        failed = 0
         for sql in CLEANUP_SQL:
             try:
-                subprocess.run(MYSQL.split() + ["-e", sql], capture_output=True, timeout=20)
+                out = subprocess.run(MYSQL.split() + ["-e", sql], capture_output=True, timeout=20)
+                if out.returncode != 0:
+                    failed += 1
+                    print("  \033[33mWARN\033[0m  清理 SQL 失败: %s -> %s"
+                          % (sql[:60], out.stderr.decode("utf-8", "ignore").strip()))
             except Exception as e:
+                failed += 1
                 print("  \033[33mWARN\033[0m  清理 SQL 失败: %s -> %s" % (sql[:60], e))
-        print("  已执行 %d 条清理语句" % len(CLEANUP_SQL))
+        print("  清理语句 %d 条，失败 %d 条%s"
+              % (len(CLEANUP_SQL), failed, "（遗留数据会让下一轮误报）" if failed else ""))
     else:
         print("  无需清理")
 

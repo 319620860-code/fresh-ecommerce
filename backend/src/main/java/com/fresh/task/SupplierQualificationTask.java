@@ -17,7 +17,6 @@ import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
-import java.util.List;
 
 /**
  * 供应商资质巡检任务：
@@ -50,44 +49,66 @@ public class SupplierQualificationTask {
     @ScheduledLocked(key = "supplier-qualification", ttlSeconds = 3600)
     public void scan() {
         LocalDate today = LocalDate.now();
-        LocalDate limit = today.plusDays(expiringDays);
-        List<Supplier> suppliers = supplierMapper.selectList(new LambdaQueryWrapper<>());
         int expired = 0;
         int expiring = 0;
-        for (Supplier s : suppliers) {
-            String status = SupplierQualification.statusOf(s, today);
-            if (!status.equals(s.getQualificationStatus())) {
-                Supplier patch = new Supplier();
-                patch.setId(s.getId());
-                patch.setQualificationStatus(status);
-                supplierMapper.updateById(patch);
-            }
-            LocalDate expiry = SupplierQualification.earliestExpiry(s);
-            if (expiry == null) {
-                continue;
-            }
-            Merchant m = merchantMapper.selectById(s.getMerchantId());
-            Long merchantUserId = m == null ? null : m.getUserId();
-            if (merchantUserId == null) {
-                continue;
-            }
-            if (SupplierQualification.hasExpired(s, today)) {
-                notificationService.create(merchantUserId, "SUPPLIER", "供应商资质已过期",
-                        "供应商「" + s.getName() + "」的资质已于 " + expiry
-                                + " 到期，采购入库已被系统拦截；请尽快更新资质后恢复进货。",
-                        "SUPPLIER_QUAL:EXPIRED:" + s.getId() + ":" + expiry, "/merchant/suppliers");
+        for (Supplier s : supplierMapper.selectList(new LambdaQueryWrapper<>())) {
+            int notice = checkOne(s, today);
+            if (notice == EXPIRED_NOTICE) {
                 expired++;
-            } else if (!expiry.isAfter(limit)) {
-                long daysLeft = ChronoUnit.DAYS.between(today, expiry);
-                notificationService.create(merchantUserId, "SUPPLIER", "供应商资质即将到期",
-                        "供应商「" + s.getName() + "」的资质将于 " + expiry + " 到期（剩余 "
-                                + daysLeft + " 天），请提前更新，避免影响采购入库。",
-                        "SUPPLIER_QUAL:EXPIRING:" + s.getId() + ":" + expiry, "/merchant/suppliers");
+            } else if (notice == EXPIRING_NOTICE) {
                 expiring++;
             }
         }
         if (expired > 0 || expiring > 0) {
             log.info("供应商资质巡检完成: 已过期 {} 家, 即将到期 {} 家", expired, expiring);
         }
+    }
+
+    /** 无到期日 / 无需提醒 */
+    public static final int NO_NOTICE = 0;
+    /** 已发「已过期」提醒 */
+    public static final int EXPIRED_NOTICE = 1;
+    /** 已发「即将到期」提醒 */
+    public static final int EXPIRING_NOTICE = 2;
+
+    /**
+     * 复核单家供应商：到期状态回写 + 按需提醒（bizNo 幂等，换证后到期日变化会重新提醒）。
+     *
+     * <p>定时巡检间隔是 6 小时，而资质由商家自己录入/更新，等到下一轮巡检才提醒等于当天看不见风险；
+     * 因此新建与换证后立即调用本方法，巡检仅兜住「时间自然推进导致的到期」。</p>
+     */
+    public int checkOne(Supplier s, LocalDate today) {
+        String status = SupplierQualification.statusOf(s, today);
+        if (!status.equals(s.getQualificationStatus())) {
+            Supplier patch = new Supplier();
+            patch.setId(s.getId());
+            patch.setQualificationStatus(status);
+            supplierMapper.updateById(patch);
+        }
+        LocalDate expiry = SupplierQualification.earliestExpiry(s);
+        if (expiry == null) {
+            return NO_NOTICE;
+        }
+        Merchant m = merchantMapper.selectById(s.getMerchantId());
+        Long merchantUserId = m == null ? null : m.getUserId();
+        if (merchantUserId == null) {
+            return NO_NOTICE;
+        }
+        if (SupplierQualification.hasExpired(s, today)) {
+            notificationService.create(merchantUserId, "SUPPLIER", "供应商资质已过期",
+                    "供应商「" + s.getName() + "」的资质已于 " + expiry
+                            + " 到期，采购入库已被系统拦截；请尽快更新资质后恢复进货。",
+                    "SUPPLIER_QUAL:EXPIRED:" + s.getId() + ":" + expiry, "/merchant/suppliers");
+            return EXPIRED_NOTICE;
+        }
+        if (!expiry.isAfter(today.plusDays(expiringDays))) {
+            long daysLeft = ChronoUnit.DAYS.between(today, expiry);
+            notificationService.create(merchantUserId, "SUPPLIER", "供应商资质即将到期",
+                    "供应商「" + s.getName() + "」的资质将于 " + expiry + " 到期（剩余 "
+                            + daysLeft + " 天），请提前更新，避免影响采购入库。",
+                    "SUPPLIER_QUAL:EXPIRING:" + s.getId() + ":" + expiry, "/merchant/suppliers");
+            return EXPIRING_NOTICE;
+        }
+        return NO_NOTICE;
     }
 }

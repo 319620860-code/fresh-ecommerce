@@ -21,8 +21,12 @@ public interface ColdChainService {
     /** 某订单绑定的温度记录（发货后的在途探针/MQTT 上报，按时间倒序） */
     List<TemperatureRecord> recentByOrder(Long orderId, int limit);
 
-    /** 模拟 IoT 探针采样（定时任务 + 可手动触发） */
-    void mockSample();
+    /**
+     * 模拟 IoT 探针采样（定时任务 + 管理端手动触发）。
+     *
+     * @return 本轮实际写入的温度采样条数
+     */
+    int mockSample();
 
     /** 演示用：为某商品注入一次超温记录，使下次发货被拦截 */
     void injectBreach(Long productId);

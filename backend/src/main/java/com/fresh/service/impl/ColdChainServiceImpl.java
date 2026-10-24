@@ -138,33 +138,40 @@ public class ColdChainServiceImpl implements ColdChainService {
     /**
      * 模拟 IoT 探针采样：对全部冷链商品各写一条落在温区内的温度记录（含微小波动）；
      * 对配送中的冷链订单额外写入「订单+运单」绑定的在途采样，供订单详情全程追溯。
-     * 每 5 分钟触发一次（配置 cold-chain.iot-interval-ms）。
+     * 每 5 分钟触发一次（配置 cold-chain.iot-interval-ms），管理端也可手动触发一轮。
+     *
+     * @return 本轮实际写入的采样条数
      */
     @Override
     @Scheduled(fixedDelayString = "${cold-chain.iot-interval-ms:300000}")
     @ScheduledLocked(key = "cold-chain-sample", ttlSeconds = 240)
-    public void mockSample() {
+    public int mockSample() {
+        int written = 0;
         try {
             LocalDateTime now = LocalDateTime.now();
             List<Product> products = productMapper.selectList(new LambdaQueryWrapper<Product>()
                     .eq(Product::getColdChainRequired, 1));
             for (Product p : products) {
-                writeSample(p, now, null, null);
+                if (writeSample(p, now, null, null)) {
+                    written++;
+                }
             }
-            sampleInTransit(now);
+            written += sampleInTransit(now);
         } catch (Exception e) {
             log.warn("模拟 IoT 温度采样失败（不影响主流程）", e);
         }
+        return written;
     }
 
     /** 在途冷链订单采样：按订单+运单绑定落库，补齐「仓储 → 承运」全程温度链 */
-    private void sampleInTransit(LocalDateTime now) {
+    private int sampleInTransit(LocalDateTime now) {
         List<Order> orders = orderMapper.selectList(new LambdaQueryWrapper<Order>()
                 .eq(Order::getStatus, "SHIPPED")
                 .eq(Order::getDeliveryType, "COLD_CHAIN")
                 .isNotNull(Order::getShipTime)
                 .orderByDesc(Order::getShipTime)
                 .last("limit 50"));
+        int written = 0;
         for (Order order : orders) {
             String waybillNo = order.getWaybillNo() == null || order.getWaybillNo().isBlank()
                     ? "CC" + order.getOrderNo() : order.getWaybillNo();
@@ -175,16 +182,19 @@ public class ColdChainServiceImpl implements ColdChainService {
                 if (p == null || !Integer.valueOf(1).equals(p.getColdChainRequired())) {
                     continue;
                 }
-                writeSample(p, now, order.getId(), waybillNo);
+                if (writeSample(p, now, order.getId(), waybillNo)) {
+                    written++;
+                }
             }
         }
+        return written;
     }
 
-    private void writeSample(Product p, LocalDateTime now, Long orderId, String waybillNo) {
+    private boolean writeSample(Product p, LocalDateTime now, Long orderId, String waybillNo) {
         String zone = resolveZone(p);
         double[] bounds = ZONE_BOUNDS.get(zone);
         if (bounds == null) {
-            return;
+            return false;
         }
         double center = ZONE_CENTER.getOrDefault(zone, (bounds[0] + bounds[1]) / 2.0);
         double noise = (rnd.nextDouble() - 0.5) * (bounds[1] - bounds[0]) * 0.3;
@@ -200,6 +210,7 @@ public class ColdChainServiceImpl implements ColdChainService {
         rec.setStatus("OK");
         rec.setRecordedAt(now);
         tempMapper.insert(rec);
+        return true;
     }
 
     /** 演示用：注入一次超温记录，使该商品下次发货被拦截 */

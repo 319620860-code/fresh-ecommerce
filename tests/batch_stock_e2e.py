@@ -174,7 +174,12 @@ def main():
     epo_id = purchase_receive(shop, epid, supplier_id, 3, "EXP-" + STAMP, iso(1))
     db("UPDATE product_batch SET expires_at = DATE_SUB(CURDATE(), INTERVAL 1 DAY) WHERE product_id=%d;" % epid)
     db("UPDATE product SET expiry_date = DATE_SUB(CURDATE(), INTERVAL 1 DAY) WHERE id=%d;" % epid)
-    deadline = time.time() + 45
+    # 定时任务 5 分钟一轮，靠等待窗口判定等于掷骰子；改用管理端手动触发接口，用例可确定性复跑
+    admin = login("admin")
+    st, d = req("POST", "/api/admin/expiry-writeoff/scan", None, admin)
+    check("B4z 管理端手动触发到期报废扫描", st == 200 and (d.get("data") or 0) >= 1,
+          "http=%s resp=%s" % (st, d))
+    deadline = time.time() + 15
     while time.time() < deadline:
         s = db("SELECT stock FROM product WHERE id=%d;" % epid)
         if s == "0":

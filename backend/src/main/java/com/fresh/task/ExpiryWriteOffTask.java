@@ -62,9 +62,14 @@ public class ExpiryWriteOffTask {
     @Autowired
     private PresaleActivityMapper presaleActivityMapper;
 
+    /**
+     * 一轮到期报废扫描。
+     *
+     * @return 本轮实际报废的批次数（管理端手动触发接口用该返回值反馈，定时调度忽略返回值）
+     */
     @Scheduled(fixedDelayString = "${stock.expiry-writeoff-interval-ms:300000}")
     @ScheduledLocked(key = "expiry-writeoff", ttlSeconds = 240)
-    public void autoWriteOff() {
+    public int autoWriteOff() {
         LocalDate today = LocalDate.now();
         // R-11：进行中的预售商品（产地未到货、库存为预售预约占位）不参与到期报废——
         // 否则预售商品 expiry_date 早于今天时会被清库存，用户预约下单直接失败。
@@ -80,6 +85,7 @@ public class ExpiryWriteOffTask {
                 .isNotNull(ProductBatch::getExpiresAt)
                 .lt(ProductBatch::getExpiresAt, today)
                 .notIn(!presaleProductIds.isEmpty(), ProductBatch::getProductId, presaleProductIds));
+        int written = 0;
         for (ProductBatch batch : expired) {
             try {
                 Boolean done = transactionTemplate.execute(status -> {
@@ -119,6 +125,7 @@ public class ExpiryWriteOffTask {
                     return true;
                 });
                 if (Boolean.TRUE.equals(done)) {
+                    written++;
                     // 商品级到期日随批次刷新（临期折扣/预警口径）
                     batchStockService.refreshProductExpiry(batch.getProductId());
                     // 报废后库存归零 → 立即复查预警（生成低库存/补货提示）
@@ -133,5 +140,6 @@ public class ExpiryWriteOffTask {
                         batch.getId(), batch.getProductId(), e);
             }
         }
+        return written;
     }
 }

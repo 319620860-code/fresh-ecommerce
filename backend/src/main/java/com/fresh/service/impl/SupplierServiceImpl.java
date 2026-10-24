@@ -11,6 +11,7 @@ import com.fresh.mapper.MerchantMapper;
 import com.fresh.mapper.PurchaseOrderMapper;
 import com.fresh.mapper.SupplierMapper;
 import com.fresh.service.SupplierService;
+import com.fresh.task.SupplierQualificationTask;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -30,6 +31,9 @@ public class SupplierServiceImpl implements SupplierService {
     private MerchantMapper merchantMapper;
     @Autowired
     private PurchaseOrderMapper purchaseOrderMapper;
+    /** 资质复核逻辑（状态回写 + 到期提醒）：定时任务与商家录入/换证共用同一个判据 */
+    @Autowired
+    private SupplierQualificationTask qualificationTask;
 
     private Long resolveMerchantId(Long userId) {
         Merchant m = merchantMapper.selectOne(
@@ -72,6 +76,7 @@ public class SupplierServiceImpl implements SupplierService {
         checkDuplicateName(merchantId, s.getName(), null);
         s.setQualificationStatus(SupplierQualification.statusOf(s, LocalDate.now()));
         supplierMapper.insert(s);
+        qualificationTask.checkOne(s, LocalDate.now());
         return s;
     }
 
@@ -86,6 +91,7 @@ public class SupplierServiceImpl implements SupplierService {
         checkDuplicateName(merchantId, s.getName(), id);
         s.setQualificationStatus(SupplierQualification.statusOf(s, LocalDate.now()));
         supplierMapper.updateById(s);
+        qualificationTask.checkOne(s, LocalDate.now());
         return s;
     }
 

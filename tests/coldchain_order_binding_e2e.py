@@ -7,8 +7,8 @@
   C3 温控追溯仅订单本人可查（越权被拒）
   C4 超温拦截仍生效：注入超温后发货被拒，清除超温记录后可正常发货
 
-依赖：后端 8081、MySQL。为便于观察在途采样，启动后端时建议：
-  COLD_CHAIN_IOT_INTERVAL_MS=5000
+依赖：后端 8081、MySQL。
+在途探针采样由 POST /api/admin/cold-chain/sample 手动触发（定时任务 5 分钟一轮，不适合用例等待）。
 """
 import urllib.request, urllib.error, json, sys, os, subprocess, time, datetime
 
@@ -129,8 +129,12 @@ def main():
           (d.get("data") or {}).get("waybillNo"))
 
     # ---------- C2 在途采样绑定订单/运单 ----------
+    # 探针任务 5 分钟一轮，靠等待窗口判定等于掷骰子；改用管理端手动触发接口，用例可确定性复跑
+    st, d = req("POST", "/api/admin/cold-chain/sample", None, admin)
+    check("C2z 管理端手动触发在途探针采样", st == 200 and (d.get("data") or 0) >= 1,
+          "http=%s resp=%s" % (st, d))
     bound = wait_until(lambda: int(db(
-        "SELECT COUNT(*) FROM temperature_record WHERE order_id=%d;" % order_id) or 0), timeout=45)
+        "SELECT COUNT(*) FROM temperature_record WHERE order_id=%d;" % order_id) or 0), timeout=15)
     check("C2a 在途探针采样写入 order_id 绑定", bound > 0, "records=%s" % bound)
 
     bound_wb = int(db("SELECT COUNT(*) FROM temperature_record WHERE order_id=%d AND waybill_no='%s';"
