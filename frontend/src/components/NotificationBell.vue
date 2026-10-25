@@ -45,7 +45,7 @@
 
 <script setup>
 import { onMounted, onUnmounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { isSafeInternalPath } from '@/utils/nav'
 import {
@@ -59,6 +59,7 @@ const POLL_MS = 30000
 const MAX_FAIL = 3
 
 const router = useRouter()
+const route = useRoute()
 const userStore = useUserStore()
 
 const visible = ref(false)
@@ -111,7 +112,16 @@ async function onClick(n) {
   }
   if (n.link) {
     visible.value = false
-    if (isSafeInternalPath(n.link)) router.push(n.link)
+    if (isSafeInternalPath(n.link)) {
+      const target = router.resolve(n.link)
+      // 已在目标页时重复点同一条通知：路由不变、页面不会重新挂载，
+      // 追加一次性参数让页面重新执行定位/高亮，而不是看起来“没反应”
+      if (target.fullPath === route.fullPath) {
+        router.push({ path: target.path, query: { ...target.query, _locate: Date.now() }, hash: target.hash })
+      } else {
+        router.push(n.link)
+      }
+    }
   }
 }
 

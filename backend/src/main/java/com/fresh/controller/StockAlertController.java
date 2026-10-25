@@ -4,11 +4,16 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fresh.common.RequireRole;
 import com.fresh.common.Result;
 import com.fresh.common.UserContext;
+import com.fresh.dto.PurchaseVO;
 import com.fresh.dto.RestockAdviceVO;
+import com.fresh.dto.RestockSuggestionVO;
 import com.fresh.dto.StockAlertVO;
 import com.fresh.service.StockAlertService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.Map;
 
 /**
  * 库存预警接口（商家/平台管理员可见可处理，由 @RequireRole 统一校验角色）。
@@ -41,5 +46,22 @@ public class StockAlertController {
     @GetMapping("/restock-advice")
     public Result<RestockAdviceVO> restockAdvice(@RequestParam Long productId) {
         return Result.success(stockAlertService.restockAdvice(UserContext.getUserId(), productId));
+    }
+
+    /** 智能补货建议列表（以销定采联动）：仅返回建议补货的商品，附推荐供应商与采购单价 */
+    @GetMapping("/restock-suggestions")
+    public Result<List<RestockSuggestionVO>> restockSuggestions() {
+        return Result.success(stockAlertService.restockSuggestions(UserContext.getUserId()));
+    }
+
+    /** 按补货建议一键生成采购单（以销定采联动闭环）：数量缺省取建议量，供应商/单价自动落地 */
+    @PostMapping("/restock-purchase")
+    public Result<PurchaseVO> restockPurchase(@RequestBody Map<String, Object> body) {
+        Long productId = body.get("productId") == null ? null : Long.valueOf(String.valueOf(body.get("productId")));
+        if (productId == null) {
+            return Result.error("缺少 productId");
+        }
+        Integer quantity = body.get("quantity") == null ? null : Integer.valueOf(String.valueOf(body.get("quantity")));
+        return Result.success(stockAlertService.restockPurchase(UserContext.getUserId(), productId, quantity));
     }
 }

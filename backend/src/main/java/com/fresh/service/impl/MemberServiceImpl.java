@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.fresh.common.BizException;
 import com.fresh.dto.MemberInfoVO;
+import com.fresh.dto.RepurchaseCompareVO;
 import com.fresh.entity.MemberLevel;
 import com.fresh.entity.Order;
 import com.fresh.entity.PointsLedger;
@@ -20,8 +21,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 会员与积分服务实现。
@@ -80,7 +86,107 @@ public class MemberServiceImpl implements MemberService {
         }
         // D5 权益透明「已省金额一页清」：历史订单的会员折扣 + 优惠券抵扣聚合
         fillSaved(vo, userId);
+        fillMemberDay(vo);
+        try {
+            vo.setRepurchaseCompare(repurchaseCompare(90));
+        } catch (Exception ignored) {
+            // 统计异常不影响会员卡主流程
+        }
         return vo;
+    }
+
+    /** 会员日规则：每周三（复购留存抓手 6b） */
+    private static final DayOfWeek MEMBER_DAY = DayOfWeek.WEDNESDAY;
+
+    /** 今天是否会员日 */
+    public static boolean isMemberDay(LocalDate date) {
+        return date != null && date.getDayOfWeek() == MEMBER_DAY;
+    }
+
+    /** 距 date 最近的会员日（含当天） */
+    private static LocalDate nextMemberDay(LocalDate date) {
+        int diff = (MEMBER_DAY.getValue() - date.getDayOfWeek().getValue() + 7) % 7;
+        return date.plusDays(diff);
+    }
+
+    /** 填充会员日字段：规则 / 今天是否会员日 / 下一个会员日 / 权益文案 */
+    private void fillMemberDay(MemberInfoVO vo) {
+        LocalDate today = LocalDate.now();
+        LocalDate next = nextMemberDay(today);
+        vo.setMemberDayLabel("每周三");
+        vo.setIsMemberDay(isMemberDay(today));
+        vo.setNextMemberDate(next.toString());
+        vo.setDaysToMemberDay((int) ChronoUnit.DAYS.between(today, next));
+        vo.setMemberDayBenefit("会员日下单积分双倍");
+    }
+
+    @Override
+    public RepurchaseCompareVO repurchaseCompare(int windowDays) {
+        RepurchaseCompareVO vo = new RepurchaseCompareVO();
+        // 对抗加固：窗口天数钳制在 1~3650，防超大值 minusDays 溢出 MySQL DATETIME 范围致查询异常
+        windowDays = Math.max(1, Math.min(windowDays, 3650));
+        vo.setWindowDays(windowDays);
+        LocalDateTime from = LocalDateTime.now().minusDays(windowDays);
+        // 窗口内有支付的用户 → 订单数聚合
+        List<Order> orders = orderMapper.selectList(new LambdaQueryWrapper<Order>()
+                .isNotNull(Order::getPayTime)
+                .ge(Order::getPayTime, from));
+        Map<Long, Integer> orderCountByUser = new HashMap<>();
+        for (Order o : orders) {
+            if (o.getUserId() != null) {
+                orderCountByUser.merge(o.getUserId(), 1, Integer::sum);
+            }
+        }
+        if (orderCountByUser.isEmpty()) {
+            vo.setMemberMonthlyRepurchase(0.0);
+            vo.setNormalMonthlyRepurchase(0.0);
+            vo.setRatio(0.0);
+            vo.setMemberUsers(0L);
+            vo.setNormalUsers(0L);
+            vo.setLabel("统计窗口内暂无支付订单");
+            return vo;
+        }
+        // 用户分层：member_level_id > 1 为付费会员
+        Map<Long, Integer> levelByUser = new HashMap<>();
+        for (User u : userMapper.selectBatchIds(orderCountByUser.keySet())) {
+            levelByUser.put(u.getId(), u.getMemberLevelId() == null ? 1 : (int) (long) u.getMemberLevelId());
+        }
+        long memberRepurchase = 0;
+        long memberUsers = 0;
+        long normalRepurchase = 0;
+        long normalUsers = 0;
+        for (Map.Entry<Long, Integer> e : orderCountByUser.entrySet()) {
+            int repurchase = Math.max(0, e.getValue() - 1); // 首单不算复购
+            boolean isMember = levelByUser.getOrDefault(e.getKey(), 1) > 1;
+            if (isMember) {
+                memberRepurchase += repurchase;
+                memberUsers++;
+            } else {
+                normalRepurchase += repurchase;
+                normalUsers++;
+            }
+        }
+        double months = Math.max(1, windowDays) / 30.0;
+        double memberAvg = memberUsers == 0 ? 0.0
+                : round1(memberRepurchase / (double) memberUsers / months);
+        double normalAvg = normalUsers == 0 ? 0.0
+                : round1(normalRepurchase / (double) normalUsers / months);
+        vo.setMemberMonthlyRepurchase(memberAvg);
+        vo.setNormalMonthlyRepurchase(normalAvg);
+        vo.setMemberUsers(memberUsers);
+        vo.setNormalUsers(normalUsers);
+        vo.setRatio(normalAvg <= 0 ? null : round1(memberAvg / normalAvg));
+        if (memberUsers == 0 || normalUsers == 0) {
+            vo.setLabel(String.format("会员月均复购 %.1f 次（普通用户样本不足）", memberAvg));
+        } else {
+            vo.setLabel(String.format("会员月均复购 %.1f 次，是普通用户（%.1f 次）的 %.1f 倍",
+                    memberAvg, normalAvg, vo.getRatio() == null ? 0.0 : vo.getRatio()));
+        }
+        return vo;
+    }
+
+    private static double round1(double v) {
+        return Math.round(v * 10.0) / 10.0;
     }
 
     /** 聚合「已省金额」：全量（会员折扣+券抵扣）与本年度口径，无记录时为 0 */
@@ -151,6 +257,11 @@ public class MemberServiceImpl implements MemberService {
         // 实付金额（含运费）按倍率转积分，向下取整
         BigDecimal base = order.getPayAmount() == null ? BigDecimal.ZERO : order.getPayAmount();
         int earned = base.multiply(rate).setScale(0, RoundingMode.DOWN).intValue();
+        // 6b 会员日（每周三）：下单积分双倍（成长值不翻倍）；幂等口径不变（bizNo 仍为 EARN:orderNo）
+        boolean memberDay = isMemberDay(LocalDate.now());
+        if (memberDay && earned > 0) {
+            earned = earned * 2;
+        }
         if (earned <= 0) {
             return;
         }
@@ -191,7 +302,7 @@ public class MemberServiceImpl implements MemberService {
         ledger.setPoints(earned);
         ledger.setBalance((int) (long) after.getPoints());
         ledger.setBizNo("EARN:" + order.getOrderNo());
-        ledger.setRemark("订单消费得积分");
+        ledger.setRemark(memberDay ? "订单消费得积分（会员日双倍）" : "订单消费得积分");
         // P2-4：发放即定有效期（默认 365 天），到期由 PointsExpireTask 核销；
         // <=0 视为永久有效（保留「永不过期」配置能力）。
         ledger.setExpired(0);

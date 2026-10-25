@@ -61,3 +61,8 @@ export function adminCouponList() {
 export function adminCouponCreate(data) {
   return request.post('/admin/coupons', data)
 }
+
+/** 复购率对比（会员 vs 普通用户，近 windowDays 天人均月均复购） */
+export function adminRepurchaseCompare(windowDays = 90) {
+  return request.get('/admin/stats/repurchase-compare', { params: { windowDays } })
+}

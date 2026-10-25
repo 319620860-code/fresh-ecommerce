@@ -480,9 +480,17 @@ module.exports = function register(app) {
 
   app.get('/api/merchant/delivery-settings', (ctx) => {
     const m = ctx.requireMerchant();
+    // 统一输出 "HH:mm"：与前端 el-time-picker(value-format="HH:mm")、
+    // order.js / activity.js 的营业时段字符串比较口径一致；
+    // 兼容历史 "HH:mm:ss" 脏数据（线上旧状态可能是 5 位或 8 位）
+    const clock = (v) => {
+      const mt = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(String(v == null ? '' : v).trim());
+      if (!mt || +mt[1] > 23 || +mt[2] > 59) return null;
+      return `${String(+mt[1]).padStart(2, '0')}:${mt[2]}`;
+    };
     ctx.ok({
       halfHourEnabled: m.halfHourEnabled === 1,
-      businessStart: m.businessStart, businessEnd: m.businessEnd
+      businessStart: clock(m.businessStart), businessEnd: clock(m.businessEnd)
     });
   });
 
@@ -490,8 +498,15 @@ module.exports = function register(app) {
     const m = ctx.requireMerchant();
     if (ctx.body.halfHourEnabled === undefined) throw biz('请设置半小时达开关');
     m.halfHourEnabled = U.toBool(ctx.body.halfHourEnabled) ? 1 : 0;
-    if (ctx.body.businessStart) m.businessStart = String(ctx.body.businessStart).slice(0, 5);
-    if (ctx.body.businessEnd) m.businessEnd = String(ctx.body.businessEnd).slice(0, 5);
+    // 入参接受 "HH:mm" / "HH:mm:ss"，规范化为 "HH:mm" 存储，
+    // 与 order.js / activity.js 的 fmtClock 字符串比较口径一致
+    const clock = (v, label) => {
+      const mt = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(String(v || '').trim());
+      if (!mt || +mt[1] > 23 || +mt[2] > 59) throw biz(`${label}格式应为 HH:mm`);
+      return `${String(+mt[1]).padStart(2, '0')}:${mt[2]}`;
+    };
+    if (ctx.body.businessStart) m.businessStart = clock(ctx.body.businessStart, '营业开始时间');
+    if (ctx.body.businessEnd) m.businessEnd = clock(ctx.body.businessEnd, '营业结束时间');
     m.updatedAt = Date.now();
     db.save();
     ctx.ok(null);
@@ -571,12 +586,88 @@ module.exports = function register(app) {
     });
   });
 
+  /* 4c 单均履约成本核算：配送 ¥4/单 + 冷链 ¥3/冷链单 + 包装 ¥1.5/单 + SLA 超时赔付（真实发生额） */
+  app.get('/api/merchant/fulfillment/cost-summary', (ctx) => {
+    const m = ctx.requireMerchant();
+    const since = U.daysAgo(30);
+    const orders = merchantOrders(m).filter((o) => o.payTime && parseTime(o.payTime) >= since);
+    const COST_DELIVERY = 4.0;
+    const COST_COLD = 3.0;
+    const COST_PACK = 1.5;
+    const orderIds = new Set(orders.map((o) => o.id));
+    // SLA 赔付：COMP 前缀补偿单挂本店订单，refundTime 在窗口内
+    const compByOrder = new Map();
+    for (const pay of db.state.payments || []) {
+      if (orderIds.has(pay.orderId) && String(pay.payNo || '').startsWith('COMP')
+        && pay.refundTime && parseTime(pay.refundTime) >= since) {
+        compByOrder.set(pay.orderId, (compByOrder.get(pay.orderId) || 0) + Number(pay.refundAmount || 0));
+      }
+    }
+    let gmv = 0;
+    let delivery = 0;
+    let coldCost = 0;
+    let pack = 0;
+    let comp = 0;
+    let coldOrders = 0;
+    let compOrders = 0;
+    const trendMap = new Map();
+    for (const o of orders) {
+      const isCold = o.deliveryType === 'COLD_CHAIN';
+      let c = COST_DELIVERY + COST_PACK + (isCold ? COST_COLD : 0);
+      const oc = compByOrder.get(o.id) || 0;
+      if (oc > 0) { c += oc; comp += oc; compOrders++; }
+      gmv += Number(o.payAmount || 0);
+      delivery += COST_DELIVERY;
+      pack += COST_PACK;
+      if (isCold) { coldCost += COST_COLD; coldOrders++; }
+      // 近 7 天趋势（按支付日聚合）
+      const day = String(o.payTime || '').slice(0, 10);
+      if (day && parseTime(o.payTime) >= U.daysAgo(6)) {
+        const cell = trendMap.get(day) || { orderCount: 0, totalCost: 0 };
+        cell.orderCount += 1;
+        cell.totalCost += c;
+        trendMap.set(day, cell);
+      }
+    }
+    const total = delivery + coldCost + pack + comp;
+    const r2 = (v) => U.round2(v);
+    const trend = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = U.fmtDate(U.daysAgo(i));
+      const cell = trendMap.get(d);
+      trend.push({
+        date: d,
+        orderCount: cell ? cell.orderCount : 0,
+        totalCost: r2(cell ? cell.totalCost : 0),
+        avgCost: cell && cell.orderCount ? r2(cell.totalCost / cell.orderCount) : 0
+      });
+    }
+    ctx.ok({
+      windowDays: 30,
+      orderCount: orders.length,
+      gmv: r2(gmv),
+      deliveryCost: r2(delivery),
+      coldChainCost: r2(coldCost),
+      packagingCost: r2(pack),
+      compensationCost: r2(comp),
+      totalCost: r2(total),
+      avgCost: orders.length ? r2(total / orders.length) : 0,
+      costRatio: gmv > 0 ? r2((total / gmv) * 100) : 0,
+      coldChainOrders: coldOrders,
+      compensationOrders: compOrders,
+      trend
+    });
+  });
+
   app.get('/api/merchant/sla-alerts', (ctx) => {
     const m = ctx.requireMerchant();
     let list = db.state.slaAlerts.filter((a) => a.merchantId === m.id);
     if (ctx.q('status')) list = list.filter((a) => a.status === ctx.q('status'));
     list = [...list].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)).slice(0, 200);
-    ctx.ok(list.map((a) => ({ ...a })));
+    ctx.ok(list.map((a) => {
+      const o = db.state.orders.find((x) => x.id === a.orderId) || {};
+      return { ...a, receiverName: o.receiverName || null, receiverPhone: o.receiverPhone || null };
+    }));
   });
 
   app.get('/api/merchant/sla-alerts/pending-count', (ctx) => {

@@ -59,6 +59,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
                         "/api/products/hot",    // 热销榜（公开）
                         "/api/products/recommend", // 智能推荐（公开；登录则个性化）
                         "/api/products/{id}",   // 商品详情（公开）
+                        "/api/products/{id}/cold-chain", // 冷链温控曲线（D3 品质可视化，公开）
                         "/api/seckills",        // 秒杀活动列表（公开）
                         "/api/seckills/{id}",   // 秒杀活动详情（公开；抢购 /kill 仍需登录）
                         "/api/presales",        // 预售活动列表（公开）

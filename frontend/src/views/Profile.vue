@@ -49,6 +49,17 @@
           <div class="mc-progress" v-else>
             <div class="mc-tip"><span>已是最高等级会员，尊享全部权益</span></div>
           </div>
+          <!-- 会员日 + 复购价值（复购留存抓手显性化 6b/6c） -->
+          <div class="mc-memberday" v-if="memberData.memberDayLabel">
+            <span class="md-badge" :class="{ today: memberData.isMemberDay }">
+              {{ memberData.isMemberDay ? '今天会员日' : '会员日 ' + memberData.memberDayLabel }}
+            </span>
+            <span class="md-benefit">{{ memberData.memberDayBenefit }}</span>
+            <span class="md-next" v-if="!memberData.isMemberDay">距会员日还有 {{ memberData.daysToMemberDay }} 天</span>
+          </div>
+          <div class="mc-repurchase" v-if="memberData.repurchaseCompare && memberData.repurchaseCompare.memberUsers > 0">
+            <span class="rp-text">{{ memberData.repurchaseCompare.label }}</span>
+          </div>
         </div>
         <div class="mc-stats">
           <!-- D5 权益透明：已省金额一页清（会员折扣 + 券抵扣，后端聚合） -->
@@ -1031,6 +1042,40 @@ async function onDeactivate() {
   margin-top: 7px;
   font-size: 11px;
   color: rgba(255, 255, 255, 0.66);
+}
+
+/* 会员日 + 复购价值条（6b/6c） */
+.mc-memberday {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 9px;
+}
+.md-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  color: rgba(255, 255, 255, 0.9);
+}
+.md-badge.today {
+  background: #f59e0b;
+  color: #1f2937;
+}
+.md-benefit {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.82);
+}
+.md-next {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.55);
+}
+.mc-repurchase {
+  margin-top: 6px;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.72);
 }
 
 .mc-stats {

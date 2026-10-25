@@ -24,7 +24,12 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Duration;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * SLA 超时告警服务实现。
@@ -200,15 +205,35 @@ public class SlaAlertServiceImpl implements SlaAlertService {
             wrapper.eq(SlaAlert::getStatus, status);
         }
         wrapper.last("limit 200");
-        return slaAlertMapper.selectList(wrapper).stream().map(this::toVO).toList();
+        List<SlaAlert> alerts = slaAlertMapper.selectList(wrapper);
+        Map<Long, Order> orders = ordersOf(alerts);
+        return alerts.stream().map(a -> toVO(a, orders.get(a.getOrderId()))).toList();
     }
 
-    private SlaAlertVO toVO(SlaAlert a) {
+    /** 批量取告警对应订单，避免逐条查询；联系人电话仅供商家发起联系 */
+    private Map<Long, Order> ordersOf(List<SlaAlert> alerts) {
+        List<Long> orderIds = alerts.stream()
+                .map(SlaAlert::getOrderId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (orderIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        return orderMapper.selectBatchIds(orderIds).stream()
+                .collect(Collectors.toMap(Order::getId, Function.identity(), (a, b) -> a));
+    }
+
+    private SlaAlertVO toVO(SlaAlert a, Order order) {
         SlaAlertVO vo = new SlaAlertVO();
         vo.setId(a.getId());
         vo.setOrderId(a.getOrderId());
         vo.setOrderNo(a.getOrderNo());
         vo.setMerchantId(a.getMerchantId());
+        if (order != null) {
+            vo.setReceiverName(order.getReceiverName());
+            vo.setReceiverPhone(order.getReceiverPhone());
+        }
         vo.setExpectedArrivalTime(a.getExpectedArrivalTime());
         vo.setOverdueMinutes(a.getOverdueMinutes());
         vo.setStatus(a.getStatus());

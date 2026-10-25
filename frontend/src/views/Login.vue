@@ -228,8 +228,8 @@
 </template>
 
 <script setup>
-import { reactive, ref, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { reactive, ref, onMounted, watch } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { User, Lock, Postcard, Iphone, Shop, Clock, Van, Medal } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
@@ -237,6 +237,7 @@ import { smsSend, smsLogin, smsLoginConfirm, smsReset, smsResetConfirm, fetchCap
 import BrandLogo from '@/components/BrandLogo.vue'
 
 const router = useRouter()
+const route = useRoute()
 const userStore = useUserStore()
 
 const activeTab = ref('login')
@@ -402,6 +403,18 @@ async function refreshCaptcha() {
   }
 }
 onMounted(refreshCaptcha)
+
+// 支持从「商家入驻」等入口带 query 直达注册页并预选身份
+function applyEntryQuery() {
+  const q = route.query || {}
+  if (q.role === 'MERCHANT') {
+    registerForm.role = 'MERCHANT'
+    activeTab.value = 'register'
+  } else if (q.tab === 'register') {
+    activeTab.value = 'register'
+  }
+}
+watch(() => route.query, applyEntryQuery, { immediate: true })
 
 // 密码登录连续失败达到阈值后要求图形验证码，成功即复位
 const loginFailCount = ref(0)

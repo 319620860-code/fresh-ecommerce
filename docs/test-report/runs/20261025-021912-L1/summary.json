@@ -1,0 +1,44 @@
+{
+  "tier": "L1",
+  "started_at": "2026-10-25T02:19:12",
+  "finished_at": "2026-10-25T02:20:15",
+  "duration_sec": 63.4,
+  "base": "http://localhost:8081",
+  "throttle_seconds": null,
+  "suites": [
+    {
+      "name": "ui_flows",
+      "path": "tests/ui_flows.cjs",
+      "kind": "node",
+      "exit_code": 0,
+      "pass_count": 13,
+      "fail_count": 0,
+      "extra": {
+        "console_errors": 22
+      },
+      "verdict": "FAIL",
+      "duration_sec": 51.6,
+      "log": "ui_flows.log"
+    },
+    {
+      "name": "probe_cancel_rollback",
+      "path": "tests/probe_cancel_rollback.py",
+      "kind": "python",
+      "exit_code": 1,
+      "pass_count": 1,
+      "fail_count": 1,
+      "extra": {},
+      "verdict": "FAIL",
+      "duration_sec": 11.8,
+      "log": "probe_cancel_rollback.log"
+    }
+  ],
+  "total_pass": 14,
+  "total_fail": 1,
+  "failed_suites": [
+    "ui_flows",
+    "probe_cancel_rollback"
+  ],
+  "verdict": "FAIL",
+  "report_dir": "docs\\test-report\\runs\\20261025-021912-L1"
+}

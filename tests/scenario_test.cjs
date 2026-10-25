@@ -65,6 +65,12 @@ async function main() {
   const submitBtn = page.locator('button:has-text("提交订单")').first()
   if (await submitBtn.count()) {
     await submitBtn.click()
+    await page.waitForTimeout(900)
+    // 未选券时结算页会二次确认
+    const couponConfirm = page.locator('.el-message-box').filter({ hasText: '可用优惠券未使用' })
+    if (await couponConfirm.isVisible().catch(() => false)) {
+      await couponConfirm.getByText('仍要提交', { exact: true }).click()
+    }
     await page.waitForTimeout(1500)
     await shot(page, '33_buy_submitted')
     log('A3 提交订单', true, page.url())

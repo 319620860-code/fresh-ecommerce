@@ -27,6 +27,39 @@
             </el-col>
           </el-row>
 
+          <!-- 复购率对比（会员 vs 普通）：把复购留存差异变成可感知指标 -->
+          <el-card v-if="repurchase" shadow="never" class="rp-compare-card">
+            <template #header>
+              <div class="rp-head">
+                <span>复购率对比（近 {{ repurchase.windowDays }} 天，会员 vs 普通用户）</span>
+                <span class="rp-sub">口径：人均月均复购次数 =（订单数 − 1）/ 人数 / 月数，首单不计复购</span>
+              </div>
+            </template>
+            <div class="rp-compare">
+              <div class="rp-cell">
+                <div class="rp-bar-wrap">
+                  <div class="rp-bar member" :style="{ width: rpBarW(repurchase.memberMonthlyRepurchase) }"></div>
+                </div>
+                <div class="rp-num">
+                  会员 <b>{{ repurchase.memberMonthlyRepurchase }}</b> 次/月
+                  <span class="rp-people">（{{ repurchase.memberUsers }} 人）</span>
+                </div>
+              </div>
+              <div class="rp-cell">
+                <div class="rp-bar-wrap">
+                  <div class="rp-bar normal" :style="{ width: rpBarW(repurchase.normalMonthlyRepurchase) }"></div>
+                </div>
+                <div class="rp-num">
+                  普通 <b>{{ repurchase.normalMonthlyRepurchase }}</b> 次/月
+                  <span class="rp-people">（{{ repurchase.normalUsers }} 人）</span>
+                </div>
+              </div>
+              <div class="rp-ratio" v-if="repurchase.ratio">
+                会员复购 ≈ 普通用户的 <b>{{ repurchase.ratio }}</b> 倍
+              </div>
+            </div>
+          </el-card>
+
           <!-- 商品销量排行（五表关联）：吃掉剩余高度，表内滚动 -->
           <el-card shadow="never" class="an-grow-card" header="商品销量排行 TOP10（order_item ⋈ order ⋈ product ⋈ category ⋈ merchant）">
             <div class="table-grow">
@@ -176,7 +209,7 @@
 <script setup>
 import { ref, reactive, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { initBrandChart } from '@/utils/echartsTheme'
-import { adminAnalytics } from '@/api/admin'
+import { adminAnalytics, adminRepurchaseCompare } from '@/api/admin'
 import { adminRecommendFunnel } from '@/api/growth'
 import { STATUS } from '@/utils/brandPalette'
 import { WHITE } from '@/utils/brandPalette'
@@ -308,9 +341,31 @@ function onResize() {
   trendChart && trendChart.resize()
 }
 
+/* ---- 复购率对比（会员 vs 普通，复购留存抓手显性化 6c） ---- */
+const repurchase = ref(null)
+
+async function loadRepurchase() {
+  try {
+    const res = await adminRepurchaseCompare(90)
+    repurchase.value = res.data || null
+  } catch (e) {
+    repurchase.value = null
+  }
+}
+
+function rpBarW(v) {
+  const max = Math.max(
+    Number(repurchase.value?.memberMonthlyRepurchase) || 0,
+    Number(repurchase.value?.normalMonthlyRepurchase) || 0,
+    1
+  )
+  return Math.max(4, Math.round(((Number(v) || 0) / max) * 100)) + '%'
+}
+
 onMounted(async () => {
   await load()
   loadFunnel()
+  loadRepurchase()
   window.addEventListener('resize', onResize)
 })
 
@@ -322,6 +377,69 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+/* 复购率对比卡（6c） */
+.rp-compare-card {
+  margin-bottom: 14px;
+}
+.rp-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.rp-sub {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.rp-compare {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+.rp-cell {
+  flex: 1;
+  min-width: 220px;
+}
+.rp-bar-wrap {
+  height: 14px;
+  background: var(--bg-2, #f3f4f6);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-bottom: 6px;
+}
+.rp-bar {
+  height: 100%;
+  border-radius: 999px;
+}
+.rp-bar.member {
+  background: var(--brand-green, #16a34a);
+}
+.rp-bar.normal {
+  background: var(--text-3, #9ca3af);
+}
+.rp-num {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.rp-num b {
+  font-size: 17px;
+  color: var(--text-1);
+}
+.rp-people {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.rp-ratio {
+  font-size: 13px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.rp-ratio b {
+  color: var(--brand-green-deep, #15803d);
+  font-size: 17px;
+}
 /* 整页撑满主内容区：图表行自然高，TOP10/口碑榜吃掉剩余高度，表内滚动 */
 .admin-analytics {
   display: flex;

@@ -3,16 +3,21 @@ package com.fresh.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fresh.common.BizException;
+import com.fresh.dto.PurchaseVO;
 import com.fresh.dto.RestockAdviceVO;
+import com.fresh.dto.RestockSuggestionVO;
 import com.fresh.dto.StockAlertVO;
 import com.fresh.entity.Merchant;
 import com.fresh.entity.Product;
+import com.fresh.entity.PurchaseOrder;
 import com.fresh.entity.SalesDaily;
 import com.fresh.entity.StockAlert;
 import com.fresh.mapper.MerchantMapper;
 import com.fresh.mapper.ProductMapper;
+import com.fresh.mapper.PurchaseOrderMapper;
 import com.fresh.mapper.SalesDailyMapper;
 import com.fresh.mapper.StockAlertMapper;
+import com.fresh.service.PurchaseService;
 import com.fresh.service.StockAlertService;
 import com.fresh.task.StockScanTask;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,7 +27,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -54,6 +61,12 @@ public class StockAlertServiceImpl implements StockAlertService {
     @Autowired
     private StockScanTask stockScanTask;
 
+    @Autowired
+    private PurchaseOrderMapper purchaseOrderMapper;
+
+    @Autowired
+    private PurchaseService purchaseService;
+
     /**
      * 库存预警扫描（兼容入口）：统一委托给 {@link com.fresh.task.StockScanTask}，
      * 由后者同时处理「低库存 + 临期」两类预警并负责去重，避免两套扫描逻辑并存。
@@ -70,6 +83,12 @@ public class StockAlertServiceImpl implements StockAlertService {
         if (p == null || !Objects.equals(p.getMerchantId(), m.getId())) {
             throw new BizException("商品不存在或无权操作");
         }
+        return computeAdvice(m, p);
+    }
+
+    /** 补货建议核心计算（单商品查询与整店建议列表共用） */
+    private RestockAdviceVO computeAdvice(Merchant m, Product p) {
+        Long productId = p.getId();
         int stock = p.getStock() == null ? 0 : p.getStock();
         int threshold = p.getAlertThreshold() == null || p.getAlertThreshold() < 1 ? 10 : p.getAlertThreshold();
         double avg = avgDaily(List.of(productId)).getOrDefault(productId, 0.0);
@@ -179,6 +198,90 @@ public class StockAlertServiceImpl implements StockAlertService {
             }
         }
         return vo;
+    }
+
+    @Override
+    public List<RestockSuggestionVO> restockSuggestions(Long userId) {
+        Merchant m = resolveMerchant(userId);
+        List<Product> products = productMapper.selectList(new LambdaQueryWrapper<Product>()
+                .eq(Product::getMerchantId, m.getId())
+                .eq(Product::getStatus, 1));
+        List<RestockSuggestionVO> out = new ArrayList<>();
+        for (Product p : products) {
+            RestockAdviceVO advice = computeAdvice(m, p);
+            if (!"RESTOCK".equals(advice.getDecision()) || advice.getSuggestQty() == null
+                    || advice.getSuggestQty() <= 0) {
+                continue;
+            }
+            RestockSuggestionVO s = new RestockSuggestionVO();
+            s.setProductId(p.getId());
+            s.setProductName(p.getName());
+            s.setCurrentStock(advice.getCurrentStock());
+            s.setRop(advice.getRop());
+            s.setSuggestQty(advice.getSuggestQty());
+            s.setDecision(advice.getDecision());
+            s.setDecisionText(advice.getDecisionText());
+            s.setReason(advice.getReason());
+            s.setAbcLevel(advice.getAbcLevel());
+            s.setDaysToStockout(advice.getDaysToStockout());
+            s.setUnitPrice(p.getCostPrice());
+            // 供应商沿用：该商品最近一张有供应商的采购单（以销定采的采购落地口径）
+            PurchaseOrder last = purchaseOrderMapper.selectOne(new LambdaQueryWrapper<PurchaseOrder>()
+                    .eq(PurchaseOrder::getMerchantId, m.getId())
+                    .eq(PurchaseOrder::getProductId, p.getId())
+                    .isNotNull(PurchaseOrder::getSupplierId)
+                    .orderByDesc(PurchaseOrder::getId).last("limit 1"));
+            if (last != null) {
+                s.setSupplierId(last.getSupplierId());
+                s.setSupplierName(last.getSupplier());
+            } else {
+                s.setSupplierName("待选供应商");
+            }
+            out.add(s);
+        }
+        // 越快断货越靠前（可售天数升序），至多 10 条
+        out.sort(Comparator.comparing(RestockSuggestionVO::getDaysToStockout,
+                Comparator.nullsLast(Comparator.naturalOrder())));
+        return out.size() > 10 ? out.subList(0, 10) : out;
+    }
+
+    @Override
+    public PurchaseVO restockPurchase(Long userId, Long productId, Integer quantity) {
+        Merchant m = resolveMerchant(userId);
+        Product p = productMapper.selectById(productId);
+        if (p == null || !Objects.equals(p.getMerchantId(), m.getId())) {
+            throw new BizException("商品不存在或无权操作");
+        }
+        RestockAdviceVO advice = computeAdvice(m, p);
+        int qty = quantity == null || quantity < 1
+                ? Math.max(1, advice.getSuggestQty() == null ? 1 : advice.getSuggestQty())
+                : quantity;
+        if (qty > 99999) {
+            throw new BizException("采购数量过大，请人工核对后再下单");
+        }
+        if (advice.getSuggestQty() == null || advice.getSuggestQty() <= 0) {
+            // 无补货建议时允许手工指定数量，但提示按建议走更稳
+            qty = quantity == null || quantity < 1
+                    ? Math.max(1, (p.getAlertThreshold() == null ? 10 : p.getAlertThreshold()) - (p.getStock() == null ? 0 : p.getStock()))
+                    : qty;
+        }
+        PurchaseOrder last = purchaseOrderMapper.selectOne(new LambdaQueryWrapper<PurchaseOrder>()
+                .eq(PurchaseOrder::getMerchantId, m.getId())
+                .eq(PurchaseOrder::getProductId, productId)
+                .isNotNull(PurchaseOrder::getSupplierId)
+                .orderByDesc(PurchaseOrder::getId).last("limit 1"));
+        Long supplierId = last == null ? null : last.getSupplierId();
+        String supplierName = last == null || last.getSupplier() == null ? "待选供应商" : last.getSupplier();
+        String reason = advice.getReason() == null ? "" : advice.getReason();
+        if (reason.length() > 180) {
+            reason = reason.substring(0, 180);
+        }
+        String remark = "智能补货建议生成：" + advice.getDecisionText() + "；" + reason;
+        if (remark.length() > 255) {
+            remark = remark.substring(0, 255);
+        }
+        return purchaseService.create(userId, productId, qty, supplierId, supplierName,
+                p.getCostPrice(), null, null, null, remark);
     }
 
     /** 由 userId 解析商家（商家端接口数据隔离） */

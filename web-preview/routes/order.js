@@ -537,8 +537,14 @@ module.exports = function register(app) {
   /* ---------- 模拟配送推进 ---------- */
   app.post('/api/orders/:orderNo/simulate-delivery', (ctx) => {
     const u = ctx.requireUser();
-    const o = db.state.orders.find((x) => x.orderNo === ctx.params.orderNo && x.userId === u.id);
+    const o = db.state.orders.find((x) => x.orderNo === ctx.params.orderNo);
     if (!o) throw biz('订单不存在');
+    if (u.role === 'MERCHANT') {
+      const m = db.state.merchants.find((x) => x.userId === u.id);
+      if (!m || m.id !== o.merchantId) throw biz('无权操作该订单');
+    } else if (u.role !== 'ADMIN') {
+      throw biz('仅商家或平台管理员可执行模拟配送');
+    }
     if (o.status !== 'SHIPPED') throw biz('订单未发货，暂无法推进配送');
     const done = new Set(db.state.traces.filter((t) => t.orderId === o.id).map((t) => t.node));
     const cold = o.deliveryType === 'COLD_CHAIN' ? 2.8 : null;
@@ -629,14 +635,19 @@ module.exports = function register(app) {
         });
       }
     }
-    // 积分 / 成长值
+    // 积分 / 成长值（会员日每周三积分双倍，与真实后端口径一致；成长值不翻倍）
     const level = D.memberLevel(u);
-    const earn = Math.floor(o.payAmount * level.pointsRate);
+    const isMemberDay = new Date(Date.now() + 8 * 3600e3).getUTCDay() === 3;
+    const earnBase = Math.floor(o.payAmount * level.pointsRate);
+    const earn = isMemberDay && earnBase > 0 ? earnBase * 2 : earnBase;
     if (earn > 0) {
       u.points += earn;
       db.state.pointsLogs.push({
         id: db.nextId('pointsLogs'), userId: u.id, type: 'EARN', points: earn, bizNo: o.orderNo,
-        remark: `订单消费赠送（${level.name} ${level.pointsRate} 倍）`, expireAt: U.fmt(U.daysAfter(365)), createdAt: now
+        remark: isMemberDay
+          ? `订单消费赠送（${level.name} ${level.pointsRate} 倍，会员日双倍）`
+          : `订单消费赠送（${level.name} ${level.pointsRate} 倍）`,
+        expireAt: U.fmt(U.daysAfter(365)), createdAt: now
       });
     }
     u.growth = Math.round((u.growth || 0) + o.payAmount);

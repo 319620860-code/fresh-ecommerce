@@ -286,6 +286,12 @@ public class MerchantConsoleController {
         return Result.success(fulfillmentSlaService.merchantSla(UserContext.getUserId()));
     }
 
+    /** 单均履约成本核算（配送/冷链/包装成本模型 + SLA 真实赔付，含近 7 天趋势） */
+    @GetMapping("/fulfillment/cost-summary")
+    public Result<com.fresh.dto.FulfillmentCostVO> fulfillmentCost() {
+        return Result.success(merchantConsoleService.fulfillmentCost(UserContext.getUserId()));
+    }
+
     /** 商品图视觉一致性巡检（尺寸 / 比例 / 体积 / 可读性） */
     @GetMapping("/images/audit")
     public Result<ImageAuditVO> imageAudit() {

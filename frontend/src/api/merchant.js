@@ -15,6 +15,11 @@ export function merchantFulfillmentSla() {
   return request.get('/merchant/fulfillment/sla')
 }
 
+/** 单均履约成本核算（配送/冷链/包装 + SLA 赔付，含近 7 天趋势） */
+export function merchantFulfillmentCost() {
+  return request.get('/merchant/fulfillment/cost-summary')
+}
+
 /** 商品图视觉一致性巡检（尺寸/比例/体积/可读性） */
 export function merchantImageAudit() {
   return request.get('/merchant/images/audit')

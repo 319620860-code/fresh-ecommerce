@@ -10,6 +10,38 @@ const compact = (d = Date.now()) => U.fmt(d).replace(/[-:]/g, '').replace(' ', '
 const PAID_STATUSES = ['PAID', 'SHIPPED', 'DELIVERED', 'COMPLETED'];
 const ROLE_TEXT = { USER: '消费者', MERCHANT: '商家', ADMIN: '平台管理员' };
 
+/* 复购率对比（6c）：会员 vs 普通用户人均月均复购，口径 =（订单数−1）/人数/月数，会员 = memberLevelId > 1 */
+function repurchaseCompareMock(windowDays) {
+  const since = Date.now() - windowDays * 86400e3;
+  const countByUser = new Map();
+  for (const o of db.state.orders) {
+    if (!o.payTime || parseTime(o.payTime) < since || !o.userId) continue;
+    countByUser.set(o.userId, (countByUser.get(o.userId) || 0) + 1);
+  }
+  const levelByUser = new Map(db.state.users.map((x) => [x.id, x.memberLevelId || 1]));
+  let mRep = 0; let mUsers = 0; let nRep = 0; let nUsers = 0;
+  for (const [uid, cnt] of countByUser) {
+    const rep = Math.max(0, cnt - 1);
+    if ((levelByUser.get(uid) || 1) > 1) { mRep += rep; mUsers++; } else { nRep += rep; nUsers++; }
+  }
+  const months = windowDays / 30;
+  const r1 = (v) => Math.round(v * 10) / 10;
+  const mAvg = mUsers ? r1(mRep / mUsers / months) : 0;
+  const nAvg = nUsers ? r1(nRep / nUsers / months) : 0;
+  const ratio = nAvg > 0 ? r1(mAvg / nAvg) : null;
+  return {
+    windowDays,
+    memberMonthlyRepurchase: mAvg,
+    normalMonthlyRepurchase: nAvg,
+    ratio,
+    memberUsers: mUsers,
+    normalUsers: nUsers,
+    label: (mUsers && nUsers)
+      ? `会员月均复购 ${mAvg} 次，是普通用户（${nAvg} 次）的 ${ratio} 倍`
+      : `会员月均复购 ${mAvg} 次（普通用户样本不足）`
+  };
+}
+
 module.exports = function register(app) {
   /* ---------- 优惠券模板（平台级会员定向发券：会员体系归平台，全场生效） ---------- */
   app.get('/api/admin/coupons', (ctx) => {
@@ -78,6 +110,12 @@ module.exports = function register(app) {
   });
 
   /* ---------- 全平台 SLA / 图片巡检 ---------- */
+  app.get('/api/admin/stats/repurchase-compare', (ctx) => {
+    ctx.requireRole('ADMIN');
+    const windowDays = Math.min(365, Math.max(7, U.toInt(ctx.q('windowDays', 90), 90)));
+    ctx.ok(repurchaseCompareMock(windowDays));
+  });
+
   app.get('/api/admin/fulfillment/sla', (ctx) => {
     ctx.requireRole('ADMIN');
     const since = U.daysAgo(30);

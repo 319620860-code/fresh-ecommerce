@@ -32,4 +32,26 @@ public class MemberInfoVO {
 
     /** 累计省到钱的订单数（D5）：有会员折扣或券抵扣的订单数 */
     private Long savedOrderCount;
+
+    /* ---------- 会员日（复购留存抓手 6b） ---------- */
+
+    /** 会员日规则文案，如「每周三」 */
+    private String memberDayLabel;
+
+    /** 今天是否会员日 */
+    private Boolean isMemberDay;
+
+    /** 下一个会员日日期（yyyy-MM-dd；今天即会员日时为今天） */
+    private String nextMemberDate;
+
+    /** 距下一个会员日天数（今天即会员日则为 0） */
+    private Integer daysToMemberDay;
+
+    /** 会员日权益文案 */
+    private String memberDayBenefit;
+
+    /* ---------- 复购率差异可感知（6c） ---------- */
+
+    /** 会员 vs 普通用户复购对比（近 90 天，与平台统计同口径） */
+    private RepurchaseCompareVO repurchaseCompare;
 }

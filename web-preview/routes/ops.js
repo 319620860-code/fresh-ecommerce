@@ -187,11 +187,8 @@ module.exports = function register(app) {
     ctx.ok(null);
   });
 
-  app.get('/api/stock-alerts/restock-advice', (ctx) => {
-    const products = scopedProducts(ctx);
-    const productId = Number(ctx.q('productId'));
-    const p = products.find((x) => x.id === productId);
-    if (!p) throw biz('商品不存在或无权访问');
+  /** 补货建议核心计算（单商品查询与整店建议列表共用；ABC/ROP 口径与真实后端一致） */
+  const computeRestockAdvice = (p, products) => {
     // ABC 分类（近 14 天销售额累计）
     const sales14 = products.map((x) => {
       const from = U.fmtDate(U.daysAgo(13));
@@ -236,10 +233,77 @@ module.exports = function register(app) {
       reason = `库存低于再订货点（ROP=${rop}），建议补货`;
     }
     const suggestQty = decision === 'RESTOCK' ? Math.max(0, Math.ceil(rop + avgDaily * coverDays - p.stock)) : 0;
-    ctx.ok({
+    return {
       productId: p.id, productName: p.name, currentStock: p.stock, alertThreshold: p.alertThreshold,
       avgDaily, daysToStockout, shelfLeft, coverDays, abcLevel: abc, leadTimeDays: 7,
       safetyStock, rop, suggestQty, decision, decisionText: DECISION_TEXT[decision], reason
+    };
+  };
+
+  app.get('/api/stock-alerts/restock-advice', (ctx) => {
+    const products = scopedProducts(ctx);
+    const productId = Number(ctx.q('productId'));
+    const p = products.find((x) => x.id === productId);
+    if (!p) throw biz('商品不存在或无权访问');
+    ctx.ok(computeRestockAdvice(p, products));
+  });
+
+  /* 智能补货建议列表（以销定采联动）：仅返回 RESTOCK 决策，附推荐供应商与建议单价 */
+  app.get('/api/stock-alerts/restock-suggestions', (ctx) => {
+    const m = ctx.requireMerchant();
+    const products = db.state.products.filter((x) => x.merchantId === m.id);
+    const suggestions = [];
+    for (const p of products) {
+      if (p.status !== 1) continue;
+      const a = computeRestockAdvice(p, products);
+      if (a.decision !== 'RESTOCK' || !(a.suggestQty > 0)) continue;
+      // 供应商沿用：该商品最近一张有供应商的采购单
+      const last = db.state.purchases
+        .filter((x) => x.productId === p.id && x.supplierId)
+        .sort((x, y) => y.id - x.id)[0];
+      suggestions.push({
+        ...a,
+        unitPrice: p.costPrice != null ? p.costPrice : null,
+        supplierId: last ? last.supplierId : null,
+        supplierName: last ? last.supplier : '待选供应商'
+      });
+    }
+    suggestions.sort((x, y) => (x.daysToStockout || 999) - (y.daysToStockout || 999));
+    ctx.ok(suggestions.slice(0, 10));
+  });
+
+  /* 按补货建议一键生成采购单（以销定采联动闭环） */
+  app.post('/api/stock-alerts/restock-purchase', (ctx) => {
+    const m = ctx.requireMerchant();
+    const products = db.state.products.filter((x) => x.merchantId === m.id);
+    const p = products.find((x) => x.id === Number(ctx.body.productId));
+    if (!p) throw biz('商品不存在或无权访问');
+    const advice = computeRestockAdvice(p, products);
+    let qty = U.toInt(ctx.body.quantity, 0);
+    if (qty < 1) qty = advice.suggestQty > 0 ? advice.suggestQty : Math.max(1, (p.alertThreshold || 10) - (p.stock || 0));
+    if (qty > 99999) throw biz('采购数量过大，请人工核对后再下单');
+    const last = db.state.purchases
+      .filter((x) => x.productId === p.id && x.supplierId)
+      .sort((x, y) => y.id - x.id)[0];
+    const supplierId = last ? last.supplierId : null;
+    const supplierName = last ? last.supplier : '待选供应商';
+    const remark = `智能补货建议生成：${advice.decisionText}；${String(advice.reason || '').slice(0, 180)}`;
+    const now = U.fmt(Date.now());
+    const purchase = {
+      id: db.nextId('purchases'), purchaseNo: `CG${Date.now()}${U.randCode(4)}`,
+      merchantId: m.id, productId: p.id, quantity: qty,
+      supplierId, supplier: supplierName, unitPrice: p.costPrice != null ? p.costPrice : null,
+      batchNo: null, producedAt: null, expiresAt: null,
+      status: 'PENDING', remark, createdAt: now, stockedAt: null
+    };
+    db.state.purchases.push(purchase);
+    db.save();
+    // 与 merchant.js 的 purchaseVO 同口径的轻量输出
+    ctx.ok({
+      id: purchase.id, purchaseNo: purchase.purchaseNo, productId: p.id,
+      productName: p.name, quantity: purchase.quantity, supplierId, supplier: supplierName,
+      unitPrice: purchase.unitPrice, status: purchase.status, remark: purchase.remark,
+      createdAt: purchase.createdAt
     });
   });
 

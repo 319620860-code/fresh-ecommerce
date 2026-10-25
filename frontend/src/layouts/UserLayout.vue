@@ -270,7 +270,7 @@ const footerCols = [
   {
     title: '关于平台',
     items: [
-      { label: '商家入驻', to: '/login' },
+      { label: '商家入驻', to: '/login?tab=register&role=MERCHANT' },
       { label: '新鲜度分级', to: '/products?freshnessLevel=FRESH' },
       { label: '冰鲜专区', to: '/products?freshnessLevel=COLD' },
       { label: '冷冻专区', to: '/products?freshnessLevel=FROZEN' }

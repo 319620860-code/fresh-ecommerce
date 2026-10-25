@@ -14,3 +14,13 @@ export function handleStockAlert(id) {
 export function restockAdvice(productId) {
   return request.get('/stock-alerts/restock-advice', { params: { productId } })
 }
+
+/** 智能补货建议列表（以销定采联动）：仅返回建议补货的商品，附推荐供应商与采购单价 */
+export function restockSuggestions() {
+  return request.get('/stock-alerts/restock-suggestions')
+}
+
+/** 按补货建议一键生成采购单（数量缺省取建议量，供应商/单价自动落地） */
+export function restockPurchase(productId, quantity) {
+  return request.post('/stock-alerts/restock-purchase', { productId, quantity })
+}

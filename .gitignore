@@ -45,3 +45,8 @@ packaging/dist/
 .wbapp_*
 /_rv*.json
 scratch_*
+
+# 临时排查产物（E2E 快照含 JWT 密钥、研报原件与提取中间件，不入库）
+.tmp_e2e_state/
+.recon/
+.qoder-tmp-emoji*.json

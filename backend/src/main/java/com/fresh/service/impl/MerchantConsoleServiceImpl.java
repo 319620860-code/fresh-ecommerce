@@ -7,6 +7,7 @@ import com.fresh.common.SimpleCache;
 import com.fresh.dto.BusinessOverviewVO;
 import com.fresh.dto.DeliverySettingsForm;
 import com.fresh.dto.DeliverySettingsVO;
+import com.fresh.dto.FulfillmentCostVO;
 import com.fresh.dto.MerchantProductForm;
 import com.fresh.dto.OrderVO;
 import com.fresh.dto.ProductVO;
@@ -484,5 +485,137 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
             m.setBusinessEnd(form.getBusinessEnd());
         }
         merchantMapper.updateById(m);
+    }
+
+    /* ---------- 4c 单均履约成本核算（即时零售时效体验闭环） ---------- */
+
+    /** 配送基础成本（干线 + 末端骑手，¥/单） */
+    private static final BigDecimal COST_DELIVERY_BASE = new BigDecimal("4.00");
+    /** 冷链温控附加成本（¥/冷链单） */
+    private static final BigDecimal COST_COLD_CHAIN = new BigDecimal("3.00");
+    /** 包装成本（保温箱 + 冰袋，¥/单） */
+    private static final BigDecimal COST_PACKAGING = new BigDecimal("1.50");
+
+    @Autowired
+    private com.fresh.mapper.PaymentMapper paymentMapper;
+
+    @Override
+    public FulfillmentCostVO fulfillmentCost(Long userId) {
+        Long merchantId = resolveMerchantId(userId);
+        LocalDateTime from = LocalDateTime.now().minusDays(30);
+        // 窗口内已支付订单（含后续状态；取消未支付单不产生履约成本）
+        List<Order> orders = orderMapper.selectList(new LambdaQueryWrapper<Order>()
+                .eq(Order::getMerchantId, merchantId)
+                .isNotNull(Order::getPayTime)
+                .ge(Order::getPayTime, from));
+        FulfillmentCostVO vo = new FulfillmentCostVO();
+        vo.setWindowDays(30);
+        vo.setOrderCount((long) orders.size());
+        BigDecimal gmv = BigDecimal.ZERO;
+        for (Order o : orders) {
+            gmv = gmv.add(nz(o.getPayAmount()));
+        }
+        vo.setGmv(gmv.setScale(2, java.math.RoundingMode.HALF_UP));
+
+        // 冷链判定：订单任一行商品的 coldChainRequired=1
+        Map<Long, Boolean> coldByOrder = new java.util.HashMap<>();
+        if (!orders.isEmpty()) {
+            List<Long> orderIds = orders.stream().map(Order::getId).toList();
+            List<OrderItem> items = orderItemMapper.selectList(new LambdaQueryWrapper<OrderItem>()
+                    .in(OrderItem::getOrderId, orderIds));
+            List<Long> productIds = items.stream().map(OrderItem::getProductId)
+                    .filter(Objects::nonNull).distinct().toList();
+            Map<Long, Integer> coldByProduct = productIds.isEmpty() ? Map.of()
+                    : productMapper.selectBatchIds(productIds).stream().collect(
+                            Collectors.toMap(Product::getId, p -> p.getColdChainRequired() == null ? 0 : p.getColdChainRequired()));
+            for (OrderItem it : items) {
+                Integer cold = coldByProduct.get(it.getProductId());
+                if (cold != null && cold == 1) {
+                    coldByOrder.put(it.getOrderId(), Boolean.TRUE);
+                }
+            }
+        }
+
+        // SLA 赔付（真实发生额）：COMP 前缀补偿单挂在本店订单上，refundTime 在窗口内
+        Map<Long, BigDecimal> compByOrder = new java.util.HashMap<>();
+        if (!orders.isEmpty()) {
+            List<Long> orderIds = orders.stream().map(Order::getId).toList();
+            List<com.fresh.entity.Payment> comps = paymentMapper.selectList(
+                    new LambdaQueryWrapper<com.fresh.entity.Payment>()
+                            .in(com.fresh.entity.Payment::getOrderId, orderIds)
+                            .likeRight(com.fresh.entity.Payment::getPayNo, "COMP")
+                            .ge(com.fresh.entity.Payment::getRefundTime, from));
+            for (com.fresh.entity.Payment c : comps) {
+                compByOrder.merge(c.getOrderId(), nz(c.getRefundAmount()), BigDecimal::add);
+            }
+        }
+
+        BigDecimal delivery = BigDecimal.ZERO;
+        BigDecimal coldCost = BigDecimal.ZERO;
+        BigDecimal pack = BigDecimal.ZERO;
+        BigDecimal comp = BigDecimal.ZERO;
+        long coldOrders = 0;
+        long compOrders = 0;
+        // 近 7 天趋势聚合：date -> [orderCount, totalCost]
+        Map<LocalDate, BigDecimal[]> trend = new TreeMap<>();
+        LocalDate today = LocalDate.now();
+        for (Order o : orders) {
+            BigDecimal c = COST_DELIVERY_BASE.add(COST_PACKAGING);
+            if (coldByOrder.containsKey(o.getId())) {
+                c = c.add(COST_COLD_CHAIN);
+                coldOrders++;
+            }
+            BigDecimal oc = compByOrder.get(o.getId());
+            if (oc != null && oc.signum() > 0) {
+                c = c.add(oc);
+                comp = comp.add(oc);
+                compOrders++;
+            }
+            delivery = delivery.add(COST_DELIVERY_BASE);
+            pack = pack.add(COST_PACKAGING);
+            if (coldByOrder.containsKey(o.getId())) {
+                coldCost = coldCost.add(COST_COLD_CHAIN);
+            }
+            if (o.getPayTime() != null) {
+                LocalDate d = o.getPayTime().toLocalDate();
+                if (!d.isBefore(today.minusDays(6))) {
+                    BigDecimal[] cell = trend.computeIfAbsent(d, k -> new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO});
+                    cell[0] = cell[0].add(BigDecimal.ONE);
+                    cell[1] = cell[1].add(c);
+                }
+            }
+        }
+        BigDecimal total = delivery.add(coldCost).add(pack).add(comp);
+        vo.setDeliveryCost(delivery.setScale(2, java.math.RoundingMode.HALF_UP));
+        vo.setColdChainCost(coldCost.setScale(2, java.math.RoundingMode.HALF_UP));
+        vo.setPackagingCost(pack.setScale(2, java.math.RoundingMode.HALF_UP));
+        vo.setCompensationCost(comp.setScale(2, java.math.RoundingMode.HALF_UP));
+        vo.setTotalCost(total.setScale(2, java.math.RoundingMode.HALF_UP));
+        vo.setColdChainOrders(coldOrders);
+        vo.setCompensationOrders(compOrders);
+        vo.setAvgCost(orders.isEmpty() ? BigDecimal.ZERO
+                : total.divide(BigDecimal.valueOf(orders.size()), 2, java.math.RoundingMode.HALF_UP));
+        vo.setCostRatio(gmv.signum() <= 0 ? BigDecimal.ZERO
+                : total.multiply(BigDecimal.valueOf(100)).divide(gmv, 1, java.math.RoundingMode.HALF_UP));
+        List<FulfillmentCostVO.DailyCost> trendList = new ArrayList<>();
+        for (int i = 6; i >= 0; i--) {
+            LocalDate d = today.minusDays(i);
+            FulfillmentCostVO.DailyCost dc = new FulfillmentCostVO.DailyCost();
+            dc.setDate(d.toString());
+            BigDecimal[] cell = trend.get(d);
+            long cnt = cell == null ? 0 : cell[0].longValue();
+            BigDecimal cost = cell == null ? BigDecimal.ZERO : cell[1];
+            dc.setOrderCount(cnt);
+            dc.setTotalCost(cost.setScale(2, java.math.RoundingMode.HALF_UP));
+            dc.setAvgCost(cnt == 0 ? BigDecimal.ZERO
+                    : cost.divide(BigDecimal.valueOf(cnt), 2, java.math.RoundingMode.HALF_UP));
+            trendList.add(dc);
+        }
+        vo.setTrend(trendList);
+        return vo;
+    }
+
+    private static BigDecimal nz(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
     }
 }

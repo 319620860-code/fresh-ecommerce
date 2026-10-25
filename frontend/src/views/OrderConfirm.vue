@@ -116,7 +116,10 @@
         <div class="promo-row">
           <span class="promo-label">优惠券</span>
           <el-select
+            ref="couponSelectRef"
             v-model="selectedCouponIds"
+            class="coupon-select"
+            :class="{ 'is-reminding': couponReminderVisible }"
             placeholder="不使用优惠券（可叠加满减 + 折扣）"
             size="small"
             multiple
@@ -135,6 +138,10 @@
             />
           </el-select>
           <span v-if="!availableCoupons.length" class="promo-empty">暂无可用券</span>
+        </div>
+        <div v-if="couponReminderVisible" class="coupon-reminder">
+          <span>有 {{ availableCoupons.length }} 张可用优惠券未使用</span>
+          <el-button link type="primary" size="small" @click="openCouponMenu">去选择</el-button>
         </div>
 
         <!-- 积分抵扣 -->
@@ -242,7 +249,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { useUserStore } from '@/stores/user'
 import { addressList, addressAdd, deliveryZoneList } from '@/api/address'
 import { cartList } from '@/api/cart'
@@ -330,12 +337,17 @@ const promotion = ref(null)
 const selectedCouponIds = ref([])
 const usePoints = ref(false)
 const promoLoading = ref(false)
+const couponSelectRef = ref(null)
 
 const memberDiscount = computed(() => Number(promotion.value?.memberDiscount || 0))
 const couponDiscount = computed(() => Number(promotion.value?.couponDiscount || 0))
 const pointsDiscount = computed(() => Number(promotion.value?.pointsDiscount || 0))
 const pointsUsed = computed(() => Number(promotion.value?.pointsUsed || 0))
 const availableCoupons = computed(() => promotion.value?.availableCoupons || [])
+// 试算完成后再提示，避免进入页面瞬间「有券」闪一下
+const couponReminderVisible = computed(
+  () => !promoLoading.value && availableCoupons.value.length > 0 && selectedCouponIds.value.length === 0
+)
 const memberPoints = computed(() => Number(memberData.value?.points || 0))
 const memberRateLabel = computed(() => {
   const r = Number(memberData.value?.discountRate || 1)
@@ -483,8 +495,24 @@ function couponLabel(c) {
   return `${tip}${c.name}（满¥${format(c.threshold)}减¥${format(c.amount)}）`
 }
 
+function openCouponMenu() {
+  couponSelectRef.value?.toggleMenu?.()
+}
+
 async function onSubmit() {
   if (!canSubmit.value) return
+  if (couponReminderVisible.value) {
+    try {
+      await ElMessageBox.confirm(
+        `当前有 ${availableCoupons.value.length} 张可用优惠券未使用，确认不使用优惠券提交订单？`,
+        '有可用优惠券',
+        { type: 'warning', confirmButtonText: '仍要提交', cancelButtonText: '去使用' }
+      )
+    } catch (e) {
+      openCouponMenu()
+      return
+    }
+  }
   submitting.value = true
   try {
     const payload = {
@@ -940,6 +968,18 @@ onMounted(async () => {
 .promo-empty {
   color: var(--text-4);
   font-size: var(--fs-xs);
+}
+.coupon-reminder {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: var(--fs-xs);
+  color: var(--el-color-warning-dark-2);
+}
+.coupon-select.is-reminding :deep(.el-select__wrapper) {
+  box-shadow: 0 0 0 1px var(--brand-accent) inset;
 }
 .amount-row.discount .discount-val {
   color: var(--brand-price);

@@ -23,4 +23,18 @@ public interface StockAlertService {
      * 两约束冲突时返回折扣清仓建议而非补货数量。
      */
     com.fresh.dto.RestockAdviceVO restockAdvice(Long userId, Long productId);
+
+    /**
+     * 智能补货建议列表（供应链「以销定采」联动）：对本店在售商品逐个计算补货建议，
+     * 仅返回决策为 RESTOCK 的商品（按可售天数升序 = 越快断货越靠前），至多 10 条；
+     * 每条附推荐供应商与建议采购单价，供「一键生成采购单」直接落地。
+     */
+    java.util.List<com.fresh.dto.RestockSuggestionVO> restockSuggestions(Long userId);
+
+    /**
+     * 按补货建议一键生成采购单（以销定采联动闭环）：
+     * 数量缺省取建议补货量，供应商自动沿用该商品最近一张采购单的供应商，
+     * 单价取商品成本价；生成 PENDING 采购单，走既有「入库」流程收货。
+     */
+    com.fresh.dto.PurchaseVO restockPurchase(Long userId, Long productId, Integer quantity);
 }

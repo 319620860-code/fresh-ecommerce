@@ -346,11 +346,11 @@ onMounted(async () => {
   await locateFromQuery()
 })
 
-/** 已停留在本页时再点通知：路径不变、仅 query 变化（组件不会重新挂载），需监听重新定位 */
+/** 已停留在本页时再点通知：同订单会追加一次性参数，需要按完整地址重新定位 */
 watch(
-  () => route.query.orderNo,
-  (v, old) => {
-    if (v && v !== old && userStore.isLoggedIn) locateFromQuery()
+  () => route.fullPath,
+  () => {
+    if (route.query.orderNo && userStore.isLoggedIn) locateFromQuery()
   }
 )
 </script>

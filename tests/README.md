@@ -1,4 +1,5 @@
 # 测试说明（tests/）
+> 本文已并入阶段文档《04-测试与质量保证》（docs/04-测试与质量保证.md）；过程文档写作请以该篇为新入口，本文保留原始明细存底。
 
 本目录存放**可复跑的测试资产**，与业务代码一起入库。
 
@@ -21,6 +22,9 @@ tests/
 ├── ui_flows.cjs                # UI 主流程（13 流程，playwright-core + Edge）
 ├── ui_sweep.cjs                # UI 全站遍历（520 可交互元素）
 ├── shots_full_sweep.cjs        # 全站截图走查（45 张）
+├── order_coupon_reminder_verify.cjs # 结算页未选券提醒 + 提交二次确认（14 断言）
+├── sla_contact_verify.cjs      # SLA 告警行联系电话与文案（9 断言）
+├── merchant_order_locate_verify.cjs # 商家通知重复定位 + 模拟配送权限（15 断言）
 └── package.json                # UI 脚本依赖（npm install 后可用）
 ```
 

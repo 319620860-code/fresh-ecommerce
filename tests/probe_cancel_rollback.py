@@ -82,11 +82,17 @@ def main():
     if not cand:
         print('PRODUCT NONE')
         return 1
-    pid = cand[0]['id']
-
-    o = place(tok, {'addressId': addr, 'productId': pid, 'quantity': 4})
-    if not ok(o):
-        print('CREATE FAIL ' + mask(o[1].get('message')))
+    # 预售场次中的商品禁止普通下单（正确业务规则，OrderServiceImpl 显式拦截）。
+    # 旧版直接取 cand[0]，一旦首个商品处于预售窗（场次对齐整点）就整段跳过回滚校验。
+    # 这里按候选顺序回退，直到某个当前可下单的商品成功。
+    pid, o, trial = None, None, None
+    for p in cand[:5]:
+        trial = place(tok, {'addressId': addr, 'productId': p['id'], 'quantity': 4})
+        if ok(trial):
+            pid, o = p['id'], trial
+            break
+    if o is None:
+        print('CREATE FAIL ' + mask(trial[1].get('message') if trial else '无候选商品'))
         return 1
     pay = req('POST', '/api/payments/create', tok, {'orderId': o[1]['data']['id']})
     if ok(pay):
@@ -94,7 +100,7 @@ def main():
     p0 = req('GET', '/api/member/info', tok)[1]['data']['points']
     print('PAID')
 
-    o2 = place(tok, {'addressId': addr, 'productId': pid, 'quantity': 1, 'usePoints': True})
+    o2 = place(tok, {'addressId': addr, 'productId': pid, 'quantity': 4, 'usePoints': True})
     if ok(o2):
         used = o2[1]['data'].get('pointsUsed') or 0
         req('POST', '/api/orders/%s/cancel' % o2[1]['data']['orderNo'], tok)

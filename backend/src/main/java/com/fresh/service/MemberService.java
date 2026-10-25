@@ -13,6 +13,14 @@ public interface MemberService {
     /** 会员中心信息：等级 / 折扣率 / 积分 / 成长值 / 升级进度 */
     MemberInfoVO getMemberInfo(Long userId);
 
+    /**
+     * 复购率对比（复购留存抓手 6c）：会员 vs 普通用户的人均月均复购次数。
+     * 口径：窗口内「人均复购 =（订单数 − 1）/ 人数 / 月数」，会员 = member_level_id &gt; 1。
+     *
+     * @param windowDays 统计窗口天数（建议 90）
+     */
+    com.fresh.dto.RepurchaseCompareVO repurchaseCompare(int windowDays);
+
     /** 获取会员折扣率（普通会员为 1.00） */
     BigDecimal getDiscountRate(Long userId);
 

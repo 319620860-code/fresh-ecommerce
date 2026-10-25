@@ -45,6 +45,12 @@ async function main() {
   await page.locator('button:has-text("去结算"), button:has-text("结算")').first().click()
   await page.waitForTimeout(1200)
   await page.locator('button:has-text("提交订单")').first().click()
+  await page.waitForTimeout(900)
+  // 未选券时结算页会二次确认
+  const couponConfirm = page.locator('.el-message-box').filter({ hasText: '可用优惠券未使用' })
+  if (await couponConfirm.isVisible().catch(() => false)) {
+    await couponConfirm.getByText('仍要提交', { exact: true }).click()
+  }
   await page.waitForTimeout(2000)
   await shot(page, '48_submitted_after_fix')
   const url1 = page.url()

@@ -7,6 +7,58 @@ const { biz } = require('../lib/core');
 
 const parseTime = (s) => new Date(String(s).replace(' ', 'T') + '+08:00').getTime();
 
+/* ===== 会员日（6b）与复购率对比（6c）共享计算，口径与真实后端一致 ===== */
+
+/** 会员日 = 每周三；今天即会员日时 next = 今天 */
+function memberDayFields() {
+  const now = new Date(Date.now() + 8 * 3600e3); // 东八区
+  const dow = now.getUTCDay(); // 0=周日
+  const isMemberDay = dow === 3;
+  const diff = (3 - dow + 7) % 7;
+  const next = new Date(now.getTime() + diff * 86400e3);
+  const pad = (x) => String(x).padStart(2, '0');
+  const nextStr = `${next.getUTCFullYear()}-${pad(next.getUTCMonth() + 1)}-${pad(next.getUTCDate())}`;
+  return {
+    memberDayLabel: '每周三',
+    isMemberDay,
+    nextMemberDate: nextStr,
+    daysToMemberDay: diff,
+    memberDayBenefit: '会员日下单积分双倍'
+  };
+}
+
+/** 会员 vs 普通用户复购对比：人均月均复购 =（订单数−1）/人数/月数，会员 = memberLevelId > 1 */
+function repurchaseCompareMock(windowDays) {
+  const since = Date.now() - windowDays * 86400e3;
+  const countByUser = new Map();
+  for (const o of db.state.orders) {
+    if (!o.payTime || parseTime(o.payTime) < since || !o.userId) continue;
+    countByUser.set(o.userId, (countByUser.get(o.userId) || 0) + 1);
+  }
+  const levelByUser = new Map(db.state.users.map((x) => [x.id, x.memberLevelId || 1]));
+  let mRep = 0; let mUsers = 0; let nRep = 0; let nUsers = 0;
+  for (const [uid, cnt] of countByUser) {
+    const rep = Math.max(0, cnt - 1);
+    if ((levelByUser.get(uid) || 1) > 1) { mRep += rep; mUsers++; } else { nRep += rep; nUsers++; }
+  }
+  const months = windowDays / 30;
+  const r1 = (v) => Math.round(v * 10) / 10;
+  const mAvg = mUsers ? r1(mRep / mUsers / months) : 0;
+  const nAvg = nUsers ? r1(nRep / nUsers / months) : 0;
+  const ratio = nAvg > 0 ? r1(mAvg / nAvg) : null;
+  return {
+    windowDays,
+    memberMonthlyRepurchase: mAvg,
+    normalMonthlyRepurchase: nAvg,
+    ratio,
+    memberUsers: mUsers,
+    normalUsers: nUsers,
+    label: (mUsers && nUsers)
+      ? `会员月均复购 ${mAvg} 次，是普通用户（${nAvg} 次）的 ${ratio} 倍`
+      : `会员月均复购 ${mAvg} 次（普通用户样本不足）`
+  };
+}
+
 module.exports = function register(app) {
   /* ---------- 收货地址 ---------- */
   app.get('/api/addresses', (ctx) => {
@@ -175,7 +227,9 @@ module.exports = function register(app) {
       nextDiscountRate: next ? next.discountRate : null,
       nextPointsRate: next ? next.pointsRate : null,
       nextGrowthMin: next ? next.growthMin : null,
-      gapToNext: next ? Math.max(0, Math.ceil(next.growthMin - (u.growth || 0))) : null
+      gapToNext: next ? Math.max(0, Math.ceil(next.growthMin - (u.growth || 0))) : null,
+      ...memberDayFields(),
+      repurchaseCompare: repurchaseCompareMock(90)
     });
   });
 

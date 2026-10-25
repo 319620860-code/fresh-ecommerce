@@ -71,4 +71,11 @@ public interface MerchantConsoleService {
 
     /** 更新半小时达设置 */
     void updateDeliverySettings(Long userId, com.fresh.dto.DeliverySettingsForm form);
+
+    /**
+     * 单均履约成本核算（即时零售时效体验闭环 4c）：
+     * 近 30 天履约单的配送/冷链/包装成本模型 + SLA「超时必赔」真实赔付额，
+     * 输出单均成本、成本占 GMV 比例与近 7 天趋势。
+     */
+    com.fresh.dto.FulfillmentCostVO fulfillmentCost(Long userId);
 }

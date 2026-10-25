@@ -198,7 +198,13 @@ async function main() {
     const submit = page.locator('button:has-text("提交订单")').first()
     if (await submit.count()) {
       await submit.click().catch(() => {})
-      await page.waitForTimeout(3000)
+      await page.waitForTimeout(900)
+      // 未选券时结算页会二次确认，截图链路按「仍要提交」继续到收银台
+      const couponConfirm = page.locator('.el-message-box').filter({ hasText: '可用优惠券未使用' })
+      if (await couponConfirm.isVisible().catch(() => false)) {
+        await couponConfirm.getByText('仍要提交', { exact: true }).click().catch(() => {})
+      }
+      await page.waitForTimeout(2500)
       const dialog = await page.locator('.el-dialog').count()
       await page.screenshot({ path: path.join(OUT, '09_payment.jpg'), type: 'jpeg', quality: 86 })
       const payText = await page.evaluate(() => (document.querySelector('.el-dialog') || {}).innerText || '')

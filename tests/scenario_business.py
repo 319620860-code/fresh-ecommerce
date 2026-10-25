@@ -143,6 +143,9 @@ def main():
     if other_t:
         check('新注册用户可正常访问购物车', ok(req('GET', '/api/cart', other_t)))
     tmp_t, _ = login('user', '123456')
+    # 令牌吊销判定为 issuedAtMs < 吊销时刻（毫秒严格小于，同毫秒不吊销是防误伤的既定设计）。
+    # 登录后立即登出在高负载下可能同毫秒，导致偶发假 FAIL——隔 10ms 确定性错开。
+    time.sleep(0.01)
     req('POST', '/api/auth/logout', tmp_t)
     check('登出后旧 token 失效', req('GET', '/api/orders', tmp_t)[0] == 401)
     user_t, user = login('user', '123456')  # 登出会吊销全部会话，重新登录

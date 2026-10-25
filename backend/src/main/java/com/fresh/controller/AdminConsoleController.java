@@ -54,6 +54,15 @@ public class AdminConsoleController {
     @Autowired
     private CouponService couponService;
 
+    @Autowired
+    private com.fresh.service.MemberService memberService;
+
+    /** 复购率对比（会员 vs 普通用户，近 90 天人均月均复购） */
+    @GetMapping("/stats/repurchase-compare")
+    public Result<com.fresh.dto.RepurchaseCompareVO> repurchaseCompare(@RequestParam(defaultValue = "90") int windowDays) {
+        return Result.success(memberService.repurchaseCompare(windowDays));
+    }
+
     /** 优惠券模板列表（平台级会员定向发券） */
     @GetMapping("/coupons")
     public Result<java.util.List<CouponTemplateVO>> coupons() {

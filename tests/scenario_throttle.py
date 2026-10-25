@@ -50,10 +50,21 @@ def main():
     tok = r[1]['data']['token']
     req('POST', '/api/addresses', tok, {'receiver': '频控测试', 'phone': '1' + '38' + '00000003',
                                         'province': '四川省', 'city': '成都市', 'district': '武侯区',
-                                        'detail': '测试路 2 号'})
+                                        'detail': '测试路 2 号', 'inColdZone': 1})
     addr = req('GET', '/api/addresses', tok)[1]['data'][0]['id']
     p = req('GET', '/api/products?page=1&size=20')[1]['data']['records']
-    pid = [x for x in p if x.get('stock', 0) >= 10][0]['id']
+    # 三重筛选（与 scenario_business 同模式）：
+    # 库存≥10（保证可下单）、单价≥50（qty=1 也过各区域 29/39/49 起送价）、
+    # 不在进行中的预售（预售商品禁走普通购买通道，OrderServiceImpl 显式拦截）。
+    # 列表默认按销量排序会漂移，不能直接取首条。
+    presales = req('GET', '/api/presales')[1].get('data') or []
+    ongoing = {a.get('productId') for a in presales if a.get('activityStatus') == 'ONGOING'}
+    orderable = [x for x in p if x.get('stock', 0) >= 10
+                 and float(x.get('price') or 0) >= 50 and x['id'] not in ongoing]
+    if not orderable:
+        print('无可用商品（库存/单价不达标或均在预售中）')
+        return 1
+    pid = orderable[0]['id']
 
     # 1) 校验失败不应占用频控窗口
     bad = req('POST', '/api/orders', tok, {'addressId': 99999999, 'productId': pid, 'quantity': 1})

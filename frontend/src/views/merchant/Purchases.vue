@@ -27,6 +27,48 @@
       </el-col>
     </el-row>
 
+    <!-- 智能补货建议（以销定采联动）：预测 → 补货建议 → 一键生成采购单 -->
+    <el-card v-if="suggestions.length || suggestionsLoading" shadow="never" class="sug-card">
+      <template #header>
+        <div class="sug-header">
+          <span>智能补货建议（以销定采）</span>
+          <span class="sug-sub">按近 14 天动销 + ABC 分级 + 动态安全库存计算 ROP，越快断货越靠前；供应商自动沿用最近采购记录</span>
+        </div>
+      </template>
+      <el-table :data="suggestions" v-loading="suggestionsLoading" border size="small">
+        <el-table-column label="商品" min-width="200">
+          <template #default="{ row }">{{ row.productName }}</template>
+        </el-table-column>
+        <el-table-column label="当前库存 / ROP" width="130" align="center">
+          <template #default="{ row }">{{ row.currentStock }} / {{ row.rop }}</template>
+        </el-table-column>
+        <el-table-column label="可售天数" width="90" align="center">
+          <template #default="{ row }">{{ row.daysToStockout >= 999 ? '—' : row.daysToStockout }}</template>
+        </el-table-column>
+        <el-table-column prop="abcLevel" label="ABC" width="70" align="center" />
+        <el-table-column label="建议补货" width="100" align="center">
+          <template #default="{ row }">
+            <span class="sug-qty">{{ row.suggestQty }} 件</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="建议单价" width="100" align="center">
+          <template #default="{ row }">{{ row.unitPrice != null ? '¥' + row.unitPrice : '—' }}</template>
+        </el-table-column>
+        <el-table-column prop="supplierName" label="推荐供应商" min-width="120" />
+        <el-table-column label="操作" width="150" align="center">
+          <template #default="{ row }">
+            <el-button
+              type="primary"
+              size="small"
+              :loading="creatingSugId === row.productId"
+              @click="onCreateFromSuggestion(row)"
+              >一键生成采购单</el-button
+            >
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-card>
+
     <el-card shadow="never">
       <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px">
         <el-tabs v-model="statusFilter" @tab-change="onFilterChange">
@@ -202,6 +244,7 @@ import {
   merchantProducts,
   supplierList
 } from '@/api/merchant'
+import { restockPurchase, restockSuggestions } from '@/api/stockAlert'
 import { isImageRef } from '@/utils/productImage'
 
 const rows = ref([])
@@ -420,10 +463,72 @@ async function onReceive(row) {
 onMounted(() => {
   load()
   loadStats()
+  loadSuggestions()
 })
+
+/* ---- 智能补货建议（以销定采联动：预测 → 补货建议 → 采购单） ---- */
+const suggestions = ref([])
+const suggestionsLoading = ref(false)
+const creatingSugId = ref(null)
+
+async function loadSuggestions() {
+  suggestionsLoading.value = true
+  try {
+    const res = await restockSuggestions()
+    suggestions.value = Array.isArray(res.data) ? res.data : []
+  } catch (e) {
+    suggestions.value = []
+  } finally {
+    suggestionsLoading.value = false
+  }
+}
+
+async function onCreateFromSuggestion(row) {
+  try {
+    await ElMessageBox.confirm(
+      `按补货建议为「${row.productName}」生成采购单：建议补 ${row.suggestQty} 件` +
+        (row.supplierName ? `，供应商 ${row.supplierName}` : '，供应商待选') +
+        '。确认生成？',
+      '智能补货 → 采购单',
+      { type: 'info', confirmButtonText: '生成采购单', cancelButtonText: '再想想' }
+    )
+  } catch (e) {
+    return
+  }
+  creatingSugId.value = row.productId
+  try {
+    await restockPurchase(row.productId)
+    ElMessage.success('采购单已生成（待入库），可在「待入库」中收货')
+    load()
+    loadStats()
+    loadSuggestions()
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.message || '生成失败，请稍后重试')
+  } finally {
+    creatingSugId.value = null
+  }
+}
 </script>
 
 <style scoped>
+.sug-card {
+  margin-bottom: 16px;
+}
+.sug-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.sug-sub {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.sug-qty {
+  font-weight: 700;
+  color: var(--brand-green-deep, #15803d);
+}
 .item-row {
   display: flex;
   align-items: center;

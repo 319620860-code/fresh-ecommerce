@@ -1,0 +1,99 @@
+{
+  "tier": "L1",
+  "started_at": "2026-10-25T01:37:39",
+  "finished_at": "2026-10-25T01:39:59",
+  "duration_sec": 139.6,
+  "base": "http://localhost:8081",
+  "throttle_seconds": null,
+  "suites": [
+    {
+      "name": "api_e2e",
+      "path": "tests/api_e2e.py",
+      "kind": "python",
+      "exit_code": 0,
+      "pass_count": 46,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 1.6,
+      "log": "api_e2e.log"
+    },
+    {
+      "name": "scenario_business",
+      "path": "tests/scenario_business.py",
+      "kind": "python",
+      "exit_code": 0,
+      "pass_count": 76,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 36.9,
+      "log": "scenario_business.log"
+    },
+    {
+      "name": "auth_register_captcha",
+      "path": "tests/auth_register_captcha.py",
+      "kind": "python",
+      "exit_code": 0,
+      "pass_count": 41,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 2.1,
+      "log": "auth_register_captcha.log"
+    },
+    {
+      "name": "refund_e2e",
+      "path": "tests/refund_e2e.py",
+      "kind": "python",
+      "exit_code": 0,
+      "pass_count": 49,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 14.9,
+      "log": "refund_e2e.log"
+    },
+    {
+      "name": "p1_lifecycle_e2e",
+      "path": "tests/p1_lifecycle_e2e.py",
+      "kind": "python",
+      "exit_code": 0,
+      "pass_count": 52,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 60.5,
+      "log": "p1_lifecycle_e2e.log"
+    },
+    {
+      "name": "scenario_throttle",
+      "path": "tests/scenario_throttle.py",
+      "kind": "python",
+      "exit_code": 0,
+      "pass_count": 2,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 0.7,
+      "log": "scenario_throttle.log"
+    },
+    {
+      "name": "probe_cancel_rollback",
+      "path": "tests/probe_cancel_rollback.py",
+      "kind": "python",
+      "exit_code": 0,
+      "pass_count": 2,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 23.0,
+      "log": "probe_cancel_rollback.log"
+    }
+  ],
+  "total_pass": 268,
+  "total_fail": 0,
+  "failed_suites": [],
+  "verdict": "PASS",
+  "report_dir": "docs\\test-report\\runs\\20261025-013739-L1"
+}
