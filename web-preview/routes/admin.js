@@ -4,43 +4,15 @@ const db = require('../lib/store');
 const U = require('../lib/util');
 const D = require('../lib/domain');
 const { biz, unauth } = require('../lib/core');
+const RC = require('../lib/rider-capacity');
 
 const parseTime = (s) => new Date(String(s).replace(' ', 'T') + '+08:00').getTime();
 const compact = (d = Date.now()) => U.fmt(d).replace(/[-:]/g, '').replace(' ', '');
 const PAID_STATUSES = ['PAID', 'SHIPPED', 'DELIVERED', 'COMPLETED'];
 const ROLE_TEXT = { USER: '消费者', MERCHANT: '商家', ADMIN: '平台管理员' };
 
-/* 复购率对比（6c）：会员 vs 普通用户人均月均复购，口径 =（订单数−1）/人数/月数，会员 = memberLevelId > 1 */
-function repurchaseCompareMock(windowDays) {
-  const since = Date.now() - windowDays * 86400e3;
-  const countByUser = new Map();
-  for (const o of db.state.orders) {
-    if (!o.payTime || parseTime(o.payTime) < since || !o.userId) continue;
-    countByUser.set(o.userId, (countByUser.get(o.userId) || 0) + 1);
-  }
-  const levelByUser = new Map(db.state.users.map((x) => [x.id, x.memberLevelId || 1]));
-  let mRep = 0; let mUsers = 0; let nRep = 0; let nUsers = 0;
-  for (const [uid, cnt] of countByUser) {
-    const rep = Math.max(0, cnt - 1);
-    if ((levelByUser.get(uid) || 1) > 1) { mRep += rep; mUsers++; } else { nRep += rep; nUsers++; }
-  }
-  const months = windowDays / 30;
-  const r1 = (v) => Math.round(v * 10) / 10;
-  const mAvg = mUsers ? r1(mRep / mUsers / months) : 0;
-  const nAvg = nUsers ? r1(nRep / nUsers / months) : 0;
-  const ratio = nAvg > 0 ? r1(mAvg / nAvg) : null;
-  return {
-    windowDays,
-    memberMonthlyRepurchase: mAvg,
-    normalMonthlyRepurchase: nAvg,
-    ratio,
-    memberUsers: mUsers,
-    normalUsers: nUsers,
-    label: (mUsers && nUsers)
-      ? `会员月均复购 ${mAvg} 次，是普通用户（${nAvg} 次）的 ${ratio} 倍`
-      : `会员月均复购 ${mAvg} 次（普通用户样本不足）`
-  };
-}
+/* 复购率对比（6c）：口径见 lib/member-metrics，与用户端个人复购展示一致 */
+const MM = require('../lib/member-metrics');
 
 module.exports = function register(app) {
   /* ---------- 优惠券模板（平台级会员定向发券：会员体系归平台，全场生效） ---------- */
@@ -113,7 +85,7 @@ module.exports = function register(app) {
   app.get('/api/admin/stats/repurchase-compare', (ctx) => {
     ctx.requireRole('ADMIN');
     const windowDays = Math.min(365, Math.max(7, U.toInt(ctx.q('windowDays', 90), 90)));
-    ctx.ok(repurchaseCompareMock(windowDays));
+    ctx.ok(MM.repurchaseCompare(windowDays));
   });
 
   app.get('/api/admin/fulfillment/sla', (ctx) => {
@@ -172,6 +144,49 @@ module.exports = function register(app) {
     });
   });
 
+  // 向不合规商品所属商家下发整改提醒（bizNo 幂等，重复点击不刷屏）
+  app.post('/api/admin/images/audit/notify', (ctx) => {
+    ctx.requireRole('ADMIN');
+    const body = ctx.body || {};
+    const want = Array.isArray(body.productIds) ? new Set(body.productIds.map(Number)) : null;
+    const auditProducts = db.state.products.filter((p) => p.status === 1 && (p.mainImage || '').startsWith('/'));
+    const { probe } = require('../lib/imgsize');
+    const fs = require('fs');
+    const path = require('path');
+    let notified = 0, skipped = 0;
+    for (const p of auditProducts) {
+      if (want && !want.has(p.id)) continue;
+      const rel = p.mainImage.replace(/^\/products\//, '');
+      let full = null;
+      for (const base of [path.join(__dirname, '..', 'products'), path.join(__dirname, '..', 'uploads', 'products')]) {
+        const cand = rel && path.join(base, rel);
+        if (cand && cand.startsWith(base) && fs.existsSync(cand)) { full = cand; break; }
+      }
+      const info = full ? probe(full) : null;
+      const sizeBytes = full ? fs.statSync(full).size : 0;
+      const problems = [];
+      if (!info) problems.push('无法读取');
+      else {
+        if (info.width < 300 || info.height < 300) problems.push('尺寸过小 (<300px)');
+        if (info.width > 3000 || info.height > 3000) problems.push('尺寸过大 (>3000px)');
+        const ratio = info.width / info.height;
+        if (ratio < 0.8 || ratio > 1.25) problems.push('比例偏离');
+        if (sizeBytes > 1024 * 1024) problems.push('文件过大 (>1MB)');
+      }
+      if (!problems.length) continue;
+      const m = db.state.merchants.find((x) => x.id === p.merchantId);
+      if (!m || !m.userId) { skipped++; continue; }
+      const bizNo = `IMAGE_AUDIT:${p.id}`;
+      const dup = db.state.notifications.find((n) => n.bizNo === bizNo);
+      if (dup) { skipped++; continue; }
+      D.pushNotification(m.userId, 'IMAGE_AUDIT', '商品图质量整改提醒',
+        `商品「${p.name}」主图不合规（${problems.join('、')}），请前往商品管理更换主图：≥300px、建议 1:1、≤1MB。`,
+        '/merchant/products', bizNo);
+      notified++;
+    }
+    ctx.ok({ notified, skipped });
+  });
+
   /* ---------- 定时任务手动触发 ---------- */
   app.post('/api/admin/sla-alerts/scan', (ctx) => {
     ctx.requireRole('ADMIN');
@@ -184,7 +199,7 @@ module.exports = function register(app) {
       db.state.slaAlerts.push({
         id: db.nextId('slaAlerts'), orderId: o.id, orderNo: o.orderNo, merchantId: o.merchantId,
         expectedArrivalTime: o.expectedArrivalTime, overdueMinutes: overdue, status: 'PENDING',
-        createdAt: Date.now(), handledAt: null
+        createdAt: U.fmt(Date.now()), handledAt: null
       });
       const m = db.state.merchants.find((x) => x.id === o.merchantId);
       if (m) {
@@ -236,6 +251,7 @@ module.exports = function register(app) {
             o.status = 'CANCELLED';
             o.refundStatus = 'REFUNDED';
             o.refundTime = U.fmt(now);
+            RC.release(o.riderId);
             r.status = 'REFUNDED';
             r.refundTime = U.fmt(now);
           } else {
@@ -342,7 +358,8 @@ module.exports = function register(app) {
     let list = [...db.state.slaAlerts];
     if (ctx.q('status')) list = list.filter((a) => a.status === ctx.q('status'));
     list.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)).slice(0, 200);
-    ctx.ok(list.map((a) => ({ ...a })));
+    // 历史持久化状态里 createdAt 可能是毫秒数，统一成与真实后端 LocalDateTime 一致的日期串
+    ctx.ok(list.map((a) => ({ ...a, createdAt: typeof a.createdAt === 'number' ? U.fmt(a.createdAt) : a.createdAt })));
   });
 
   app.put('/api/admin/sla-alerts/:id/handle', (ctx) => {
@@ -455,7 +472,136 @@ module.exports = function register(app) {
       };
     }).sort((a, b) => b.reviewCount - a.reviewCount).slice(0, 10);
 
-    ctx.ok({ productRank, categorySales, merchantRank, userRank, dailyTrend, reviewStat });
+    ctx.ok({ productRank, categorySales, merchantRank, userRank, dailyTrend, reviewStat, conversionFunnel: buildConversionFunnel(30) });
+  });
+
+  /* ---------- P1-3 转化率漏斗 / P0-2 复购提醒 / P1-2 履约承诺分层 ---------- */
+  function buildConversionFunnel(windowDays) {
+    const days = Math.min(365, Math.max(1, U.toInt(windowDays, 30)));
+    const since = U.daysAgo(days);
+    const bs = db.state.behaviors.filter((b) => parseTime(b.createdAt) >= since);
+    const uniq = (arr) => [...new Set(arr.map((b) => b.userId))];
+    const viewUsers = uniq(bs.filter((b) => b.type === 'VIEW'));
+    const cartUsers = uniq(bs.filter((b) => b.type === 'CART'));
+    const orderUsers = uniq(bs.filter((b) => b.type === 'ORDER'));
+    const allUsers = uniq(bs);
+    let note = `近 ${days} 天 · 样本 ${allUsers.length} 人（去重）；「下单」为提交订单口径（含未支付），比率样本 <5 人不展示`;
+    // 埋点覆盖校验（与真实后端同口径）：下游人数 > 上游说明 VIEW 埋点覆盖不完整，比率不可信，隐藏
+    const badCoverage = orderUsers.length > viewUsers.length || cartUsers.length > viewUsers.length;
+    let rates = { viewToCartRate: null, cartToOrderRate: null, viewToOrderRate: null };
+    if (!badCoverage) {
+      const rate = (num, den) => (den >= 5 ? U.round2((num / den) * 100) : null);
+      rates = {
+        viewToCartRate: rate(cartUsers.length, viewUsers.length),
+        cartToOrderRate: rate(orderUsers.length, cartUsers.length),
+        viewToOrderRate: rate(orderUsers.length, viewUsers.length)
+      };
+    } else {
+      note += '；⚠ 检测到下游行为人数多于上游（VIEW 埋点覆盖不完整），漏斗比率暂不可信已隐藏';
+    }
+    return {
+      windowDays: days, viewUsers: viewUsers.length, cartUsers: cartUsers.length,
+      orderUsers: orderUsers.length, userCount: allUsers.length,
+      ...rates, sampleNote: note
+    };
+  }
+
+  app.get('/api/admin/stats/conversion-funnel', (ctx) => {
+    ctx.requireRole('ADMIN');
+    ctx.ok(buildConversionFunnel(ctx.q('windowDays', 30)));
+  });
+
+  app.post('/api/admin/tasks/repurchase-reminder', (ctx) => {
+    ctx.requireRole('ADMIN');
+    // 镜像口径：近 90 天有支付订单的用户，按「最常买品类距上次支付 ≥7 天且 ≤60 天」推一条补货提醒
+    const since = U.daysAgo(90);
+    const paid = db.state.orders.filter((o) => o.payTime && ['PAID', 'SHIPPED', 'DELIVERED', 'COMPLETED'].includes(o.status) && parseTime(o.payTime) >= since);
+    const catOf = (pid) => (D.P(pid) || {}).categoryId;
+    const byUser = new Map();
+    for (const o of paid) {
+      const cur = byUser.get(o.userId) || { cats: new Map(), lastPay: 0 };
+      cur.lastPay = Math.max(cur.lastPay, parseTime(o.payTime));
+      for (const it of db.state.orderItems.filter((i) => i.orderId === o.id)) {
+        const cid = catOf(it.productId);
+        if (!cid) continue;
+        const c = cur.cats.get(cid) || { qty: 0, lastPay: 0 };
+        c.qty += it.quantity;
+        c.lastPay = Math.max(c.lastPay, parseTime(o.payTime));
+        cur.cats.set(cid, c);
+      }
+      byUser.set(o.userId, cur);
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    let touched = 0;
+    for (const [userId, info] of byUser) {
+      if (touched >= 200) break;
+      let best = null;
+      for (const [cid, c] of info.cats) {
+        if (!best || c.qty > best.qty) best = { cid, ...c };
+      }
+      if (!best) continue;
+      const gapDays = Math.floor((Date.now() - best.lastPay) / 86400000);
+      if (gapDays < 7 || gapDays > 60) continue;
+      const bizNo = `REPLENISH:${userId}:${best.cid}:${today}`;
+      if (db.state.notifications.some((n) => n.bizNo === bizNo)) continue;
+      db.state.notifications.push({
+        id: db.nextId('notifications'), userId, type: 'REPURCHASE',
+        title: `该补货了 · ${D.catNameOf(best.cid) || '常买好物'}`,
+        content: `你常买的「${D.catNameOf(best.cid) || '常买好物'}」已经 ${gapDays} 天没有回购了（近 90 天买过 ${best.qty} 件），点击补货，产地直发新鲜到家。`,
+        bizNo, link: `/products?categoryId=${best.cid}`, readFlag: 0, createdAt: U.fmt(Date.now())
+      });
+      touched++;
+    }
+    db.save();
+    ctx.ok(touched);
+  });
+
+  app.post('/api/admin/sla/scan', (ctx) => {
+    ctx.requireRole('ADMIN');
+    // 镜像口径：在途且已超预计送达的订单生成告警 + 首次判定退运费（D4）；硬超时（超品类承诺时效）发补偿券（P1-2）
+    const promised = { FRESH: 12, COLD: 24, FROZEN: 48 };
+    const now = Date.now();
+    let created = 0;
+    for (const o of db.state.orders.filter((x) => x.status === 'SHIPPED' && x.expectedArrivalTime && parseTime(x.expectedArrivalTime) < now)) {
+      if (db.state.slaAlerts.some((a) => a.orderId === o.id)) continue;
+      const overdue = Math.round((now - parseTime(o.expectedArrivalTime)) / 60000);
+      db.state.slaAlerts.push({
+        id: db.nextId('slaAlerts'), orderId: o.id, orderNo: o.orderNo, merchantId: o.merchantId,
+        expectedArrivalTime: o.expectedArrivalTime, overdueMinutes: overdue, status: 'PENDING',
+        createdAt: U.fmt(now), handledAt: null
+      });
+      created++;
+      if ((o.freightAmount || 0) > 0 && !db.state.payments.some((p) => p.orderId === o.id && (p.payNo || '').startsWith('COMP'))) {
+        db.state.payments.push({
+          id: db.nextId('payments'), orderId: o.id, orderNo: o.orderNo, userId: o.userId,
+          amount: -o.freightAmount, payNo: `COMP${compact(now)}${U.randCode(4)}`, status: 'SUCCESS',
+          remark: '履约超时主动退配送费', createdAt: U.fmt(now)
+        });
+      }
+      const items = db.state.orderItems.filter((i) => i.orderId === o.id);
+      const ph = Math.max(24, ...items.map((i) => promised[i.freshnessLevel] || 24));
+      if (overdue > ph * 60 && !db.state.userCoupons.some((c) => (c.couponCode || '').startsWith(`SLA-${o.id}-`))) {
+        db.state.userCoupons.push({
+          id: db.nextId('userCoupons'), userId: o.userId, templateId: 0,
+          couponCode: `SLA-${o.id}-0-${U.randCode(5)}`, status: 'UNUSED',
+          claimedAt: U.fmt(now), expireAt: U.fmt(now + 30 * 86400000),
+          usedAt: null, orderNo: null, createdAt: U.fmt(now)
+        });
+        db.state.notifications.push({
+          id: db.nextId('notifications'), userId: o.userId, type: 'SLA',
+          title: '履约超时补偿券已发放',
+          content: `订单 ${o.orderNo} 超预计送达 ${overdue} 分钟，已超出 ${ph} 小时的品类履约承诺；除退还配送费外，额外发放「履约超时补偿券」一张（¥5 无门槛，30 天有效）。`,
+          bizNo: `SLA_COUPON:${o.id}`, link: '/coupons', readFlag: 0, createdAt: U.fmt(now)
+        });
+      }
+    }
+    db.save();
+    ctx.ok(created);
+  });
+
+  app.get('/api/admin/fulfillment/promised-config', (ctx) => {
+    ctx.requireRole('ADMIN');
+    ctx.ok({ FRESH: 12, COLD: 24, FROZEN: 48 });
   });
 
   /* ---------- 用户管理 ---------- */

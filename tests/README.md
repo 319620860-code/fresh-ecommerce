@@ -25,6 +25,7 @@ tests/
 ├── order_coupon_reminder_verify.cjs # 结算页未选券提醒 + 提交二次确认（14 断言）
 ├── sla_contact_verify.cjs      # SLA 告警行联系电话与文案（9 断言）
 ├── merchant_order_locate_verify.cjs # 商家通知重复定位 + 模拟配送权限（15 断言）
+├── coldchain_breach_color_verify.cjs # 冷链曲线越界段橙色着色（7 断言）
 └── package.json                # UI 脚本依赖（npm install 后可用）
 ```
 
@@ -55,8 +56,8 @@ mvn test -Dtest=PricingRulesTest
 
 ```bash
 python tests/run_all.py --tier L0     # 冒烟：api_e2e + ui_flows（约 1 分钟）
-python tests/run_all.py --tier L1     # 核心：+ 业务场景/认证/退款/P1/频控/回滚（约 10-30 分钟）
-python tests/run_all.py --tier L2     # 全量：+ P2/P3/布尔容错/UI 遍历/截图/多实例（约 30-90 分钟）
+python tests/run_all.py --tier L1     # 核心：+ 业务场景/认证/退款/P1/频控/回滚（约 3-5 分钟）
+python tests/run_all.py --tier L2     # 全量：+ P2/P3/骑手/布尔容错/UI 遍历/截图/多实例（约 25-30 分钟）
 ```
 
 常用选项：

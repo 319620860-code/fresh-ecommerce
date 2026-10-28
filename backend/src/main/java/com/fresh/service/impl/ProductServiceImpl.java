@@ -4,9 +4,12 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fresh.common.BizException;
 import com.fresh.common.SimpleCache;
+import com.fresh.dto.CartCrossSellItemVO;
+import com.fresh.dto.CartCrossSellVO;
 import com.fresh.dto.ProductDetailVO;
 import com.fresh.dto.ProductPageQuery;
 import com.fresh.dto.ProductVO;
+import com.fresh.dto.TemperaturePointVO;
 import com.fresh.entity.CartItem;
 import com.fresh.entity.Category;
 import com.fresh.entity.DiscountReminder;
@@ -25,6 +28,7 @@ import com.fresh.service.BehaviorService;
 import com.fresh.service.CollaborativeFilteringService;
 import com.fresh.service.ProductService;
 import com.fresh.service.SearchSynonyms;
+import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -34,6 +38,9 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -71,6 +78,8 @@ public class ProductServiceImpl implements ProductService {
 
     @Autowired
     private BehaviorService behaviorService;
+    @Autowired
+    private com.fresh.service.NotificationService notificationService;
 
     @Autowired
     private CollaborativeFilteringService collaborativeFilteringService;
@@ -82,7 +91,7 @@ public class ProductServiceImpl implements ProductService {
     private static final String HOT_CACHE_PREFIX = "product:hot:";
 
     @Override
-    public List<com.fresh.entity.TemperatureRecord> coldChainRecords(Long productId, int limit) {
+    public List<TemperaturePointVO> coldChainRecords(Long productId, int limit) {
         Product p = productMapper.selectById(productId);
         if (p == null || !Integer.valueOf(1).equals(p.getStatus())) {
             throw new BizException("商品不存在或已下架");
@@ -93,11 +102,44 @@ public class ProductServiceImpl implements ProductService {
         // recent 返回按时间倒序的前 N 条，C 端曲线需要时间正序
         List<com.fresh.entity.TemperatureRecord> records = coldChainService.recent(productId, limit);
         java.util.Collections.reverse(records);
-        return records;
+        return records.stream().map(r -> {
+            TemperaturePointVO vo = new TemperaturePointVO();
+            vo.setId(r.getId());
+            vo.setZone(r.getZone());
+            vo.setTemp(r.getTemp());
+            vo.setStatus(r.getStatus());
+            vo.setRecordedAt(r.getRecordedAt());
+            double[] bounds = ColdChainServiceImpl.ZONE_BOUNDS.get(r.getZone());
+            if (bounds != null) {
+                double temp = r.getTemp() == null ? 0 : r.getTemp().doubleValue();
+                vo.setZoneMin(bounds[0]);
+                vo.setZoneMax(bounds[1]);
+                vo.setCompliant(!"WARN".equals(r.getStatus()) && temp >= bounds[0] && temp <= bounds[1]);
+            } else {
+                vo.setCompliant(true);
+            }
+            return vo;
+        }).toList();
+    }
+
+    @Override
+    public void arrivalReminder(Long userId, Long productId) {
+        Product p = productMapper.selectById(productId);
+        if (p == null || !Integer.valueOf(1).equals(p.getStatus())) {
+            throw new BizException("商品不存在或已下架");
+        }
+        notificationService.create(userId, "STOCK", "到货提醒已登记",
+                "「" + p.getName() + "」恢复供应后将第一时间通知你。",
+                "ARRIVAL:" + userId + ":" + productId, "/product/" + productId);
     }
 
     @Override
     public Page<ProductVO> page(ProductPageQuery query) {
+        // 与 MyBatis-Plus 分页拦截器 maxLimit 对齐：关键字相关性排序等内存分支不走拦截器，
+        // 若此处不钳制，?size=100000 仍会在内存分支切片出超大响应
+        query.setPage(query.getPage() == null || query.getPage() < 1 ? 1 : query.getPage());
+        query.setSize(query.getSize() == null || query.getSize() < 1 ? 12 : Math.min(query.getSize(), 100));
+
         LambdaQueryWrapper<Product> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(Product::getStatus, 1); // 仅上架商品
 
@@ -169,8 +211,8 @@ public class ProductServiceImpl implements ProductService {
             long pageNo = query.getPage() == null || query.getPage() < 1 ? 1 : query.getPage();
             long size = query.getSize() == null || query.getSize() < 1 ? 12 : query.getSize();
             long total = matched.size();
-            int from = (int) Math.min((pageNo - 1) * size, total);
-            int to = (int) Math.min(from + size, total);
+            int from = safeOffset(pageNo, size, matched.size());
+            int to = (int) Math.min((long) from + size, total);
             return toVoPage(matched.subList(from, to), total, pageNo, size);
         }
 
@@ -193,8 +235,8 @@ public class ProductServiceImpl implements ProductService {
             matched.sort("price_asc".equals(query.getSort()) ? byEffective : byEffective.reversed());
             long pageNo = query.getPage() == null || query.getPage() < 1 ? 1 : query.getPage();
             long size = query.getSize() == null || query.getSize() < 1 ? 12 : query.getSize();
-            int from = (int) Math.min((pageNo - 1) * size, matched.size());
-            int to = (int) Math.min(from + size, matched.size());
+            int from = safeOffset(pageNo, size, matched.size());
+            int to = (int) Math.min((long) from + size, matched.size());
             return toVoPage(matched.subList(from, to), matched.size(), pageNo, size);
         }
 
@@ -210,6 +252,15 @@ public class ProductServiceImpl implements ProductService {
         Page<Product> page = productMapper.selectPage(
                 new Page<>(query.getPage(), query.getSize()), wrapper);
         return toVoPage(page.getRecords(), page.getTotal(), page.getCurrent(), page.getSize());
+    }
+
+    /** 分页偏移安全计算：超大 page 时 (pageNo-1)*size 会溢出为负数，钳制到集合尾部返回空页 */
+    private int safeOffset(long pageNo, long size, int total) {
+        long offset = (pageNo - 1) * size;
+        if (offset < 0 || offset > total) {
+            offset = total;
+        }
+        return (int) offset;
     }
 
     /** 补全分类名 / 店铺名 / 生效折扣并转 VO（关键词相关性排序与常规分页共用）。 */
@@ -333,7 +384,8 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     public List<ProductVO> hotList(int limit) {
-        int n = Math.max(limit, 1);
+        // 上限 50 与镜像 /products/hot 对齐：避免 ?limit=100000 触发超大 LIMIT 与 VO 映射
+        int n = Math.min(Math.max(limit, 1), 50);
         // 热销榜属于读多写少数据：进程内缓存 60s，商品写操作时由商家端主动失效
         return cache.get(HOT_CACHE_PREFIX + n, 60_000L, () -> loadHot(n));
     }
@@ -482,6 +534,149 @@ public class ProductServiceImpl implements ProductService {
             vo.setRecommendScore(Math.round(s.score() * 10) / 10.0);
             return vo;
         }).toList();
+    }
+
+    @Override
+    public CartCrossSellVO cartCrossSell(Long userId, int limit) {
+        int n = Math.min(Math.max(limit, 1), 8);
+        List<Long> cartIds = cartItemMapper.selectList(new LambdaQueryWrapper<CartItem>()
+                        .eq(CartItem::getUserId, userId))
+                .stream().map(CartItem::getProductId).filter(Objects::nonNull).distinct().toList();
+        Set<Long> cartSet = new HashSet<>(cartIds);
+
+        // 全站已支付订单的商品篮子（PAID 及以上），与镜像 P1-5 同口径
+        List<Order> paidOrders = orderMapper.selectList(new LambdaQueryWrapper<Order>()
+                .in(Order::getStatus, List.of("PAID", "SHIPPED", "DELIVERED", "COMPLETED")));
+        Map<Long, List<Long>> baskets = new HashMap<>();
+        if (!paidOrders.isEmpty()) {
+            orderItemMapper.selectList(new LambdaQueryWrapper<OrderItem>()
+                            .in(OrderItem::getOrderId, paidOrders.stream().map(Order::getId).toList()))
+                    .forEach(i -> {
+                        if (i.getProductId() != null) {
+                            baskets.computeIfAbsent(i.getOrderId(), k -> new ArrayList<>())
+                                    .add(i.getProductId());
+                        }
+                    });
+        }
+
+        // 共现打分：每个含购物车商品的篮子，为其余商品累加命中的购物车商品数
+        Map<Long, Integer> coCount = new LinkedHashMap<>();
+        Map<Long, Set<Long>> coWith = new HashMap<>();
+        if (!cartSet.isEmpty()) {
+            for (List<Long> ids : baskets.values()) {
+                List<Long> distinct = ids.stream().distinct().toList();
+                if (distinct.size() < 2) {
+                    continue;
+                }
+                List<Long> hit = distinct.stream().filter(cartSet::contains).toList();
+                if (hit.isEmpty()) {
+                    continue;
+                }
+                for (Long pid : distinct) {
+                    if (cartSet.contains(pid)) {
+                        continue;
+                    }
+                    coCount.merge(pid, hit.size(), Integer::sum);
+                    coWith.computeIfAbsent(pid, k -> new LinkedHashSet<>()).addAll(hit);
+                }
+            }
+        }
+
+        List<Product> cartProducts = cartIds.isEmpty() ? List.of() : productMapper.selectBatchIds(cartIds);
+        Map<Long, String> allNames = new HashMap<>();
+        cartProducts.forEach(p -> allNames.put(p.getId(), p.getName()));
+        List<Product> coProducts = coCount.isEmpty() ? List.of()
+                : productMapper.selectBatchIds(coCount.keySet());
+        Map<Long, Product> coProductMap = coProducts.stream()
+                .collect(Collectors.toMap(Product::getId, Function.identity(), (a, b) -> a));
+        coProducts.forEach(p -> allNames.put(p.getId(), p.getName()));
+
+        List<Product> chosen = new ArrayList<>();
+        Map<Long, String> reasonMap = new HashMap<>();
+        Map<Long, Integer> coCountMap = new HashMap<>();
+        Map<Long, String> strategyMap = new HashMap<>();
+        for (Map.Entry<Long, Integer> e : coCount.entrySet().stream()
+                .sorted((a, b) -> b.getValue() - a.getValue()).toList()) {
+            Product p = coProductMap.get(e.getKey());
+            if (p == null || !Integer.valueOf(1).equals(p.getStatus())
+                    || p.getStock() == null || p.getStock() <= 0) {
+                continue;
+            }
+            List<String> withNames = coWith.getOrDefault(p.getId(), Set.of()).stream()
+                    .map(allNames::get).filter(Objects::nonNull).limit(2).toList();
+            chosen.add(p);
+            reasonMap.put(p.getId(), withNames.isEmpty() ? "常一起买"
+                    : "常与「" + String.join("、", withNames) + "」一起买");
+            coCountMap.put(p.getId(), e.getValue());
+            strategyMap.put(p.getId(), "CO_PURCHASE");
+            if (chosen.size() >= n) {
+                break;
+            }
+        }
+
+        // 冷启动兜底：共现不足时按购物车商品所属分类的热销补位，空车退化为全站热销
+        if (chosen.size() < n) {
+            Set<Long> exclude = new HashSet<>(cartSet);
+            chosen.forEach(p -> exclude.add(p.getId()));
+            Set<Long> cartCategories = cartProducts.stream()
+                    .map(Product::getCategoryId).filter(Objects::nonNull)
+                    .collect(Collectors.toSet());
+            List<Product> fill = productMapper.selectList(new LambdaQueryWrapper<Product>()
+                            .eq(Product::getStatus, 1).gt(Product::getStock, 0))
+                    .stream()
+                    .filter(p -> !exclude.contains(p.getId()))
+                    .sorted(Comparator
+                            .comparingInt((Product p) -> cartCategories.contains(p.getCategoryId()) ? 1 : 0)
+                            .reversed()
+                            .thenComparing(p -> p.getSales() == null ? 0 : -p.getSales()))
+                    .limit(n - chosen.size())
+                    .toList();
+            for (Product p : fill) {
+                chosen.add(p);
+                reasonMap.put(p.getId(), cartCategories.contains(p.getCategoryId()) ? "同类热销" : "大家都在买");
+                coCountMap.put(p.getId(), 0);
+                strategyMap.put(p.getId(), "HOT_FALLBACK");
+            }
+        }
+
+        List<Long> chosenIds = chosen.stream().map(Product::getId).toList();
+        Map<Long, DiscountReminder> discounts = activeDiscountMap(chosenIds);
+        Map<Long, String> categoryNames = categoryNames(
+                chosen.stream().map(Product::getCategoryId).filter(Objects::nonNull).distinct().toList());
+        Map<Long, String> merchantNames = merchantNames(
+                chosen.stream().map(Product::getMerchantId).filter(Objects::nonNull).distinct().toList());
+
+        List<CartCrossSellItemVO> items = new ArrayList<>();
+        for (Product p : chosen) {
+            CartCrossSellItemVO item = new CartCrossSellItemVO();
+            BeanUtils.copyProperties(toVO(p, discounts.get(p.getId()),
+                    categoryNames.get(p.getCategoryId()),
+                    merchantNames.get(p.getMerchantId())), item);
+            item.setReason(reasonMap.get(p.getId()));
+            item.setCoCount(coCountMap.getOrDefault(p.getId(), 0));
+            item.setStrategy(strategyMap.get(p.getId()));
+            items.add(item);
+        }
+
+        CartCrossSellVO vo = new CartCrossSellVO();
+        vo.setItems(items);
+        vo.setCartEmpty(cartIds.isEmpty());
+        List<CartCrossSellVO.BasedOn> basedOn = new ArrayList<>();
+        for (Long id : cartIds) {
+            CartCrossSellVO.BasedOn b = new CartCrossSellVO.BasedOn();
+            b.setProductId(id);
+            b.setName(allNames.get(id));
+            basedOn.add(b);
+        }
+        vo.setBasedOn(basedOn);
+        if (cartIds.isEmpty()) {
+            vo.setSummary("大家都在买");
+        } else {
+            String names = cartIds.stream().map(allNames::get).filter(Objects::nonNull).limit(2)
+                    .collect(Collectors.joining("、"));
+            vo.setSummary("买「" + names + "」的人还买了");
+        }
+        return vo;
     }
 
     /** 打分中间态：商品 + 得分 + 推荐理由 */

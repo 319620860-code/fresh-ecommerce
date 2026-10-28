@@ -21,7 +21,7 @@
             {{ row.legalRepresentative || '—' }} / {{ row.bankName || '—' }}
           </template>
         </el-table-column>
-        <el-table-column label="资质有效期（执照 / 食品许可）" min-width="210">
+        <el-table-column label="资质过期日期（执照 / 食品许可）" min-width="210">
           <template #default="{ row }">
             <span :class="{ 'expiry-warn': row.qualificationStatus === 'EXPIRED' }">
               {{ row.licenseExpiry || '长期' }} / {{ row.foodLicenseExpiry || '长期' }}

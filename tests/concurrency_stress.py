@@ -87,7 +87,10 @@ def ensure_addr(token):
         return addrs[0]["id"]
     r, _ = req("POST", "/addresses", token, {
         "receiver": "压测", "phone": "13800000003", "province": "四川省",
-        "city": "成都市", "district": "武侯区", "detail": "天府大道 1 号", "isDefault": 1})
+        "city": "成都市", "district": "武侯区", "detail": "天府大道 1 号", "isDefault": 1,
+        # 冷链覆盖声明：常温演示品整场处于预售窗时，唯一可下单的是冷链品，
+        # 地址不带 inColdZone 会被区域校验拦掉，压测就变成「零单空跑」。
+        "inColdZone": 1})
     return (r.get("data") or {}).get("id")
 
 
@@ -114,7 +117,8 @@ def build_order(token, addr_id, pid):
         if order.get("orderNo"):
             break
         err = ro.get("message") or str(ro)[:120]
-        if "频繁" not in err:
+        # 同一个频控闸门两种文案：无待支付单报「过于频繁」，有则报「刚刚已提交成功…」（OrderServiceImpl.java:238/241）
+        if "频繁" not in err and "刚刚已提交成功" not in err:
             break
         print("  \033[33mWAIT\033[0m  下单频控，等待 5s 后重试（%d/4）：%s" % (attempt + 1, err))
         time.sleep(5)

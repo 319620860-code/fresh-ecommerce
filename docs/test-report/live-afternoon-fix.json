@@ -1,0 +1,142 @@
+{
+  "base": "https://xianda-fresh-37800.app.workbuddy.host",
+  "entry": "assets/index-wObpOnMc.js",
+  "results": [
+    {
+      "name": "线上站点可达",
+      "pass": true,
+      "detail": "status=200 entry=assets/index-wObpOnMc.js"
+    },
+    {
+      "name": "线上入口 bundle 与本地最新构建一致",
+      "pass": true,
+      "detail": "live=assets/index-wObpOnMc.js local=assets/index-wObpOnMc.js"
+    },
+    {
+      "name": "user 登录",
+      "pass": true,
+      "detail": "200 success"
+    },
+    {
+      "name": "shop 登录",
+      "pass": true,
+      "detail": "200 success"
+    },
+    {
+      "name": "admin 登录",
+      "pass": true,
+      "detail": "200 success"
+    },
+    {
+      "name": "供应商列表含过期/可用项（状态读取时重算）",
+      "pass": true,
+      "detail": "彭州有机蔬菜基地:EXPIRED | 海南果业合作社:VERIFIED"
+    },
+    {
+      "name": "补货建议不默认挂过期供应商",
+      "pass": true,
+      "detail": "rows=6"
+    },
+    {
+      "name": "过期供应商建单被拒",
+      "pass": true,
+      "detail": "供应商「彭州有机蔬菜基地」资质已过期，无法生成采购单；请先在供应商档案更新营业执照/食品经营许可证有效期"
+    },
+    {
+      "name": "不存在供应商建单被拒",
+      "pass": true,
+      "detail": "供应商不存在或不属于本店"
+    },
+    {
+      "name": "可用供应商建单成功（供改单验证）",
+      "pass": true,
+      "detail": "CG1792921266091487E"
+    },
+    {
+      "name": "待入库单可改供应商/单价",
+      "pass": true,
+      "detail": "success"
+    },
+    {
+      "name": "改单为过期供应商被拒",
+      "pass": true,
+      "detail": "供应商「彭州有机蔬菜基地」资质已过期，无法用于采购单；请先更新证照有效期"
+    },
+    {
+      "name": "非法单价被拒",
+      "pass": true,
+      "detail": "采购单价必须大于 0"
+    },
+    {
+      "name": "失败校验连续两次不占用频控窗口",
+      "pass": true,
+      "detail": "优惠券不存在或已下架 / 优惠券不存在或已下架"
+    },
+    {
+      "name": "个人复购次数与 90 天口径下发",
+      "pass": true,
+      "detail": "{\"windowDays\":90,\"count\":11,\"memberAvg\":11,\"sampleSize\":1,\"minSampleSize\":5,\"showPlatformAvg\":false}"
+    },
+    {
+      "name": "会员日提醒字段下发",
+      "pass": true,
+      "detail": "false / 3"
+    },
+    {
+      "name": "平台复购对比含复购率与样本数",
+      "pass": true,
+      "detail": "sample=1 min=5 label=会员月均复购 3.7 次（普通用户样本不足）"
+    },
+    {
+      "name": "温控曲线点带合规区间与合规标记",
+      "pass": true,
+      "detail": "n=48"
+    },
+    {
+      "name": "演示超温采样注入成功（供橙色渲染）",
+      "pass": true,
+      "detail": "success"
+    },
+    {
+      "name": "超温采样标记为 WARN/不合规",
+      "pass": true,
+      "detail": "{\"id\":1928,\"zone\":\"COLD\",\"temp\":9,\"status\":\"WARN\",\"recordedAt\":\"2026-10-25 17:41:08\",\"zoneMin\":0,\"zoneMax\":4,\"compliant\":false}"
+    },
+    {
+      "name": "超时演示单可读取",
+      "pass": true,
+      "detail": "delay=135 refund=NONE"
+    },
+    {
+      "name": "商家首次驳回退款",
+      "pass": true,
+      "detail": "success"
+    },
+    {
+      "name": "商家二次驳回退款",
+      "pass": true,
+      "detail": "success"
+    },
+    {
+      "name": "同订单多次驳回仅保留 1 条站内信",
+      "pass": true,
+      "detail": "n=1"
+    },
+    {
+      "name": "通知为最新理由且带平台介入入口",
+      "pass": true,
+      "detail": "订单 FDEMO0001SHIP 的退款申请未通过审核：补充照片仍无法证明到货即变质，可重新申请或申请平台介入"
+    },
+    {
+      "name": "可发起平台介入且服务端核算退款",
+      "pass": true,
+      "detail": "success"
+    },
+    {
+      "name": "工单含退款金额与 SLA 截止",
+      "pass": true,
+      "detail": "PT202610251741115UXF ¥69.9 2026-10-26 17:41:11"
+    }
+  ],
+  "at": "2026-10-25T09:41:11.020Z"
+}

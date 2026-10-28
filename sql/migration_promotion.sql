@@ -7,6 +7,10 @@
 -- 执行：mysql -uroot -p123456 --default-character-set=utf8mb4 fresh_ecommerce < sql/migration_promotion.sql
 -- ============================================================
 
+-- 自带字符集声明：本文件用中文字面量做 LIKE 匹配 / 写入名称，连接字符集不对时
+-- MySQL 不报错、只是匹配不到（静默 0 行）或写进乱码。
+SET NAMES utf8mb4;
+
 USE fresh_ecommerce;
 
 -- ---------- 条件加列存储过程（MySQL 不支持 ADD COLUMN IF NOT EXISTS，故用动态 SQL） ----------

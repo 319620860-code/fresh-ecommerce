@@ -12,19 +12,23 @@ const { biz } = require('../lib/core');
 
 module.exports = function register(app) {
   app.get('/api/system/diag', (ctx) => {
-    const users = db.state.users;
-    const last = users[users.length - 1] || null;
+    // 公开接口只给运行健康度：规模统计（逐表 count）与末位用户 ID 属于业务侧信息，
+    // 匿名可达时可用于侦察数据体量与注册活跃度，2026-10-29 红队后移除。
+    const p = db.persistStatus();
     ctx.ok({
-      node: process.version,
-      pid: process.pid,
       startedAt: new Date(Date.now() - process.uptime() * 1000).toISOString(),
       uptimeSec: Math.round(process.uptime()),
       seedVersion: db.SEED_VERSION,
-      persist: db.persistStatus(),
-      counts: Object.fromEntries(db.TABLES.map((t) => [t, db.state[t].length])),
-      // 用于验证「写入 → 重启 → 读回」是否真的生效：末位用户即最近一次注册产生
-      lastUserId: last ? last.id : null,
-      lastUsername: last ? last.username : null
+      persist: {
+        enabled: p.enabled,
+        dirWritable: p.dirWritable,
+        saves: p.saves,
+        fails: p.fails,
+        lastSaveAt: p.lastSaveAt,
+        lastError: p.lastError,
+        exists: p.exists,
+        fileStat: p.fileStat
+      }
     });
   });
 

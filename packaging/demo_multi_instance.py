@@ -143,7 +143,9 @@ def kill_port(port):
 def start_instance(port, store, tag):
     """起一个后端实例：port 端口、store 为黑名单实现。返回 Popen。"""
     env = dict(os.environ)
-    for k in ("SERVER__PORT", "SERVER__HOST", "SERVER_PORT", "TOKEN_BLACKLIST_STORE"):
+    ds_url = os.environ.get("SPRING_DATASOURCE_URL", "")
+    for k in ("SERVER__PORT", "SERVER__HOST", "SERVER_PORT", "TOKEN_BLACKLIST_STORE",
+              "SPRING_DATASOURCE_URL"):
         env.pop(k, None)
     env.update({
         "SERVER_PORT": str(port),
@@ -153,12 +155,16 @@ def start_instance(port, store, tag):
         "SPRING_DATA_REDIS_TIMEOUT": "2s",
         "JWT_SECRET": JWT_SECRET,
     })
+    if ds_url:
+        env["SPRING_DATASOURCE_URL"] = ds_url
     jar = JAR if os.path.exists(JAR) else GREEN_JAR
     logf = open(os.path.join(OUT_DIR, "multi-instance-%s-%d.log" % (store, port)),
                 "w", encoding="utf-8")
     proc = subprocess.Popen(["java", "-jar", jar], cwd=os.path.dirname(jar),
                             env=env, stdout=logf, stderr=subprocess.STDOUT)
     log("  启动实例 %s：port=%d store=%s pid=%d" % (tag, port, store, proc.pid))
+    log("  实例数据源：%s" % (ds_url.split("?")[0] if ds_url else
+                          "jar 默认（application.yml，即演示主库，跑完会在此库留下测试单）"))
     return proc
 
 

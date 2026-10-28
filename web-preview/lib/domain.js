@@ -85,6 +85,7 @@ function merchantProductVO(p) {
     alertThreshold: p.alertThreshold, status: p.status, tempZone: p.tempZone,
     costPrice: p.costPrice ?? null,
     images: p.images, shelfLifeDays: p.shelfLifeDays, productionDate: p.productionDate,
+    qualityReportUrl: p.qualityReportUrl ?? null, qualityReportName: p.qualityReportName ?? null,
     description: p.description, createdAt: U.fmt(p.createdAt),
     dynamicRate: p.dynamicRate ?? null, dynamicPrice: p.dynamicPrice ?? null,
     dynamicExpireAt: p.dynamicExpireAt ?? null
@@ -245,16 +246,34 @@ function freightFor(zone, productTotal) {
 }
 
 /** 发货/拣货前冷链校验：最近 3 条采样任一超温即拦截 */
-function coldChainBreach(productIds) {
+const COLD_ZONE_BOUNDS = { COLD: [0, 4], FROZEN: [-22, -15], NORMAL: [0, 25], AMBIENT: [0, 30] };
+
+/** 冷链温控异常详情：最近 3 条采样任一超温/告警即返回首个异常，否则 null */
+function coldChainIssue(productIds) {
   const cold = db.state.products.filter((p) => productIds.includes(p.id) && p.coldChainRequired === 1);
   for (const p of cold) {
+    const bounds = COLD_ZONE_BOUNDS[p.tempZone];
+    if (!bounds) continue;
     const recs = db.state.temperatureRecords
       .filter((r) => r.productId === p.id)
       .sort((a, b) => (a.recordedAt < b.recordedAt ? 1 : -1))
       .slice(0, 3);
-    if (recs.some((r) => r.status === 'WARN')) return p;
+    for (const r of recs) {
+      const out = r.temp < bounds[0] || r.temp > bounds[1];
+      if (r.status === 'WARN' || out) {
+        return {
+          productId: p.id, productName: p.name, productImage: p.mainImage, zone: p.tempZone,
+          temp: r.temp, min: bounds[0], max: bounds[1], recordedAt: r.recordedAt
+        };
+      }
+    }
   }
   return null;
+}
+
+function coldChainBreach(productIds) {
+  const issue = coldChainIssue(productIds);
+  return issue ? P(issue.productId) : null;
 }
 
 /* ================= 供应商资质口径（与后端 com.fresh.common.SupplierQualification 同规则） ================= */
@@ -317,6 +336,14 @@ function orderVO(o) {
     const created = new Date(o.createdAt.replace(' ', 'T') + '+08:00').getTime();
     vo.remainSeconds = Math.max(0, 30 * 60 - Math.floor((Date.now() - created) / 1000));
   }
+  // 已支付未发货的冷链单：温控异常时给两端同一份「暂缓发货」依据
+  if (o.status === 'PAID' && o.deliveryType === 'COLD_CHAIN') {
+    const issue = coldChainIssue(items.map((i) => i.productId));
+    if (issue) {
+      vo.coldBlocked = 1;
+      vo.coldHold = issue;
+    }
+  }
   return vo;
 }
 
@@ -340,6 +367,25 @@ function pushNotification(userId, type, title, content, link, bizNo) {
   db.state.notifications.push(n);
   db.save();
   return n;
+}
+
+/**
+ * 站内信（bizNo 覆盖语义，对齐后端 replaceByBizNo）：
+ * 同 bizNo 只保留最新一条，内容/链接刷新并重置未读。
+ * 用于「同一订单多次驳回」——pushNotification 是首条胜出，会让用户永远看到首次理由。
+ */
+function replaceNotification(userId, type, title, content, link, bizNo) {
+  if (!bizNo) return pushNotification(userId, type, title, content, link, bizNo);
+  const dup = db.state.notifications.find((n) => n.bizNo === bizNo && n.userId === userId);
+  if (!dup) return pushNotification(userId, type, title, content, link, bizNo);
+  dup.type = type;
+  dup.title = title;
+  dup.content = content;
+  dup.link = link || null;
+  dup.readFlag = 0;
+  dup.createdAt = U.fmt(Date.now());
+  db.save();
+  return dup;
 }
 
 /** 库存流水 */
@@ -374,7 +420,7 @@ module.exports = {
   BIZ_TYPE_TEXT, NOTIFY_TYPE_TEXT,
   P, merchantName, catNameOf, effPrice, memberLevel, checkMemberUpgrade, userVO, productVO, merchantProductVO,
   productDetailVO, cartItemVO, activePresaleOf, userCouponVO, availableCoupons, computePromotion,
-  zoneFor, freightFor, coldChainBreach, orderVO, notifyVO, pushNotification, pushStockLog,
+  zoneFor, freightFor, coldChainBreach, coldChainIssue, COLD_ZONE_BOUNDS, orderVO, notifyVO, pushNotification, replaceNotification, pushStockLog,
   qualificationStatus, hasExpiredQualification, earliestQualExpiry, supplierVO,
   avgDaily, daysToExpiry, FREE_FREIGHT_THRESHOLD
 };

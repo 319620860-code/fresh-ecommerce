@@ -58,6 +58,9 @@ public class Order {
     /** 配送模式：STANDARD-标准配送 HALF_HOUR-半小时达 */
     private String deliveryMode;
 
+    /** 履约模式（P0-1 零库存现采现发）：HOLD-平台持库 DROPSHIP-产地直发（跳过平台库存扣减，向供应商下发采购单） */
+    private String fulfillmentMode;
+
     /** 预计送达时间（半小时达订单，下单时按「拣货5分钟+配送25分钟」规则计算） */
     private LocalDateTime expectedArrivalTime;
 

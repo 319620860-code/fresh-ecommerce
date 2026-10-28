@@ -1,12 +1,15 @@
 package com.fresh.common;
 
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 
 /**
@@ -58,6 +61,8 @@ public final class BackgroundRemover {
     private static final int MIN_SIDE = 16;
     /** 输入像素 alpha 低于该值视为已透明，直接保留 */
     private static final int ALPHA_TRANSPARENT = 32;
+    /** 解码后像素上限（4096×4096，RGBA 约 64MB）：与镜像 removebg.MAX_PIXELS 同口径，挡住解压炸弹 */
+    private static final int MAX_PIXELS = 4096 * 4096;
 
     /**
      * 入口：输入原始图片字节，返回去除背景后的透明底 PNG 字节。
@@ -67,6 +72,7 @@ public final class BackgroundRemover {
      * @throws IOException 无法解码或 PNG 编码失败
      */
     public static byte[] removeBackground(byte[] input) throws IOException {
+        checkDimensions(input);
         BufferedImage src = ImageIO.read(new ByteArrayInputStream(input));
         if (src == null) {
             throw new IOException("无法解析图片内容（格式不支持或文件损坏）");
@@ -77,6 +83,32 @@ public final class BackgroundRemover {
             throw new IOException("PNG 编码失败");
         }
         return bos.toByteArray();
+    }
+
+    /**
+     * 解码前只读文件头拿尺寸，超限直接拒绝：高压缩比的小文件可解压成数 GB 像素，
+     * 先建解码器再判断就晚了。无法识别的格式不在此拦截，交给 ImageIO.read 统一报错。
+     */
+    private static void checkDimensions(byte[] input) throws IOException {
+        try (ImageInputStream iis = ImageIO.createImageInputStream(new ByteArrayInputStream(input))) {
+            if (iis == null) {
+                return;
+            }
+            Iterator<ImageReader> readers = ImageIO.getImageReaders(iis);
+            if (!readers.hasNext()) {
+                return;
+            }
+            ImageReader reader = readers.next();
+            try {
+                reader.setInput(iis, true, true);
+                long pixels = (long) reader.getWidth(0) * reader.getHeight(0);
+                if (pixels > MAX_PIXELS) {
+                    throw new IOException("图片尺寸过大（超过 4096×4096），请压缩后再试");
+                }
+            } finally {
+                reader.dispose();
+            }
+        }
     }
 
     /**
@@ -296,31 +328,27 @@ public final class BackgroundRemover {
         int[] stack = new int[w * h];
         int sp = 0;
         for (int x = 0; x < w; x++) {
-            stack[sp++] = x;
-            stack[sp++] = (h - 1) * w + x;
+            sp = seed(stack, sp, reached, bin, x);
+            sp = seed(stack, sp, reached, bin, (h - 1) * w + x);
         }
         for (int y = 0; y < h; y++) {
-            stack[sp++] = y * w;
-            stack[sp++] = y * w + w - 1;
+            sp = seed(stack, sp, reached, bin, y * w);
+            sp = seed(stack, sp, reached, bin, y * w + w - 1);
         }
         while (sp > 0) {
             int i = stack[--sp];
-            if (reached[i] || bin[i] != 0) {
-                continue;
-            }
-            reached[i] = true;
             int x = i % w, y = i / w;
-            if (x > 0 && !reached[i - 1]) {
-                stack[sp++] = i - 1;
+            if (x > 0) {
+                sp = seed(stack, sp, reached, bin, i - 1);
             }
-            if (x < w - 1 && !reached[i + 1]) {
-                stack[sp++] = i + 1;
+            if (x < w - 1) {
+                sp = seed(stack, sp, reached, bin, i + 1);
             }
-            if (y > 0 && !reached[i - w]) {
-                stack[sp++] = i - w;
+            if (y > 0) {
+                sp = seed(stack, sp, reached, bin, i - w);
             }
-            if (y < h - 1 && !reached[i + w]) {
-                stack[sp++] = i + w;
+            if (y < h - 1) {
+                sp = seed(stack, sp, reached, bin, i + w);
             }
         }
         for (int i = 0; i < bin.length; i++) {
@@ -328,6 +356,18 @@ public final class BackgroundRemover {
                 bin[i] = 1; // 与外界不连通的背景 → 商品内部结构（水滴 / 高光 / 缝隙）
             }
         }
+    }
+
+    /**
+     * 入栈即标记：若像原来那样出栈才标记，全背景图（无主体）会被四个邻居重复压栈，
+     * 栈容量 w*h 必然溢出（ArrayIndexOutOfBounds），纯色图上传即 500。
+     */
+    private static int seed(int[] stack, int sp, boolean[] reached, byte[] bin, int i) {
+        if (!reached[i] && bin[i] == 0) {
+            reached[i] = true;
+            stack[sp++] = i;
+        }
+        return sp;
     }
 
     /** 把 0/1 掩膜摊成 0..255 的 alpha 图：3x3 均值 ×255，内部保持 255，边缘产生过渡带。 */

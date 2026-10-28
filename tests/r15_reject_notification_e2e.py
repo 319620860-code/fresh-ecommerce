@@ -8,13 +8,20 @@
   4) 清理：删通知/退款单/订单/支付单，还原库存
 """
 import json
+import os
 import subprocess
 import sys
 import time
 import urllib.error
 import urllib.request
 
-BASE = "http://localhost:8081/api"
+# 此前写死 :8081，指向别的后端只能改代码；与其余套件统一读 BASE（BASE_URL 为旧别名）
+BASE = (os.environ.get("BASE") or os.environ.get("BASE_URL")
+        or "http://localhost:8081").rstrip("/") + "/api"
+# 库名同理跟着 run_all 下发的 MYSQL 命令串走：写死 fresh_ecommerce 会让 BASE 指到隔离后端时
+# db() 仍读主库，站内信断言全空、报成业务失败（2026-10-28 实测到 5 条假 FAIL）。
+DB = (os.environ.get("MYSQL_DB")
+      or (os.environ["MYSQL"].split()[-1] if os.environ.get("MYSQL") else "fresh_ecommerce"))
 
 opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
@@ -35,7 +42,7 @@ def req(method, path, token=None, body=None):
 def db(sql):
     out = subprocess.run(
         ["mysql", "-uroot", "-p123456", "--default-character-set=utf8mb4",
-         "fresh_ecommerce", "-N", "-e", sql],
+         DB, "-N", "-e", sql],
         capture_output=True).stdout.decode("utf-8", "replace").strip()
     return out
 
@@ -74,7 +81,7 @@ def main():
             ono = r["data"]["orderNo"]
             oid = r["data"]["id"]
             break
-        if "频繁" in (r.get("message") or ""):
+        if "频繁" in (r.get("message") or "") or "刚刚已提交成功" in (r.get("message") or ""):
             time.sleep(11)
     if not ono:
         print("  [中止] 订单创建失败")

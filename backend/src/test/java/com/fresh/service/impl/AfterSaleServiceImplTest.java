@@ -272,4 +272,151 @@ class AfterSaleServiceImplTest {
         verify(ticketMapper, never()).insert(any(AfterSaleTicket.class));
         verify(orderService, never()).applyRefund(any(), any(), any(), any());
     }
+
+    // ---------- 商家处理工单（D1 人工链路） ----------
+
+    private AfterSaleTicket pendingTicket() {
+        AfterSaleTicket t = new AfterSaleTicket();
+        t.setId(1L);
+        t.setTicketNo("AS20261028ABCD");
+        t.setOrderId(100L);
+        t.setOrderNo("O20261024001");
+        t.setUserId(1L);
+        t.setMerchantId(2L);
+        t.setProductId(10L);
+        t.setProductName("基围虾");
+        t.setQuantity(1);
+        t.setType("QUALITY");
+        t.setReason("到货时已经化冻变味");
+        t.setApplyAmount(new BigDecimal("30.00"));
+        t.setStatus("PENDING");
+        t.setCreatedAt(LocalDateTime.now().minusHours(2));
+        return t;
+    }
+
+    /** CAS 抢占与终态更新直接回写到同一个工单对象，便于断言最终状态。 */
+    private void stubHandle(AfterSaleTicket t, int casRows) {
+        when(ticketMapper.selectOne(any())).thenReturn(t);
+        when(orderMapper.selectById(100L)).thenAnswer(inv -> {
+            Order o = order("DELIVERED");
+            return o;
+        });
+        when(ticketMapper.update(any(), any())).thenAnswer(inv -> {
+            AfterSaleTicket patch = inv.getArgument(0);
+            if (casRows > 0 && patch.getStatus() != null) {
+                t.setStatus(patch.getStatus());
+            }
+            return casRows;
+        });
+        when(ticketMapper.updateById(any(AfterSaleTicket.class))).thenAnswer(inv -> {
+            AfterSaleTicket patch = inv.getArgument(0);
+            if (patch.getStatus() != null) t.setStatus(patch.getStatus());
+            if (patch.getRefundNo() != null) t.setRefundNo(patch.getRefundNo());
+            if (patch.getHandledAt() != null) t.setHandledAt(patch.getHandledAt());
+            if (patch.getHandleRemark() != null) t.setHandleRemark(patch.getHandleRemark());
+            if (patch.getRefundDiff() != null) t.setRefundDiff(patch.getRefundDiff());
+            return 1;
+        });
+        when(ticketMapper.selectById(1L)).thenAnswer(inv -> t);
+    }
+
+    /** 商家同意：CAS 抢占 → 精准赔付 → REFUNDED + 退款单号 + 用户站内信。 */
+    @Test
+    void merchantApproveRefundsAndNotifies() {
+        AfterSaleTicket t = pendingTicket();
+        stubHandle(t, 1);
+        when(orderService.compensate(eq(1L), eq("O20261024001"), anyString(), eq(new BigDecimal("30.00"))))
+                .thenReturn("R20261028ABC");
+
+        AfterSaleTicketVO vo = service.handleByMerchant(2L, "AS20261028ABCD", "APPROVE", "已核实，同意退款");
+
+        assertEquals("REFUNDED", vo.getStatus());
+        assertEquals("R20261028ABC", vo.getRefundNo());
+        assertEquals(new BigDecimal("30.00"), vo.getRefundDiff());
+        assertTrue(vo.getHandleRemark().contains("商家同意退款"));
+        // 精准赔付：不取消订单、不走整单退款
+        verify(orderService, never()).auditRefund(any(), anyString(), anyBoolean(), anyString());
+        verify(notificationService).create(eq(1L), eq("AFTER_SALE"), eq("商家已同意你的售后申请"),
+                anyString(), eq("AFTER_SALE_MERCHANT:AS20261028ABCD"), anyString());
+    }
+
+    /** 商家拒绝：REJECTED，不发退款，站内信提示可申请平台介入。 */
+    @Test
+    void merchantRejectClosesTicketWithoutRefund() {
+        AfterSaleTicket t = pendingTicket();
+        stubHandle(t, 1);
+
+        AfterSaleTicketVO vo = service.handleByMerchant(2L, "AS20261028ABCD", "REJECT", "凭证不足");
+
+        assertEquals("REJECTED", vo.getStatus());
+        assertTrue(vo.getHandleRemark().contains("商家拒绝"));
+        verify(orderService, never()).compensate(any(), anyString(), anyString(), any());
+        verify(notificationService).create(eq(1L), eq("AFTER_SALE"), eq("售后工单处理结果：商家已拒绝"),
+                anyString(), anyString(), anyString());
+    }
+
+    /** 越权：工单不属于本店 → 拒绝，且不改状态、不退款。 */
+    @Test
+    void merchantCannotHandleForeignTicket() {
+        AfterSaleTicket t = pendingTicket();
+        stubHandle(t, 1);
+
+        BizException ex = assertThrows(BizException.class,
+                () -> service.handleByMerchant(3L, "AS20261028ABCD", "APPROVE", null));
+        assertTrue(ex.getMessage().contains("无权"));
+        assertEquals("PENDING", t.getStatus());
+        verify(orderService, never()).compensate(any(), anyString(), anyString(), any());
+    }
+
+    /** 重复处理：已退款工单再次操作 → 拒绝。 */
+    @Test
+    void merchantCannotHandleFinishedTicket() {
+        AfterSaleTicket t = pendingTicket();
+        t.setStatus("REFUNDED");
+        stubHandle(t, 1);
+
+        BizException ex = assertThrows(BizException.class,
+                () -> service.handleByMerchant(2L, "AS20261028ABCD", "APPROVE", null));
+        assertTrue(ex.getMessage().contains("已处理"));
+        verify(orderService, never()).compensate(any(), anyString(), anyString(), any());
+    }
+
+    /** 并发双请求：CAS 抢占失败的一方直接拒绝，不会二次退款。 */
+    @Test
+    void concurrentSecondHandleLosesCas() {
+        AfterSaleTicket t = pendingTicket();
+        stubHandle(t, 0); // 读取时仍 PENDING，但 update 影响 0 行 = 已被抢走
+
+        BizException ex = assertThrows(BizException.class,
+                () -> service.handleByMerchant(2L, "AS20261028ABCD", "APPROVE", null));
+        assertTrue(ex.getMessage().contains("已处理"));
+        verify(orderService, never()).compensate(any(), anyString(), anyString(), any());
+    }
+
+    /** 退款失败：工单回滚为待处理，商家可重试，绝不留在中间态。 */
+    @Test
+    void refundFailureRevertsTicketToPending() {
+        AfterSaleTicket t = pendingTicket();
+        stubHandle(t, 1);
+        when(orderService.compensate(any(), anyString(), anyString(), any()))
+                .thenThrow(new BizException("模拟退款渠道故障"));
+
+        assertThrows(BizException.class,
+                () -> service.handleByMerchant(2L, "AS20261028ABCD", "APPROVE", null));
+        assertEquals("PENDING", t.getStatus());
+        verify(notificationService, never()).create(eq(1L), eq("AFTER_SALE"), anyString(),
+                anyString(), anyString(), anyString());
+    }
+
+    /** 非法处理动作 → 拒绝，且不改状态。 */
+    @Test
+    void invalidHandleActionRejected() {
+        AfterSaleTicket t = pendingTicket();
+        stubHandle(t, 1);
+
+        BizException ex = assertThrows(BizException.class,
+                () -> service.handleByMerchant(2L, "AS20261028ABCD", "UNKNOWN", null));
+        assertTrue(ex.getMessage().contains("无效的处理动作"));
+        assertEquals("PENDING", t.getStatus());
+    }
 }

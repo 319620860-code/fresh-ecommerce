@@ -8,7 +8,7 @@
  */
 const fs = require('fs');
 const path = require('path');
-const BASE = process.argv[2] || 'http://127.0.0.1:8081';
+const BASE = process.argv[2] || process.env.BASE || 'http://127.0.0.1:8081';
 
 let PASS = 0, FAIL = 0;
 const failures = [];
@@ -23,8 +23,10 @@ async function api(method, p, { body, token } = {}) {
   const res = await fetch(BASE + p, { method, headers: h, body: body !== undefined ? JSON.stringify(body) : undefined });
   let json = null;
   try { json = await res.json(); } catch { /* noop */ }
-  // 下单频控自适应：遇「过于频繁/请 N 秒后再试」等待后重试一次（后端全局下单限流）
-  if (json && json.code !== 200 && /频繁|秒后再试/.test(json.message || '') && method === 'POST' && /orders$/.test(p)) {
+  // 下单频控自适应：同一个闸门有两种文案，都要重试
+  //   「下单过于频繁，请 N 秒后再试」        —— 无待支付单时（OrderServiceImpl.java:241）
+  //   「你刚刚已提交成功，订单 X 待支付… 」 —— 上一单仍待支付时（OrderServiceImpl.java:238、order.js:144）
+  if (json && json.code !== 200 && /频繁|秒后再试|刚刚已提交成功/.test(json.message || '') && method === 'POST' && /orders$/.test(p)) {
     await new Promise((r) => setTimeout(r, 11000));
     const res2 = await fetch(BASE + p, { method, headers: h, body: body !== undefined ? JSON.stringify(body) : undefined });
     try { json = await res2.json(); } catch { /* noop */ }

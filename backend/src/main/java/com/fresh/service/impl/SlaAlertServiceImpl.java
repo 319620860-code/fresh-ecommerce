@@ -55,6 +55,12 @@ public class SlaAlertServiceImpl implements SlaAlertService {
     private com.fresh.service.OrderService orderService;
     @Autowired
     private com.fresh.service.NotificationService notificationService;
+    @Autowired
+    private com.fresh.mapper.OrderItemMapper orderItemMapper;
+    @Autowired
+    private com.fresh.service.CouponService couponService;
+    @Autowired
+    private com.fresh.service.FulfillmentSlaService fulfillmentSlaService;
 
     /** 超时自动退配送费开关（D4 主动赔，默认开） */
     @Value("${sla.auto-compensate:true}")
@@ -121,6 +127,8 @@ public class SlaAlertServiceImpl implements SlaAlertService {
             // D4 超时主动赔：仅首次判定超时（告警落库成功）时自动退配送费，无需用户申请
             if (firstDetected && autoCompensate) {
                 compensateFreight(o, alert.getOverdueMinutes());
+                // P1-2 履约承诺分层：超过品类承诺时效（叶菜12h/冰鲜水果24h/冻品48h）的「硬超时」追加补偿券
+                compensateCoupon(o, alert.getOverdueMinutes());
             }
         }
         return created;
@@ -143,6 +151,42 @@ public class SlaAlertServiceImpl implements SlaAlertService {
                     "SLA_COMPENSATE:" + o.getId(), "/order/" + o.getOrderNo());
         } catch (Exception e) {
             // 主动赔失败不阻断告警：商家仍会收到催办，人工兜底
+        }
+    }
+
+    /**
+     * P1-2 硬超时补偿券：超时超出品类承诺时效才追加（普通超时只退配送费）。
+     * 幂等：券侧 couponCode=SLA-{orderId}-{}、通知侧 bizNo=SLA_COUPON:{orderId} 双闸门；失败不影响告警主流程。
+     */
+    private void compensateCoupon(Order o, Long overdueMinutes) {
+        try {
+            int promisedHours = orderItemMapper.selectList(
+                            new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<com.fresh.entity.OrderItem>()
+                                    .eq(com.fresh.entity.OrderItem::getOrderId, o.getId()))
+                    .stream()
+                    .map(com.fresh.entity.OrderItem::getFreshnessLevel)
+                    .filter(java.util.Objects::nonNull)
+                    .mapToInt(fulfillmentSlaService::promisedHours)
+                    .max()
+                    .orElse(24);
+            if (overdueMinutes == null || overdueMinutes <= promisedHours * 60L) {
+                return; // 软超时（承诺时效内）：已退运费，不发补偿券
+            }
+            int granted = couponService.grantCompensation(o.getUserId(), o.getId());
+            if (granted == 1) {
+                notificationService.create(o.getUserId(), "SLA",
+                        "履约超时补偿券已发放",
+                        "订单 " + o.getOrderNo() + " 超预计送达 " + overdueMinutes
+                                + " 分钟，已超出 " + promisedHours + " 小时的品类履约承诺；除退还配送费外，"
+                                + "额外发放「履约超时补偿券」一张（¥5 无门槛，30 天有效），已放入你的券包。",
+                        "SLA_COUPON:" + o.getId(), "/coupons");
+            } else if (granted == -1) {
+                // 模板缺失：运维信号，人工补种子（不抛异常阻断告警）
+                org.slf4j.LoggerFactory.getLogger(SlaAlertServiceImpl.class)
+                        .warn("[SLA补偿券] 模板 SLA_TIMEOUT_COMP 缺失，订单 {} 未发补偿券", o.getOrderNo());
+            }
+        } catch (Exception ignored) {
+            // 补偿券失败不阻断告警主流程
         }
     }
 

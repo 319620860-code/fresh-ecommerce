@@ -3,6 +3,7 @@
 const db = require('../lib/store');
 const U = require('../lib/util');
 const D = require('../lib/domain');
+const { biz } = require('../lib/core');
 
 /** 搜索同义词表（与后端 keyword 扩展一致） */
 const SYNONYMS = {
@@ -86,20 +87,37 @@ module.exports = function register(app) {
   /* 商品详情 */
   app.get('/api/products/:id', (ctx) => {
     const p = D.P(ctx.params.id);
-    if (!p || p.status !== 1) throw Object.assign(new Error('商品不存在或已下架'), { biz: true });
+    if (!p || p.status !== 1) throw biz('商品不存在或已下架');
     ctx.ok(D.productDetailVO(p));
   });
 
-  /* D3：商品冷链温控采样（C 端，最新在前） */
+  /* D3：商品冷链温控采样（C 端，最新在前；附温区合规区间供结算前校验） */
   app.get('/api/products/:id/cold-chain', (ctx) => {
     const p = D.P(ctx.params.id);
-    if (!p) throw Object.assign(new Error('商品不存在'), { biz: true });
+    if (!p) throw biz('商品不存在');
     const limit = Math.min(48, U.toInt(ctx.q('limit', 24), 24));
     const list = db.state.temperatureRecords
       .filter((r) => r.productId === p.id)
       .sort((a, b) => (a.recordedAt < b.recordedAt ? 1 : -1))
       .slice(0, limit);
-    ctx.ok(list.map((r) => ({ id: r.id, zone: r.zone, temp: r.temp, recordedAt: r.recordedAt })));
+    ctx.ok(list.map((r) => {
+      const bounds = D.COLD_ZONE_BOUNDS[r.zone] || null;
+      return {
+        id: r.id, zone: r.zone, temp: r.temp, status: r.status, recordedAt: r.recordedAt,
+        zoneMin: bounds ? bounds[0] : null, zoneMax: bounds ? bounds[1] : null,
+        compliant: bounds ? r.status !== 'WARN' && r.temp >= bounds[0] && r.temp <= bounds[1] : true
+      };
+    }));
+  });
+
+  /* 到货提醒（温控异常/缺货时登记，恢复供应后站内信通知） */
+  app.post('/api/products/:id/arrival-reminder', (ctx) => {
+    const u = ctx.requireUser();
+    const p = D.P(ctx.params.id);
+    if (!p || p.status !== 1) throw biz('商品不存在或已下架');
+    D.pushNotification(u.id, 'STOCK', '到货提醒已登记',
+      `「${p.name}」恢复供应后将第一时间通知你。`, `/product/${p.id}`, `ARRIVAL:${u.id}:${p.id}`);
+    ctx.ok(null);
   });
 
   /* 热销榜 */

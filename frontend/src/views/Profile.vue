@@ -57,8 +57,13 @@
             <span class="md-benefit">{{ memberData.memberDayBenefit }}</span>
             <span class="md-next" v-if="!memberData.isMemberDay">距会员日还有 {{ memberData.daysToMemberDay }} 天</span>
           </div>
-          <div class="mc-repurchase" v-if="memberData.repurchaseCompare && memberData.repurchaseCompare.memberUsers > 0">
-            <span class="rp-text">{{ memberData.repurchaseCompare.label }}</span>
+          <div class="mc-repurchase" v-if="memberData.myRepurchase">
+            <span class="rp-text">
+              你近 {{ memberData.myRepurchase.windowDays }} 天复购
+              <b>{{ memberData.myRepurchase.count }}</b> 次<template v-if="memberData.myRepurchase.showPlatformAvg">
+                ；全平台会员平均 {{ memberData.myRepurchase.memberAvg }} 次</template
+              >
+            </span>
           </div>
         </div>
         <div class="mc-stats">
@@ -204,6 +209,10 @@
                 <el-tag v-if="addr.inColdZone === 1" type="primary" size="small" round effect="plain">冷链区</el-tag>
               </div>
               <div class="addr-detail">{{ fullAddress(addr) }}</div>
+              <div v-if="addr.latitude != null && addr.longitude != null" class="addr-geo-tag">
+                定位 {{ Number(addr.latitude).toFixed(4) }}, {{ Number(addr.longitude).toFixed(4) }}
+                · 该地址参与就近派单与配送半径校验
+              </div>
             </div>
             <div class="addr-actions">
               <el-button v-if="addr.isDefault !== 1" size="small" text @click="onSetDefault(addr)">设为默认</el-button>
@@ -292,6 +301,15 @@
             <el-checkbox v-model="addressForm.isDefault" :true-label="1" :false-label="0"
               >设为默认收货地址</el-checkbox
             >
+          </el-form-item>
+          <el-form-item label="定位坐标">
+            <div class="addr-geo-row">
+              <el-input v-model="addressForm.latitude" placeholder="纬度，如 30.6586" clearable />
+              <el-input v-model="addressForm.longitude" placeholder="经度，如 104.0650" clearable />
+            </div>
+            <p class="addr-geo-hint">
+              选填。填写后该地址按直线距离就近派单并校验商家配送半径；留空则不参与派单。
+            </p>
           </el-form-item>
         </el-form>
         <template #footer>
@@ -472,7 +490,9 @@ const addressForm = reactive({
   district: '',
   detail: '',
   inColdZone: 0,
-  isDefault: 0
+  isDefault: 0,
+  latitude: '',
+  longitude: ''
 })
 const addressRules = {
   receiver: [{ required: true, message: '请填写收货人', trigger: 'blur' }],
@@ -507,7 +527,9 @@ function onAddAddress() {
     detail: '',
     inColdZone: 0,
     // 首个地址自动勾选默认
-    isDefault: addresses.value.length ? 0 : 1
+    isDefault: addresses.value.length ? 0 : 1,
+    latitude: '',
+    longitude: ''
   })
   addressDialogVisible.value = true
 }
@@ -522,20 +544,41 @@ function onEditAddress(addr) {
     district: addr.district || '',
     detail: addr.detail,
     inColdZone: addr.inColdZone || 0,
-    isDefault: addr.isDefault || 0
+    isDefault: addr.isDefault || 0,
+    latitude: addr.latitude == null ? '' : String(addr.latitude),
+    longitude: addr.longitude == null ? '' : String(addr.longitude)
   })
   addressDialogVisible.value = true
 }
 
 async function onSaveAddress() {
   if (!addressFormRef.value) return
-  await addressFormRef.value.validate()
+  try {
+    await addressFormRef.value.validate()
+  } catch {
+    // 必填项缺失：Element Plus 已把红字标在字段上，这里只需保持弹窗打开
+    return
+  }
+  // 坐标留空时不下发空串：后端按 BigDecimal 解析，空串会撞类型校验
+  const payload = {
+    ...addressForm,
+    latitude: addressForm.latitude === '' ? undefined : Number(addressForm.latitude),
+    longitude: addressForm.longitude === '' ? undefined : Number(addressForm.longitude)
+  }
+  if (payload.latitude !== undefined && Number.isNaN(payload.latitude)) {
+    ElMessage.warning('纬度需填数字，如 30.6586')
+    return
+  }
+  if (payload.longitude !== undefined && Number.isNaN(payload.longitude)) {
+    ElMessage.warning('经度需填数字，如 104.0650')
+    return
+  }
   savingAddress.value = true
   try {
     if (editingAddressId.value) {
-      await addressUpdate(editingAddressId.value, addressForm)
+      await addressUpdate(editingAddressId.value, payload)
     } else {
-      await addressAdd(addressForm)
+      await addressAdd(payload)
     }
     ElMessage.success('地址已保存')
     addressDialogVisible.value = false
@@ -555,18 +598,26 @@ async function onSaveAddress() {
 }
 
 async function onSetDefault(addr) {
-  await addressSetDefault(addr.id)
+  try {
+    await addressSetDefault(addr.id)
+  } catch {
+    return // 失败文案已由请求拦截器弹出
+  }
   ElMessage.success('已设为默认地址')
   await loadAddresses()
 }
 
 async function onRemoveAddress(addr) {
-  await ElMessageBox.confirm(`确认删除收货地址「${addr.receiver} ${maskPhone(addr.phone)}」？`, '提示', {
-    type: 'warning',
-    confirmButtonText: '删除',
-    cancelButtonText: '取消'
-  })
-  await addressRemove(addr.id)
+  try {
+    await ElMessageBox.confirm(`确认删除收货地址「${addr.receiver} ${maskPhone(addr.phone)}」？`, '提示', {
+      type: 'warning',
+      confirmButtonText: '删除',
+      cancelButtonText: '取消'
+    })
+    await addressRemove(addr.id)
+  } catch {
+    return // 点「取消」以 reject 结束属正常分支；接口失败文案已由请求拦截器弹出
+  }
   ElMessage.success('已删除')
   await loadAddresses()
 }
@@ -925,6 +976,25 @@ async function onDeactivate() {
   width: 100%;
 }
 
+.addr-geo-row {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+
+.addr-geo-hint {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-4);
+  margin: 6px 0 0;
+}
+
+.addr-geo-tag {
+  font-size: 12px;
+  color: var(--text-4);
+  margin-top: 4px;
+}
+
 .change-row {
   display: flex;
   gap: 8px;
@@ -1074,8 +1144,15 @@ async function onDeactivate() {
 }
 .mc-repurchase {
   margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   font-size: 11px;
   color: rgba(255, 255, 255, 0.72);
+}
+.mc-repurchase b {
+  color: #fff;
+  font-weight: 600;
 }
 
 .mc-stats {

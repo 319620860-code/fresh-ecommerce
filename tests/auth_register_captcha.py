@@ -312,3 +312,5 @@ def main():
 
 if __name__ == "__main__":
     main()
+    # 前置条件不满足时 main 会提前返回，不能因此按 0 退出（假绿）
+    raise SystemExit(0 if FAIL == 0 else 1)

@@ -1,0 +1,1 @@
+import{r as s}from"./index-DYLpNUOp.js";function t(){return s.get("/addresses")}function a(e){return s.post("/addresses",e)}function n(e,r){return s.put(`/addresses/${e}`,r)}function u(e){return s.delete(`/addresses/${e}`)}function o(e){return s.put(`/addresses/${e}/default`)}function i(){return s.get("/delivery-zones")}export{o as a,u as b,n as c,a as d,t as e,i as f};

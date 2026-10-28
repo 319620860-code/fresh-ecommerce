@@ -201,13 +201,18 @@ public class CouponServiceImpl implements CouponService {
     @Override
     @Transactional
     public void claim(Long userId, Long templateId) {
-        // 1. 频控：同一用户 800ms 内只能领取一次，防脚本刷接口
-        Long prev = LAST_CLAIM_AT.put(userId, System.currentTimeMillis());
-        if (prev != null && System.currentTimeMillis() - prev < 800) {
+        // 1. 频控：同一用户 800ms 内只能领取一次，防脚本刷接口。
+        // 只在发券成功后写窗口：已抢光/限领/等级不足等校验失败不应占用窗口，
+        // 否则用户点错一次就被无谓锁定（与下单频控同一口径）。
+        long throttleStart = System.currentTimeMillis();
+        Long prev = LAST_CLAIM_AT.get(userId);
+        if (prev != null && throttleStart - prev < 800) {
             throw new BizException("操作过于频繁，请稍后再试");
         }
 
-        CouponTemplate tpl = couponTemplateMapper.selectById(templateId);
+        // 锁定模板行后再做「限领/总量」校验与发券：并发领取按模板串行，
+        // 否则 8 个并发请求会同时读到 mine=0 各发一张（第十一轮红队实证：perLimit=1 被击穿成 5 张）。
+        CouponTemplate tpl = couponTemplateMapper.selectByIdForUpdate(templateId);
         if (tpl == null || tpl.getStatus() != 1) {
             throw new BizException("优惠券不存在或已下架");
         }
@@ -245,15 +250,16 @@ public class CouponServiceImpl implements CouponService {
         uc.setClaimedAt(now);
         uc.setExpireAt(now.plusDays(tpl.getValidDays() == null ? 30 : tpl.getValidDays()));
         userCouponMapper.insert(uc);
-        // 6. 库存 +1（带条件防超发：仅当未超总量时自增，失败回滚）
+        // 6. 库存 +1（条件按「列 vs 列」实时比较，不用先前读到的 claimedCount 快照，
+        //    避免陈旧值让条件在并发下同时成立而超发）
         int rows = couponTemplateMapper.update(null, new LambdaUpdateWrapper<CouponTemplate>()
                 .eq(CouponTemplate::getId, tpl.getId())
-                .and(w -> w.eq(CouponTemplate::getTotalCount, 0)
-                        .or().gt(CouponTemplate::getTotalCount, tpl.getClaimedCount() == null ? 0 : tpl.getClaimedCount()))
+                .apply("total_count = 0 OR claimed_count < total_count")
                 .setSql("claimed_count = claimed_count + 1"));
         if (rows == 0) {
             throw new BizException("优惠券已被抢光");
         }
+        LAST_CLAIM_AT.put(userId, throttleStart);
     }
 
     @Override
@@ -331,5 +337,44 @@ public class CouponServiceImpl implements CouponService {
                 .set(UserCoupon::getStatus, "UNUSED")
                 .set(UserCoupon::getUsedAt, null)
                 .set(UserCoupon::getOrderNo, null));
+    }
+
+    @Override
+    @Transactional
+    public int grantCompensation(Long userId, Long orderId) {
+        if (userId == null || orderId == null) {
+            return 0;
+        }
+        // 补偿券模板（migration_p0p1_ops.sql 幂等种子）；缺失返回 -1 交由调用方记日志
+        CouponTemplate tpl = couponTemplateMapper.selectOne(new LambdaQueryWrapper<CouponTemplate>()
+                .eq(CouponTemplate::getTemplateCode, "SLA_TIMEOUT_COMP").last("limit 1"));
+        if (tpl == null || tpl.getStatus() != 1) {
+            return -1;
+        }
+        // 幂等闸门：同一订单只补一次（补偿码 = SLA-{orderId}-{templateId}）
+        String code = "SLA-" + orderId + "-" + tpl.getId();
+        Long existed = userCouponMapper.selectCount(new LambdaQueryWrapper<UserCoupon>()
+                .eq(UserCoupon::getCouponCode, code));
+        if (existed != null && existed > 0) {
+            return 0;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        UserCoupon uc = new UserCoupon();
+        uc.setUserId(userId);
+        uc.setTemplateId(tpl.getId());
+        uc.setCouponCode(code);
+        uc.setStatus("UNUSED");
+        uc.setClaimedAt(now);
+        uc.setExpireAt(now.plusDays(tpl.getValidDays() == null ? 30 : tpl.getValidDays()));
+        userCouponMapper.insert(uc);
+        // 库存计数尽力而为（补偿券 totalCount=0 不限量，失败不影响补偿）
+        try {
+            couponTemplateMapper.update(null, new LambdaUpdateWrapper<CouponTemplate>()
+                    .eq(CouponTemplate::getId, tpl.getId())
+                    .setSql("claimed_count = claimed_count + 1"));
+        } catch (Exception ignored) {
+            // 计数偏差可接受
+        }
+        return 1;
     }
 }

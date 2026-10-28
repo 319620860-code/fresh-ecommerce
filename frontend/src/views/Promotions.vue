@@ -247,7 +247,7 @@
 </template>
 
 <script setup>
-import { nextTick, onMounted, onUnmounted, ref, computed } from 'vue'
+import { nextTick, onMounted, onUnmounted, ref, computed, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { CircleCheck } from '@element-plus/icons-vue'
@@ -581,9 +581,11 @@ function formatCountdown(sec) {
   return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`
 }
 
-onMounted(async () => {
-  await load()
-  // 默认选中：入口指定模式优先，否则「秒杀进行中 → 预售预订中 → 第一个未来的场 → 第一场」
+/**
+ * 选中场次：入口指定模式优先，否则「秒杀进行中 → 预售预订中 → 第一个未来的场 → 第一场」。
+ * onMounted 与同页切换 ?type= 共用，避免已停留本页时点顶部入口不换场。
+ */
+function applyEntrySession() {
   const ss = sessions.value
   const ongoingSeckill = ss.find((s) => s.status === 'ONGOING' && s.mode === 'SECKILL')
   const ongoingPresale = ss.find((s) => s.status === 'ONGOING' && s.mode === 'PRESALE')
@@ -612,8 +614,19 @@ onMounted(async () => {
   } else target = ongoingSeckill || ongoingPresale || upcoming || ss[0]
   activeSessionKey.value = target?.key ?? null
   scrollActiveTabIntoView()
+}
+
+onMounted(async () => {
+  await load()
+  applyEntrySession()
   startTicker()
 })
+
+// 已停留本页时点顶部「秒杀/预售」入口只改 query，不会重新挂载，需按参数变化重新落场
+watch(
+  () => route.query.type,
+  () => applyEntrySession()
+)
 
 onUnmounted(() => clearInterval(timer))
 </script>

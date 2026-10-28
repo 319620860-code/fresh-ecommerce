@@ -62,6 +62,16 @@ public class StockAlertController {
             return Result.error("缺少 productId");
         }
         Integer quantity = body.get("quantity") == null ? null : Integer.valueOf(String.valueOf(body.get("quantity")));
-        return Result.success(stockAlertService.restockPurchase(UserContext.getUserId(), productId, quantity));
+        Long supplierId = body.get("supplierId") == null || String.valueOf(body.get("supplierId")).isBlank()
+                ? null : Long.valueOf(String.valueOf(body.get("supplierId")));
+        java.math.BigDecimal unitPrice = null;
+        if (body.get("unitPrice") != null && !String.valueOf(body.get("unitPrice")).isBlank()) {
+            try {
+                unitPrice = new java.math.BigDecimal(String.valueOf(body.get("unitPrice")));
+            } catch (NumberFormatException e) {
+                return Result.error("unitPrice 格式错误");
+            }
+        }
+        return Result.success(stockAlertService.restockPurchase(UserContext.getUserId(), productId, quantity, supplierId, unitPrice));
     }
 }

@@ -32,7 +32,7 @@
       <template #header>
         <div class="sug-header">
           <span>智能补货建议（以销定采）</span>
-          <span class="sug-sub">按近 14 天动销 + ABC 分级 + 动态安全库存计算 ROP，越快断货越靠前；供应商自动沿用最近采购记录</span>
+          <span class="sug-sub">按近 14 天动销 + ABC 分级 + 动态安全库存计算 ROP，越快断货越靠前；供应商自动推荐（可改选，资质过期不可选），建议补货量与单价均可手动修改，单价留空按最近采购价/成本价</span>
         </div>
       </template>
       <el-table :data="suggestions" v-loading="suggestionsLoading" border size="small">
@@ -51,11 +51,43 @@
             <span class="sug-qty">{{ row.suggestQty }} 件</span>
           </template>
         </el-table-column>
-        <el-table-column label="建议单价" width="100" align="center">
-          <template #default="{ row }">{{ row.unitPrice != null ? '¥' + row.unitPrice : '—' }}</template>
+        <el-table-column label="建议单价" width="120" align="center">
+          <template #default="{ row }">
+            <el-input-number
+              v-model="row.unitPrice"
+              :min="0.01"
+              :max="99999"
+              :precision="2"
+              :step="0.5"
+              :controls="false"
+              size="small"
+              placeholder="填单价"
+              style="width: 100px"
+            />
+          </template>
         </el-table-column>
-        <el-table-column prop="supplierName" label="推荐供应商" min-width="120" />
-        <el-table-column label="操作" width="150" align="center">
+        <el-table-column label="推荐供应商" min-width="200">
+          <template #default="{ row }">
+            <el-select
+              v-model="row.supplierId"
+              size="small"
+              filterable
+              clearable
+              placeholder="请选择供应商"
+              style="width: 100%"
+            >
+              <el-option
+                v-for="s in supplierOptions"
+                :key="s.id"
+                :label="s.expired ? `${s.name}（资质过期）` : s.name"
+                :value="s.id"
+                :disabled="s.expired"
+              />
+            </el-select>
+            <div v-if="!row.supplierId" class="sug-sup-tip">未选择供应商时不可生成</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="150" align="center" fixed="right">
           <template #default="{ row }">
             <el-button
               type="primary"
@@ -95,7 +127,12 @@
           </template>
         </el-table-column>
         <el-table-column prop="quantity" label="采购数量" width="110" align="center" />
-        <el-table-column prop="supplier" label="供应商" min-width="120" />
+        <el-table-column label="供应商" min-width="130">
+          <template #default="{ row }">
+            <span v-if="row.supplier">{{ row.supplier }}</span>
+            <span v-else class="sup-empty">待选供应商</span>
+          </template>
+        </el-table-column>
         <el-table-column label="采购单价" width="110" align="center">
           <template #default="{ row }">{{ row.unitPrice != null ? '¥' + row.unitPrice : '-' }}</template>
         </el-table-column>
@@ -107,10 +144,13 @@
             <el-tag :type="row.status === 'STOCKED' ? 'success' : row.status === 'CANCELLED' ? 'info' : 'warning'">{{ row.statusText }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="createdAt" label="创建时间" min-width="170" />
-        <el-table-column label="操作" width="180" fixed="right">
+        <el-table-column label="创建时间" min-width="170">
+          <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
+        </el-table-column>
+        <el-table-column label="操作" width="240" fixed="right">
           <template #default="{ row }">
             <template v-if="row.status === 'PENDING'">
+              <el-button link type="primary" @click="openEditSupplier(row)">改供应商</el-button>
               <el-button link type="success" :loading="receivingId === row.id" @click="onReceive(row)">入库</el-button>
               <el-button link type="danger" :loading="cancellingId === row.id" @click="onCancel(row)">作废</el-button>
             </template>
@@ -122,9 +162,7 @@
                 @click="openReturn(row)"
                 >退货</el-button
               >
-              <span class="stocked-at">{{
-                row.stockedAt ? row.stockedAt.replace('T', ' ').slice(0, 16) : ''
-              }}</span>
+              <span class="stocked-at">{{ formatTime(row.stockedAt, '') }}</span>
             </template>
             <span v-else-if="row.status === 'CANCELLED'" class="cancelled-text">已作废（不可操作）</span>
             <span v-else class="stocked-at">—</span>
@@ -164,7 +202,13 @@
         <el-button link type="primary" style="margin: 4px 0 14px 26px" @click="addItem">+ 添加商品</el-button>
         <el-form-item label="供应商">
           <el-select v-model="form.supplierId" clearable filterable placeholder="选择供应商（可选，批内共享）" style="width: 100%">
-            <el-option v-for="s in suppliers" :key="s.id" :label="s.name" :value="s.id" />
+            <el-option
+              v-for="s in supplierOptions"
+              :key="s.id"
+              :label="s.expired ? `${s.name}（资质过期）` : s.name"
+              :value="s.id"
+              :disabled="s.expired"
+            />
           </el-select>
         </el-form-item>
         <el-form-item label="备注">
@@ -174,6 +218,47 @@
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
         <el-button type="primary" :loading="saving" @click="onSave">保存（{{ form.items.length }} 行）</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 待入库单：改供应商 / 采购单价 -->
+    <el-dialog v-model="supplierDialogVisible" title="修改供应商 / 采购单价" width="460px">
+      <el-form label-width="90px">
+        <el-form-item label="采购单">
+          <span>{{ supplierRow?.purchaseNo }} · {{ supplierRow?.productName }}</span>
+        </el-form-item>
+        <el-form-item label="供应商">
+          <el-select
+            v-model="supplierForm.supplierId"
+            filterable
+            clearable
+            placeholder="待选供应商"
+            style="width: 100%"
+          >
+            <el-option
+              v-for="s in supplierOptions"
+              :key="s.id"
+              :label="s.expired ? `${s.name}（资质过期）` : s.name"
+              :value="s.id"
+              :disabled="s.expired"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="采购单价">
+          <el-input-number
+            v-model="supplierForm.unitPrice"
+            :min="0.01"
+            :precision="2"
+            :step="0.5"
+            :controls="false"
+            placeholder="留空表示暂未定价"
+            style="width: 100%"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="supplierDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="supplierSaving" @click="onSaveSupplier">保存</el-button>
       </template>
     </el-dialog>
 
@@ -212,7 +297,7 @@
           <template #default="{ row }">{{ row.supplier || '—' }}</template>
         </el-table-column>
         <el-table-column label="到期时间" width="160">
-          <template #default="{ row }">{{ (row.expiresAt || '').replace('T', ' ').slice(0, 16) }}</template>
+          <template #default="{ row }">{{ formatTime(row.expiresAt, '') }}</template>
         </el-table-column>
         <el-table-column label="距到期" width="100" align="center">
           <template #default="{ row }">
@@ -238,6 +323,7 @@ import {
   purchaseBatchCreate,
   purchaseReceive,
   purchaseCancel,
+  purchaseUpdate,
   purchaseReturn,
   purchaseStats,
   purchaseBatches,
@@ -245,6 +331,7 @@ import {
   supplierList
 } from '@/api/merchant'
 import { restockPurchase, restockSuggestions } from '@/api/stockAlert'
+import { formatTime } from '@/utils/formatTime'
 import { isImageRef } from '@/utils/productImage'
 
 const rows = ref([])
@@ -300,6 +387,18 @@ const receivingId = ref(null)
 const cancellingId = ref(null)
 const products = ref([])
 const suppliers = ref([])
+const supplierOptions = computed(() =>
+  suppliers.value.map((s) => ({ ...s, expired: s.qualificationStatus === 'EXPIRED' }))
+)
+
+async function loadSuppliers() {
+  try {
+    const res = await supplierList()
+    suppliers.value = res.data || []
+  } catch (e) {
+    suppliers.value = []
+  }
+}
 const formRef = ref(null)
 
 /** 空白明细行 */
@@ -463,6 +562,7 @@ async function onReceive(row) {
 onMounted(() => {
   load()
   loadStats()
+  loadSuppliers()
   loadSuggestions()
 })
 
@@ -474,8 +574,15 @@ const creatingSugId = ref(null)
 async function loadSuggestions() {
   suggestionsLoading.value = true
   try {
+    if (!suppliers.value.length) await loadSuppliers()
     const res = await restockSuggestions()
-    suggestions.value = Array.isArray(res.data) ? res.data : []
+    const usable = new Map(supplierOptions.value.filter((s) => !s.expired).map((s) => [s.id, s]))
+    const list = Array.isArray(res.data) ? res.data : []
+    // 服务端已剔除过期供应商；前端再兜底一次，避免供应商档案刚过期时仍默认选中
+    suggestions.value = list.map((row) => {
+      const hit = usable.get(row.supplierId)
+      return { ...row, supplierId: hit ? hit.id : null, supplierName: hit ? hit.name : '待选供应商' }
+    })
   } catch (e) {
     suggestions.value = []
   } finally {
@@ -484,11 +591,16 @@ async function loadSuggestions() {
 }
 
 async function onCreateFromSuggestion(row) {
+  const supplier = supplierOptions.value.find((s) => s.id === row.supplierId && !s.expired)
+  if (!supplier) {
+    ElMessage.warning(`请先为「${row.productName}」选择供应商；如无可用供应商，请到「供应商档案」新增或更新资质有效期`)
+    return
+  }
   try {
     await ElMessageBox.confirm(
-      `按补货建议为「${row.productName}」生成采购单：建议补 ${row.suggestQty} 件` +
-        (row.supplierName ? `，供应商 ${row.supplierName}` : '，供应商待选') +
-        '。确认生成？',
+      `按补货建议为「${row.productName}」生成采购单：补 ${row.suggestQty} 件，单价 ${
+        row.unitPrice != null ? '¥' + row.unitPrice : '按最近采购价/成本价'
+      }，供应商 ${supplier.name}。确认生成？`,
       '智能补货 → 采购单',
       { type: 'info', confirmButtonText: '生成采购单', cancelButtonText: '再想想' }
     )
@@ -497,7 +609,7 @@ async function onCreateFromSuggestion(row) {
   }
   creatingSugId.value = row.productId
   try {
-    await restockPurchase(row.productId)
+    await restockPurchase(row.productId, undefined, supplier.id, row.unitPrice ?? undefined)
     ElMessage.success('采购单已生成（待入库），可在「待入库」中收货')
     load()
     loadStats()
@@ -506,6 +618,38 @@ async function onCreateFromSuggestion(row) {
     ElMessage.error(e?.response?.data?.message || '生成失败，请稍后重试')
   } finally {
     creatingSugId.value = null
+  }
+}
+
+/* ---- 待入库单改供应商 / 单价 ---- */
+const supplierDialogVisible = ref(false)
+const supplierSaving = ref(false)
+const supplierRow = ref(null)
+const supplierForm = reactive({ supplierId: null, unitPrice: null })
+
+async function openEditSupplier(row) {
+  supplierRow.value = row
+  supplierForm.supplierId = row.supplierId ?? null
+  supplierForm.unitPrice = row.unitPrice ?? null
+  if (!suppliers.value.length) await loadSuppliers()
+  supplierDialogVisible.value = true
+}
+
+async function onSaveSupplier() {
+  supplierSaving.value = true
+  try {
+    await purchaseUpdate(supplierRow.value.id, {
+      supplierId: supplierForm.supplierId ?? null,
+      unitPrice: supplierForm.unitPrice == null ? null : supplierForm.unitPrice
+    })
+    ElMessage.success('采购单已更新')
+    supplierDialogVisible.value = false
+    await load()
+    loadStats()
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.message || '保存失败，请稍后重试')
+  } finally {
+    supplierSaving.value = false
   }
 }
 </script>
@@ -528,6 +672,14 @@ async function onCreateFromSuggestion(row) {
 .sug-qty {
   font-weight: 700;
   color: var(--brand-green-deep, #15803d);
+}
+.sug-sup-tip {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--el-color-warning, #e6a23c);
+}
+.sup-empty {
+  color: var(--text-3, #909399);
 }
 .item-row {
   display: flex;

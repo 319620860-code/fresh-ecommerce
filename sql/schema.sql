@@ -8,6 +8,14 @@
 --       由 packaging/make_schema.py 从运行库导出，请勿手工增删列后忘记同步。
 -- 引擎统一 InnoDB，字符集 utf8mb4
 -- ============================================================
+--
+-- ⚠ 危险：本文件含 USE fresh_ecommerce，导入时会忽略命令行指定的库名！
+--    `mysql ... < sql/schema.sql` 会直接对 fresh_ecommerce 执行全部表的
+--    DROP TABLE + CREATE TABLE（清空业务数据），即使命令行写的是别的库。
+--    要在其它库（隔离库/测试库）建结构，必须先把库名改写成目标库再导入：
+--      sed 's/fresh_ecommerce/<目标库>/g' sql/schema.sql > /tmp/schema_target.sql
+--      grep -nE '^(CREATE DATABASE|USE )' /tmp/schema_target.sql   # 确认已替换
+--    2026-10-28 曾因直接导入本文件把演示主库清空，只能靠备份恢复。
 
 CREATE DATABASE IF NOT EXISTS fresh_ecommerce
     DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -64,6 +72,19 @@ CREATE TABLE `merchant` (
   KEY `idx_audit_status` (`audit_status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='商家/店铺表';
 
+-- ---------- 2b. 店铺宣传页配置 ----------
+DROP TABLE IF EXISTS `merchant_promo`;
+CREATE TABLE `merchant_promo` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `merchant_id` bigint NOT NULL COMMENT '商家 merchant.id',
+  `link` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '进店链接（http/https/weixin）',
+  `qr_file` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '页尾二维码文件名（upload.dir/promo 下）',
+  `imgs_json` text COLLATE utf8mb4_unicode_ci COMMENT '分槽宣传图 JSON：slot -> {file, updatedAt}',
+  `updated_at` datetime DEFAULT NULL COMMENT '最近更新时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_merchant_promo_merchant` (`merchant_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='店铺宣传页配置';
+
 -- ---------- 3. 商品分类表 ----------
 DROP TABLE IF EXISTS `category`;
 CREATE TABLE `category` (
@@ -110,6 +131,7 @@ CREATE TABLE `product` (
   `quality_report_url` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '质检报告图片 URL（D3 品质可视化）',
   `quality_report_name` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '质检报告名称',
   `serving_tag` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '份量标签（D6）：SMALL-一人份 FAMILY-家庭装',
+  `fulfillment_mode` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'HOLD' COMMENT '履约模式：HOLD-平台持库 DROPSHIP-产地直发（零库存现采现发，下单即向供应商下发采购单）',
   PRIMARY KEY (`id`),
   KEY `idx_category` (`category_id`),
   KEY `idx_merchant` (`merchant_id`),
@@ -219,6 +241,7 @@ CREATE TABLE `order` (
   `partial_refund_amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '已部分退款累计额',
   `refund_apply_time` datetime DEFAULT NULL COMMENT '退款申请时间',
   `waybill_no` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '冷链运单号（仅冷链订单）',
+  `fulfillment_mode` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'HOLD' COMMENT '履约模式：HOLD-持库（本地现货/半小时达） DROPSHIP-产地直发（跳过平台库存扣减）',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_order_no` (`order_no`),
   KEY `idx_user` (`user_id`),
@@ -349,8 +372,8 @@ CREATE TABLE `supplier` (
   `remark` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `credit_code` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '缁熶竴绀句細淇＄敤浠ｇ爜',
-  `legal_representative` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '法定代表人',
-  `bank_name` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '开户行（供应商主体一致性核验四要素之二）',
+  `legal_representative` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '娉曞畾浠ｈ〃浜',
+  `bank_name` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '寮?埛琛岋紙渚涘簲鍟嗕富浣撲竴鑷存?鏍搁獙鍥涜?绱犱箣浜岋級',
   `license_no` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '钀ヤ笟鎵х収缂栧彿',
   `license_expiry` date DEFAULT NULL COMMENT '钀ヤ笟鎵х収鏈夋晥鏈',
   `food_license_no` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '椋熷搧缁忚惀璁稿彲璇佺紪鍙',
@@ -359,7 +382,7 @@ CREATE TABLE `supplier` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_merchant_name` (`merchant_id`,`name`),
   KEY `idx_merchant` (`merchant_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='渚涘簲鍟嗘。妗堬紙鍚?祫璐ㄤ笌鍑嗗叆鏍￠獙锛';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='供应商档案（含资质与准入校验）';
 
 -- ---------- 12.8 采购入库单（进销存「进」环节） ----------
 DROP TABLE IF EXISTS `purchase_order`;
@@ -872,3 +895,32 @@ CREATE TABLE `order_refund_item` (
   PRIMARY KEY (`id`),
   KEY `idx_refund` (`refund_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='退款明细（部分退款按行回补库存/回退销量）';
+
+-- ---------- platform_ticket ----------
+DROP TABLE IF EXISTS `platform_ticket`;
+CREATE TABLE `platform_ticket` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `ticket_no` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '介入工单号 PT...',
+  `order_id` bigint NOT NULL COMMENT '订单 order.id',
+  `order_no` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '订单编号',
+  `user_id` bigint NOT NULL COMMENT '申请人 user.id',
+  `merchant_id` bigint NOT NULL COMMENT '订单所属商家 merchant.id',
+  `type` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'DELAY-严重超时 REFUND_REJECTED-退款被拒 AFTERSALE_REJECTED-售后被拒 OTHER-其他',
+  `source` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'USER_APPLY' COMMENT 'USER_APPLY-用户申请 SYSTEM_DETECTED-系统识别',
+  `reason` varchar(500) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '用户描述 / 系统识别说明',
+  `contact_phone` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '联系电话（默认取收货手机号）',
+  `status` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING-待处理 PROCESSING-已责令商家处理 RESOLVED_REFUND-平台已退款 REJECTED-平台驳回 CLOSED-已关闭',
+  `refund_amount` decimal(10,2) NOT NULL DEFAULT '0.00' COMMENT '平台核算的可退/可赔金额',
+  `refund_no` varchar(40) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '实际执行的退款/赔付单号',
+  `delay_minutes` int NOT NULL DEFAULT '0' COMMENT '提交时已超时分钟数',
+  `sla_deadline` datetime NOT NULL COMMENT '平台处理时限（24h）',
+  `handle_remark` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '平台处理说明',
+  `handled_by` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '处理人',
+  `urged_at` datetime DEFAULT NULL COMMENT '责令商家处理时间',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `handled_at` datetime DEFAULT NULL COMMENT '处理完成时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_ticket_no` (`ticket_no`),
+  KEY `idx_order_status` (`order_id`,`status`),
+  KEY `idx_status_created` (`status`,`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='平台介入工单（用户申诉 → 平台判退/责令商家/驳回）';

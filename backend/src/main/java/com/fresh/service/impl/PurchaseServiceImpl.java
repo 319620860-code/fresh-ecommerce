@@ -11,10 +11,12 @@ import com.fresh.dto.PurchaseStatsVO;
 import com.fresh.dto.PurchaseVO;
 import com.fresh.entity.Merchant;
 import com.fresh.entity.Product;
+import com.fresh.entity.ProductBatch;
 import com.fresh.entity.PurchaseOrder;
 import com.fresh.entity.StockAlert;
 import com.fresh.entity.Supplier;
 import com.fresh.mapper.MerchantMapper;
+import com.fresh.mapper.ProductBatchMapper;
 import com.fresh.mapper.ProductMapper;
 import com.fresh.mapper.PurchaseOrderMapper;
 import com.fresh.mapper.StockAlertMapper;
@@ -49,6 +51,8 @@ public class PurchaseServiceImpl implements PurchaseService {
     private PurchaseOrderMapper purchaseOrderMapper;
     @Autowired
     private ProductMapper productMapper;
+    @Autowired
+    private ProductBatchMapper batchMapper;
     @Autowired
     private MerchantMapper merchantMapper;
     @Autowired
@@ -113,6 +117,49 @@ public class PurchaseServiceImpl implements PurchaseService {
         return out;
     }
 
+    @Override
+    @Transactional
+    public PurchaseVO dispatch(Long merchantId, Long productId, Integer quantity, String orderNo) {
+        Product p = productMapper.selectById(productId);
+        if (p == null || !p.getMerchantId().equals(merchantId)) {
+            throw new BizException("直发商品不存在或不属于该商家");
+        }
+        if (!"DROPSHIP".equals(p.getFulfillmentMode())) {
+            throw new BizException("仅产地直发商品可自动下发采购单");
+        }
+        int qty = quantity == null || quantity < 1 ? 1 : quantity;
+        // 供应商沿用：该商品最近一张采购单的供应商；落库前复核归属与资质有效期——
+        // 无效供应商不落单（宁缺毋滥，绝不静默容忍非法引用），置「待补选」由商家在采购单上补选
+        Long supplierId = null;
+        String supplierName = "产地直发供应商（待补选）";
+        PurchaseOrder last = purchaseOrderMapper.selectOne(new LambdaQueryWrapper<PurchaseOrder>()
+                .eq(PurchaseOrder::getMerchantId, merchantId)
+                .eq(PurchaseOrder::getProductId, productId)
+                .isNotNull(PurchaseOrder::getSupplierId)
+                .orderByDesc(PurchaseOrder::getId).last("limit 1"));
+        if (last != null) {
+            Supplier sp = supplierMapper.selectById(last.getSupplierId());
+            if (sp != null && merchantId.equals(sp.getMerchantId())
+                    && !SupplierQualification.hasExpired(sp, LocalDate.now())) {
+                supplierId = sp.getId();
+                supplierName = sp.getName();
+            }
+        }
+        PurchaseOrder po = new PurchaseOrder();
+        po.setPurchaseNo("CG" + System.currentTimeMillis()
+                + UUID.randomUUID().toString().replaceAll("-", "").substring(0, 4).toUpperCase());
+        po.setMerchantId(merchantId);
+        po.setProductId(productId);
+        po.setQuantity(qty);
+        po.setSupplierId(supplierId);
+        po.setSupplier(supplierName);
+        po.setUnitPrice(p.getCostPrice());
+        po.setStatus("PENDING");
+        po.setRemark("产地直发订单 " + orderNo + " 自动下发（P0-1 现采现发，跳过平台库存）");
+        purchaseOrderMapper.insert(po);
+        return toVO(po, p);
+    }
+
     private PurchaseVO createInternal(Long merchantId, Long userId, Long productId, Integer quantity,
                                       Long supplierId, String supplier, BigDecimal unitPrice, String batchNo,
                                       LocalDateTime producedAt, LocalDateTime expiresAt, String remark,
@@ -130,15 +177,21 @@ public class PurchaseServiceImpl implements PurchaseService {
         po.setMerchantId(merchantId);
         po.setProductId(productId);
         po.setQuantity(qty);
-        // 供应商：优先用 supplierId 联动供应商档案，兼容自由文本 supplier
+        // 供应商：优先用 supplierId 联动供应商档案，兼容自由文本 supplier。
+        // 建档供应商与改单/入库同一口径：必须属本店且资质未过期，否则拒绝建单——
+        // 原先此处对无效/过期供应商静默忽略，会生成一张必然卡在入库的采购单。
         if (supplierId != null) {
             Supplier sp = supplierMapper.selectById(supplierId);
-            if (sp != null && sp.getMerchantId().equals(merchantId)) {
-                po.setSupplierId(sp.getId());
-                po.setSupplier(sp.getName());
+            if (sp == null || !merchantId.equals(sp.getMerchantId())) {
+                throw new BizException("供应商不存在或不属于本店");
             }
-        }
-        if (po.getSupplierId() == null && supplier != null && !supplier.isBlank()) {
+            if (SupplierQualification.hasExpired(sp, LocalDate.now())) {
+                throw new BizException("供应商「" + sp.getName()
+                        + "」资质已过期，无法用于采购单；请先更新证照有效期");
+            }
+            po.setSupplierId(sp.getId());
+            po.setSupplier(sp.getName());
+        } else if (supplier != null && !supplier.isBlank()) {
             po.setSupplier(supplier);
         }
         po.setUnitPrice(unitPrice);
@@ -176,6 +229,48 @@ public class PurchaseServiceImpl implements PurchaseService {
                 .map(r -> toVO(r, productMap.get(r.getProductId())))
                 .toList());
         return vo;
+    }
+
+    @Override
+    @Transactional
+    public PurchaseVO updatePending(Long userId, Long purchaseId, Long supplierId, BigDecimal unitPrice) {
+        Long merchantId = resolveMerchantId(userId);
+        PurchaseOrder po = purchaseOrderMapper.selectById(purchaseId);
+        if (po == null || !merchantId.equals(po.getMerchantId())) {
+            throw new BizException("采购单不存在");
+        }
+        if (!"PENDING".equals(po.getStatus())) {
+            throw new BizException("仅待入库的采购单可修改供应商/单价");
+        }
+        Long newSupplierId = null;
+        String newSupplier = null;
+        if (supplierId != null) {
+            Supplier sp = supplierMapper.selectById(supplierId);
+            if (sp == null || !merchantId.equals(sp.getMerchantId())) {
+                throw new BizException("供应商不存在或不属于本店");
+            }
+            if (SupplierQualification.hasExpired(sp, LocalDate.now())) {
+                throw new BizException("供应商「" + sp.getName()
+                        + "」资质已过期，无法用于采购单；请先更新证照有效期");
+            }
+            newSupplierId = sp.getId();
+            newSupplier = sp.getName();
+        }
+        if (unitPrice != null && unitPrice.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BizException("采购单价必须大于 0");
+        }
+        // CAS：仅 PENDING 可改，防与入库/作废并发覆盖
+        int claimed = purchaseOrderMapper.update(null, new LambdaUpdateWrapper<PurchaseOrder>()
+                .eq(PurchaseOrder::getId, purchaseId)
+                .eq(PurchaseOrder::getStatus, "PENDING")
+                .set(PurchaseOrder::getSupplierId, newSupplierId)
+                .set(PurchaseOrder::getSupplier, newSupplier)
+                .set(PurchaseOrder::getUnitPrice, unitPrice));
+        if (claimed == 0) {
+            throw new BizException("采购单状态已变更，请刷新后重试");
+        }
+        PurchaseOrder fresh = purchaseOrderMapper.selectById(purchaseId);
+        return toVO(fresh, productMapper.selectById(fresh.getProductId()));
     }
 
     @Override
@@ -371,6 +466,13 @@ public class PurchaseServiceImpl implements PurchaseService {
         }
         List<PurchaseOrder> list = purchaseOrderMapper.selectList(w);
         Map<Long, Product> pm = productMap(list);
+        // 批次库存事实在 product_batch：订单售出、退货回补、到期自动报废都会改 available_qty；
+        // 只用 quantity-returnedQty 会让「批次库存」在自动报废后仍显示有货。无批次记录的历史单回退旧口径。
+        Map<Long, ProductBatch> batchByPurchase = list.isEmpty() ? Map.of()
+                : batchMapper.selectList(new LambdaQueryWrapper<ProductBatch>()
+                        .in(ProductBatch::getPurchaseId, list.stream().map(PurchaseOrder::getId).toList()))
+                .stream().filter(x -> x.getPurchaseId() != null)
+                .collect(Collectors.toMap(ProductBatch::getPurchaseId, b -> b, (a, b) -> a));
         LocalDate today = LocalDate.now();
         return list.stream().map(po -> {
             PurchaseBatchVO b = new PurchaseBatchVO();
@@ -382,7 +484,10 @@ public class PurchaseServiceImpl implements PurchaseService {
             b.setProductName(p != null ? p.getName() : null);
             b.setQuantity(po.getQuantity());
             int ret = po.getReturnedQty() == null ? 0 : po.getReturnedQty();
-            b.setRemaining(po.getQuantity() - ret);
+            ProductBatch batch = batchByPurchase.get(po.getId());
+            b.setRemaining(batch != null
+                    ? (batch.getAvailableQty() == null ? 0 : batch.getAvailableQty())
+                    : po.getQuantity() - ret);
             b.setSupplier(po.getSupplier());
             b.setProducedAt(po.getProducedAt());
             b.setExpiresAt(po.getExpiresAt());

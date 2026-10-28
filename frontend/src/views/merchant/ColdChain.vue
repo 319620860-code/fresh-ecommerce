@@ -1,18 +1,18 @@
 <template>
   <div class="page-container" v-loading="loading">
-    <!-- IoT 实时温控：MQTT over WSS 订阅公共 Broker 温度主题 -->
+    <!-- 冷链温控：后端按周期采样温度，超温直接驱动发货拦截 -->
     <el-card class="section custom-card">
       <template #header>
         <div class="cc-head">
           <div class="cc-title">
-            <span>冷链 IoT 实时温控</span>
-            <span class="cc-sub">MQTT 探针上报 · 温度直接驱动发货超温拦截</span>
+            <span>冷链温控</span>
+            <span class="cc-sub">后端周期采样 · 温度直接驱动发货超温拦截</span>
           </div>
           <div class="cc-head-right">
-            <el-tag :type="mqttTag.type" effect="light" round size="small">
-              <i class="dot" :class="[mqttTag.dot, { 'dot-pulse': mqttState === 'connected' }]"></i>{{ mqttTag.text }}
+            <el-tag type="success" effect="light" round size="small">
+              <i class="dot dot-ok"></i>采样正常
             </el-tag>
-            <span class="cc-broker num">test.mosquitto.org:8081 · fresh/iot/temperature/+</span>
+            <span class="cc-broker num">5 分钟周期采样 · 数据来源 IOT_MOCK</span>
           </div>
         </div>
       </template>
@@ -21,7 +21,7 @@
         <div class="cc-empty-title">暂无冷链商品探针</div>
         <ol class="cc-empty-steps">
           <li>在「商品管理」中将商品标记为<b>必须冷链</b>并选择温区</li>
-          <li>运行 <code>scripts/iot_simulator.py</code> 模拟探针上报（或接入真实网关）</li>
+          <li>后端每 5 分钟自动采样；需立刻看曲线时运行 <code>python scripts/iot_simulator.py</code> 触发一轮采样</li>
           <li>回到本页即可看到实时温度曲线与超温告警</li>
         </ol>
       </div>
@@ -78,7 +78,7 @@
         </div>
       </template>
       <div ref="chartRef" class="chart"></div>
-      <div class="cc-chart-foot">虚线为温区合规上下限，越线即超温（将被发货拦截）；数据来源含 MQTT 实时上报与后端周期采样。</div>
+      <div class="cc-chart-foot">虚线为温区合规上下限，越线即超温（将被发货拦截）；数据来源为后端周期采样。</div>
     </el-card>
   </div>
 </template>
@@ -86,16 +86,12 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { initBrandChart } from '@/utils/echartsTheme'
-import mqtt from 'mqtt'
 import { ElMessage } from 'element-plus'
 import { merchantProducts } from '@/api/merchant'
 import { coldChainTemperature, coldChainSimulateBreach } from '@/api/coldChain'
-import { STATUS, ALPHA } from '@/utils/brandPalette'
+import { STATUS, ALPHA, BRAND_ACCENT } from '@/utils/brandPalette'
 
-// 公共 MQTT Broker（免注册）：浏览器走 WSS(8081)，后端走 TCP(1883) 订阅同一主题
-const MQTT_URL = 'wss://test.mosquitto.org:8081'
-const TOPIC = 'fresh/iot/temperature/+'
-const MAX_POINTS = 40
+// 温度采样由后端定时任务写入（cold-chain.iot-interval-ms，默认 5 分钟）
 // 与后端 ColdChainServiceImpl.ZONE_BOUNDS 保持一致
 const ZONE_BOUNDS = { COLD: [0, 4], FROZEN: [-22, -15], NORMAL: [0, 25], AMBIENT: [0, 30] }
 const ZONE_LABELS = { COLD: '冷藏 0~4℃', FROZEN: '冷冻 ≤-18℃', NORMAL: '常温', AMBIENT: '常温' }
@@ -105,9 +101,7 @@ const loading = ref(true)
 const probes = ref([])
 const selectedId = ref(null)
 const chartRef = ref(null)
-const mqttState = ref('connecting') // connecting / connected / closed
 let chart = null
-let client = null
 
 const selectedName = computed(() => probes.value.find((p) => p.id === selectedId.value)?.name || '')
 
@@ -118,12 +112,6 @@ const selectedZoneLabel = computed(() => {
 
 // 「注入超温」防连点：进行中的商品 id 集合（避免重复注入垃圾 WARN 记录）
 const breaching = ref(new Set())
-
-const mqttTag = computed(() => {
-  if (mqttState.value === 'connected') return { type: 'success', text: '已连接 · 实时接收', dot: 'dot-ok' }
-  if (mqttState.value === 'connecting') return { type: 'warning', text: '连接中 / 重连中', dot: 'dot-wait' }
-  return { type: 'info', text: '未连接', dot: 'dot-off' }
-})
 
 function zoneOf(p) {
   if (p.tempZone) return String(p.tempZone).toUpperCase()
@@ -203,59 +191,6 @@ async function loadHistory(p) {
   }
 }
 
-function connectMqtt() {
-  mqttState.value = 'connecting'
-  client = mqtt.connect(MQTT_URL, {
-    clientId: 'fresh-cc-' + Math.random().toString(16).slice(2, 10),
-    clean: true,
-    keepalive: 60,
-    reconnectPeriod: 5000,
-    connectTimeout: 8000
-  })
-  client.on('connect', () => {
-    mqttState.value = 'connected'
-    client.subscribe(TOPIC, { qos: 0 }, (err) => {
-      if (err) ElMessage.warning('实时温度订阅中断，正在自动重连')
-    })
-  })
-  client.on('reconnect', () => {
-    mqttState.value = 'connecting'
-  })
-  client.on('close', () => {
-    mqttState.value = 'closed'
-  })
-  client.on('error', (e) => {
-    console.warn('[cold-chain] mqtt error:', e?.message || e)
-  })
-  client.on('message', onMqttMessage)
-}
-
-function onMqttMessage(topic, payload) {
-  try {
-    const text = typeof payload === 'string' ? payload : new TextDecoder().decode(payload)
-    const d = JSON.parse(text)
-    const p = probes.value.find((x) => x.id === d.productId)
-    if (!p || typeof d.temp !== 'number') return
-    const t = Math.round(d.temp * 10) / 10
-    p.temp = t
-    p.history.push({ t, time: new Date().toLocaleTimeString('zh-CN', { hour12: false }) })
-    if (p.history.length > MAX_POINTS) p.history.shift()
-    p.lastTime = p.history[p.history.length - 1].time
-    const bounds = ZONE_BOUNDS[p.zone]
-    p.warn = bounds ? t < bounds[0] || t > bounds[1] : false
-    if (p.warn && !p.warned) {
-      p.warned = true
-      ElMessage.warning(
-        `「${p.name}」超温 ${t}℃（${zoneLabel(p.zone)} 合规 ${bounds[0]}~${bounds[1]}℃），发货将被拦截`
-      )
-    }
-    if (!p.warn) p.warned = false
-    if (selectedId.value === p.id) renderChart()
-  } catch (e) {
-    // 忽略非 JSON / 非本店商品消息
-  }
-}
-
 async function injectBreach(p) {
   if (breaching.value.has(p.id)) return
   breaching.value.add(p.id)
@@ -297,6 +232,21 @@ function renderChart() {
             }
           : {})
       },
+      // 温区越界段用橙色标出（合规段保持品牌绿），按采样点温度着色
+      ...(bounds
+        ? {
+            visualMap: {
+              show: false,
+              dimension: 1,
+              seriesIndex: 0,
+              pieces: [
+                { lt: bounds[0], color: BRAND_ACCENT },
+                { gte: bounds[0], lte: bounds[1], color: STATUS.success },
+                { gt: bounds[1], color: BRAND_ACCENT }
+              ]
+            }
+          }
+        : {}),
       series: [
         {
           name: p ? p.name : '',
@@ -305,7 +255,7 @@ function renderChart() {
           smooth: true,
           symbol: 'circle',
           symbolSize: 5,
-          itemStyle: { color: p && p.warn ? STATUS.danger : STATUS.success },
+          itemStyle: { color: STATUS.success },
           lineStyle: { width: 2.5 },
           areaStyle: { color: p && p.warn ? ALPHA.dangerArea : ALPHA.successArea },
           markLine: bounds
@@ -335,18 +285,9 @@ function renderChart() {
 
 onMounted(async () => {
   await load()
-  connectMqtt()
 })
 
 onBeforeUnmount(() => {
-  if (client) {
-    try {
-      client.end(true)
-    } catch (e) {
-      // ignore
-    }
-    client = null
-  }
   if (chart) {
     chart.dispose()
     chart = null
@@ -394,39 +335,6 @@ onBeforeUnmount(() => {
 }
 .dot-ok {
   background: var(--brand-green);
-}
-.dot-wait {
-  background: var(--brand-accent-text);
-}
-.dot-off {
-  background: var(--text-4);
-}
-/* MQTT 已连接：脉冲外环（transform/opacity 动画，reduced-motion 降级） */
-.dot-pulse {
-  position: relative;
-}
-.dot-pulse::after {
-  content: '';
-  position: absolute;
-  inset: -3px;
-  border-radius: 50%;
-  border: 1.5px solid var(--brand-green);
-  animation: dot-pulse 1.6s cubic-bezier(0.25, 1, 0.5, 1) infinite;
-}
-@keyframes dot-pulse {
-  0% {
-    transform: scale(0.6);
-    opacity: 0.8;
-  }
-  100% {
-    transform: scale(1.9);
-    opacity: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .dot-pulse::after {
-    animation: none;
-  }
 }
 /* 空状态：演示引导（渐进式披露） */
 .cc-empty {

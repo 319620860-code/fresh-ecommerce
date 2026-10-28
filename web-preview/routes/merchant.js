@@ -4,6 +4,8 @@ const db = require('../lib/store');
 const U = require('../lib/util');
 const D = require('../lib/domain');
 const { biz } = require('../lib/core');
+const R = require('../lib/refund');
+const RC = require('../lib/rider-capacity');
 const { probe } = require('../lib/imgsize');
 const fs = require('fs');
 const path = require('path');
@@ -52,15 +54,20 @@ function avgDailyOf(p, days = 14) {
   return D.avgDaily(p.id, days);
 }
 
-/** 加权移动平均预测（近 7 天权重递减） */
-function wmaForecast(series, horizon) {
+/** 加权移动平均基线（近 7 天权重递减，不含逐日外生因子） */
+function wmaBase(series) {
   const W = [0.30, 0.22, 0.16, 0.12, 0.09, 0.06, 0.05];
   const tail = series.slice(-7);
   let base = 0;
   let wSum = 0;
   tail.forEach((v, i) => { base += v * W[i]; wSum += W[i]; });
   if (wSum === 0) return 0;
-  base = base / wSum * (7 / Math.max(1, tail.length));
+  return U.round2(base / wSum * (7 / Math.max(1, tail.length)));
+}
+
+/** 加权移动平均预测（近 7 天权重递减 × 外生因子） */
+function wmaForecast(series, horizon) {
+  const base = wmaBase(series);
   const out = [];
   for (let i = 0; i < horizon; i++) {
     // 天气因子：按日期确定性生成 0.92~1.08
@@ -69,7 +76,62 @@ function wmaForecast(series, horizon) {
     const factor = U.round2(0.92 + ((seed * 37) % 16) / 100);
     out.push({ value: U.round2(base * factor), factor });
   }
-  return { base: U.round2(base), points: out };
+  return { base, points: out };
+}
+
+/**
+ * 滚动原点回测（与后端 com.fresh.algorithm.ForecastBacktest 同口径）：
+ * 回测窗口内每个目标日，用该日之前的历史重复训练，把命中该日的 1..horizon 步预测
+ * 的绝对百分比误差取平均；实际销量为 0 的目标日 MAPE 无定义，输出 null（图表断点）。
+ */
+function forecastBacktest(series, dates, horizon, firstTarget) {
+  const MIN_TRAIN = 2;
+  const n = series.length;
+  if (n < MIN_TRAIN + 1) return null;
+  const start = Math.min(Math.max(firstTarget, MIN_TRAIN), n - 1);
+  const days = n - start;
+  if (days < 1) return null;
+
+  const outDates = [];
+  const mape = [];
+  let apeSumAll = 0;
+  let samples = 0;
+  let maxOrigins = 0;
+  for (let t = start; t < n; t++) {
+    const from = Math.max(MIN_TRAIN - 1, t - horizon);
+    const origins = t - from;
+    maxOrigins = Math.max(maxOrigins, origins);
+    outDates.push(dates[t]);
+    if (!(series[t] > 0)) {
+      mape.push(null);
+      continue;
+    }
+    let apeSum = 0;
+    for (let o = from; o <= t - 1; o++) {
+      const pred = wmaBase(series.slice(0, o + 1));
+      const ape = Math.abs(series[t] - pred) / series[t] * 100;
+      apeSum += ape;
+      apeSumAll += ape;
+      samples++;
+    }
+    mape.push(U.round2(apeSum / origins));
+  }
+  if (samples === 0) return null;
+
+  // 7 日滚动平均：窗口内全为 null 时保持 null，不把「无定义」画成 0 误差
+  const ma = mape.map((_, i) => {
+    let sum = 0;
+    let count = 0;
+    for (let j = Math.max(0, i - 6); j <= i; j++) {
+      if (mape[j] != null) { sum += mape[j]; count++; }
+    }
+    return count > 0 ? U.round2(sum / count) : null;
+  });
+  return {
+    dates: outDates, mape, mapeMovingAverage: ma,
+    avgMape: U.round2(apeSumAll / samples),
+    days, origins: maxOrigins, samples
+  };
 }
 
 /** 动态定价规则（与后端 PricingRules 对齐） */
@@ -119,6 +181,15 @@ function validateImageField(img, fieldName) {
   }
 }
 
+// 质检报告地址白名单：图片 + PDF（与 /api/upload/report 可上传格式对齐）
+const REPORT_RE = /^\/products\/[A-Za-z0-9._-]+\.(svg|jpg|jpeg|png|webp|gif|pdf)$/i;
+function validateReportField(url, fieldName) {
+  if (url === undefined || url === null || url === '') return;
+  if (typeof url !== 'string' || !REPORT_RE.test(url)) {
+    throw biz(`${fieldName} 地址非法（仅支持 /products/ 下的图片或 PDF）`);
+  }
+}
+
 module.exports = function register(app) {
   /* ================= 商品管理 ================= */
   app.get('/api/merchant/products', (ctx) => {
@@ -151,7 +222,9 @@ module.exports = function register(app) {
       id, merchantId: m.id, categoryId: Number(b.categoryId), name: b.name,
       subtitle: b.subtitle || null,
       mainImage: (() => { validateImageField(b.mainImage, '商品主图'); return b.mainImage || '/products/placeholder.svg'; })(),
-      images: b.images || b.mainImage || null, price: Number(b.price),
+      images: (() => { validateImageField(b.images, '商品图集'); return b.images || b.mainImage || null; })(),
+      qualityReportUrl: (() => { validateReportField(b.qualityReportUrl, '质检报告'); return b.qualityReportUrl || null; })(),
+      qualityReportName: b.qualityReportName || null, price: Number(b.price),
       originalPrice: b.originalPrice != null ? Number(b.originalPrice) : null,
       stock: 0, alertThreshold: U.toInt(b.alertThreshold, 10),
       unit: b.unit || null, originPlace: b.originPlace || null,
@@ -186,9 +259,10 @@ module.exports = function register(app) {
     // 图片字段须先过白名单校验，防止路径穿越
     validateImageField(b.mainImage, '商品主图');
     validateImageField(b.images, '商品图集');
+    validateReportField(b.qualityReportUrl, '质检报告');
     const fields = ['name', 'subtitle', 'mainImage', 'images', 'categoryId', 'price', 'originalPrice',
       'alertThreshold', 'unit', 'originPlace', 'shelfLifeDays', 'productionDate', 'expiryDate',
-      'freshnessLevel', 'tempZone', 'description'];
+      'freshnessLevel', 'tempZone', 'description', 'qualityReportUrl', 'qualityReportName'];
     for (const f of fields) {
       if (b[f] !== undefined && b[f] !== null) {
         p[f] = ['price', 'originalPrice'].includes(f) ? Number(b[f])
@@ -220,6 +294,38 @@ module.exports = function register(app) {
     p.updatedAt = Date.now();
     db.save();
     ctx.ok(null);
+  });
+
+  /* ---------- P0-1 零库存现采现发：履约模式 ---------- */
+  app.put('/api/merchant/products/:id/fulfillment-mode', (ctx) => {
+    const m = ctx.requireMerchant();
+    const p = D.P(ctx.params.id);
+    if (!p || p.merchantId !== m.id) throw biz('无权操作该商品');
+    const mode = ctx.q('mode');
+    // 显式校验：非法值拒绝而非静默兜底（准入一致性口径）
+    if (mode !== 'HOLD' && mode !== 'DROPSHIP') throw biz('无效的履约模式，仅支持 HOLD（平台持库）或 DROPSHIP（产地直发）');
+    p.fulfillmentMode = mode;
+    p.updatedAt = Date.now();
+    db.save();
+    ctx.ok(null);
+  });
+
+  app.get('/api/merchant/fulfillment/dropship-orders', (ctx) => {
+    const m = ctx.requireMerchant();
+    const orders = db.state.orders
+      .filter((o) => o.merchantId === m.id && o.fulfillmentMode === 'DROPSHIP')
+      .sort((a, b) => b.id - a.id)
+      .slice(0, 50)
+      .map((o) => ({
+        id: o.id, orderNo: o.orderNo, status: o.status,
+        payAmount: o.payAmount, totalAmount: o.totalAmount,
+        receiverName: o.receiverName, receiverPhone: o.receiverPhone,
+        payTime: o.payTime, shipTime: o.shipTime, createdAt: o.createdAt,
+        dispatches: db.state.purchases
+          .filter((po) => po.merchantId === m.id && (po.remark || '').includes(o.orderNo))
+          .map((po) => ({ purchaseNo: po.purchaseNo, productId: po.productId, quantity: po.quantity, supplier: po.supplier, status: po.status }))
+      }));
+    ctx.ok(orders);
   });
 
   app.delete('/api/merchant/products/:id', (ctx) => {
@@ -306,8 +412,8 @@ module.exports = function register(app) {
       db.state.notifications.push({
         id: db.nextId('notifications'), userId: order.userId, type: 'AFTER_SALE',
         title: '售后工单处理结果：商家已拒绝',
-        content: `工单 ${t.ticketNo} 商家已拒绝${remark ? `，原因：${remark}` : ''}。如需继续协商可联系平台客服。`,
-        readFlag: 0, link: `/order/${order.orderNo}`, bizNo: `AFTER_SALE_MERCHANT:${t.ticketNo}`, createdAt: now
+        content: `工单 ${t.ticketNo} 商家已拒绝${remark ? `，原因：${remark}` : ''}。如需继续协商可联系平台客服，或直接申请平台介入。`,
+        readFlag: 0, link: `/order/${order.orderNo}?escalate=1`, bizNo: `AFTER_SALE_MERCHANT:${t.ticketNo}`, createdAt: now
       });
     } else {
       throw biz('无效的处理动作');
@@ -324,10 +430,11 @@ module.exports = function register(app) {
     const reason = ctx.body.reason || '商家取消订单';
     const now = U.fmt(Date.now());
     if (o.status === 'CREATED') {
-      restoreAssets(o);
+      R.restoreAssets(o);
       o.status = 'CANCELLED';
       o.cancelReason = reason;
       o.updatedAt = now;
+      RC.release(o.riderId);
       for (const pay of db.state.payments) if (pay.orderId === o.id && pay.status === 'PENDING') pay.status = 'FAILED';
       D.pushNotification(o.userId, 'ORDER', '订单已取消', `很抱歉，您的订单 ${o.orderNo} 已被商家取消：${reason}`, `/orders?orderNo=${o.orderNo}`, `CANCEL:${o.orderNo}`);
       db.save();
@@ -343,7 +450,7 @@ module.exports = function register(app) {
         pay.refundAmount = o.payAmount;
         pay.refundTime = now;
       }
-      restoreAssets(o);
+      R.restoreAssets(o);
       o.status = 'CANCELLED';
       o.cancelReason = reason;
       o.refundStatus = 'REFUNDED';
@@ -351,6 +458,7 @@ module.exports = function register(app) {
       o.refundAmount = o.payAmount;
       o.refundTime = now;
       o.updatedAt = now;
+      RC.release(o.riderId);
       db.state.refunds.push({
         id: db.nextId('refunds'), refundNo, orderId: o.id, orderNo: o.orderNo, userId: o.userId,
         merchantId: m.id, kind: 'FULL', amount: o.payAmount, reason, status: 'REFUNDED',
@@ -379,73 +487,14 @@ module.exports = function register(app) {
     if (!approve) {
       o.refundStatus = 'REJECTED';
       if (refund) { refund.status = 'REJECTED'; refund.auditRemark = remark; refund.auditTime = now; }
-      D.pushNotification(o.userId, 'ORDER', '退款申请已驳回', `订单 ${o.orderNo} 的退款申请未通过审核：${remark}，可重新申请`, `/orders?orderNo=${o.orderNo}`, `REFUND_REJECT:${o.orderNo}`);
+      D.replaceNotification(o.userId, 'ORDER', '退款申请已驳回', `订单 ${o.orderNo} 的退款申请未通过审核：${remark}，可重新申请或申请平台介入`, `/order/${o.orderNo}?escalate=1`, `REFUND_REJECT:${o.orderNo}`);
       db.save();
       ctx.ok(null);
       return;
     }
-    // 同意退款（CAS）
+    // 同意退款（CAS）：交由共享退款内核执行全额/部分两条分支
     o.refundStatus = 'APPROVED';
-    if (refund) { refund.status = 'APPROVED'; refund.auditRemark = remark; refund.auditTime = now; }
-    const pay = db.state.payments.find((p) => p.orderId === o.id && ['SUCCESS', 'PARTIALLY_REFUNDED'].includes(p.status));
-    if (refund && refund.kind === 'FULL') {
-      if (pay) {
-        pay.status = 'REFUNDED';
-        pay.refundNo = refund.refundNo;
-        pay.refundAmount = refund.amount;
-        pay.refundTime = now;
-      }
-      restoreAssets(o);
-      o.status = 'CANCELLED';
-      o.refundStatus = 'REFUNDED';
-      o.refundTime = now;
-      if (refund) { refund.status = 'REFUNDED'; refund.refundTime = now; }
-      redFlushInvoice(o);
-      D.pushNotification(o.userId, 'ORDER', '退款成功', `订单 ${o.orderNo} 全额退款 ¥${refund.amount.toFixed(2)} 已原路退回`, `/orders?orderNo=${o.orderNo}`, `REFUND:${refund.refundNo}`);
-    } else if (refund) {
-      // 部分退款：订单状态不变，累计部分退款额
-      if (pay) {
-        pay.status = 'PARTIALLY_REFUNDED';
-        pay.refundNo = refund.refundNo;
-        pay.refundAmount = U.round2((pay.refundAmount || 0) + refund.amount);
-        pay.refundTime = now;
-      }
-      o.partialRefundAmount = U.round2((o.partialRefundAmount || 0) + refund.amount);
-      o.refundStatus = 'PARTIAL_REFUNDED';
-      o.refundTime = now;
-      // 库存按行回补
-      for (const ri of db.state.refundItems.filter((x) => x.refundId === refund.id)) {
-        const p = D.P(ri.productId);
-        if (p) D.pushStockLog(p, ri.quantity, 'REFUND_PARTIAL', o.orderNo, '部分退款回补库存', o.userId);
-      }
-      // 积分按比例回退
-      if (o.pointsUsed > 0 && o.payAmount > 0) {
-        const back = Math.round(o.pointsUsed * (refund.amount / o.payAmount));
-        if (back > 0) {
-          const u = db.state.users.find((x) => x.id === o.userId);
-          if (u) {
-            u.points += back;
-            db.state.pointsLogs.push({
-              id: db.nextId('pointsLogs'), userId: u.id, type: 'REFUND', points: back,
-              bizNo: o.orderNo, remark: '部分退款积分回退', expireAt: null, createdAt: now
-            });
-          }
-        }
-      }
-      // 已结算订单：按比例冲回
-      const settled = db.state.settlements.find((s) => s.orderNo === o.orderNo && s.type === 'SETTLE' && !s.refundNo);
-      if (settled) {
-        const back = U.round2(refund.amount * (1 - (m.commissionRate || 0.05)));
-        m.fund.balance = U.round2(Math.max(0, (m.fund.balance || 0) - back));
-        db.state.settlements.push({
-          id: db.nextId('settlements'), merchantId: m.id, orderNo: o.orderNo, type: 'REFUND_BACK',
-          refundNo: refund.refundNo, amount: -back, commission: 0, balanceAfter: m.fund.balance,
-          remark: `订单部分退款冲回（退款 ¥${refund.amount.toFixed(2)}）`, createdAt: now
-        });
-      }
-      if (refund) { refund.status = 'REFUNDED'; refund.refundTime = now; }
-      D.pushNotification(o.userId, 'ORDER', '部分退款成功', `订单 ${o.orderNo} 部分退款 ¥${refund.amount.toFixed(2)} 已原路退回`, `/orders?orderNo=${o.orderNo}`, `REFUND:${refund.refundNo}`);
-    }
+    if (refund) R.executeApprovedRefund(o, refund, remark);
     db.save();
     ctx.ok(null);
   });
@@ -492,6 +541,12 @@ module.exports = function register(app) {
       halfHourEnabled: m.halfHourEnabled === 1,
       businessStart: clock(m.businessStart), businessEnd: clock(m.businessEnd)
     });
+  });
+
+  /** 本店骑手运力（字段与后端 /api/merchant/riders/capacity 对齐） */
+  app.get('/api/merchant/riders/capacity', (ctx) => {
+    ctx.requireMerchant();
+    ctx.ok(RC.overview());
   });
 
   app.put('/api/merchant/delivery-settings', (ctx) => {
@@ -666,7 +721,12 @@ module.exports = function register(app) {
     list = [...list].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)).slice(0, 200);
     ctx.ok(list.map((a) => {
       const o = db.state.orders.find((x) => x.id === a.orderId) || {};
-      return { ...a, receiverName: o.receiverName || null, receiverPhone: o.receiverPhone || null };
+      // 同 admin 侧：历史状态里的毫秒数统一成日期串，避免前端拿到裸时间戳
+      return {
+        ...a,
+        createdAt: typeof a.createdAt === 'number' ? U.fmt(a.createdAt) : a.createdAt,
+        receiverName: o.receiverName || null, receiverPhone: o.receiverPhone || null
+      };
     }));
   });
 
@@ -1032,11 +1092,15 @@ module.exports = function register(app) {
       });
     }
     replenishment.sort((a, b) => URGENCY_ORDER[a.urgency] - URGENCY_ORDER[b.urgency] || a.daysToStockout - b.daysToStockout);
+    // 逐日准确率回测（与后端同口径：窗口取最近最多 30 天，且不早于 14 天历史）
+    const bt = forecastBacktest(series, hist.map((h) => h.date), horizon, Math.max(14, series.length - 30));
+    if (bt) Object.assign(bt, { model: '加权移动平均', holdoutMape: mape });
     ctx.ok({
       horizonDays: horizon,
       historyDates: hist.map((h) => h.date), historyValues: series,
       forecastDates, forecastValues, lowerBounds, upperBounds, adjustFactors, adjustNotes,
       weatherEnabled: true,
+      backtest: bt,
       metrics: {
         model: '加权移动平均', mae, mape, rmse,
         avgDaily: U.round2(series.reduce((s, v) => s + v, 0) / series.length), historyDays,
@@ -1412,7 +1476,10 @@ module.exports = function register(app) {
     batchNo: x.batchNo ?? null, producedAt: x.producedAt ?? null, expiresAt: x.expiresAt ?? null,
     status: x.status,
     statusText: x.status === 'STOCKED' ? '已入库' : x.status === 'CANCELLED' ? '已作废' : '待入库',
-    remark: x.remark ?? null, createdAt: x.createdAt, stockedAt: x.stockedAt ?? null
+    remark: x.remark ?? null,
+    // 种子与历史状态里这两个字段是毫秒数，统一成日期串，与真实后端的 LocalDateTime 口径对齐
+    createdAt: typeof x.createdAt === 'number' ? U.fmt(x.createdAt) : x.createdAt,
+    stockedAt: x.stockedAt == null ? null : typeof x.stockedAt === 'number' ? U.fmt(x.stockedAt) : x.stockedAt
   });
 
   /* 采购统计：金额汇总 / 各状态单数 / 供应商供货排行 / 近 30 天趋势 */
@@ -1462,9 +1529,9 @@ module.exports = function register(app) {
         productName: p ? p.name : '', productImage: p ? p.mainImage : '',
         batchNo: x.batchNo || x.purchaseNo,
         supplier: x.supplier ?? null,
-        quantity: x.quantity, remaining: x.quantity - U.toInt(x.returnedQty, 0),
+        quantity: x.quantity, remaining: x.quantity - U.toInt(x.returnedQty, 0) - U.toInt(x.writtenOffQty, 0),
         producedAt: x.producedAt ?? null, expiresAt: x.expiresAt ?? null,
-        daysLeft, stockedAt: x.stockedAt
+        daysLeft, stockedAt: x.stockedAt == null ? null : typeof x.stockedAt === 'number' ? U.fmt(x.stockedAt) : x.stockedAt
       };
     }).sort((a, b) => (a.daysLeft == null ? 99999 : a.daysLeft) - (b.daysLeft == null ? 99999 : b.daysLeft));
     ctx.ok(batches);
@@ -1484,8 +1551,13 @@ module.exports = function register(app) {
     let supplierName = b.supplier || null;
     let supplierId = b.supplierId ? Number(b.supplierId) : null;
     if (supplierId) {
+      if (!Number.isFinite(supplierId) || supplierId <= 0) throw biz('供应商参数非法');
       const s = db.state.suppliers.find((x) => x.id === supplierId && x.merchantId === m.id);
-      if (!s) throw biz('供应商不存在');
+      if (!s) throw biz('供应商不存在或不属于本店');
+      // 与改单/入库同一口径：建单即拦过期资质，避免生成必然卡在入库的采购单
+      if (D.hasExpiredQualification(s, U.fmtDate(new Date()))) {
+        throw biz(`供应商「${s.name}」资质已过期，无法用于采购单；请先更新证照有效期`);
+      }
       supplierName = s.name;
     }
     return { supplierId, supplierName };
@@ -1544,6 +1616,37 @@ module.exports = function register(app) {
     });
     db.save();
     ctx.ok(created);
+  });
+
+  /* 待入库采购单：改供应商 / 采购单价（仅 PENDING；供应商须属本店且资质未过期） */
+  app.put('/api/merchant/purchases/:id', (ctx) => {
+    const m = ctx.requireMerchant();
+    const x = db.state.purchases.find((y) => y.id === Number(ctx.params.id) && y.merchantId === m.id);
+    if (!x) throw biz('采购单不存在');
+    if (x.status !== 'PENDING') throw biz('仅待入库的采购单可修改供应商/单价');
+    const b = ctx.body || {};
+    if (b.supplierId !== undefined) {
+      if (b.supplierId == null || b.supplierId === '') {
+        x.supplierId = null;
+        x.supplier = null;
+      } else {
+        const sid = Number(b.supplierId);
+        if (!Number.isFinite(sid) || sid <= 0) throw biz('供应商参数非法');
+        const sp = db.state.suppliers.find((s) => s.id === sid && s.merchantId === m.id);
+        if (!sp) throw biz('供应商不存在或不属于本店');
+        if (D.hasExpiredQualification(sp, U.fmtDate(new Date()))) {
+          throw biz(`供应商「${sp.name}」资质已过期，无法用于采购单；请先更新证照有效期`);
+        }
+        x.supplierId = sp.id;
+        x.supplier = sp.name;
+      }
+    }
+    if (b.unitPrice !== undefined) {
+      x.unitPrice = b.unitPrice == null || b.unitPrice === '' ? null : validPrice(b.unitPrice, '');
+    }
+    x.updatedAt = U.fmt(Date.now());
+    db.save();
+    ctx.ok(purchaseVO(x, D.P(x.productId)));
   });
 
   /* 作废：仅待入库可转 CANCELLED */
@@ -1704,39 +1807,4 @@ module.exports = function register(app) {
     db.save();
     ctx.ok({ id: item.id, actualWeight: item.actualWeight });
   });
-
-  /* ================= 内部辅助（供订单取消/退款共用） ================= */
-  function restoreAssets(order) {
-    for (const it of db.state.orderItems.filter((i) => i.orderId === order.id)) {
-      const p = D.P(it.productId);
-      if (p) D.pushStockLog(p, it.quantity, 'ORDER_CANCEL', order.orderNo, '取消订单回补库存', order.userId);
-    }
-    if (order.couponIds) {
-      for (const cid of String(order.couponIds).split(',').filter(Boolean)) {
-        const uc = db.state.userCoupons.find((c) => c.id === Number(cid));
-        if (uc && uc.status === 'USED') { uc.status = 'UNUSED'; uc.usedAt = null; uc.orderNo = null; }
-      }
-    }
-    if (order.pointsUsed > 0) {
-      const u = db.state.users.find((x) => x.id === order.userId);
-      if (u) {
-        u.points += order.pointsUsed;
-        db.state.pointsLogs.push({
-          id: db.nextId('pointsLogs'), userId: u.id, type: 'REFUND', points: order.pointsUsed,
-          bizNo: order.orderNo, remark: '订单取消积分回退', expireAt: null, createdAt: U.fmt(Date.now())
-        });
-      }
-    }
-    db.state.seckillOrders = db.state.seckillOrders.filter((s) => s.orderId !== order.id);
-    db.state.presaleOrders = db.state.presaleOrders.filter((s) => s.orderId !== order.id);
-  }
-
-  function redFlushInvoice(order) {
-    for (const inv of db.state.invoices) {
-      if (inv.orderId === order.id && inv.status === 'ISSUED') {
-        inv.status = 'CANCELLED';
-        inv.cancelTime = U.fmt(Date.now());
-      }
-    }
-  }
 };

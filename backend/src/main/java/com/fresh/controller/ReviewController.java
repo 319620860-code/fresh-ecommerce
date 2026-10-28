@@ -40,16 +40,16 @@ public class ReviewController {
     /** 商品评价分页 + 汇总 */
     @GetMapping("/product/{productId}")
     public Result<ProductReviewPageVO> pageByProduct(
-            @PathVariable Long productId,
-            @RequestParam(defaultValue = "1") long page,
-            @RequestParam(defaultValue = "10") long size) {
+            @PathVariable("productId") Long productId,
+            @RequestParam(name = "page", defaultValue = "1") long page,
+            @RequestParam(name = "size", defaultValue = "10") long size) {
         return Result.success(reviewService.pageByProduct(productId, page, size));
     }
 
-    /** 查询订单明细是否已评价（未评价返回 data=null） */
+    /** 查询订单明细是否已评价（未评价返回 data=null；仅限该明细所属买家） */
     @GetMapping("/order-item/{orderItemId}")
-    public Result<ReviewVO> getByOrderItem(@PathVariable Long orderItemId) {
-        return Result.success(reviewService.getByOrderItem(orderItemId));
+    public Result<ReviewVO> getByOrderItem(@PathVariable("orderItemId") Long orderItemId) {
+        return Result.success(reviewService.getByOrderItem(UserContext.getUserId(), orderItemId));
     }
 
     @Data

@@ -5,9 +5,9 @@
 
 按《系统化测试与回归方案》第三节的分层体系编排既有测试资产，一条命令复跑：
 
-    python tests/run_all.py --tier L0          # 冒烟：46 断言 + 13 UI 流程（约 10 分钟）
-    python tests/run_all.py --tier L1          # 核心：252 断言 + 13 UI 流程（约 30 分钟）
-    python tests/run_all.py --tier L2          # 全量：396 断言 + UI 遍历 + 截图 + 多实例（约 90 分钟）
+    python tests/run_all.py --tier L0          # 冒烟：52 断言 + 16 UI 流程（约 10 分钟）
+    python tests/run_all.py --tier L1          # 核心：274 断言 + 16 UI 流程（约 30 分钟）
+    python tests/run_all.py --tier L2          # 全量：520 断言 + 16 UI 流程 + 全站遍历 + 截图 + 多实例（约 25 分钟）
 
 能力：
   1. 分层编排：套件组合见 SUITES，全部复用 tests/ 与 packaging/ 下既有脚本，不新写断言；
@@ -16,7 +16,7 @@
      后端实例，结束后自动回收，避免手工起停与场景间配置串味；
   3. 双判据：既看进程退出码，也解析各脚本末尾的「PASS n / FAIL m」汇总行——
      refund_e2e / p1_lifecycle_e2e / p2_gap_e2e 等脚本历史上有「失败也退 0」的情况，
-     单看退出码会漏报；
+     已于 2026-10-28 统一在 __main__ 收口按 FAIL 非 0 退出，双判据保留以防回退；
   4. 结果留痕：每个套件一份日志 + 一份 summary.json，落盘
      docs/test-report/runs/<时间戳>-<层级>/，可用 --save-baseline 存入基线目录；
   5. 失败通知：--notify 时把汇总交给 tests/notify.py 投递到告警中心（站内信 + 邮件）。
@@ -63,8 +63,10 @@ SUITES = {
     # ---- L2 全量 ----
     "p2_gap_e2e": dict(path="tests/p2_gap_e2e.py", kind="python", parse="py_summary", timeout=1200),
     "p3_capability_e2e": dict(path="tests/p3_capability_e2e.py", kind="python", parse="py_summary", timeout=1200),
+    "rider_capacity_e2e": dict(path="tests/rider_capacity_e2e.py", kind="python", parse="py_summary", timeout=600),
     "p24_boolean_coercion_e2e": dict(path="tests/p24_boolean_coercion_e2e.py", kind="python", parse="py_summary", timeout=600),
-    "ui_sweep": dict(path="tests/ui_sweep.cjs", kind="node", parse="ui_sweep", timeout=900),
+    # 全站逐按钮遍历 29 页，每页都要等 networkidle + 逐个点击 450ms，实测约 16 分钟
+    "ui_sweep": dict(path="tests/ui_sweep.cjs", kind="node", parse="ui_sweep", timeout=1800),
     "shots_full_sweep": dict(path="tests/shots_full_sweep.cjs", kind="node", parse="shots", timeout=900),
     "demo_multi_instance": dict(path="packaging/demo_multi_instance.py", kind="python", parse="exit_only", timeout=900),
 }
@@ -75,7 +77,8 @@ TIERS = {
            "refund_e2e", "p1_lifecycle_e2e", "scenario_throttle", "probe_cancel_rollback"],
     "L2": ["api_e2e", "ui_flows", "scenario_business", "auth_register_captcha",
            "refund_e2e", "p1_lifecycle_e2e", "scenario_throttle", "probe_cancel_rollback",
-           "p2_gap_e2e", "p3_capability_e2e", "p24_boolean_coercion_e2e",
+           "p2_gap_e2e", "p3_capability_e2e", "rider_capacity_e2e",
+           "p24_boolean_coercion_e2e",
            "ui_sweep", "shots_full_sweep", "demo_multi_instance"],
 }
 
@@ -87,6 +90,15 @@ RE_UI_FLOWS = re.compile(r"流程：PASS=(\d+)\s+FAIL=(\d+)\s+控制台错误=(\
 RE_UI_SWEEP = re.compile(r"汇总：页面\s*(\d+)，异常页\s*(\d+)")
 RE_SHOTS = re.compile(r"截图完成：(\d+)\s*张")
 RE_SHOTS_ERR = re.compile(r"页面级错误合计：(\d+)")
+
+# Windows 控制台默认 GBK，进度符号 ▶ 与部分中文会直接抛 UnicodeEncodeError 终止整轮回归；
+# 统一切到 UTF-8 + replace，保证「日志难看」而不是「测试跑不起来」。
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        if (_stream.encoding or "").lower() not in ("utf-8", "utf8"):
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
 
 
 def log(msg=""):
@@ -177,8 +189,11 @@ class ManagedBackend:
         env.setdefault("JWT_SECRET", "d17cd554227d71a58c8a85c471e9ac209b8caa4c6397919846a0acb85517d6e6")
         os.makedirs(os.path.dirname(self.log_path), exist_ok=True)
         logf = open(self.log_path, "w", encoding="utf-8", errors="replace")
+        ds = os.environ.get("SPRING_DATASOURCE_URL", "")
         log("  · 拉起后端 %s（端口 %d，ORDER_THROTTLE_SECONDS=%d）"
             % (os.path.basename(jar), self.port, self.throttle))
+        log("  · 该后端数据源：%s" % (ds.split("?")[0] if ds else
+            "jar 默认（application.yml，即演示主库 fresh_ecommerce，跑完会在主库留测试单）"))
         self.proc = subprocess.Popen(
             ["java", "-jar", jar], cwd=PROJECT_ROOT, env=env,
             stdout=logf, stderr=subprocess.STDOUT,
@@ -259,7 +274,16 @@ def run_suite(name, meta, run_dir, base, env_extra):
                     duration_sec=0.0, log=None)
     cmd = [sys.executable, script] if meta["kind"] == "python" else ["node", script]
     env = dict(os.environ)
+    # 本机 Python 环境会带上 __COMPAT_LAYER=RunAsAdmin，Edge 在该兼容层下静默拒绝启动
+    # （launch 直接报 "Target page, context or browser has been closed"），必须摘掉再交给 node
+    env.pop("__COMPAT_LAYER", None)
+    # Windows 控制台默认 GBK：子进程打印 ¥/箭头等字符会抛 UnicodeEncodeError 中途崩溃
+    env["PYTHONIOENCODING"] = "utf-8"
+    env["PYTHONUTF8"] = "1"
     env["BASE"] = base
+    # 套件读目标地址历史上分三口径（--base / BASE / BASE_URL），编排器只发 BASE 时
+    # 认 BASE_URL 的套件会静默打回默认后端，测的就不是 --base 指定的那个实例。两个名字都发。
+    env["BASE_URL"] = base
     if env_extra:
         env.update(env_extra)
 
@@ -362,6 +386,18 @@ def main():
             return 2
     if args.seed and not run_seed():
         log(c("[警告] 种子数据重置失败，继续执行（数据可能不符合预期）", "33"))
+
+    # 库断言库名由 MYSQL 环境变量决定：漏设时默认主库，指向隔离实例会整层假红
+    if not os.environ.get("MYSQL") and any(SUITES[n]["kind"] == "python" for n in names):
+        log(c("  [提示] 未设置 MYSQL，Python 套件的库断言默认连 mysql -uroot -p123456 fresh_ecommerce；"
+              "若 --base 指向隔离实例，请先设置 MYSQL=\"mysql -uroot -p123456 <隔离库>\"", "33"))
+    # demo_multi_instance 自己另起 8091/8092 两个 JVM，不设数据源就用 jar 默认（演示主库），会在主库留下测试单
+    if ("demo_multi_instance" in names or args.start_backend) and not os.environ.get("SPRING_DATASOURCE_URL"):
+        log(c("  [提示] 本套件会另起 JVM（demo_multi_instance 的 A/B 实例、--start-backend 自管后端），"
+              "未设数据源时用 jar 默认数据源（演示主库 fresh_ecommerce），"
+              "跑完后主库会多出测试单；隔离复跑请设 "
+              "SPRING_DATASOURCE_URL=\"jdbc:mysql://localhost:3306/<隔离库>?useUnicode=true&characterEncoding=utf8"
+              "&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true\"", "33"))
 
     log("  · 健康检查 %s" % args.base)
     if not wait_healthy(args.base):

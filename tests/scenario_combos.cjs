@@ -184,9 +184,9 @@ async function register() {
   // ===== S4 用券下单后取消，券回退 =====
   console.log('\n[S4] 用券下单后取消，券状态回退');
   if (couponId) {
-    // 后端有 10 秒下单频控：遇"过于频繁"等待后重试一次
+    // 后端有 10 秒下单频控：两种文案（「过于频繁」/「刚刚已提交成功…待支付」）都要等待后重试一次
     let oc2 = await api('POST', '/orders', { token: acc.token, body: { addressId: addr.data, productId: inStock[0].id, quantity: 1, couponIds: [couponId] } });
-    if (oc2.json?.code !== 200 && /频繁|秒/.test(oc2.json?.message || '')) {
+    if (oc2.json?.code !== 200 && /频繁|秒|刚刚已提交成功/.test(oc2.json?.message || '')) {
       info('触发下单频控', '等待 11s 后重试');
       await new Promise((r) => setTimeout(r, 11000));
       oc2 = await api('POST', '/orders', { token: acc.token, body: { addressId: addr.data, productId: inStock[0].id, quantity: 1, couponIds: [couponId] } });

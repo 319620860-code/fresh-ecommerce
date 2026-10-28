@@ -37,7 +37,7 @@
         >
           <div class="order-head">
             <span class="order-no">订单号：{{ order.orderNo }}</span>
-            <span class="order-time">{{ order.createdAt }}</span>
+            <span class="order-time">{{ formatTime(order.createdAt) }}</span>
             <el-tag :type="statusTagType(order.status)" size="small" round>{{ order.statusText }}</el-tag>
             <el-tag v-if="order.orderType === 'SECKILL'" type="danger" size="small" effect="plain" round
               >秒杀</el-tag
@@ -159,6 +159,7 @@ import { useUserStore } from '@/stores/user'
 import { orderList, orderCancel, orderReceive, orderRefundApply } from '@/api/order'
 import PaymentDialog from '@/components/PaymentDialog.vue'
 import LazyImg from '@/components/LazyImg.vue'
+import { formatTime } from '@/utils/formatTime'
 
 const router = useRouter()
 const route = useRoute()

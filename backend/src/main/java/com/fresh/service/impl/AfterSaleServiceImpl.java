@@ -32,7 +32,9 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * 售后工单服务实现（D1）。
@@ -64,7 +66,9 @@ public class AfterSaleServiceImpl implements AfterSaleService {
     }};
     private static final java.util.Map<String, String> STATUS_TEXT = new java.util.LinkedHashMap<>() {{
         put("PENDING", "待处理");
+        put("REFUNDING", "退款处理中");
         put("REFUNDED", "已退款");
+        put("REJECTED", "商家已拒绝");
         put("CLOSED", "已关闭");
     }};
     /**
@@ -453,6 +457,115 @@ public class AfterSaleServiceImpl implements AfterSaleService {
             vos.add(toVO(t));
         }
         return vos;
+    }
+
+    @Override
+    @Transactional
+    public AfterSaleTicketVO handleByMerchant(Long merchantId, String ticketNo, String action, String remark) {
+        boolean approve;
+        if ("APPROVE".equals(action)) {
+            approve = true;
+        } else if ("REJECT".equals(action)) {
+            approve = false;
+        } else {
+            throw new BizException("无效的处理动作");
+        }
+        AfterSaleTicket ticket = ticketMapper.selectOne(new LambdaQueryWrapper<AfterSaleTicket>()
+                .eq(AfterSaleTicket::getTicketNo, ticketNo).last("limit 1"));
+        if (ticket == null) {
+            throw new BizException("售后工单不存在");
+        }
+        if (!Objects.equals(ticket.getMerchantId(), merchantId)) {
+            throw new BizException("无权处理该工单");
+        }
+        if (!"PENDING".equals(ticket.getStatus())) {
+            throw new BizException("该工单已处理完成，请勿重复操作");
+        }
+        Order order = ticket.getOrderId() == null ? null : orderMapper.selectById(ticket.getOrderId());
+        if (order == null || !Objects.equals(order.getMerchantId(), merchantId)) {
+            throw new BizException("订单不存在或无权处理");
+        }
+
+        // CAS 抢占：PENDING → REFUNDING，重复点击/并发只有一次能进入退款
+        AfterSaleTicket lock = new AfterSaleTicket();
+        lock.setStatus("REFUNDING");
+        int locked = ticketMapper.update(lock, new LambdaUpdateWrapper<AfterSaleTicket>()
+                .eq(AfterSaleTicket::getId, ticket.getId())
+                .eq(AfterSaleTicket::getStatus, "PENDING"));
+        if (locked == 0) {
+            throw new BizException("该工单已处理完成，请勿重复操作");
+        }
+
+        String refundNo = null;
+        try {
+            BigDecimal amount = nz(ticket.getApplyAmount());
+            if (approve && amount.signum() > 0) {
+                // 复用精准赔付：只退回补偿金额，不取消订单、不回补库存（与「商品还在、只赔瑕疵」语义一致）
+                refundNo = orderService.compensate(order.getUserId(), order.getOrderNo(),
+                        "售后工单 " + ticket.getTicketNo() + " 商家同意退款", amount);
+            }
+        } catch (RuntimeException e) {
+            // 退款失败回到待处理，商家可重试；绝不停留在中间态吞掉工单
+            AfterSaleTicket revert = new AfterSaleTicket();
+            revert.setId(ticket.getId());
+            revert.setStatus("PENDING");
+            ticketMapper.updateById(revert);
+            throw e;
+        }
+
+        String trimmed = remark == null || remark.isBlank() ? null : remark.trim();
+        AfterSaleTicket done = new AfterSaleTicket();
+        done.setId(ticket.getId());
+        done.setStatus(approve ? "REFUNDED" : "REJECTED");
+        done.setRefundNo(refundNo);
+        done.setRefundDiff(ticket.getRefundDiff() != null ? ticket.getRefundDiff()
+                : (approve ? ticket.getApplyAmount() : null));
+        done.setHandledAt(LocalDateTime.now());
+        done.setHandleRemark(approve
+                ? (trimmed == null ? "商家同意退款，已原路退回" : "商家同意退款：" + trimmed)
+                : (trimmed == null ? "商家拒绝了该售后申请" : "商家拒绝：" + trimmed));
+        ticketMapper.updateById(done);
+
+        String amountText = nz(ticket.getApplyAmount()).toPlainString();
+        if (approve) {
+            notificationService.create(order.getUserId(), "AFTER_SALE",
+                    "商家已同意你的售后申请",
+                    "工单 " + ticket.getTicketNo() + " 商家已同意退款 ¥" + amountText + " 原路退回"
+                            + (trimmed == null ? "" : "，备注：" + trimmed) + "。",
+                    "AFTER_SALE_MERCHANT:" + ticket.getTicketNo(), "/order/" + order.getOrderNo());
+        } else {
+            notificationService.create(order.getUserId(), "AFTER_SALE",
+                    "售后工单处理结果：商家已拒绝",
+                    "工单 " + ticket.getTicketNo() + " 商家已拒绝"
+                            + (trimmed == null ? "" : "，原因：" + trimmed)
+                            + "。如需继续协商可联系平台客服，或直接申请平台介入。",
+                    "AFTER_SALE_MERCHANT:" + ticket.getTicketNo(),
+                    "/order/" + order.getOrderNo() + "?escalate=1");
+        }
+        return toVO(ticketMapper.selectById(ticket.getId()));
+    }
+
+    @Override
+    public List<AfterSaleTicketVO> ticketsOfOrder(Long orderId) {
+        if (orderId == null) {
+            return List.of();
+        }
+        return ticketMapper.selectList(new LambdaQueryWrapper<AfterSaleTicket>()
+                        .eq(AfterSaleTicket::getOrderId, orderId)
+                        .orderByDesc(AfterSaleTicket::getCreatedAt))
+                .stream().map(this::toVO).toList();
+    }
+
+    @Override
+    public Set<Long> pendingOrderIds(List<Long> orderIds) {
+        if (orderIds == null || orderIds.isEmpty()) {
+            return Set.of();
+        }
+        return ticketMapper.selectList(new LambdaQueryWrapper<AfterSaleTicket>()
+                        .in(AfterSaleTicket::getOrderId, orderIds)
+                        .eq(AfterSaleTicket::getStatus, "PENDING"))
+                .stream().map(AfterSaleTicket::getOrderId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
     }
 
     /** 通知商家有新工单待处理 */

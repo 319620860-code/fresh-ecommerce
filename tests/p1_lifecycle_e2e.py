@@ -21,6 +21,7 @@
     python tests/p1_lifecycle_e2e.py
     BASE=http://localhost:8081 API_PREFIX=/api python tests/p1_lifecycle_e2e.py
 """
+import atexit
 import json
 import os
 import subprocess
@@ -29,11 +30,22 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import fixture_product as fx
+import fixture_order as fo
+
 BASE = os.environ.get("BASE", "http://localhost:8081")
 API = BASE + os.environ.get("API_PREFIX", "/api")
 MYSQL = os.environ.get("MYSQL", "mysql -uroot -p123456 fresh_ecommerce")
 
 PASS = FAIL = 0
+# 目录池为空时自建并顶上的夹具商品，收尾统一回收（atexit，提前 return 也不会漏）
+FIXTURE_PRODUCT_IDS = []
+
+
+def dispose_fixture_products():
+    for fpid in FIXTURE_PRODUCT_IDS:
+        mode, ok = fx.dispose(db, fpid)
+        check("自备夹具商品已回收（id=%s→%s）" % (fpid, mode), ok)
 
 
 def req(method, path, token=None, body=None):
@@ -92,7 +104,10 @@ def create_order_with_retry(token, body, retries=4):
         r, _ = req("POST", "/orders", token, body)
         if r.get("code") == 200:
             return r
-        if "下单过于频繁" in (r.get("message") or "") and i < retries - 1:
+        hit = r.get("message") or ""
+        # 同一个频控闸门有两种文案：无待支付单时报「下单过于频繁」，
+        # 有待支付单时报「你刚刚已提交成功…」（OrderServiceImpl.java:238/241），两者都要重试。
+        if ("下单过于频繁" in hit or "刚刚已提交成功" in hit) and i < retries - 1:
             time.sleep(11)
             continue
         return r
@@ -159,12 +174,17 @@ def main():
     addr_id = ra.get("data") if isinstance(ra.get("data"), int) else (ra.get("data") or {}).get("id")
     check("创建收货地址（无匹配区域→标准配送）", bool(addr_id), "addressId=%s" % addr_id)
 
-    pid = db("SELECT id FROM product WHERE merchant_id=1 AND status=1 "
-             "AND cold_chain_required=0 AND stock>=20 "
-             "AND id NOT IN (SELECT product_id FROM presale_activity WHERE end_time > NOW()) "
-             "ORDER BY stock DESC LIMIT 1")
-    pid = int(pid) if pid.strip().isdigit() else None
-    check("取得 shop 店铺测试商品（库存≥20）", bool(pid), "productId=%s" % pid)
+    # 选品条件里的库存、冷链、预售都是「随轮次变化的量」：整轮链式回归单向扣减演示库存，
+    # 别的套件会下架/改价，种子又把商品置成预售/冷链态（实测链式跑到这里时同店候选只剩
+    # 「库存 1 / 预售中 / 冷链」）。池子为空时自建夹具商品顶上，而不是把门槛继续往下压。
+    pid = fx.pick(db, merchant_id=1, min_stock=8)
+    if not pid:
+        pid = fx.provision(db, merchant_id=1, price=45.00, stock=200, name="生命周期回归商品")
+        if pid:
+            FIXTURE_PRODUCT_IDS.append(pid)
+            atexit.register(dispose_fixture_products)
+    near = fx.candidates(db, merchant_id=1)
+    check("取得或自建 shop 店铺测试商品", bool(pid), "productId=%s 同店候选=%s" % (pid or "", near))
     if not (addr_id and pid):
         return
 
@@ -388,9 +408,9 @@ def main():
     uid = db("SELECT id FROM user WHERE username='%s'" % uname)
     if uid.strip():
         u = uid.strip()
-        db("DELETE FROM payment WHERE order_id IN (SELECT id FROM `order` WHERE user_id=%s)" % u)
-        db("DELETE FROM order_item WHERE order_id IN (SELECT id FROM `order` WHERE user_id=%s)" % u)
-        db("DELETE FROM `order` WHERE user_id=%s" % u)
+        # 订单子行按引用图整删（本仓库对 `order` 无外键，只删 payment/order_item 会把
+        # logistics_trace / order_item_batch / order_refund 等留成无主行，见 tests/fixture_order.py）
+        fo.purge_user_orders(db, u)
         db("DELETE FROM address WHERE user_id=%s" % u)
         db("DELETE FROM user WHERE id=%s" % u)
         remain = db("SELECT COUNT(*) FROM user WHERE username='%s'" % uname)
@@ -399,3 +419,5 @@ def main():
 
 if __name__ == "__main__":
     main()
+    # 前置条件不满足时 main 会提前返回，不能因此按 0 退出（假绿）
+    raise SystemExit(0 if FAIL == 0 else 1)

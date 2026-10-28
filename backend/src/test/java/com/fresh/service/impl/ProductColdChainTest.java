@@ -65,7 +65,7 @@ class ProductColdChainTest {
     void nonColdChainReturnsEmpty() {
         when(productMapper.selectById(10L)).thenReturn(product(0, 1));
 
-        List<TemperatureRecord> records = service.coldChainRecords(10L, 24);
+        List<com.fresh.dto.TemperaturePointVO> records = service.coldChainRecords(10L, 24);
 
         assertTrue(records.isEmpty());
         verify(coldChainService, never()).recent(anyLong(), anyInt());
@@ -96,7 +96,7 @@ class ProductColdChainTest {
         }
         when(coldChainService.recent(10L, 24)).thenReturn(desc);
 
-        List<TemperatureRecord> records = service.coldChainRecords(10L, 24);
+        List<com.fresh.dto.TemperaturePointVO> records = service.coldChainRecords(10L, 24);
 
         assertEquals(3, records.size());
         assertTrue(records.get(0).getRecordedAt().isBefore(records.get(2).getRecordedAt()),

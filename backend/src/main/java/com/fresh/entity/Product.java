@@ -49,6 +49,9 @@ public class Product {
     /** 库存 */
     private Integer stock;
 
+    /** 履约模式（P0-1 零库存现采现发）：HOLD-平台持库（本地现货，可半小时达） DROPSHIP-产地直发（跳过平台库存扣减，下单即向供应商下发采购单，不开半小时达） */
+    private String fulfillmentMode;
+
     /** 库存预警阈值：库存低于该值触发预警 */
     private Integer alertThreshold;
 

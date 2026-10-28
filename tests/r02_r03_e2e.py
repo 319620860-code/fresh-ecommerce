@@ -89,6 +89,15 @@ def points_of(uid):
     return int(db("SELECT points FROM user WHERE id=%s" % uid) or "0")
 
 
+def expected_award(pay):
+    """镜像 MemberServiceImpl.grantOrderPoints 的发放口径：先 floor(实付 × 等级积分倍率)，
+    会员日（每周三）再翻倍（成长值不翻倍，故不影响本断言）。
+    断言必须跟着规则走：硬编码 1× 会让每周三的 R-03 变成假 FAIL（2026-10-28 实测）。"""
+    rate = float(db("SELECT points_rate FROM member_level WHERE id=1") or "1")
+    earned = int(float(pay) * rate)
+    return earned * (2 if time.localtime().tm_wday == 2 else 1)
+
+
 def create_paid_order(user_tok, addr_id, pid, qty=1):
     """下单（购物车链路）→ 创建支付（不确认），返回 (orderNo, orderId, payAmount, productId, payNo)。"""
     req("POST", "/cart", user_tok, {"productId": int(pid), "quantity": qty})
@@ -205,9 +214,9 @@ def main():
             for idx in range(N_SEQ):
                 ono, oid, pay, pid, payno = created[idx]
                 confirm_pay(user_tok, payno)
-                cum += int(pay)
+                cum += expected_award(pay)
                 bal = points_of(USER_ID)
-                check("R-03 顺序发放 #%d：余额==基线+Σ实付取整" % (idx + 1),
+                check("R-03 顺序发放 #%d：余额==基线+Σ发放量（含会员日倍率）" % (idx + 1),
                       bal == base + cum, "base=%d cum=%d bal=%d" % (base, cum, bal))
 
             # 并发发放验证（核心）：重置后对其余 N_CONC 笔并发「支付确认」，
@@ -215,7 +224,7 @@ def main():
             db("UPDATE user SET points=0, growth=0, member_level_id=1 WHERE id=%d" % USER_ID)
             base2 = points_of(USER_ID)
             conc_set = created[N_SEQ:]
-            total = sum(int(p) for (_, _, p, _, _) in conc_set)
+            total = sum(expected_award(p) for (_, _, p, _, _) in conc_set)
             threads = [threading.Thread(target=confirm_pay, args=(user_tok, c[4])) for c in conc_set]
             for t in threads:
                 t.start()

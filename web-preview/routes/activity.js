@@ -3,6 +3,7 @@
 const db = require('../lib/store');
 const U = require('../lib/util');
 const D = require('../lib/domain');
+const RC = require('../lib/rider-capacity');
 const { biz } = require('../lib/core');
 
 const parseTime = (s) => new Date(String(s).replace(' ', 'T') + '+08:00').getTime();
@@ -97,10 +98,10 @@ function createActivityOrder(ctx, u, activity, product, price, orderType, expect
     productImage: product.mainImage, price, quantity: 1, subtotal: price,
     freshnessLevel: product.freshnessLevel, createdAt: U.fmt(now)
   });
-  const rider = db.state.riders.find((r) => r.status === 'IDLE') || db.state.riders[0];
-  if (rider) { db.state.orders[db.state.orders.length - 1].riderId = rider.id; db.state.orders[db.state.orders.length - 1].riderName = rider.name; }
+  const actOrder = db.state.orders.find((o) => o.id === orderId);
+  RC.attach(actOrder, addr.latitude, addr.longitude);
   db.save();
-  return D.orderVO(db.state.orders.find((o) => o.id === orderId));
+  return D.orderVO(actOrder);
 }
 
 module.exports = function register(app) {

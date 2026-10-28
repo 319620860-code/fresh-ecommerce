@@ -34,17 +34,28 @@ is_default、product.cold_chain_required 等），Java 侧声明为 Integer。
     API_PREFIX  接口前缀（默认 /api）
     MYSQL       校验用命令（默认 "mysql -uroot -p123456 fresh_ecommerce"）
 """
+import atexit
 import json
 import os
 import subprocess
 import urllib.error
 import urllib.request
 
+import fixture_product as fx
+
 BASE = os.environ.get("BASE", "http://localhost:8081")
 API = BASE + os.environ.get("API_PREFIX", "/api")
 MYSQL = os.environ.get("MYSQL", "mysql -uroot -p123456 fresh_ecommerce")
 
 PASS = FAIL = 0
+# 目录池为空时自建顶上的夹具商品，收尾统一回收
+FIXTURE_PRODUCT_IDS = []
+
+
+def dispose_fixture_products():
+    for fpid in FIXTURE_PRODUCT_IDS:
+        mode, ok = fx.dispose(db, fpid)
+        check("自备夹具商品已回收（id=%s→%s）" % (fpid, mode), ok)
 
 
 def req(method, path, token=None, body=None):
@@ -95,13 +106,20 @@ def login(username="user", password="123456"):
 
 
 def pick_product():
-    j, _ = req("GET", "/products?page=1&size=30")
-    data = j.get("data") or {}
-    rows = data.get("records") if isinstance(data, dict) else (data or [])
-    for p in rows:
-        if (p.get("stock") or 0) > 10:
-            return p.get("id")
-    return rows[0]["id"] if rows else None
+    """选一件在售商品（库存 ≥20：本套件会把数量改成 2，还要做勾选/取消）。
+
+    不走 /products 首页：首页排序随销量与折扣变动，整轮链式跑时前面的套件会把同店
+    低库存商品抽干（实测 rider 套件下单后商品 1 库存 2→1），那时 PUT quantity=2
+    被库存校验拒绝，红的是夹具而不是布尔容错。目录池为空时自建夹具商品顶上。
+    """
+    pid = fx.pick(db, min_stock=20)
+    if pid:
+        return pid
+    pid = fx.provision(db, price=45.00, stock=200, name="布尔容错回归商品")
+    if pid:
+        FIXTURE_PRODUCT_IDS.append(pid)
+        atexit.register(dispose_fixture_products)
+    return pid
 
 
 def main():
@@ -113,10 +131,20 @@ def main():
     # ---------- A 购物车勾选 ----------
     section("A 购物车勾选：布尔字面量映射 1/0")
     pid = pick_product()
+    check("取得库存充足的在售测试商品", bool(pid), "productId=%s" % pid)
+    if not pid:
+        return 1
     req("POST", "/cart", token, {"productId": pid, "quantity": 1})
     j, _ = req("GET", "/cart", token)
     items = j.get("data") or []
-    cid = items[-1]["id"]
+    # 购物车是跟着账号长期存在的，别的套件也可能留有别家的行；
+    # 按 productId 认领自己那一行，不能拿 items[-1]（会改到并删掉别人的行）。
+    own = [it for it in items if it.get("productId") == pid]
+    check("购物车里有本套件加入的商品行", bool(own),
+          "productId=%s 购物车共 %d 行" % (pid, len(items)))
+    if not own:
+        return 1
+    cid = own[-1]["id"]
     for label, payload, expect in [
         ("checked=true", {"checked": True}, "1"),
         ("checked=false", {"checked": False}, "0"),
@@ -175,7 +203,14 @@ def main():
     j, _ = req("PUT", "/cart/%d" % cid, token, {"checked": "abc"})
     msg = j.get("message") or ""
     check("checked=\"abc\" -> code 400", j.get("code") == 400, "code=%s" % j.get("code"))
-    check("提示含字段类型信息", "Integer" in msg or "整数" in msg, msg[:60])
+    # 提示口径：全局异常处理器刻意只给通用文案，不外泄 Jackson 原文（内部类名、字段路径、
+    # 取值片段都属实现细节，见 GlobalExceptionHandler.handleUnreadable 的注释——只写日志）。
+    # 旧断言要求消息里出现 "Integer"，等于把内部类型名当成验收条件，与既定的脱敏决策相互矛盾。
+    leak = [k for k in ("java.lang", "Integer", "deserialize", "MappingIterator", '"abc"')
+            if k in msg]
+    check("提示可读且不外泄内部类型名",
+          ("格式错误" in msg and "字段" in msg) and not leak,
+          "%s%s" % (msg[:60], "｜泄漏 " + ",".join(leak) if leak else ""))
     check("不再是「系统繁忙」", "系统繁忙" not in msg)
 
     # ---------- F 路径参数 ----------

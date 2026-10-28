@@ -66,7 +66,7 @@ public class AfterSaleTicket {
     /** 缺重补差金额（元）：实重低于标重×(1-容忍) 时按缺重重量比例补偿 */
     private BigDecimal refundDiff;
 
-    /** PENDING-待处理 REFUNDED-已退款 CLOSED-已关闭 */
+    /** PENDING-待处理 REFUNDING-退款处理中（CAS 中间态） REFUNDED-已退款 REJECTED-商家已拒绝 CLOSED-已关闭 */
     private String status;
 
     /** 是否走了极速赔自动通道 */

@@ -4,10 +4,13 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fresh.common.BizException;
 import com.fresh.dto.ImageAuditVO;
 import com.fresh.entity.Merchant;
+import com.fresh.entity.Notification;
 import com.fresh.entity.Product;
 import com.fresh.mapper.MerchantMapper;
+import com.fresh.mapper.NotificationMapper;
 import com.fresh.mapper.ProductMapper;
 import com.fresh.service.ImageAuditService;
+import com.fresh.service.NotificationService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
@@ -20,7 +23,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 商品图视觉一致性巡检实现。
@@ -41,6 +46,10 @@ public class ImageAuditServiceImpl implements ImageAuditService {
     private ProductMapper productMapper;
     @Autowired
     private MerchantMapper merchantMapper;
+    @Autowired
+    private NotificationMapper notificationMapper;
+    @Autowired
+    private NotificationService notificationService;
 
     @Value("${upload.dir:./uploads}")
     private String uploadDir;
@@ -64,6 +73,39 @@ public class ImageAuditServiceImpl implements ImageAuditService {
     @Override
     public ImageAuditVO platformAudit() {
         return audit(null);
+    }
+
+    @Override
+    public ImageAuditVO.NotifyResult notifyIssues(List<Long> productIds) {
+        List<ImageAuditVO.Issue> targets = platformAudit().getIssues();
+        if (productIds != null && !productIds.isEmpty()) {
+            Set<Long> ids = new HashSet<>(productIds);
+            targets = targets.stream().filter(i -> ids.contains(i.getProductId())).toList();
+        }
+
+        ImageAuditVO.NotifyResult result = new ImageAuditVO.NotifyResult();
+        for (ImageAuditVO.Issue issue : targets) {
+            Product p = productMapper.selectById(issue.getProductId());
+            Merchant m = p == null ? null : merchantMapper.selectById(p.getMerchantId());
+            if (m == null || m.getUserId() == null) {
+                result.setSkipped(result.getSkipped() + 1);
+                continue;
+            }
+            String bizNo = "IMAGE_AUDIT:" + p.getId();
+            Long existed = notificationMapper.selectCount(new LambdaQueryWrapper<Notification>()
+                    .eq(Notification::getBizNo, bizNo));
+            if (existed != null && existed > 0) {
+                // 同一商品只提醒一次，重复点击不刷屏
+                result.setSkipped(result.getSkipped() + 1);
+                continue;
+            }
+            notificationService.create(m.getUserId(), "IMAGE_AUDIT", "商品图质量整改提醒",
+                    String.format("商品「%s」主图不合规（%s），请前往商品管理更换主图：≥300px、建议 1:1、≤1MB。",
+                            p.getName(), String.join("、", issue.getProblems())),
+                    bizNo, "/merchant/products");
+            result.setNotified(result.getNotified() + 1);
+        }
+        return result;
     }
 
     private ImageAuditVO audit(Long merchantId) {

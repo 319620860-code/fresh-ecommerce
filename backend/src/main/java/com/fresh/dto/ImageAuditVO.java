@@ -25,6 +25,15 @@ public class ImageAuditVO {
     /** 不合规明细 */
     private List<Issue> issues;
 
+    /** 整改提醒下发结果 */
+    @Data
+    public static class NotifyResult {
+        /** 本次实际发出的提醒数 */
+        private int notified;
+        /** 因重复提醒或商品/商家缺失而跳过的数 */
+        private int skipped;
+    }
+
     @Data
     public static class Issue {
         private Long productId;

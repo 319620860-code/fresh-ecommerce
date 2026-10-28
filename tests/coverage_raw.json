@@ -1,9 +1,9 @@
 {
  "counts": {
-  "total": 145,
-  "covered": 145,
+  "total": 193,
+  "covered": 193,
   "uncovered": 0,
-  "testFiles": 89
+  "testFiles": 119
  },
  "covered": [
   {
@@ -69,13 +69,16 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AddressController.java",
-   "line": 27,
+   "line": 30,
    "method": "GET",
    "path": "/api/addresses",
    "handler": "list",
    "testFiles": [
+    "tests/activity_stock_restore_e2e.py",
+    "tests/address_geo_ui_verify.cjs",
     "tests/adversarial_edge_test.cjs",
-    "tests/adversarial_new_features.py",
+    "tests/adversarial_p0p1_ops.py",
+    "tests/adversarial_rectify_retest.py",
     "tests/adversarial_round2_test.cjs",
     "tests/adversarial_round3_test.cjs",
     "tests/adversarial_round4_test.cjs",
@@ -84,7 +87,9 @@
     "tests/api_e2e.py",
     "tests/batch_stock_e2e.py",
     "tests/coldchain_order_binding_e2e.py",
+    "tests/cold_chain_recoverable_e2e.py",
     "tests/concurrency_stress.py",
+    "tests/demo_preflight.cjs",
     "tests/fix_verification_e2e.py",
     "tests/journey_regression.cjs",
     "tests/load_test_four_links.cjs",
@@ -93,11 +98,13 @@
     "tests/p24_boolean_coercion_e2e.py",
     "tests/p2_gap_e2e.py",
     "tests/p3_capability_e2e.py",
+    "tests/platform_intervention_e2e.py",
     "tests/probe_cancel_rollback.py",
     "tests/probe_cart_order_mapping.cjs",
     "tests/probe_partial_refund_stock.cjs",
     "tests/r15_reject_notification_e2e.py",
     "tests/refund_e2e.py",
+    "tests/rider_capacity_e2e.py",
     "tests/scenario_business.py",
     "tests/scenario_combos.cjs",
     "tests/scenario_throttle.py",
@@ -106,13 +113,16 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AddressController.java",
-   "line": 33,
+   "line": 36,
    "method": "POST",
    "path": "/api/addresses",
    "handler": "add",
    "testFiles": [
+    "tests/activity_stock_restore_e2e.py",
+    "tests/address_geo_ui_verify.cjs",
     "tests/adversarial_edge_test.cjs",
-    "tests/adversarial_new_features.py",
+    "tests/adversarial_p0p1_ops.py",
+    "tests/adversarial_rectify_retest.py",
     "tests/adversarial_round2_test.cjs",
     "tests/adversarial_round3_test.cjs",
     "tests/adversarial_round4_test.cjs",
@@ -121,7 +131,9 @@
     "tests/api_e2e.py",
     "tests/batch_stock_e2e.py",
     "tests/coldchain_order_binding_e2e.py",
+    "tests/cold_chain_recoverable_e2e.py",
     "tests/concurrency_stress.py",
+    "tests/demo_preflight.cjs",
     "tests/fix_verification_e2e.py",
     "tests/journey_regression.cjs",
     "tests/load_test_four_links.cjs",
@@ -130,11 +142,13 @@
     "tests/p24_boolean_coercion_e2e.py",
     "tests/p2_gap_e2e.py",
     "tests/p3_capability_e2e.py",
+    "tests/platform_intervention_e2e.py",
     "tests/probe_cancel_rollback.py",
     "tests/probe_cart_order_mapping.cjs",
     "tests/probe_partial_refund_stock.cjs",
     "tests/r15_reject_notification_e2e.py",
     "tests/refund_e2e.py",
+    "tests/rider_capacity_e2e.py",
     "tests/scenario_business.py",
     "tests/scenario_combos.cjs",
     "tests/scenario_throttle.py",
@@ -143,37 +157,106 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AddressController.java",
-   "line": 48,
+   "line": 53,
    "method": "PUT",
    "path": "/api/addresses/{param}",
    "handler": "update",
    "testFiles": [
-    "tests/uncovered_endpoints_e2e.cjs"
-   ]
-  },
-  {
-   "file": "backend/src/main/java/com/fresh/controller/AddressController.java",
-   "line": 64,
-   "method": "DELETE",
-   "path": "/api/addresses/{param}",
-   "handler": "remove",
-   "testFiles": [
+    "tests/coldchain_order_binding_e2e.py",
+    "tests/rider_capacity_e2e.py",
+    "tests/scenario_business.py",
     "tests/uncovered_endpoints_e2e.cjs"
    ]
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AddressController.java",
    "line": 71,
+   "method": "DELETE",
+   "path": "/api/addresses/{param}",
+   "handler": "remove",
+   "testFiles": [
+    "tests/coldchain_order_binding_e2e.py",
+    "tests/rider_capacity_e2e.py",
+    "tests/scenario_business.py",
+    "tests/uncovered_endpoints_e2e.cjs"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AddressController.java",
+   "line": 78,
    "method": "PUT",
    "path": "/api/addresses/{param}/default",
    "handler": "setDefault",
    "testFiles": [
+    "tests/scenario_business.py",
     "tests/uncovered_endpoints_e2e.cjs"
    ]
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 57,
+   "line": 66,
+   "method": "GET",
+   "path": "/api/admin/stats/repurchase-compare",
+   "handler": "?",
+   "testFiles": [
+    "tests/adversarial_new_features.py",
+    "tests/live_afternoon_fix_verify.cjs",
+    "tests/member_day_repurchase_e2e.py"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
+   "line": 72,
+   "method": "GET",
+   "path": "/api/admin/stats/conversion-funnel",
+   "handler": "?",
+   "testFiles": [
+    "tests/adversarial_p0p1_ops.py"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
+   "line": 78,
+   "method": "GET",
+   "path": "/api/admin/stats/recommend-funnel",
+   "handler": "runRepurchaseReminder",
+   "testFiles": [
+    "tests/p2_gap_e2e.py"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
+   "line": 84,
+   "method": "POST",
+   "path": "/api/admin/tasks/repurchase-reminder",
+   "handler": "runRepurchaseReminder",
+   "testFiles": [
+    "tests/adversarial_p0p1_ops.py"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
+   "line": 90,
+   "method": "POST",
+   "path": "/api/admin/sla/scan",
+   "handler": "slaScan",
+   "testFiles": [
+    "tests/adversarial_p0p1_ops.py"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
+   "line": 96,
+   "method": "GET",
+   "path": "/api/admin/fulfillment/promised-config",
+   "handler": "?",
+   "testFiles": [
+    "tests/adversarial_p0p1_ops.py"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
+   "line": 102,
    "method": "GET",
    "path": "/api/admin/coupons",
    "handler": "createCoupon",
@@ -181,12 +264,13 @@
     "tests/interaction_traversal.cjs",
     "tests/journey_regression.cjs",
     "tests/r04_r05_r07_r10_e2e.py",
+    "tests/raw_timestamp_display_verify.cjs",
     "tests/visual_audit.cjs"
    ]
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 63,
+   "line": 108,
    "method": "POST",
    "path": "/api/admin/coupons",
    "handler": "createCoupon",
@@ -194,24 +278,26 @@
     "tests/interaction_traversal.cjs",
     "tests/journey_regression.cjs",
     "tests/r04_r05_r07_r10_e2e.py",
+    "tests/raw_timestamp_display_verify.cjs",
     "tests/visual_audit.cjs"
    ]
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 82,
+   "line": 136,
    "method": "GET",
    "path": "/api/admin/overview",
    "handler": "overview",
    "testFiles": [
     "tests/api_e2e.py",
+    "tests/demo_preflight.cjs",
     "tests/mock_api_e2e.cjs",
     "tests/scenario_business.py"
    ]
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 88,
+   "line": 142,
    "method": "GET",
    "path": "/api/admin/fulfillment/sla",
    "handler": "fulfillmentSla",
@@ -222,29 +308,49 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 94,
+   "line": 148,
    "method": "GET",
    "path": "/api/admin/images/audit",
    "handler": "imageAudit",
    "testFiles": [
+    "tests/adversarial_rectify_retest.py",
     "tests/mock_api_e2e.cjs"
    ]
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 100,
+   "line": 154,
+   "method": "POST",
+   "path": "/api/admin/images/audit/notify",
+   "handler": "scanSlaAlerts",
+   "testFiles": [
+    "tests/p2_gap_e2e.py"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
+   "line": 161,
    "method": "POST",
    "path": "/api/admin/sla-alerts/scan",
    "handler": "scanSlaAlerts",
    "testFiles": [
-    "tests/adversarial_new_features.py",
     "tests/adversarial_round3_test.cjs",
     "tests/mock_api_e2e.cjs"
    ]
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 109,
+   "line": 170,
+   "method": "POST",
+   "path": "/api/admin/supplier-qualification/scan",
+   "handler": "scanSupplierQualification",
+   "testFiles": [
+    "tests/supplier_qualification_e2e.py"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
+   "line": 179,
    "method": "POST",
    "path": "/api/admin/refund-audit/scan",
    "handler": "scanAutoReceive",
@@ -256,7 +362,7 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 118,
+   "line": 188,
    "method": "POST",
    "path": "/api/admin/auto-receive/scan",
    "handler": "scanAutoReceive",
@@ -268,7 +374,7 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 129,
+   "line": 199,
    "method": "POST",
    "path": "/api/admin/points/expire-scan",
    "handler": "scanPointsExpire",
@@ -279,7 +385,7 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 140,
+   "line": 210,
    "method": "POST",
    "path": "/api/admin/member-level/review",
    "handler": "reviewMemberLevel",
@@ -290,7 +396,30 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 146,
+   "line": 221,
+   "method": "POST",
+   "path": "/api/admin/expiry-writeoff/scan",
+   "handler": "scanExpiryWriteOff",
+   "testFiles": [
+    "tests/batch_stock_e2e.py",
+    "tests/mock_api_e2e.cjs"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
+   "line": 233,
+   "method": "POST",
+   "path": "/api/admin/cold-chain/sample",
+   "handler": "sampleColdChain",
+   "testFiles": [
+    "tests/coldchain_order_binding_e2e.py",
+    "tests/mock_api_e2e.cjs",
+    "tests/p2_gap_e2e.py"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
+   "line": 239,
    "method": "GET",
    "path": "/api/admin/sla-alerts",
    "handler": "handleSlaAlert",
@@ -301,7 +430,7 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 152,
+   "line": 245,
    "method": "PUT",
    "path": "/api/admin/sla-alerts/{param}/handle",
    "handler": "handleSlaAlert",
@@ -311,7 +440,7 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 159,
+   "line": 252,
    "method": "GET",
    "path": "/api/admin/stats/analytics",
    "handler": "analytics",
@@ -322,7 +451,7 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 165,
+   "line": 258,
    "method": "GET",
    "path": "/api/admin/users",
    "handler": "users",
@@ -336,16 +465,18 @@
     "tests/menu_layering_shots.cjs",
     "tests/mock_api_e2e.cjs",
     "tests/page_overflow_check.cjs",
+    "tests/raw_timestamp_display_verify.cjs",
     "tests/scenario_business.py",
     "tests/scenario_test.cjs",
     "tests/shots_full_sweep.cjs",
+    "tests/similar_issues_audit.cjs",
     "tests/ui_sweep.cjs",
     "tests/visual_audit.cjs"
    ]
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 176,
+   "line": 269,
    "method": "PUT",
    "path": "/api/admin/users/{param}/status",
    "handler": "setUserStatus",
@@ -353,12 +484,13 @@
     "tests/adversarial_edge_test.cjs",
     "tests/api_e2e.py",
     "tests/fix_verification_e2e.py",
-    "tests/mock_api_e2e.cjs"
+    "tests/mock_api_e2e.cjs",
+    "tests/scenario_business.py"
    ]
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 183,
+   "line": 276,
    "method": "GET",
    "path": "/api/admin/merchants",
    "handler": "merchants",
@@ -368,8 +500,10 @@
     "tests/full_screenshot.cjs",
     "tests/interaction_traversal.cjs",
     "tests/journey_regression.cjs",
+    "tests/merchant_purchase_supplier_verify.py",
     "tests/mock_api_e2e.cjs",
     "tests/page_overflow_check.cjs",
+    "tests/raw_timestamp_display_verify.cjs",
     "tests/scenario_test.cjs",
     "tests/shots_full_sweep.cjs",
     "tests/ui_sweep.cjs",
@@ -379,17 +513,18 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 193,
+   "line": 286,
    "method": "PUT",
    "path": "/api/admin/merchants/{param}/audit",
    "handler": "audit",
    "testFiles": [
+    "tests/merchant_purchase_supplier_verify.py",
     "tests/uncovered_endpoints_e2e.cjs"
    ]
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 210,
+   "line": 303,
    "method": "GET",
    "path": "/api/admin/withdrawals",
    "handler": "auditWithdrawal",
@@ -402,18 +537,19 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 217,
+   "line": 310,
    "method": "POST",
    "path": "/api/admin/withdrawals/{param}/audit",
    "handler": "auditWithdrawal",
    "testFiles": [
     "tests/adversarial_edge_test.cjs",
+    "tests/p3_capability_e2e.py",
     "tests/uncovered_endpoints_e2e.cjs"
    ]
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 227,
+   "line": 320,
    "method": "GET",
    "path": "/api/admin/invoices",
    "handler": "?",
@@ -424,18 +560,19 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 234,
+   "line": 327,
    "method": "POST",
    "path": "/api/admin/invoices/{param}/issue",
    "handler": "cancelInvoice",
    "testFiles": [
     "tests/journey_regression.cjs",
+    "tests/p3_capability_e2e.py",
     "tests/uncovered_endpoints_e2e.cjs"
    ]
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 240,
+   "line": 333,
    "method": "POST",
    "path": "/api/admin/invoices/{param}/cancel",
    "handler": "cancelInvoice",
@@ -444,14 +581,71 @@
    ]
   },
   {
+   "file": "backend/src/main/java/com/fresh/controller/AdminPlatformTicketController.java",
+   "line": 31,
+   "method": "GET",
+   "path": "/api/admin/platform-tickets",
+   "handler": "list",
+   "testFiles": [
+    "tests/platform_intervention_e2e.py"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminPlatformTicketController.java",
+   "line": 38,
+   "method": "POST",
+   "path": "/api/admin/platform-tickets/{param}/handle",
+   "handler": "handle",
+   "testFiles": [
+    "tests/platform_intervention_e2e.py"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AfterSaleController.java",
+   "line": 50,
+   "method": "POST",
+   "path": "/api/aftersale/evidence",
+   "handler": "uploadEvidence",
+   "testFiles": [
+    "tests/mock_api_e2e.cjs",
+    "tests/p2_gap_e2e.py"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AfterSaleController.java",
+   "line": 103,
+   "method": "POST",
+   "path": "/api/aftersale/apply",
+   "handler": "apply",
+   "testFiles": [
+    "tests/adversarial_rectify_retest.py",
+    "tests/mock_api_e2e.cjs",
+    "tests/p2_gap_e2e.py",
+    "tests/platform_intervention_e2e.py"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AfterSaleController.java",
+   "line": 109,
+   "method": "GET",
+   "path": "/api/aftersale/my",
+   "handler": "my",
+   "testFiles": [
+    "tests/mock_api_e2e.cjs",
+    "tests/p2_gap_e2e.py"
+   ]
+  },
+  {
    "file": "backend/src/main/java/com/fresh/controller/AuthController.java",
-   "line": 54,
+   "line": 97,
    "method": "POST",
    "path": "/api/auth/register",
    "handler": "register",
    "testFiles": [
     "tests/adversarial_edge_test.cjs",
     "tests/adversarial_new_features.py",
+    "tests/adversarial_p0p1_ops.py",
+    "tests/adversarial_rectify_retest.py",
     "tests/adversarial_round3_test.cjs",
     "tests/adversarial_round6_test.cjs",
     "tests/auth_register_captcha.py",
@@ -471,14 +665,17 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AuthController.java",
-   "line": 63,
+   "line": 106,
    "method": "POST",
    "path": "/api/auth/login",
    "handler": "login",
    "testFiles": [
     "tests/a11y_audit.cjs",
+    "tests/activity_stock_restore_e2e.py",
     "tests/adversarial_edge_test.cjs",
     "tests/adversarial_new_features.py",
+    "tests/adversarial_p0p1_ops.py",
+    "tests/adversarial_rectify_retest.py",
     "tests/adversarial_round2_test.cjs",
     "tests/adversarial_round3_test.cjs",
     "tests/adversarial_round4_test.cjs",
@@ -487,14 +684,19 @@
     "tests/api_e2e.py",
     "tests/auth_register_captcha.py",
     "tests/batch_stock_e2e.py",
+    "tests/coldchain_breach_color_verify.cjs",
     "tests/coldchain_order_binding_e2e.py",
+    "tests/cold_chain_recoverable_e2e.py",
     "tests/concurrency_stress.py",
+    "tests/demo_preflight.cjs",
     "tests/fault_injection.cjs",
     "tests/fix_verification_e2e.py",
     "tests/heuristic_audit.cjs",
     "tests/interaction_traversal.cjs",
     "tests/invoice_notify_verify.cjs",
     "tests/journey_regression.cjs",
+    "tests/live_afternoon_fix_shots.cjs",
+    "tests/live_afternoon_fix_verify.cjs",
     "tests/live_fix_verify.cjs",
     "tests/live_image_verify.cjs",
     "tests/live_phone_login_verify.cjs",
@@ -502,12 +704,18 @@
     "tests/live_ux_audit_verify.cjs",
     "tests/live_vs_local_build.cjs",
     "tests/load_test_four_links.cjs",
+    "tests/member_day_repurchase_e2e.py",
+    "tests/member_platform_ui_verify.cjs",
+    "tests/merchant_dashboard_todo_verify.cjs",
+    "tests/merchant_order_locate_verify.cjs",
+    "tests/merchant_purchase_supplier_verify.py",
     "tests/mock_api_e2e.cjs",
     "tests/p1_lifecycle_e2e.py",
     "tests/p24_boolean_coercion_e2e.py",
     "tests/p2_gap_e2e.py",
     "tests/p3_capability_e2e.py",
     "tests/phone_login_flow_test.cjs",
+    "tests/platform_intervention_e2e.py",
     "tests/preview_phase24_regression.cjs",
     "tests/probe_cancel_rollback.py",
     "tests/probe_cart_order_mapping.cjs",
@@ -518,13 +726,16 @@
     "tests/r02_r03_e2e.py",
     "tests/r04_r05_r07_r10_e2e.py",
     "tests/r15_reject_notification_e2e.py",
+    "tests/raw_timestamp_display_verify.cjs",
     "tests/refund_e2e.py",
+    "tests/rider_capacity_e2e.py",
     "tests/scenario_business.py",
     "tests/scenario_combos.cjs",
     "tests/scenario_throttle.py",
     "tests/supplier_qualification_e2e.py",
     "tests/token_revocation_e2e.py",
     "tests/ui_phase24_shots.cjs",
+    "tests/ui_rectify_features.cjs",
     "tests/uncovered_endpoints_e2e.cjs",
     "tests/ux_audit_fix_test.cjs",
     "tests/verify_obs_fixes.cjs",
@@ -533,7 +744,7 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AuthController.java",
-   "line": 94,
+   "line": 141,
    "method": "GET",
    "path": "/api/auth/profile",
    "handler": "profile",
@@ -550,7 +761,7 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AuthController.java",
-   "line": 108,
+   "line": 155,
    "method": "POST",
    "path": "/api/auth/logout",
    "handler": "logout",
@@ -562,7 +773,7 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AuthController.java",
-   "line": 142,
+   "line": 189,
    "method": "POST",
    "path": "/api/auth/sms/send",
    "handler": "smsSend",
@@ -582,7 +793,7 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AuthController.java",
-   "line": 190,
+   "line": 237,
    "method": "POST",
    "path": "/api/auth/sms/login",
    "handler": "smsLogin",
@@ -598,7 +809,7 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AuthController.java",
-   "line": 236,
+   "line": 283,
    "method": "POST",
    "path": "/api/auth/sms/login/confirm",
    "handler": "smsLoginConfirm",
@@ -608,7 +819,7 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AuthController.java",
-   "line": 252,
+   "line": 299,
    "method": "POST",
    "path": "/api/auth/sms/reset",
    "handler": "smsReset",
@@ -618,7 +829,7 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AuthController.java",
-   "line": 281,
+   "line": 328,
    "method": "POST",
    "path": "/api/auth/sms/reset/confirm",
    "handler": "smsResetConfirm",
@@ -628,7 +839,7 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AuthController.java",
-   "line": 305,
+   "line": 352,
    "method": "POST",
    "path": "/api/auth/sms/change",
    "handler": "smsChange",
@@ -642,7 +853,7 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AuthController.java",
-   "line": 323,
+   "line": 370,
    "method": "POST",
    "path": "/api/auth/phone/bind",
    "handler": "bindPhone",
@@ -654,7 +865,7 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AuthController.java",
-   "line": 346,
+   "line": 393,
    "method": "POST",
    "path": "/api/auth/deactivate",
    "handler": "deactivate",
@@ -686,18 +897,20 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/CartController.java",
-   "line": 28,
+   "line": 33,
    "method": "GET",
    "path": "/api/cart",
    "handler": "list",
    "testFiles": [
     "tests/a11y_audit.cjs",
     "tests/adversarial_edge_test.cjs",
-    "tests/adversarial_new_features.py",
+    "tests/adversarial_p0p1_ops.py",
+    "tests/adversarial_rectify_retest.py",
     "tests/adversarial_round3_test.cjs",
     "tests/api_e2e.py",
     "tests/batch_stock_e2e.py",
     "tests/concurrency_stress.py",
+    "tests/demo_preflight.cjs",
     "tests/fault_injection.cjs",
     "tests/fixup_test.cjs",
     "tests/fix_verification_e2e.py",
@@ -705,8 +918,11 @@
     "tests/heuristic_audit.cjs",
     "tests/interaction_traversal.cjs",
     "tests/journey_regression.cjs",
+    "tests/member_day_reminder_check.cjs",
+    "tests/member_platform_ui_verify.cjs",
     "tests/mock_api_e2e.cjs",
     "tests/p24_boolean_coercion_e2e.py",
+    "tests/p2_gap_e2e.py",
     "tests/page_overflow_check.cjs",
     "tests/probe_cart_order_mapping.cjs",
     "tests/r02_r03_e2e.py",
@@ -726,18 +942,31 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/CartController.java",
-   "line": 34,
+   "line": 39,
+   "method": "GET",
+   "path": "/api/cart/recommend",
+   "handler": "recommend",
+   "testFiles": [
+    "tests/mock_api_e2e.cjs",
+    "tests/p2_gap_e2e.py"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/CartController.java",
+   "line": 45,
    "method": "POST",
    "path": "/api/cart",
    "handler": "add",
    "testFiles": [
     "tests/a11y_audit.cjs",
     "tests/adversarial_edge_test.cjs",
-    "tests/adversarial_new_features.py",
+    "tests/adversarial_p0p1_ops.py",
+    "tests/adversarial_rectify_retest.py",
     "tests/adversarial_round3_test.cjs",
     "tests/api_e2e.py",
     "tests/batch_stock_e2e.py",
     "tests/concurrency_stress.py",
+    "tests/demo_preflight.cjs",
     "tests/fault_injection.cjs",
     "tests/fixup_test.cjs",
     "tests/fix_verification_e2e.py",
@@ -745,8 +974,11 @@
     "tests/heuristic_audit.cjs",
     "tests/interaction_traversal.cjs",
     "tests/journey_regression.cjs",
+    "tests/member_day_reminder_check.cjs",
+    "tests/member_platform_ui_verify.cjs",
     "tests/mock_api_e2e.cjs",
     "tests/p24_boolean_coercion_e2e.py",
+    "tests/p2_gap_e2e.py",
     "tests/page_overflow_check.cjs",
     "tests/probe_cart_order_mapping.cjs",
     "tests/r02_r03_e2e.py",
@@ -766,21 +998,39 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/CartController.java",
-   "line": 41,
+   "line": 52,
    "method": "PUT",
    "path": "/api/cart/{param}",
    "handler": "update",
    "testFiles": [
+    "tests/api_e2e.py",
+    "tests/concurrency_stress.py",
+    "tests/demo_preflight.cjs",
+    "tests/fix_verification_e2e.py",
+    "tests/p24_boolean_coercion_e2e.py",
+    "tests/p2_gap_e2e.py",
+    "tests/r02_r03_e2e.py",
+    "tests/r04_r05_r07_r10_e2e.py",
+    "tests/scenario_business.py",
     "tests/uncovered_endpoints_e2e.cjs"
    ]
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/CartController.java",
-   "line": 48,
+   "line": 59,
    "method": "DELETE",
    "path": "/api/cart/{param}",
    "handler": "remove",
    "testFiles": [
+    "tests/api_e2e.py",
+    "tests/concurrency_stress.py",
+    "tests/demo_preflight.cjs",
+    "tests/fix_verification_e2e.py",
+    "tests/p24_boolean_coercion_e2e.py",
+    "tests/p2_gap_e2e.py",
+    "tests/r02_r03_e2e.py",
+    "tests/r04_r05_r07_r10_e2e.py",
+    "tests/scenario_business.py",
     "tests/uncovered_endpoints_e2e.cjs"
    ]
   },
@@ -825,7 +1075,11 @@
    "path": "/api/cold-chain/simulate-breach",
    "handler": "simulateBreach",
    "testFiles": [
+    "tests/coldchain_breach_color_verify.cjs",
     "tests/coldchain_order_binding_e2e.py",
+    "tests/cold_chain_recoverable_e2e.py",
+    "tests/live_afternoon_fix_shots.cjs",
+    "tests/live_afternoon_fix_verify.cjs",
     "tests/mock_api_e2e.cjs"
    ]
   },
@@ -856,6 +1110,7 @@
    "testFiles": [
     "tests/adversarial_edge_test.cjs",
     "tests/journey_regression.cjs",
+    "tests/live_afternoon_fix_verify.cjs",
     "tests/mock_api_e2e.cjs",
     "tests/probe_cancel_rollback.py",
     "tests/r04_r05_r07_r10_e2e.py",
@@ -872,6 +1127,7 @@
    "handler": "my",
    "testFiles": [
     "tests/adversarial_edge_test.cjs",
+    "tests/demo_preflight.cjs",
     "tests/journey_regression.cjs",
     "tests/live_spot_check.cjs",
     "tests/mock_api_e2e.cjs",
@@ -889,12 +1145,24 @@
    "path": "/api/delivery-zones",
    "handler": "list",
    "testFiles": [
-    "tests/mock_api_e2e.cjs"
+    "tests/cold_chain_recoverable_e2e.py",
+    "tests/mock_api_e2e.cjs",
+    "tests/platform_intervention_e2e.py"
    ]
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/FileUploadController.java",
-   "line": 64,
+   "line": 68,
+   "method": "POST",
+   "path": "/api/upload/report",
+   "handler": "uploadReport",
+   "testFiles": [
+    "tests/p2_gap_e2e.py"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/FileUploadController.java",
+   "line": 100,
    "method": "POST",
    "path": "/api/upload/image",
    "handler": "uploadImage",
@@ -917,6 +1185,7 @@
     "tests/journey_regression.cjs",
     "tests/mock_api_e2e.cjs",
     "tests/p3_capability_e2e.py",
+    "tests/raw_timestamp_display_verify.cjs",
     "tests/shots_full_sweep.cjs",
     "tests/ui_sweep.cjs",
     "tests/visual_audit.cjs"
@@ -953,24 +1222,30 @@
    "path": "/api/member/info",
    "handler": "info",
    "testFiles": [
+    "tests/adversarial_new_features.py",
+    "tests/demo_preflight.cjs",
     "tests/journey_regression.cjs",
+    "tests/live_afternoon_fix_verify.cjs",
     "tests/live_spot_check.cjs",
+    "tests/member_day_repurchase_e2e.py",
+    "tests/member_platform_ui_verify.cjs",
     "tests/mock_api_e2e.cjs",
     "tests/probe_cancel_rollback.py",
     "tests/probe_fresh_install.py",
     "tests/refund_e2e.py",
     "tests/scenario_business.py",
-    "tests/scenario_combos.cjs"
+    "tests/scenario_combos.cjs",
+    "tests/ui_rectify_features.cjs"
    ]
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 75,
+   "line": 80,
    "method": "GET",
    "path": "/api/merchant/products",
    "handler": "products",
    "testFiles": [
-    "tests/adversarial_new_features.py",
+    "tests/adversarial_rectify_retest.py",
     "tests/adversarial_round3_test.cjs",
     "tests/adversarial_round4_test.cjs",
     "tests/adversarial_round5_test.cjs",
@@ -983,8 +1258,10 @@
     "tests/interaction_traversal.cjs",
     "tests/journey_regression.cjs",
     "tests/menu_layering_shots.cjs",
+    "tests/merchant_dashboard_todo_verify.cjs",
     "tests/mock_api_e2e.cjs",
     "tests/p1_verify.cjs",
+    "tests/p2_gap_e2e.py",
     "tests/p2_overflow_probe.cjs",
     "tests/p2_verify.cjs",
     "tests/p3_verify.cjs",
@@ -1002,12 +1279,12 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 85,
+   "line": 90,
    "method": "POST",
    "path": "/api/merchant/products",
    "handler": "create",
    "testFiles": [
-    "tests/adversarial_new_features.py",
+    "tests/adversarial_rectify_retest.py",
     "tests/adversarial_round3_test.cjs",
     "tests/adversarial_round4_test.cjs",
     "tests/adversarial_round5_test.cjs",
@@ -1020,8 +1297,10 @@
     "tests/interaction_traversal.cjs",
     "tests/journey_regression.cjs",
     "tests/menu_layering_shots.cjs",
+    "tests/merchant_dashboard_todo_verify.cjs",
     "tests/mock_api_e2e.cjs",
     "tests/p1_verify.cjs",
+    "tests/p2_gap_e2e.py",
     "tests/p2_overflow_probe.cjs",
     "tests/p2_verify.cjs",
     "tests/p3_verify.cjs",
@@ -1039,56 +1318,91 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 91,
+   "line": 96,
    "method": "PUT",
    "path": "/api/merchant/products/{param}",
    "handler": "update",
    "testFiles": [
-    "tests/adversarial_round5_test.cjs"
+    "tests/adversarial_rectify_retest.py",
+    "tests/adversarial_round5_test.cjs",
+    "tests/scenario_business.py"
    ]
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 97,
+   "line": 102,
    "method": "PUT",
    "path": "/api/merchant/products/{param}/status",
    "handler": "setStatus",
    "testFiles": [
+    "tests/adversarial_rectify_retest.py",
     "tests/adversarial_round3_test.cjs",
     "tests/adversarial_round5_test.cjs",
-    "tests/mock_api_e2e.cjs"
+    "tests/batch_stock_e2e.py",
+    "tests/coldchain_order_binding_e2e.py",
+    "tests/mock_api_e2e.cjs",
+    "tests/scenario_business.py"
    ]
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 104,
+   "line": 109,
    "method": "DELETE",
    "path": "/api/merchant/products/{param}",
    "handler": "delete",
    "testFiles": [
-    "tests/adversarial_round5_test.cjs"
+    "tests/adversarial_rectify_retest.py",
+    "tests/adversarial_round5_test.cjs",
+    "tests/scenario_business.py"
    ]
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 111,
+   "line": 116,
+   "method": "PUT",
+   "path": "/api/merchant/products/{param}/fulfillment-mode",
+   "handler": "setFulfillmentMode",
+   "testFiles": [
+    "tests/adversarial_p0p1_ops.py"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
+   "line": 123,
+   "method": "GET",
+   "path": "/api/merchant/fulfillment/dropship-orders",
+   "handler": "orders",
+   "testFiles": [
+    "tests/adversarial_p0p1_ops.py"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
+   "line": 129,
    "method": "GET",
    "path": "/api/merchant/orders",
    "handler": "orders",
    "testFiles": [
     "tests/adversarial_round4_test.cjs",
+    "tests/cold_chain_recoverable_e2e.py",
     "tests/element_style_verify.cjs",
     "tests/fault_injection.cjs",
     "tests/full_screenshot.cjs",
     "tests/heuristic_audit.cjs",
     "tests/interaction_traversal.cjs",
     "tests/journey_regression.cjs",
+    "tests/live_afternoon_fix_shots.cjs",
+    "tests/merchant_dashboard_todo_verify.cjs",
+    "tests/merchant_order_locate_verify.cjs",
     "tests/mock_api_e2e.cjs",
+    "tests/p2_gap_e2e.py",
     "tests/page_overflow_check.cjs",
+    "tests/raw_timestamp_display_verify.cjs",
     "tests/scenario_combos.cjs",
     "tests/scenario_test.cjs",
     "tests/shots_full_sweep.cjs",
     "tests/ui_flows.cjs",
+    "tests/ui_recheck_1028.cjs",
     "tests/ui_sweep.cjs",
     "tests/uncovered_endpoints_e2e.cjs",
     "tests/verify_order_img.cjs",
@@ -1098,7 +1412,7 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 121,
+   "line": 139,
    "method": "GET",
    "path": "/api/merchant/delivery-settings",
    "handler": "deliverySettings",
@@ -1108,7 +1422,7 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 127,
+   "line": 145,
    "method": "PUT",
    "path": "/api/merchant/delivery-settings",
    "handler": "updateDeliverySettings",
@@ -1118,43 +1432,90 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 134,
+   "line": 152,
    "method": "GET",
-   "path": "/api/merchant/orders/{param}",
-   "handler": "orderDetail",
+   "path": "/api/merchant/riders/capacity",
+   "handler": "riderCapacity",
    "testFiles": [
-    "tests/uncovered_endpoints_e2e.cjs"
-   ]
-  },
-  {
-   "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 143,
-   "method": "POST",
-   "path": "/api/merchant/orders/{param}/refund/audit",
-   "handler": "auditRefund",
-   "testFiles": [
-    "tests/adversarial_round5_test.cjs",
-    "tests/mock_api_e2e.cjs"
+    "tests/mock_api_e2e.cjs",
+    "tests/rider_capacity_e2e.py",
+    "tests/rider_capacity_ui_verify.cjs"
    ]
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
    "line": 158,
-   "method": "POST",
-   "path": "/api/merchant/orders/{param}/cancel",
-   "handler": "cancelOrder",
+   "method": "GET",
+   "path": "/api/merchant/orders/{param}",
+   "handler": "orderDetail",
    "testFiles": [
+    "tests/p2_gap_e2e.py",
+    "tests/scenario_combos.cjs",
     "tests/uncovered_endpoints_e2e.cjs"
    ]
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 168,
+   "line": 167,
+   "method": "POST",
+   "path": "/api/merchant/aftersale/{param}/handle",
+   "handler": "handleAftersale",
+   "testFiles": [
+    "tests/mock_api_e2e.cjs",
+    "tests/p2_gap_e2e.py",
+    "tests/platform_intervention_e2e.py"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
+   "line": 182,
+   "method": "POST",
+   "path": "/api/merchant/orders/{param}/refund/audit",
+   "handler": "auditRefund",
+   "testFiles": [
+    "tests/adversarial_round5_test.cjs",
+    "tests/mock_api_e2e.cjs",
+    "tests/p1_lifecycle_e2e.py",
+    "tests/p3_capability_e2e.py",
+    "tests/platform_intervention_e2e.py",
+    "tests/probe_partial_refund_stock.cjs",
+    "tests/r04_r05_r07_r10_e2e.py",
+    "tests/r15_reject_notification_e2e.py",
+    "tests/refund_e2e.py",
+    "tests/scenario_combos.cjs"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
+   "line": 197,
+   "method": "POST",
+   "path": "/api/merchant/orders/{param}/cancel",
+   "handler": "cancelOrder",
+   "testFiles": [
+    "tests/mock_api_e2e.cjs",
+    "tests/p2_gap_e2e.py",
+    "tests/uncovered_endpoints_e2e.cjs"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
+   "line": 210,
+   "method": "POST",
+   "path": "/api/merchant/order-items/{param}/weight",
+   "handler": "recordActualWeight",
+   "testFiles": [
+    "tests/p2_gap_e2e.py"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
+   "line": 225,
    "method": "GET",
    "path": "/api/merchant/overview",
    "handler": "overview",
    "testFiles": [
     "tests/api_e2e.py",
+    "tests/demo_preflight.cjs",
     "tests/live_vs_local_build.cjs",
     "tests/mock_api_e2e.cjs",
     "tests/scenario_business.py"
@@ -1162,59 +1523,66 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 197,
+   "line": 263,
    "method": "GET",
    "path": "/api/merchant/shop/status",
    "handler": "?",
    "testFiles": [
+    "tests/adversarial_rectify_retest.py",
     "tests/mock_api_e2e.cjs"
    ]
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 219,
+   "line": 285,
    "method": "GET",
    "path": "/api/merchant/funds",
    "handler": "?",
    "testFiles": [
+    "tests/adversarial_rectify_retest.py",
     "tests/adversarial_round2_test.cjs",
     "tests/interaction_traversal.cjs",
     "tests/journey_regression.cjs",
     "tests/mock_api_e2e.cjs",
+    "tests/raw_timestamp_display_verify.cjs",
     "tests/shots_full_sweep.cjs",
+    "tests/ui_rectify_features.cjs",
     "tests/ui_sweep.cjs",
     "tests/visual_audit.cjs"
    ]
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 225,
+   "line": 291,
    "method": "GET",
    "path": "/api/merchant/funds/settlements",
    "handler": "?",
    "testFiles": [
+    "tests/adversarial_rectify_retest.py",
     "tests/mock_api_e2e.cjs"
    ]
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 232,
+   "line": 298,
    "method": "GET",
    "path": "/api/merchant/funds/withdrawals",
    "handler": "?",
    "testFiles": [
+    "tests/adversarial_rectify_retest.py",
     "tests/adversarial_round2_test.cjs",
     "tests/mock_api_e2e.cjs"
    ]
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 238,
+   "line": 304,
    "method": "POST",
    "path": "/api/merchant/funds/withdraw",
    "handler": "?",
    "testFiles": [
     "tests/adversarial_edge_test.cjs",
+    "tests/adversarial_rectify_retest.py",
     "tests/adversarial_round2_test.cjs",
     "tests/mock_api_e2e.cjs",
     "tests/p3_capability_e2e.py"
@@ -1222,7 +1590,7 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 257,
+   "line": 323,
    "method": "GET",
    "path": "/api/merchant/fulfillment/sla",
    "handler": "fulfillmentSla",
@@ -1233,7 +1601,17 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 263,
+   "line": 329,
+   "method": "GET",
+   "path": "/api/merchant/fulfillment/cost-summary",
+   "handler": "imageAudit",
+   "testFiles": [
+    "tests/adversarial_new_features.py"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
+   "line": 335,
    "method": "GET",
    "path": "/api/merchant/images/audit",
    "handler": "imageAudit",
@@ -1243,7 +1621,7 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 269,
+   "line": 341,
    "method": "GET",
    "path": "/api/merchant/sla-alerts",
    "handler": "slaAlerts",
@@ -1251,14 +1629,18 @@
     "tests/element_style_verify.cjs",
     "tests/journey_regression.cjs",
     "tests/live_spot_check.cjs",
+    "tests/merchant_dashboard_todo_verify.cjs",
     "tests/mock_api_e2e.cjs",
+    "tests/raw_timestamp_display_verify.cjs",
     "tests/sla_alert_page_verify.cjs",
+    "tests/sla_contact_verify.cjs",
+    "tests/ui_rectify_features.cjs",
     "tests/uncovered_endpoints_e2e.cjs"
    ]
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 275,
+   "line": 347,
    "method": "GET",
    "path": "/api/merchant/sla-alerts/pending-count",
    "handler": "slaPendingCount",
@@ -1268,17 +1650,18 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 281,
+   "line": 353,
    "method": "PUT",
    "path": "/api/merchant/sla-alerts/{param}/handle",
    "handler": "handleSlaAlert",
    "testFiles": [
+    "tests/adversarial_rectify_retest.py",
     "tests/uncovered_endpoints_e2e.cjs"
    ]
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 288,
+   "line": 360,
    "method": "GET",
    "path": "/api/merchant/notifications",
    "handler": "notifications",
@@ -1289,7 +1672,7 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 296,
+   "line": 368,
    "method": "GET",
    "path": "/api/merchant/notifications/unread-count",
    "handler": "unreadNotificationCount",
@@ -1299,7 +1682,7 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 302,
+   "line": 374,
    "method": "PUT",
    "path": "/api/merchant/notifications/{param}/read",
    "handler": "readNotification",
@@ -1309,7 +1692,7 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 309,
+   "line": 381,
    "method": "GET",
    "path": "/api/merchant/sales-trend",
    "handler": "salesTrend",
@@ -1320,12 +1703,13 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 315,
+   "line": 387,
    "method": "GET",
    "path": "/api/merchant/sales-forecast",
    "handler": "salesForecast",
    "testFiles": [
     "tests/api_e2e.py",
+    "tests/forecast_backtest_ui_verify.cjs",
     "tests/full_screenshot.cjs",
     "tests/interaction_traversal.cjs",
     "tests/journey_regression.cjs",
@@ -1338,7 +1722,7 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 323,
+   "line": 395,
    "method": "GET",
    "path": "/api/merchant/pricing/suggestions",
    "handler": "pricingSuggestions",
@@ -1349,7 +1733,7 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 329,
+   "line": 401,
    "method": "POST",
    "path": "/api/merchant/pricing/apply",
    "handler": "applyPricing",
@@ -1359,7 +1743,7 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 336,
+   "line": 408,
    "method": "POST",
    "path": "/api/merchant/pricing/revert",
    "handler": "revertPricing",
@@ -1369,7 +1753,7 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 345,
+   "line": 417,
    "method": "GET",
    "path": "/api/merchant/reviews",
    "handler": "reviews",
@@ -1380,10 +1764,12 @@
     "tests/journey_regression.cjs",
     "tests/mock_api_e2e.cjs",
     "tests/page_overflow_check.cjs",
+    "tests/raw_timestamp_display_verify.cjs",
     "tests/scenario_test.cjs",
     "tests/shots_full_sweep.cjs",
     "tests/ui_isolated_recheck.cjs",
     "tests/ui_probe_clicks.cjs",
+    "tests/ui_recheck_1028.cjs",
     "tests/ui_sweep.cjs",
     "tests/uncovered_endpoints_e2e.cjs",
     "tests/visual_audit.cjs"
@@ -1391,12 +1777,73 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 356,
+   "line": 428,
    "method": "POST",
    "path": "/api/merchant/reviews/{param}/reply",
    "handler": "replyReview",
    "testFiles": [
+    "tests/api_e2e.py",
     "tests/uncovered_endpoints_e2e.cjs"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/MerchantPromoController.java",
+   "line": 32,
+   "method": "GET",
+   "path": "/api/merchant/promo-settings",
+   "handler": "getSettings",
+   "testFiles": [
+    "tests/p3_capability_e2e.py"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/MerchantPromoController.java",
+   "line": 37,
+   "method": "PUT",
+   "path": "/api/merchant/promo-settings",
+   "handler": "saveLink",
+   "testFiles": [
+    "tests/p3_capability_e2e.py"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/MerchantPromoController.java",
+   "line": 42,
+   "method": "POST",
+   "path": "/api/merchant/promo-settings/qr",
+   "handler": "uploadQr",
+   "testFiles": [
+    "tests/p3_capability_e2e.py"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/MerchantPromoController.java",
+   "line": 47,
+   "method": "DELETE",
+   "path": "/api/merchant/promo-settings/qr",
+   "handler": "clearQr",
+   "testFiles": [
+    "tests/p3_capability_e2e.py"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/MerchantPromoController.java",
+   "line": 52,
+   "method": "POST",
+   "path": "/api/merchant/promo-settings/img",
+   "handler": "uploadImg",
+   "testFiles": [
+    "tests/p3_capability_e2e.py"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/MerchantPromoController.java",
+   "line": 58,
+   "method": "DELETE",
+   "path": "/api/merchant/promo-settings/img",
+   "handler": "clearImg",
+   "testFiles": [
+    "tests/p3_capability_e2e.py"
    ]
   },
   {
@@ -1406,9 +1853,12 @@
    "path": "/api/notifications",
    "handler": "list",
    "testFiles": [
+    "tests/cold_chain_recoverable_e2e.py",
     "tests/invoice_notify_verify.cjs",
     "tests/journey_regression.cjs",
+    "tests/live_afternoon_fix_verify.cjs",
     "tests/mock_api_e2e.cjs",
+    "tests/platform_intervention_e2e.py",
     "tests/preview_phase24_regression.cjs",
     "tests/probe_fresh_install.py",
     "tests/probe_notif_links.cjs",
@@ -1453,13 +1903,14 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/OrderController.java",
-   "line": 37,
+   "line": 42,
    "method": "POST",
    "path": "/api/orders",
    "handler": "create",
    "testFiles": [
     "tests/adversarial_edge_test.cjs",
-    "tests/adversarial_new_features.py",
+    "tests/adversarial_p0p1_ops.py",
+    "tests/adversarial_rectify_retest.py",
     "tests/adversarial_round2_test.cjs",
     "tests/adversarial_round3_test.cjs",
     "tests/adversarial_round4_test.cjs",
@@ -1468,7 +1919,9 @@
     "tests/api_e2e.py",
     "tests/batch_stock_e2e.py",
     "tests/coldchain_order_binding_e2e.py",
+    "tests/cold_chain_recoverable_e2e.py",
     "tests/concurrency_stress.py",
+    "tests/demo_preflight.cjs",
     "tests/fault_injection.cjs",
     "tests/fix_verification_e2e.py",
     "tests/full_screenshot.cjs",
@@ -1478,11 +1931,13 @@
     "tests/journey_regression.cjs",
     "tests/live_vs_local_build.cjs",
     "tests/load_test_four_links.cjs",
+    "tests/member_day_repurchase_e2e.py",
     "tests/mock_api_e2e.cjs",
     "tests/p1_lifecycle_e2e.py",
     "tests/p2_gap_e2e.py",
     "tests/p3_capability_e2e.py",
     "tests/page_overflow_check.cjs",
+    "tests/platform_intervention_e2e.py",
     "tests/preview_phase24_regression.cjs",
     "tests/probe_cancel_rollback.py",
     "tests/probe_cart_order_mapping.cjs",
@@ -1490,7 +1945,9 @@
     "tests/r02_r03_e2e.py",
     "tests/r04_r05_r07_r10_e2e.py",
     "tests/r15_reject_notification_e2e.py",
+    "tests/raw_timestamp_display_verify.cjs",
     "tests/refund_e2e.py",
+    "tests/rider_capacity_e2e.py",
     "tests/scenario_business.py",
     "tests/scenario_combos.cjs",
     "tests/scenario_test.cjs",
@@ -1505,13 +1962,14 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/OrderController.java",
-   "line": 43,
+   "line": 48,
    "method": "GET",
    "path": "/api/orders",
    "handler": "page",
    "testFiles": [
     "tests/adversarial_edge_test.cjs",
-    "tests/adversarial_new_features.py",
+    "tests/adversarial_p0p1_ops.py",
+    "tests/adversarial_rectify_retest.py",
     "tests/adversarial_round2_test.cjs",
     "tests/adversarial_round3_test.cjs",
     "tests/adversarial_round4_test.cjs",
@@ -1520,7 +1978,9 @@
     "tests/api_e2e.py",
     "tests/batch_stock_e2e.py",
     "tests/coldchain_order_binding_e2e.py",
+    "tests/cold_chain_recoverable_e2e.py",
     "tests/concurrency_stress.py",
+    "tests/demo_preflight.cjs",
     "tests/fault_injection.cjs",
     "tests/fix_verification_e2e.py",
     "tests/full_screenshot.cjs",
@@ -1530,11 +1990,13 @@
     "tests/journey_regression.cjs",
     "tests/live_vs_local_build.cjs",
     "tests/load_test_four_links.cjs",
+    "tests/member_day_repurchase_e2e.py",
     "tests/mock_api_e2e.cjs",
     "tests/p1_lifecycle_e2e.py",
     "tests/p2_gap_e2e.py",
     "tests/p3_capability_e2e.py",
     "tests/page_overflow_check.cjs",
+    "tests/platform_intervention_e2e.py",
     "tests/preview_phase24_regression.cjs",
     "tests/probe_cancel_rollback.py",
     "tests/probe_cart_order_mapping.cjs",
@@ -1542,7 +2004,9 @@
     "tests/r02_r03_e2e.py",
     "tests/r04_r05_r07_r10_e2e.py",
     "tests/r15_reject_notification_e2e.py",
+    "tests/raw_timestamp_display_verify.cjs",
     "tests/refund_e2e.py",
+    "tests/rider_capacity_e2e.py",
     "tests/scenario_business.py",
     "tests/scenario_combos.cjs",
     "tests/scenario_test.cjs",
@@ -1557,19 +2021,33 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/OrderController.java",
-   "line": 53,
+   "line": 58,
    "method": "GET",
    "path": "/api/orders/{param}",
    "handler": "detail",
    "testFiles": [
     "tests/adversarial_round5_test.cjs",
     "tests/adversarial_round6_test.cjs",
-    "tests/preview_phase24_regression.cjs"
+    "tests/coldchain_order_binding_e2e.py",
+    "tests/cold_chain_recoverable_e2e.py",
+    "tests/p1_lifecycle_e2e.py",
+    "tests/p2_gap_e2e.py",
+    "tests/p3_capability_e2e.py",
+    "tests/platform_intervention_e2e.py",
+    "tests/preview_phase24_regression.cjs",
+    "tests/probe_cart_order_mapping.cjs",
+    "tests/probe_partial_refund_stock.cjs",
+    "tests/r02_r03_e2e.py",
+    "tests/r04_r05_r07_r10_e2e.py",
+    "tests/refund_e2e.py",
+    "tests/rider_capacity_e2e.py",
+    "tests/scenario_business.py",
+    "tests/scenario_combos.cjs"
    ]
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/OrderController.java",
-   "line": 62,
+   "line": 67,
    "method": "GET",
    "path": "/api/orders/{param}/dispatch-map",
    "handler": "dispatchMap",
@@ -1579,69 +2057,119 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/OrderController.java",
-   "line": 68,
+   "line": 73,
    "method": "POST",
    "path": "/api/orders/{param}/cancel",
    "handler": "cancel",
    "testFiles": [
+    "tests/activity_stock_restore_e2e.py",
     "tests/adversarial_round6_test.cjs",
-    "tests/mock_api_e2e.cjs"
+    "tests/batch_stock_e2e.py",
+    "tests/cold_chain_recoverable_e2e.py",
+    "tests/concurrency_stress.py",
+    "tests/mock_api_e2e.cjs",
+    "tests/p1_lifecycle_e2e.py",
+    "tests/p3_capability_e2e.py",
+    "tests/probe_cancel_rollback.py",
+    "tests/refund_e2e.py",
+    "tests/rider_capacity_e2e.py",
+    "tests/scenario_business.py",
+    "tests/scenario_combos.cjs",
+    "tests/scenario_throttle.py"
    ]
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/OrderController.java",
-   "line": 75,
+   "line": 80,
    "method": "POST",
    "path": "/api/orders/{param}/receive",
    "handler": "receive",
    "testFiles": [
-    "tests/mock_api_e2e.cjs"
+    "tests/mock_api_e2e.cjs",
+    "tests/p1_lifecycle_e2e.py",
+    "tests/p3_capability_e2e.py",
+    "tests/scenario_business.py"
    ]
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/OrderController.java",
-   "line": 85,
+   "line": 90,
    "method": "POST",
    "path": "/api/orders/{param}/refund/apply",
    "handler": "applyRefund",
    "testFiles": [
     "tests/adversarial_round5_test.cjs",
-    "tests/mock_api_e2e.cjs"
+    "tests/mock_api_e2e.cjs",
+    "tests/p1_lifecycle_e2e.py",
+    "tests/p3_capability_e2e.py",
+    "tests/platform_intervention_e2e.py",
+    "tests/probe_partial_refund_stock.cjs",
+    "tests/r04_r05_r07_r10_e2e.py",
+    "tests/r15_reject_notification_e2e.py",
+    "tests/refund_e2e.py",
+    "tests/scenario_combos.cjs"
    ]
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/OrderController.java",
-   "line": 111,
+   "line": 116,
    "method": "GET",
    "path": "/api/orders/{param}/traces",
    "handler": "traces",
    "testFiles": [
-    "tests/mock_api_e2e.cjs"
+    "tests/mock_api_e2e.cjs",
+    "tests/scenario_business.py"
    ]
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/OrderController.java",
-   "line": 118,
+   "line": 123,
+   "method": "GET",
+   "path": "/api/orders/{param}/cold-chain",
+   "handler": "coldChain",
+   "testFiles": [
+    "tests/coldchain_order_binding_e2e.py",
+    "tests/preview_phase24_regression.cjs"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/OrderController.java",
+   "line": 130,
    "method": "POST",
    "path": "/api/orders/{param}/ship",
    "handler": "ship",
    "testFiles": [
-    "tests/mock_api_e2e.cjs"
+    "tests/adversarial_rectify_retest.py",
+    "tests/api_e2e.py",
+    "tests/coldchain_order_binding_e2e.py",
+    "tests/cold_chain_recoverable_e2e.py",
+    "tests/mock_api_e2e.cjs",
+    "tests/p1_lifecycle_e2e.py",
+    "tests/p2_gap_e2e.py",
+    "tests/p3_capability_e2e.py",
+    "tests/platform_intervention_e2e.py",
+    "tests/r02_r03_e2e.py",
+    "tests/r04_r05_r07_r10_e2e.py",
+    "tests/scenario_business.py"
    ]
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/OrderController.java",
-   "line": 125,
+   "line": 137,
    "method": "POST",
    "path": "/api/orders/{param}/simulate-delivery",
    "handler": "simulateDelivery",
    "testFiles": [
-    "tests/mock_api_e2e.cjs"
+    "tests/merchant_order_locate_verify.cjs",
+    "tests/mock_api_e2e.cjs",
+    "tests/p1_lifecycle_e2e.py",
+    "tests/p3_capability_e2e.py",
+    "tests/scenario_business.py"
    ]
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/OrderController.java",
-   "line": 132,
+   "line": 144,
    "method": "POST",
    "path": "/api/orders/{param}/picking",
    "handler": "startPicking",
@@ -1651,7 +2179,7 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/OrderController.java",
-   "line": 139,
+   "line": 151,
    "method": "POST",
    "path": "/api/orders/{param}/picking-done",
    "handler": "pickingDone",
@@ -1667,12 +2195,13 @@
    "handler": "create",
    "testFiles": [
     "tests/adversarial_edge_test.cjs",
-    "tests/adversarial_new_features.py",
+    "tests/adversarial_rectify_retest.py",
     "tests/adversarial_round2_test.cjs",
     "tests/adversarial_round4_test.cjs",
     "tests/adversarial_round5_test.cjs",
     "tests/api_e2e.py",
     "tests/coldchain_order_binding_e2e.py",
+    "tests/cold_chain_recoverable_e2e.py",
     "tests/concurrency_stress.py",
     "tests/fix_verification_e2e.py",
     "tests/journey_regression.cjs",
@@ -1681,6 +2210,7 @@
     "tests/p1_lifecycle_e2e.py",
     "tests/p2_gap_e2e.py",
     "tests/p3_capability_e2e.py",
+    "tests/platform_intervention_e2e.py",
     "tests/probe_cancel_rollback.py",
     "tests/probe_partial_refund_stock.cjs",
     "tests/r02_r03_e2e.py",
@@ -1698,10 +2228,28 @@
    "path": "/api/payments/{param}/confirm",
    "handler": "confirm",
    "testFiles": [
+    "tests/adversarial_rectify_retest.py",
     "tests/adversarial_round5_test.cjs",
+    "tests/api_e2e.py",
+    "tests/coldchain_order_binding_e2e.py",
+    "tests/cold_chain_recoverable_e2e.py",
+    "tests/concurrency_stress.py",
+    "tests/fix_verification_e2e.py",
     "tests/journey_regression.cjs",
     "tests/load_test_four_links.cjs",
-    "tests/mock_api_e2e.cjs"
+    "tests/mock_api_e2e.cjs",
+    "tests/p1_lifecycle_e2e.py",
+    "tests/p2_gap_e2e.py",
+    "tests/p3_capability_e2e.py",
+    "tests/platform_intervention_e2e.py",
+    "tests/probe_cancel_rollback.py",
+    "tests/probe_partial_refund_stock.cjs",
+    "tests/r02_r03_e2e.py",
+    "tests/r04_r05_r07_r10_e2e.py",
+    "tests/r15_reject_notification_e2e.py",
+    "tests/refund_e2e.py",
+    "tests/scenario_business.py",
+    "tests/scenario_combos.cjs"
    ]
   },
   {
@@ -1711,7 +2259,33 @@
    "path": "/api/payments/{param}",
    "handler": "get",
    "testFiles": [
+    "tests/p1_lifecycle_e2e.py",
+    "tests/refund_e2e.py",
     "tests/uncovered_endpoints_e2e.cjs"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/PlatformTicketController.java",
+   "line": 30,
+   "method": "POST",
+   "path": "/api/platform-tickets",
+   "handler": "create",
+   "testFiles": [
+    "tests/live_afternoon_fix_verify.cjs",
+    "tests/member_platform_ui_verify.cjs",
+    "tests/platform_intervention_e2e.py"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/PlatformTicketController.java",
+   "line": 35,
+   "method": "GET",
+   "path": "/api/platform-tickets",
+   "handler": "myTickets",
+   "testFiles": [
+    "tests/live_afternoon_fix_verify.cjs",
+    "tests/member_platform_ui_verify.cjs",
+    "tests/platform_intervention_e2e.py"
    ]
   },
   {
@@ -1721,8 +2295,10 @@
    "path": "/api/presales",
    "handler": "list",
    "testFiles": [
+    "tests/activity_stock_restore_e2e.py",
     "tests/adversarial_round6_test.cjs",
     "tests/api_e2e.py",
+    "tests/demo_preflight.cjs",
     "tests/journey_regression.cjs",
     "tests/load_test_four_links.cjs",
     "tests/mock_api_e2e.cjs",
@@ -1754,19 +2330,22 @@
     "tests/adversarial_round6_test.cjs",
     "tests/concurrency_stress.py",
     "tests/fix_verification_e2e.py",
-    "tests/mock_api_e2e.cjs"
+    "tests/mock_api_e2e.cjs",
+    "tests/r02_r03_e2e.py",
+    "tests/scenario_combos.cjs"
    ]
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/ProductController.java",
-   "line": 40,
+   "line": 43,
    "method": "GET",
    "path": "/api/products",
    "handler": "page",
    "testFiles": [
     "tests/a11y_audit.cjs",
-    "tests/adversarial_new_features.py",
+    "tests/cold_chain_recoverable_e2e.py",
     "tests/coverage_audit.cjs",
+    "tests/demo_preflight.cjs",
     "tests/fault_injection.cjs",
     "tests/full_screenshot.cjs",
     "tests/heuristic_audit.cjs",
@@ -1774,10 +2353,12 @@
     "tests/journey_regression.cjs",
     "tests/live_fix_verify.cjs",
     "tests/load_test_four_links.cjs",
+    "tests/member_platform_ui_verify.cjs",
     "tests/merchant_filter_check.cjs",
     "tests/mock_api_e2e.cjs",
     "tests/node_modules/playwright-core/lib/server/registry/index.js",
     "tests/page_overflow_check.cjs",
+    "tests/platform_intervention_e2e.py",
     "tests/probe_cancel_rollback.py",
     "tests/run_all.py",
     "tests/scenario_business.py",
@@ -1793,32 +2374,60 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/ProductController.java",
-   "line": 63,
+   "line": 70,
    "method": "GET",
    "path": "/api/products/{param}",
    "handler": "detail",
    "testFiles": [
     "tests/adversarial_edge_test.cjs",
     "tests/adversarial_round2_test.cjs",
+    "tests/api_e2e.py",
+    "tests/coverage_audit.cjs",
     "tests/load_test_four_links.cjs",
-    "tests/mock_api_e2e.cjs"
+    "tests/mock_api_e2e.cjs",
+    "tests/probe_cart_order_mapping.cjs",
+    "tests/probe_partial_refund_stock.cjs",
+    "tests/scenario_business.py",
+    "tests/scenario_combos.cjs"
    ]
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/ProductController.java",
-   "line": 69,
+   "line": 80,
+   "method": "GET",
+   "path": "/api/products/{param}/cold-chain",
+   "handler": "coldChain",
+   "testFiles": [
+    "tests/cold_chain_recoverable_e2e.py",
+    "tests/live_afternoon_fix_verify.cjs"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/ProductController.java",
+   "line": 87,
+   "method": "POST",
+   "path": "/api/products/{param}/arrival-reminder",
+   "handler": "arrivalReminder",
+   "testFiles": [
+    "tests/cold_chain_recoverable_e2e.py"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/ProductController.java",
+   "line": 94,
    "method": "GET",
    "path": "/api/products/hot",
    "handler": "hot",
    "testFiles": [
     "tests/api_e2e.py",
     "tests/load_test_four_links.cjs",
-    "tests/mock_api_e2e.cjs"
+    "tests/mock_api_e2e.cjs",
+    "tests/p2_gap_e2e.py"
    ]
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/ProductController.java",
-   "line": 82,
+   "line": 107,
    "method": "GET",
    "path": "/api/products/recommend",
    "handler": "recommend",
@@ -1832,7 +2441,7 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/ProductController.java",
-   "line": 94,
+   "line": 119,
    "method": "GET",
    "path": "/api/products/search-suggest",
    "handler": "searchSuggest",
@@ -1863,8 +2472,39 @@
    ]
   },
   {
+   "file": "backend/src/main/java/com/fresh/controller/PublicShopController.java",
+   "line": 46,
+   "method": "GET",
+   "path": "/api/public/promo-shops",
+   "handler": "promoShops",
+   "testFiles": [
+    "tests/api_e2e.py",
+    "tests/ui_flows.cjs"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/PublicShopController.java",
+   "line": 71,
+   "method": "GET",
+   "path": "/api/public/promo-qr",
+   "handler": "promoQr",
+   "testFiles": [
+    "tests/p3_capability_e2e.py"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/PublicShopController.java",
+   "line": 77,
+   "method": "GET",
+   "path": "/api/public/promo-img",
+   "handler": "promoImg",
+   "testFiles": [
+    "tests/p3_capability_e2e.py"
+   ]
+  },
+  {
    "file": "backend/src/main/java/com/fresh/controller/PurchaseController.java",
-   "line": 36,
+   "line": 43,
    "method": "GET",
    "path": "/api/merchant/purchases",
    "handler": "list",
@@ -1874,10 +2514,13 @@
     "tests/full_screenshot.cjs",
     "tests/interaction_traversal.cjs",
     "tests/journey_regression.cjs",
+    "tests/live_afternoon_fix_shots.cjs",
+    "tests/merchant_purchase_supplier_verify.py",
     "tests/mock_api_e2e.cjs",
     "tests/page_overflow_check.cjs",
     "tests/preview_phase24_regression.cjs",
     "tests/purchase_e2e.py",
+    "tests/raw_timestamp_display_verify.cjs",
     "tests/scenario_test.cjs",
     "tests/shots_full_sweep.cjs",
     "tests/supplier_qualification_e2e.py",
@@ -1889,7 +2532,7 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/PurchaseController.java",
-   "line": 45,
+   "line": 52,
    "method": "POST",
    "path": "/api/merchant/purchases",
    "handler": "create",
@@ -1899,10 +2542,13 @@
     "tests/full_screenshot.cjs",
     "tests/interaction_traversal.cjs",
     "tests/journey_regression.cjs",
+    "tests/live_afternoon_fix_shots.cjs",
+    "tests/merchant_purchase_supplier_verify.py",
     "tests/mock_api_e2e.cjs",
     "tests/page_overflow_check.cjs",
     "tests/preview_phase24_regression.cjs",
     "tests/purchase_e2e.py",
+    "tests/raw_timestamp_display_verify.cjs",
     "tests/scenario_test.cjs",
     "tests/shots_full_sweep.cjs",
     "tests/supplier_qualification_e2e.py",
@@ -1914,13 +2560,81 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/PurchaseController.java",
-   "line": 53,
+   "line": 61,
+   "method": "PUT",
+   "path": "/api/merchant/purchases/{param}",
+   "handler": "updatePending",
+   "testFiles": [
+    "tests/live_afternoon_fix_verify.cjs",
+    "tests/merchant_purchase_supplier_verify.py",
+    "tests/uncovered_endpoints_e2e.cjs"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/PurchaseController.java",
+   "line": 68,
    "method": "POST",
    "path": "/api/merchant/purchases/{param}/receive",
    "handler": "receive",
    "testFiles": [
+    "tests/batch_stock_e2e.py",
+    "tests/merchant_purchase_supplier_verify.py",
     "tests/preview_phase24_regression.cjs",
+    "tests/purchase_e2e.py",
+    "tests/supplier_qualification_e2e.py",
     "tests/uncovered_endpoints_e2e.cjs"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/PurchaseController.java",
+   "line": 74,
+   "method": "POST",
+   "path": "/api/merchant/purchases/{param}/cancel",
+   "handler": "cancel",
+   "testFiles": [
+    "tests/purchase_e2e.py"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/PurchaseController.java",
+   "line": 80,
+   "method": "POST",
+   "path": "/api/merchant/purchases/{param}/return",
+   "handler": "returnPurchase",
+   "testFiles": [
+    "tests/purchase_e2e.py"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/PurchaseController.java",
+   "line": 87,
+   "method": "POST",
+   "path": "/api/merchant/purchases/batch",
+   "handler": "batchCreate",
+   "testFiles": [
+    "tests/merchant_purchase_supplier_verify.py"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/PurchaseController.java",
+   "line": 93,
+   "method": "GET",
+   "path": "/api/merchant/purchases/stats",
+   "handler": "stats",
+   "testFiles": [
+    "tests/p2_gap_e2e.py"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/PurchaseController.java",
+   "line": 99,
+   "method": "GET",
+   "path": "/api/merchant/purchases/batches",
+   "handler": "batches",
+   "testFiles": [
+    "tests/batch_stock_e2e.py",
+    "tests/live_vs_local_build.cjs",
+    "tests/preview_phase24_regression.cjs"
    ]
   },
   {
@@ -1930,7 +2644,29 @@
    "path": "/api/upload/remove-bg",
    "handler": "removeBackground",
    "testFiles": [
+    "tests/mock_api_e2e.cjs",
     "backend/src/test/java/com/fresh/controller/RemoveBgControllerTest.java"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/RepurchaseController.java",
+   "line": 30,
+   "method": "GET",
+   "path": "/api/repurchase/reminders",
+   "handler": "reminders",
+   "testFiles": [
+    "tests/api_e2e.py",
+    "tests/ui_flows.cjs"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/RepurchaseController.java",
+   "line": 40,
+   "method": "POST",
+   "path": "/api/repurchase/reminders/notify",
+   "handler": "notifyReminders",
+   "testFiles": [
+    "tests/p2_gap_e2e.py"
    ]
   },
   {
@@ -1946,6 +2682,7 @@
     "tests/adversarial_round6_test.cjs",
     "tests/mock_api_e2e.cjs",
     "tests/p24_boolean_coercion_e2e.py",
+    "tests/p2_gap_e2e.py",
     "tests/scenario_business.py"
    ]
   },
@@ -1976,9 +2713,11 @@
    "path": "/api/seckills",
    "handler": "list",
    "testFiles": [
+    "tests/activity_stock_restore_e2e.py",
     "tests/adversarial_edge_test.cjs",
     "tests/adversarial_round6_test.cjs",
     "tests/api_e2e.py",
+    "tests/demo_preflight.cjs",
     "tests/journey_regression.cjs",
     "tests/mock_api_e2e.cjs",
     "tests/probe_fresh_install.py",
@@ -2009,7 +2748,7 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/StockAlertController.java",
-   "line": 25,
+   "line": 30,
    "method": "GET",
    "path": "/api/stock-alerts",
    "handler": "page",
@@ -2020,7 +2759,7 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/StockAlertController.java",
-   "line": 34,
+   "line": 39,
    "method": "POST",
    "path": "/api/stock-alerts/{param}/handle",
    "handler": "handle",
@@ -2030,12 +2769,36 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/StockAlertController.java",
-   "line": 41,
+   "line": 46,
    "method": "GET",
    "path": "/api/stock-alerts/restock-advice",
    "handler": "restockAdvice",
    "testFiles": [
     "tests/mock_api_e2e.cjs"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/StockAlertController.java",
+   "line": 52,
+   "method": "GET",
+   "path": "/api/stock-alerts/restock-suggestions",
+   "handler": "restockSuggestions",
+   "testFiles": [
+    "tests/adversarial_new_features.py",
+    "tests/live_afternoon_fix_verify.cjs",
+    "tests/merchant_purchase_supplier_verify.py"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/StockAlertController.java",
+   "line": 58,
+   "method": "POST",
+   "path": "/api/stock-alerts/restock-purchase",
+   "handler": "restockPurchase",
+   "testFiles": [
+    "tests/adversarial_new_features.py",
+    "tests/live_afternoon_fix_verify.cjs",
+    "tests/merchant_purchase_supplier_verify.py"
    ]
   },
   {
@@ -2051,6 +2814,7 @@
     "tests/menu_layering_shots.cjs",
     "tests/mock_api_e2e.cjs",
     "tests/page_overflow_check.cjs",
+    "tests/raw_timestamp_display_verify.cjs",
     "tests/shots_full_sweep.cjs",
     "tests/ui_sweep.cjs",
     "tests/visual_audit.cjs"
@@ -2079,7 +2843,7 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/SupplierController.java",
-   "line": 34,
+   "line": 37,
    "method": "GET",
    "path": "/api/merchant/suppliers",
    "handler": "list",
@@ -2088,13 +2852,18 @@
     "tests/full_screenshot.cjs",
     "tests/interaction_traversal.cjs",
     "tests/journey_regression.cjs",
+    "tests/live_afternoon_fix_verify.cjs",
     "tests/live_vs_local_build.cjs",
+    "tests/merchant_purchase_supplier_verify.py",
     "tests/mock_api_e2e.cjs",
     "tests/page_overflow_check.cjs",
     "tests/preview_phase24_regression.cjs",
     "tests/purchase_e2e.py",
+    "tests/raw_timestamp_display_verify.cjs",
     "tests/shots_full_sweep.cjs",
+    "tests/similar_issues_audit.cjs",
     "tests/suppliers_pagination_verify.cjs",
+    "tests/supplier_identity_ui_verify.cjs",
     "tests/supplier_qualification_e2e.py",
     "tests/ui_phase24_shots.cjs",
     "tests/ui_sweep.cjs",
@@ -2104,7 +2873,17 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/SupplierController.java",
-   "line": 39,
+   "line": 43,
+   "method": "GET",
+   "path": "/api/merchant/suppliers/page",
+   "handler": "page",
+   "testFiles": [
+    "tests/uncovered_endpoints_e2e.cjs"
+   ]
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/SupplierController.java",
+   "line": 51,
    "method": "POST",
    "path": "/api/merchant/suppliers",
    "handler": "create",
@@ -2113,13 +2892,18 @@
     "tests/full_screenshot.cjs",
     "tests/interaction_traversal.cjs",
     "tests/journey_regression.cjs",
+    "tests/live_afternoon_fix_verify.cjs",
     "tests/live_vs_local_build.cjs",
+    "tests/merchant_purchase_supplier_verify.py",
     "tests/mock_api_e2e.cjs",
     "tests/page_overflow_check.cjs",
     "tests/preview_phase24_regression.cjs",
     "tests/purchase_e2e.py",
+    "tests/raw_timestamp_display_verify.cjs",
     "tests/shots_full_sweep.cjs",
+    "tests/similar_issues_audit.cjs",
     "tests/suppliers_pagination_verify.cjs",
+    "tests/supplier_identity_ui_verify.cjs",
     "tests/supplier_qualification_e2e.py",
     "tests/ui_phase24_shots.cjs",
     "tests/ui_sweep.cjs",
@@ -2129,23 +2913,25 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/SupplierController.java",
-   "line": 45,
+   "line": 56,
    "method": "PUT",
    "path": "/api/merchant/suppliers/{param}",
    "handler": "update",
    "testFiles": [
     "tests/preview_phase24_regression.cjs",
+    "tests/supplier_qualification_e2e.py",
     "tests/uncovered_endpoints_e2e.cjs"
    ]
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/SupplierController.java",
-   "line": 51,
+   "line": 61,
    "method": "DELETE",
    "path": "/api/merchant/suppliers/{param}",
    "handler": "delete",
    "testFiles": [
     "tests/preview_phase24_regression.cjs",
+    "tests/supplier_qualification_e2e.py",
     "tests/uncovered_endpoints_e2e.cjs"
    ]
   }

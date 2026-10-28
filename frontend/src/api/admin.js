@@ -66,3 +66,68 @@ export function adminCouponCreate(data) {
 export function adminRepurchaseCompare(windowDays = 90) {
   return request.get('/admin/stats/repurchase-compare', { params: { windowDays } })
 }
+
+/** 平台介入工单列表（status=ACTIVE 取处理中） */
+export function adminPlatformTickets(params) {
+  return request.get('/admin/platform-tickets', { params })
+}
+
+/** 平台处理介入工单：action=REFUND|URGE|REJECT */
+export function adminPlatformHandle(ticketNo, data) {
+  return request.post(`/admin/platform-tickets/${ticketNo}/handle`, data)
+}
+
+/** 全平台 SLA 履约告警 */
+export function adminSlaAlerts(params) {
+  return request.get('/admin/sla-alerts', { params })
+}
+
+/** 全平台商品图质量巡检 */
+export function adminImageAudit() {
+  return request.get('/admin/images/audit')
+}
+
+/** 向不合规商品所属商家下发整改提醒；不传 productIds = 全部 */
+export function adminImageAuditNotify(productIds) {
+  return request.post('/admin/images/audit/notify', productIds ? { productIds } : {})
+}
+
+/** 处理 SLA 告警（PENDING → HANDLED） */
+export function adminHandleSlaAlert(id) {
+  return request.put(`/admin/sla-alerts/${id}/handle`)
+}
+
+/** 转化率漏斗（P1-3 访问→加购→下单，含样本量披露） */
+export function adminConversionFunnel(windowDays = 30) {
+  return request.get('/admin/stats/conversion-funnel', { params: { windowDays } })
+}
+
+/** 手动触发复购提醒扫描（P0-2），返回触达用户数 */
+export function adminRunRepurchaseReminder() {
+  return request.post('/admin/tasks/repurchase-reminder')
+}
+
+/** 品类履约时效承诺配置（P1-2 分层） */
+export function adminPromisedConfig() {
+  return request.get('/admin/fulfillment/promised-config')
+}
+
+/** 手动触发到期批次报废扫描（定时任务每 5 分钟自动执行），返回本轮报废批次数 */
+export function adminScanExpiryWriteOff() {
+  return request.post('/admin/expiry-writeoff/scan')
+}
+
+/** 手动触发一轮冷链探针采样（定时任务每 5 分钟自动执行），返回本轮写入采样条数 */
+export function adminSampleColdChain() {
+  return request.post('/admin/cold-chain/sample')
+}
+
+/** 手动触发 SLA 超时扫描（定时任务每 5 分钟自动执行），返回本轮新增告警数 */
+export function adminRunSlaScan() {
+  return request.post('/admin/sla/scan')
+}
+
+/** 手动触发待支付超时扫描（定时任务每 60 秒自动执行），返回本轮取消订单数 */
+export function adminScanOrderTimeout() {
+  return request.post('/admin/order-timeout/scan')
+}

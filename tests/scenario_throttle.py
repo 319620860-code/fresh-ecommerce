@@ -6,12 +6,14 @@
 2. 下单「校验失败」不占用频控窗口（修复前 put 在创建之前，失败也会锁 10 秒）。
 """
 import json
+import os
 import sys
 import time
 import urllib.error
 import urllib.request
 
-BASE = 'http://127.0.0.1:8081'
+# 与其余套件一致读 BASE 环境变量：整链跑隔离后端（:8088）时，写死 :8081 会打到主库后端
+BASE = os.environ.get('BASE', 'http://127.0.0.1:8081')
 RESULTS = []
 
 
@@ -53,16 +55,22 @@ def main():
                                         'detail': '测试路 2 号', 'inColdZone': 1})
     addr = req('GET', '/api/addresses', tok)[1]['data'][0]['id']
     p = req('GET', '/api/products?page=1&size=20')[1]['data']['records']
-    # 三重筛选（与 scenario_business 同模式）：
-    # 库存≥10（保证可下单）、单价≥50（qty=1 也过各区域 29/39/49 起送价）、
-    # 不在进行中的预售（预售商品禁走普通购买通道，OrderServiceImpl 显式拦截）。
-    # 列表默认按销量排序会漂移，不能直接取首条。
     presales = req('GET', '/api/presales')[1].get('data') or []
     ongoing = {a.get('productId') for a in presales if a.get('activityStatus') == 'ONGOING'}
+    # 单价下限取接口里的真实起送价，不再写死 50（同 scenario_business：临期折扣种子 seed_demo_data.sql §20
+    # 会把「到期最近」那个商品打到 7 折、预售种子 §19 又占掉高价品，写死阈值会把有货又能下单的商品全误杀）。
+    # 城市匹配与后端同口径（双向包含）：地址存「成都市」、区域存「成都」，写 == 一个都匹配不上。
+    zones = req('GET', '/api/delivery-zones', tok)[1].get('data') or []
+    amounts = [float(z.get('minOrderAmount') or 0) for z in zones
+               if '成都' in (z.get('city') or '') or (z.get('city') or '') in '成都']
+    min_amount = max(amounts or [49.0])
     orderable = [x for x in p if x.get('stock', 0) >= 10
-                 and float(x.get('price') or 0) >= 50 and x['id'] not in ongoing]
+                 and float(x.get('price') or 0) >= min_amount and x['id'] not in ongoing]
+    # 不取接口首条：默认按销量排序，销量会被本套件自己的下单改掉。优先非冷链、再取单价高的。
+    orderable.sort(key=lambda x: (x.get('coldChainRequired') or 0, -float(x['price'])))
     if not orderable:
-        print('无可用商品（库存/单价不达标或均在预售中）')
+        print('无可用商品（库存/单价不达标或均在预售中）：成都起送价 %.2f，候选 %s'
+              % (min_amount, [(x['id'], x.get('price'), x.get('stock')) for x in p]))
         return 1
     pid = orderable[0]['id']
 

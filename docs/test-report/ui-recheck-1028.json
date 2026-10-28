@@ -1,0 +1,80 @@
+[
+  {
+    "role": "shop",
+    "url": "/merchant/dashboard",
+    "text": "告警明细",
+    "verdict": "不存在（页面无该可见元素——多为状态相关，按钮随数据状态消失，属预期）"
+  },
+  {
+    "role": "shop",
+    "url": "/merchant/orders",
+    "text": "开始拣货",
+    "verdict": "孤立环境可点：内容变化/无变化（原报错为遍历级联误报）"
+  },
+  {
+    "role": "shop",
+    "url": "/merchant/orders",
+    "text": "拣货完成",
+    "verdict": "孤立环境可点：内容变化/无变化（原报错为遍历级联误报）"
+  },
+  {
+    "role": "shop",
+    "url": "/merchant/orders",
+    "text": "发货",
+    "verdict": "孤立环境可点：打开弹窗（原报错为遍历级联误报）"
+  },
+  {
+    "role": "shop",
+    "url": "/merchant/reviews",
+    "text": "回复",
+    "verdict": "孤立环境可点：打开弹窗（原报错为遍历级联误报）"
+  },
+  {
+    "role": "shop",
+    "url": "/merchant/marketing-templates",
+    "text": "下载海报 PNG",
+    "verdict": "孤立环境可点：内容变化/无变化（原报错为遍历级联误报）"
+  },
+  {
+    "role": "shop",
+    "url": "/merchant/marketing-templates",
+    "text": "增加数值",
+    "verdict": "不存在（页面无该可见元素——多为状态相关，按钮随数据状态消失，属预期）"
+  },
+  {
+    "role": "shop",
+    "url": "/merchant/marketing-templates",
+    "text": "减少数值",
+    "verdict": "不存在（页面无该可见元素——多为状态相关，按钮随数据状态消失，属预期）"
+  },
+  {
+    "role": "admin",
+    "url": "/admin/dashboard",
+    "text": "用户管理",
+    "verdict": "孤立环境仍失败：locator.click: Element is not visible —— 疑似真缺陷"
+  },
+  {
+    "role": "admin",
+    "url": "/admin/dashboard",
+    "text": "商家审核",
+    "verdict": "孤立环境仍失败：locator.click: Element is not visible —— 疑似真缺陷"
+  },
+  {
+    "role": "admin",
+    "url": "/admin/finance",
+    "text": "全部",
+    "verdict": "孤立环境可点：内容变化/无变化（原报错为遍历级联误报）"
+  },
+  {
+    "role": "admin",
+    "url": "/admin/finance",
+    "text": "待审核",
+    "verdict": "孤立环境可点：内容变化/无变化（原报错为遍历级联误报）"
+  },
+  {
+    "role": "admin",
+    "url": "/admin/finance",
+    "text": "已打款",
+    "verdict": "孤立环境可点：内容变化/无变化（原报错为遍历级联误报）"
+  }
+]

@@ -133,6 +133,21 @@
       </el-card>
     </section>
 
+    <!-- 会员日提醒：会员日前一天 / 当天各一条，点击进入会员中心或加购 -->
+    <section class="page-container" v-if="memberDay && (memberDay.isMemberDay || memberDay.daysToMemberDay === 1)">
+      <div
+        class="memberday-tip"
+        :class="{ today: memberDay.isMemberDay }"
+        @click="$router.push(memberDay.isMemberDay ? '/profile' : '/products')"
+      >
+        <span class="mdt-badge">{{ memberDay.isMemberDay ? '今天会员日' : '明天会员日' }}</span>
+        <span class="mdt-text">
+          {{ memberDay.isMemberDay ? '下单积分双倍，别错过今天的新鲜' : '提前挑好加购，明天结算积分双倍' }}
+        </span>
+        <span class="mdt-action">{{ memberDay.isMemberDay ? '去会员中心' : '去加购' }} →</span>
+      </div>
+    </section>
+
     <!-- 补货提醒：按 SKU 购买节奏推算「该补货了」（P1-4） -->
     <section class="page-container repurchase" v-if="userStore.isLoggedIn && reminders.length">
       <div class="section-head">
@@ -224,6 +239,7 @@ import { categoryTree } from '@/api/category'
 import { seckillList } from '@/api/seckill'
 import { repurchaseReminders, pushRepurchaseReminders } from '@/api/growth'
 import { cartAdd } from '@/api/cart'
+import { memberInfo } from '@/api/member'
 import { ElMessage } from 'element-plus'
 import { trackExpose, trackClick, TRACK_SOURCE } from '@/utils/track'
 import LazyImg from '@/components/LazyImg.vue'
@@ -231,6 +247,22 @@ import { FEATURE_TINT } from '@/utils/brandPalette'
 
 const router = useRouter()
 const userStore = useUserStore()
+
+// 会员日提醒（6b）：会员日前一天 / 当天在首页给出结算入口
+const memberDay = ref(null)
+
+async function loadMemberDay() {
+  if (!userStore.isLoggedIn) {
+    memberDay.value = null
+    return
+  }
+  try {
+    const res = await memberInfo()
+    memberDay.value = res.data || null
+  } catch (e) {
+    memberDay.value = null
+  }
+}
 
 // 智能推荐：登录后按用户偏好加权，匿名则按热度
 const recommends = ref([])
@@ -352,6 +384,7 @@ function fmtPrice(v) {
 onMounted(() => {
   loadRecommend()
   loadRepurchase()
+  loadMemberDay()
   loadKingkong()
   loadSeckills()
   flashTimer = setInterval(() => {
@@ -968,6 +1001,51 @@ const features = [
   color: var(--text-3);
   line-height: 1.6;
   margin: 0 14px;
+}
+
+/* ===== 会员日提醒条 ===== */
+.memberday-tip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 11px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--brand-green-border, rgba(22, 163, 74, 0.18));
+  background: linear-gradient(120deg, var(--brand-green-tint) 0%, var(--bg-card) 75%);
+  cursor: pointer;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.memberday-tip:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-sm);
+}
+.memberday-tip.today {
+  border-color: rgba(245, 158, 11, 0.35);
+  background: linear-gradient(120deg, rgba(245, 158, 11, 0.12) 0%, var(--bg-card) 75%);
+}
+.mdt-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: 999px;
+  color: #fff;
+  background: var(--brand-green);
+}
+.memberday-tip.today .mdt-badge {
+  color: #1f2937;
+  background: #f59e0b;
+}
+.mdt-text {
+  flex: 1;
+  min-width: 180px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+.mdt-action {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--brand-green);
 }
 
 /* ===== 欢迎卡 ===== */

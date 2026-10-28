@@ -43,6 +43,8 @@ public class AddressServiceImpl implements AddressService {
         address.setDetail(form.getDetail());
         address.setInColdZone(form.getInColdZone() == null ? 0 : form.getInColdZone());
         address.setIsDefault(first || Integer.valueOf(1).equals(form.getIsDefault()) ? 1 : 0);
+        address.setLatitude(form.getLatitude());
+        address.setLongitude(form.getLongitude());
         addressMapper.insert(address);
         if (Integer.valueOf(1).equals(address.getIsDefault())) {
             clearOtherDefault(userId, address.getId());
@@ -63,6 +65,14 @@ public class AddressServiceImpl implements AddressService {
         exist.setDetail(form.getDetail());
         if (form.getInColdZone() != null) {
             exist.setInColdZone(form.getInColdZone());
+        }
+        // 坐标按「传了才改」处理：地址编辑表单不带经纬度时，不能把已有坐标抹成 NULL，
+        // 否则该地址会静默失去就近派单与配送半径校验能力
+        if (form.getLatitude() != null) {
+            exist.setLatitude(form.getLatitude());
+        }
+        if (form.getLongitude() != null) {
+            exist.setLongitude(form.getLongitude());
         }
         addressMapper.updateById(exist);
         if (Integer.valueOf(1).equals(form.getIsDefault())) {

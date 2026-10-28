@@ -105,7 +105,7 @@ class RemoveBgControllerTest {
     }
 
     @Test
-    @DisplayName("校验：非 JPG/PNG/WebP 类型 → 拒绝")
+    @DisplayName("校验：文件头不是 JPG/PNG/WebP → 拒绝（按魔数判定，不信任 Content-Type）")
     void unsupportedContentTypeRejected() {
         MockMultipartFile gif = new MockMultipartFile("file", "a.gif", "image/gif", new byte[]{1, 2, 3});
 
@@ -116,10 +116,23 @@ class RemoveBgControllerTest {
     }
 
     @Test
-    @DisplayName("解析失败：声明 PNG 但内容损坏 → 返回可指导的错误而不是抛异常")
+    @DisplayName("容错：PNG 内容但声明为 octet-stream → 仍可抠图（与镜像魔数口径一致）")
+    void octetStreamPngAccepted() throws Exception {
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "product.bin", "application/octet-stream", pngBytes(64, 64, Color.WHITE));
+
+        Result<String> result = controller.removeBackground(file);
+
+        assertEquals(200, result.getCode());
+        assertTrue(result.getData().matches("^/products/rb_[0-9a-f]{16}\\.png$"));
+    }
+
+    @Test
+    @DisplayName("解析失败：完整 PNG 签名但内容损坏 → 返回可指导的错误而不是抛异常")
     void corruptImageRejected() {
         MockMultipartFile broken = new MockMultipartFile(
-                "file", "broken.png", "image/png", new byte[]{(byte) 0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0});
+                "file", "broken.png", "image/png",
+                new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0});
 
         Result<String> result = controller.removeBackground(broken);
 

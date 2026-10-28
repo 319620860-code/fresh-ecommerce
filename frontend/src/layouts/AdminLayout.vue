@@ -28,6 +28,8 @@
             <el-icon><TrendCharts /></el-icon><span>平台监控</span>
           </template>
           <el-menu-item index="/admin/stock-alerts">库存预警</el-menu-item>
+          <el-menu-item index="/admin/image-audit">图片巡检</el-menu-item>
+          <el-menu-item index="/admin/interventions">介入工单</el-menu-item>
           <el-menu-item index="/admin/analytics">数据分析</el-menu-item>
           <el-menu-item index="/admin/finance">资金与发票</el-menu-item>
         </el-sub-menu>
@@ -89,7 +91,7 @@ const title = computed(() => route.meta.title || '平台管理')
 const menuRef = ref(null)
 const GROUP_PREFIXES = {
   'g-user': ['/admin/users', '/admin/merchants'],
-  'g-ops': ['/admin/stock-alerts', '/admin/analytics']
+  'g-ops': ['/admin/stock-alerts', '/admin/interventions', '/admin/analytics']
 }
 const activeGroup = computed(() => {
   const p = route.path

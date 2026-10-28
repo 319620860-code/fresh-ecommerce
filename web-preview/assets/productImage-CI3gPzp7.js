@@ -1,0 +1,1 @@
+function s(t){return typeof t=="string"&&t.length>0&&(t.startsWith("/")||t.startsWith("http://")||t.startsWith("https://")||t.startsWith("data:"))}function i(t){return typeof t=="string"&&/\.pdf$/i.test(t)}export{i as a,s as i};

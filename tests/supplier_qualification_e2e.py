@@ -4,15 +4,19 @@
 覆盖：
   S1 资质字段保存与状态推导（待完善 / 已核验 / 已过期）
   S2 信用代码格式校验
-  S3 过期供应商采购入库被拦截（单据保持 PENDING，可修资质后重试）
-  S4 更新资质后同一采购单可正常入库
-  S5 资质巡检任务：过期/临期供应商生成幂等站内信并回写状态
+  S3 过期供应商：建单即拦；「建单后才过期」的存量单在入库侧被第二道守卫拦下（单据保持 PENDING）
+  S4 换证恢复资质后，同一采购单重试入库成功
+  S5 资质巡检（走管理端手动触发接口，不等 6 小时窗口）：过期/临期供应商生成幂等站内信并回写状态
   S6 主体四要素（法定代表人/开户行）建档、更新与落库——离线核验工具的台账来源
-依赖：后端 8081（`supplier.qualification.scan-interval-ms` 建议 10000 便于观察 S5）、MySQL。
+依赖：后端 8081、MySQL。
 """
 import urllib.request, urllib.error, urllib.parse, json, sys, os, subprocess, time, datetime
 
-BASE = os.environ.get("BASE_URL", "http://127.0.0.1:8081")
+BASE = os.environ.get("BASE") or os.environ.get("BASE_URL") or "http://127.0.0.1:8081"
+# 库名跟着 run_all 下发的 MYSQL 命令串走（旧别名 MYSQL_DB 优先）：写死 fresh_ecommerce 时，
+# BASE 指向隔离后端而 db() 仍去读主库，断言全空、报成业务失败（2026-10-28 实测）。
+DB = (os.environ.get("MYSQL_DB")
+      or (os.environ["MYSQL"].split()[-1] if os.environ.get("MYSQL") else "fresh_ecommerce"))
 PW = "123456"
 STAMP = datetime.datetime.now().strftime("%m%d%H%M%S")
 
@@ -38,7 +42,7 @@ def req(method, path, body=None, token=None):
 
 
 def db(sql):
-    p = subprocess.run(["mysql", "-uroot", "-p123456", "fresh_ecommerce", "-N", "-B", "-e", sql],
+    p = subprocess.run(["mysql", "-uroot", "-p123456", DB, "-N", "-B", "-e", sql],
                        capture_output=True, text=True)
     if p.returncode != 0:
         raise RuntimeError("mysql failed: %s" % p.stderr)
@@ -66,7 +70,29 @@ def create_supplier(shop, name, **kw):
     body = {"name": name, "contact": "资质测试", "phone": "13800000000"}
     body.update(kw)
     st, d = req("POST", "/api/merchant/suppliers", body, shop)
+    sid = (d.get("data") or {}).get("id")
+    if sid:
+        FIXTURE_SUPPLIERS.append(sid)
     return d
+
+
+# 夹具自建的商品/供应商结束时必须回收：商家端档案列表会一直堆这些测试行，
+# 且遗留批次会让 batch_stock_e2e 的 B1e 全库不变式校验下一轮直接变红。
+FIXTURE_PRODUCTS = []
+FIXTURE_SUPPLIERS = []
+
+
+def purge_fixtures():
+    ids = ",".join(str(i) for i in FIXTURE_PRODUCTS)
+    if ids:
+        db("DELETE FROM stock_log WHERE product_id IN (%s);" % ids)
+        db("DELETE FROM product_batch WHERE product_id IN (%s);" % ids)
+        db("DELETE FROM purchase_order WHERE product_id IN (%s);" % ids)
+        db("DELETE FROM product WHERE id IN (%s);" % ids)
+    sup = ",".join(str(i) for i in FIXTURE_SUPPLIERS)
+    if sup:
+        db("DELETE FROM supplier WHERE id IN (%s);" % sup)
+    print("[CLEANUP] 夹具已回收：商品 %d 个、供应商 %d 家" % (len(FIXTURE_PRODUCTS), len(FIXTURE_SUPPLIERS)))
 
 
 def main():
@@ -77,6 +103,7 @@ def main():
     pid = (d.get("data") or {}).get("id")
     if d.get("code") != 200 or not pid:
         raise RuntimeError("create product failed: %s" % d)
+    FIXTURE_PRODUCTS.append(pid)
 
     # ---------- S1 状态推导 ----------
     d = create_supplier(shop, "资质待完善-" + STAMP)
@@ -89,6 +116,7 @@ def main():
                         foodLicenseNo="FOOD-" + STAMP, foodLicenseExpiry=day(365))
     check("S1b 三证齐全未过期 → 已核验", d.get("code") == 200
           and (d.get("data") or {}).get("qualificationStatus") == "VERIFIED", d.get("data"))
+    verified_sid = (d.get("data") or {}).get("id")
 
     d = create_supplier(shop, "资质已过期-" + STAMP, creditCode="91310115MA1K4X8N3U",
                         licenseNo="LIC-EXP-" + STAMP, licenseExpiry=day(-3),
@@ -104,21 +132,41 @@ def main():
           "code=%s msg=%s" % (d.get("code"), d.get("message")))
     check("S2b 非法请求未落库", db("SELECT COUNT(*) FROM supplier WHERE name='信用代码非法-%s';" % STAMP) == "0")
 
-    # ---------- S3 过期供应商拦截入库 ----------
-    st, d = req("POST", "/api/merchant/purchases", {
-        "productId": pid, "quantity": 4, "supplierId": sid, "unitPrice": 8.8,
-        "batchNo": "SUPQUAL-" + STAMP, "expiresAt": (datetime.datetime.now()
-                                                     + datetime.timedelta(days=30)).strftime("%Y-%m-%dT%H:%M:%S"),
-        "remark": "supplier qual e2e"}, shop)
-    po_id = (d.get("data") or {}).get("id")
-    check("S3a 过期供应商可建采购单（待入库）", d.get("code") == 200 and po_id, d)
-    st, d = req("POST", "/api/merchant/purchases/%s/receive" % po_id, None, shop)
-    check("S3b 入库被资质校验拦截", d.get("code") != 200 and "资质已过期" in (d.get("message") or ""),
+    # ---------- S3 过期供应商：建单即拦（阶段 24 收紧后的口径） ----------
+    # 旧断言写的是「过期供应商可建采购单（待入库）」，与现在的产品口径相反：
+    # 建单侧就拦（PurchaseServiceImpl:186），避免生成一张必然卡在入库的采购单。
+    def new_purchase(supplier_id):
+        return req("POST", "/api/merchant/purchases", {
+            "productId": pid, "quantity": 4, "supplierId": supplier_id, "unitPrice": 8.8,
+            "batchNo": "SUPQUAL-" + STAMP, "expiresAt": (datetime.datetime.now()
+                                                         + datetime.timedelta(days=30)).strftime("%Y-%m-%dT%H:%M:%S"),
+            "remark": "supplier qual e2e"}, shop)
+
+    st, d = new_purchase(sid)
+    check("S3a 过期供应商建采购单被拦截", d.get("code") != 200 and "资质已过期" in (d.get("message") or ""),
           "code=%s msg=%s" % (d.get("code"), d.get("message")))
-    check("S3c 拦截后采购单仍为 PENDING",
+    check("S3b 拦截后未生成采购单",
+          db("SELECT COUNT(*) FROM purchase_order WHERE product_id=%d AND supplier_id=%d;" % (pid, sid)) == "0")
+    check("S3c 拦截后库存未增加", db("SELECT stock FROM product WHERE id=%d;" % pid) == "0")
+
+    # ---------- S3d 入库侧第二道守卫：建单后才过期的存量采购单 ----------
+    st, d = new_purchase(verified_sid)
+    po_id = (d.get("data") or {}).get("id")
+    check("S3d 资质齐全供应商可建单", d.get("code") == 200 and po_id, d.get("message"))
+    if not po_id:
+        return
+    st, d = req("PUT", "/api/merchant/suppliers/%s" % verified_sid, {
+        "name": "资质齐全-" + STAMP, "contact": "资质测试", "phone": "13800000000",
+        "creditCode": "91310115MA1K4X8N2T", "licenseNo": "LIC-" + STAMP, "licenseExpiry": day(-1),
+        "foodLicenseNo": "FOOD-" + STAMP, "foodLicenseExpiry": day(365)}, shop)
+    check("S3e 证照改成过期后状态回写 EXPIRED", d.get("code") == 200
+          and (d.get("data") or {}).get("qualificationStatus") == "EXPIRED", d.get("data"))
+    st, d = req("POST", "/api/merchant/purchases/%s/receive" % po_id, None, shop)
+    check("S3f 入库被资质校验拦截", d.get("code") != 200 and "资质已过期" in (d.get("message") or ""),
+          "code=%s msg=%s" % (d.get("code"), d.get("message")))
+    check("S3g 拦截后采购单仍为 PENDING",
           db("SELECT status FROM purchase_order WHERE id=%d;" % po_id) == "PENDING")
-    check("S3d 拦截后库存未增加",
-          db("SELECT stock FROM product WHERE id=%d;" % pid) == "0")
+    check("S3h 拦截后库存未增加", db("SELECT stock FROM product WHERE id=%d;" % pid) == "0")
 
     # ---------- S4 更新资质后可入库 ----------
     st, d = req("PUT", "/api/merchant/suppliers/%s" % sid, {
@@ -128,10 +176,17 @@ def main():
         "remark": "换证"}, shop)
     check("S4a 换证后状态恢复已核验", d.get("code") == 200
           and (d.get("data") or {}).get("qualificationStatus") == "VERIFIED", d.get("data"))
+    st, d = req("PUT", "/api/merchant/suppliers/%s" % verified_sid, {
+        "name": "资质齐全-" + STAMP, "contact": "资质测试", "phone": "13800000000",
+        "creditCode": "91310115MA1K4X8N2T", "licenseNo": "LIC-RENEW2-" + STAMP, "licenseExpiry": day(365),
+        "foodLicenseNo": "FOOD-RENEW2-" + STAMP, "foodLicenseExpiry": day(365),
+        "remark": "换证"}, shop)
+    check("S4b 存量供应商补证后恢复已核验", d.get("code") == 200
+          and (d.get("data") or {}).get("qualificationStatus") == "VERIFIED", d.get("data"))
     st, d = req("POST", "/api/merchant/purchases/%s/receive" % po_id, None, shop)
-    check("S4b 同一采购单重试入库成功", d.get("code") == 200, d.get("message"))
-    check("S4c 入库后库存 +4", db("SELECT stock FROM product WHERE id=%d;" % pid) == "4")
-    check("S4d 批次已生成", db("SELECT COUNT(*) FROM product_batch WHERE product_id=%d "
+    check("S4c 同一采购单重试入库成功", d.get("code") == 200, d.get("message"))
+    check("S4d 入库后库存 +4", db("SELECT stock FROM product WHERE id=%d;" % pid) == "4")
+    check("S4e 批次已生成", db("SELECT COUNT(*) FROM product_batch WHERE product_id=%d "
                                 "AND batch_no='SUPQUAL-%s';" % (pid, STAMP)) == "1")
 
     # ---------- S5 巡检任务：站内信 + 状态回写 ----------
@@ -144,15 +199,13 @@ def main():
                         licenseNo="LIC-SOON-" + STAMP, licenseExpiry=day(10),
                         foodLicenseNo="FOOD-SOON-" + STAMP, foodLicenseExpiry=day(10))
     soon_sid = (d.get("data") or {}).get("id")
-    deadline = time.time() + 45
+    # 巡检默认 6 小时一轮，靠等待窗口判定等于掷骰子；改用管理端手动触发接口，用例可确定性复跑
+    admin = login("admin")
+    st, d = req("POST", "/api/admin/supplier-qualification/scan", None, admin)
+    check("S5z 管理端手动触发资质巡检", st == 200 and (d.get("data") or 0) >= 2,
+          "http=%s resp=%s" % (st, d))
     exp_biz = "SUPPLIER_QUAL:EXPIRED:%s:%s" % (watch_sid, day(-2))
     soon_biz_prefix = "SUPPLIER_QUAL:EXPIRING:%s:" % soon_sid
-    while time.time() < deadline:
-        n1 = db("SELECT COUNT(*) FROM notification WHERE biz_no='%s';" % exp_biz)
-        n2 = db("SELECT COUNT(*) FROM notification WHERE biz_no LIKE '%s%%';" % soon_biz_prefix)
-        if n1 == "1" and n2 == "1":
-            break
-        time.sleep(3)
     check("S5a 过期供应商收到站内信（bizNo 幂等）",
           db("SELECT COUNT(*) FROM notification WHERE biz_no='%s';" % exp_biz) == "1")
     check("S5b 临期供应商收到站内信",
@@ -190,4 +243,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    finally:
+        purge_fixtures()

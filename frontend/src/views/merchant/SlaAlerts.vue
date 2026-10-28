@@ -148,6 +148,7 @@ import {
   merchantHandleSlaAlert,
   merchantSlaAlerts
 } from '@/api/merchant'
+import { formatTime as fmtTime } from '@/utils/formatTime'
 
 const router = useRouter()
 const rows = ref([])
@@ -184,17 +185,8 @@ function trendBarH(v) {
   return Math.max(2, Math.round((n / maxTrendCost.value) * 56))
 }
 
-function formatTime(v) {
-  if (v == null || v === '') return '--'
-  // 兼容后端 LocalDateTime 字符串（2026-10-25T10:00:00）与 Mock 的毫秒时间戳
-  if (typeof v === 'number' || /^\d{10,13}$/.test(String(v))) {
-    const n = Number(v)
-    const d = new Date(n < 1e12 ? n * 1000 : n)
-    const pad = (x) => String(x).padStart(2, '0')
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
-  }
-  return String(v).replace('T', ' ').slice(0, 16)
-}
+// 本页空值占位沿用 '--'，其余口径交给共用的 formatTime（兼容 LocalDateTime 串与毫秒时间戳）
+const formatTime = (v) => fmtTime(v, '--')
 
 async function loadList() {
   loading.value = true

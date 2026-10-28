@@ -1,6 +1,6 @@
 {
-  "scannedFiles": 47,
-  "generatedAt": "2026-10-24T08:00:22.667Z",
+  "scannedFiles": 52,
+  "generatedAt": "2026-10-27T20:46:48.036Z",
   "totals": {
     "usedFeatures": 10,
     "highRisk": [
@@ -26,8 +26,8 @@
       "id": "flex-gap",
       "label": "Flexbox gap（flex 容器用 gap）",
       "used": true,
-      "filesCount": 42,
-      "occurrences": 42,
+      "filesCount": 48,
+      "occurrences": 48,
       "support": {
         "chrome": "84",
         "edge": "84",
@@ -53,6 +53,10 @@
           "occ": 1
         },
         {
+          "file": "components/LazyImg.vue",
+          "occ": 1
+        },
+        {
           "file": "components/NotificationBell.vue",
           "occ": 1
         },
@@ -67,10 +71,6 @@
         {
           "file": "layouts/MerchantLayout.vue",
           "occ": 1
-        },
-        {
-          "file": "layouts/UserLayout.vue",
-          "occ": 1
         }
       ]
     },
@@ -78,8 +78,8 @@
       "id": "grid-gap",
       "label": "CSS Grid gap（grid 容器用 gap）",
       "used": true,
-      "filesCount": 11,
-      "occurrences": 11,
+      "filesCount": 13,
+      "occurrences": 13,
       "support": {
         "chrome": "57",
         "edge": "16",
@@ -94,6 +94,10 @@
       "samples": [
         {
           "file": "components/ImageEditorDialog.vue",
+          "occ": 1
+        },
+        {
+          "file": "views/Cart.vue",
           "occ": 1
         },
         {
@@ -117,11 +121,7 @@
           "occ": 1
         },
         {
-          "file": "views/merchant/StockAlerts.vue",
-          "occ": 1
-        },
-        {
-          "file": "views/OrderConfirm.vue",
+          "file": "views/merchant/MerchantPromo.vue",
           "occ": 1
         }
       ]
@@ -208,8 +208,8 @@
       "id": "aspect-ratio",
       "label": "aspect-ratio（宽高比锁定）",
       "used": true,
-      "filesCount": 6,
-      "occurrences": 6,
+      "filesCount": 8,
+      "occurrences": 8,
       "support": {
         "chrome": "88",
         "edge": "88",
@@ -227,11 +227,19 @@
           "occ": 1
         },
         {
+          "file": "views/Cart.vue",
+          "occ": 1
+        },
+        {
           "file": "views/Home.vue",
           "occ": 1
         },
         {
           "file": "views/merchant/MarketingTemplates.vue",
+          "occ": 1
+        },
+        {
+          "file": "views/merchant/MerchantPromo.vue",
           "occ": 1
         },
         {
@@ -252,8 +260,8 @@
       "id": "inset",
       "label": "inset 简写（inset:0 定位）",
       "used": true,
-      "filesCount": 5,
-      "occurrences": 5,
+      "filesCount": 4,
+      "occurrences": 4,
       "support": {
         "chrome": "87",
         "edge": "87",
@@ -280,10 +288,6 @@
         },
         {
           "file": "views/Login.vue",
-          "occ": 1
-        },
-        {
-          "file": "views/merchant/ColdChain.vue",
           "occ": 1
         }
       ]
@@ -316,8 +320,8 @@
       "id": "css-minmax",
       "label": "minmax() / min() / max() 函数",
       "used": true,
-      "filesCount": 21,
-      "occurrences": 42,
+      "filesCount": 23,
+      "occurrences": 46,
       "support": {
         "chrome": "57",
         "edge": "16",
@@ -339,6 +343,10 @@
           "occ": 2
         },
         {
+          "file": "views/admin/Analytics.vue",
+          "occ": 2
+        },
+        {
           "file": "views/Cart.vue",
           "occ": 2
         },
@@ -357,10 +365,6 @@
         {
           "file": "views/merchant/ActivityRecommend.vue",
           "occ": 2
-        },
-        {
-          "file": "views/merchant/ActivityRecommendDetail.vue",
-          "occ": 2
         }
       ]
     },
@@ -368,8 +372,8 @@
       "id": "css-vars",
       "label": "CSS 自定义属性（var()）",
       "used": true,
-      "filesCount": 45,
-      "occurrences": 45,
+      "filesCount": 50,
+      "occurrences": 50,
       "support": {
         "chrome": "49",
         "edge": "15",

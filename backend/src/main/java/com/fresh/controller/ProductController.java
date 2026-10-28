@@ -6,11 +6,13 @@ import com.fresh.common.UserContext;
 import com.fresh.dto.ProductDetailVO;
 import com.fresh.dto.ProductPageQuery;
 import com.fresh.dto.ProductVO;
+import com.fresh.dto.TemperaturePointVO;
 import com.fresh.service.ProductService;
 import com.fresh.service.SearchSynonyms;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -71,13 +73,21 @@ public class ProductController {
     }
 
     /**
-     * 冷链温控曲线（D3 品质可视化）：该商品最近 limit 条温控采样（时间正序）。
+     * 冷链温控曲线（D3 品质可视化）：该商品最近 limit 条温控采样（时间正序），
+     * 每条附温区合规区间与是否合规，结算页可据此做超温前置提示。
      * 仅上架的冷链商品可查，非冷链商品返回空列表。
      */
     @GetMapping("/{id}/cold-chain")
-    public Result<List<com.fresh.entity.TemperatureRecord>> coldChain(
+    public Result<List<TemperaturePointVO>> coldChain(
             @PathVariable Long id, @RequestParam(defaultValue = "24") int limit) {
         return Result.success(productService.coldChainRecords(id, Math.min(Math.max(limit, 1), 50)));
+    }
+
+    /** 登记到货提醒（温控异常/缺货时使用）：恢复供应后站内信通知，幂等 */
+    @PostMapping("/{id}/arrival-reminder")
+    public Result<Void> arrivalReminder(@PathVariable Long id) {
+        productService.arrivalReminder(UserContext.getUserId(), id);
+        return Result.success(null);
     }
 
     /** 热销榜 */
@@ -107,7 +117,7 @@ public class ProductController {
      * 例如输入「番茄」→ ["西红柿", "洋柿子"]。无同义词时返回空列表。
      */
     @GetMapping("/search-suggest")
-    public Result<List<String>> searchSuggest(@RequestParam String keyword) {
+    public Result<List<String>> searchSuggest(@RequestParam("keyword") String keyword) {
         return Result.success(SearchSynonyms.suggest(keyword));
     }
 }

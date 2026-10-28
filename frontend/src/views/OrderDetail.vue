@@ -52,7 +52,7 @@
                   >（驳回原因：{{ order.refundAuditRemark || '无' }}，可修改原因后再次申请）</template
                 >
                 <template v-else-if="order.refundStatus === 'REFUNDED'"
-                  >（退款单号：{{ order.refundNo }}，退款金额 ¥{{ format(order.refundAmount) }}，{{ order.refundTime }} 原路退回）</template
+                  >（退款单号：{{ order.refundNo }}，退款金额 ¥{{ format(order.refundAmount) }}，{{ formatTime(order.refundTime, '') }} 原路退回）</template
                 >
                 <template v-else-if="order.refundStatus === 'PARTIAL_REFUNDED'"
                   >（已部分退款 ¥{{ format(order.partialRefundAmount) }}，订单其余商品继续履约）</template
@@ -106,9 +106,92 @@
             <el-button v-if="canInvoice" size="small" @click="openInvoice">{{
               invoice ? '查看发票' : '申请开票'
             }}</el-button>
+            <!-- 兜底：联系平台（热线 + 在线介入工单） -->
+            <el-button v-if="canEscalate" size="small" plain @click="openEscalate()">联系平台</el-button>
           </div>
         </div>
       </el-card>
+
+      <!-- 支付后温控异常：商家暂缓发货，给出可无责退出/改约的说明 -->
+      <el-alert
+        v-if="order.coldBlocked && order.status === 'PAID'"
+        class="cold-hold-alert"
+        type="warning"
+        show-icon
+        :closable="false"
+        title="因温控异常暂缓发货，商家正在复检"
+      >
+        <div class="cold-hold-body">
+          <span v-if="order.coldHold">
+            「{{ order.coldHold.productName }}」最近采样 {{ order.coldHold.temp }}℃（合规区间
+            {{ order.coldHold.zoneMin }}~{{ order.coldHold.zoneMax }}℃）。
+          </span>
+          <span>超时未发货可无责取消并全额退款，也可在订单页联系商家改约配送时间。</span>
+        </div>
+      </el-alert>
+
+      <!-- 平台介入：处理中进度 / 严重超时 / 退款被拒 / 售后被拒 的兜底入口 -->
+      <el-alert
+        v-if="platformActive"
+        class="platform-alert"
+        type="info"
+        show-icon
+        :closable="false"
+        :title="`平台已介入 · ${platformActive.statusText}`"
+      >
+        <div class="platform-alert-body">
+          <span>
+            工单 {{ platformActive.ticketNo }}（{{ platformActive.typeText }}）已受理，平台将在 24
+            小时内核实并反馈处理结果。
+          </span>
+          <span v-if="platformActive.handleRemark">处理说明：{{ platformActive.handleRemark }}</span>
+        </div>
+      </el-alert>
+      <el-alert
+        v-if="severeDelay"
+        class="platform-alert"
+        type="warning"
+        show-icon
+        :closable="false"
+        :title="`配送严重超时 ${delayMinutesNow} 分钟`"
+      >
+        <div class="platform-alert-body">
+          <span>已超出承诺送达时间，如商家未给出处理方案，可申请平台介入核实。</span>
+          <el-button v-if="!platformActive" link type="primary" @click="openEscalate('DELAY')"
+            >申请平台介入</el-button
+          >
+        </div>
+      </el-alert>
+      <el-alert
+        v-if="order.refundStatus === 'REJECTED'"
+        class="platform-alert"
+        type="warning"
+        show-icon
+        :closable="false"
+        title="退款申请已被商家驳回"
+      >
+        <div class="platform-alert-body">
+          <span>驳回原因：{{ order.refundAuditRemark || '商家未填写' }}。如对结果有异议，可申请平台核实。</span>
+          <el-button v-if="!platformActive" link type="primary" @click="openEscalate('REFUND_REJECTED')"
+            >申请平台介入</el-button
+          >
+        </div>
+      </el-alert>
+      <el-alert
+        v-if="rejectedAfterSale"
+        class="platform-alert"
+        type="warning"
+        show-icon
+        :closable="false"
+        title="售后申请已被商家拒绝"
+      >
+        <div class="platform-alert-body">
+          <span>工单 {{ rejectedAfterSale.ticketNo }}：{{ rejectedAfterSale.handleRemark || '商家未填写原因' }}。</span>
+          <el-button v-if="!platformActive" link type="primary" @click="openEscalate('AFTERSALE_REJECTED')"
+            >申请平台介入</el-button
+          >
+        </div>
+      </el-alert>
 
       <!-- 配送进度可视化地图（矢量轨迹，无第三方地图瓦片） -->
       <el-card class="section custom-card">
@@ -372,7 +455,7 @@
             <el-upload
               v-model:file-list="afterSaleFiles"
               list-type="picture-card"
-              accept="image/jpeg,image/png,image/webp"
+              accept="image/jpeg,image/png,image/webp,application/pdf"
               :limit="6"
               :http-request="onEvidenceUpload"
               :on-remove="onEvidenceRemove"
@@ -454,6 +537,79 @@
         </template>
       </el-dialog>
 
+      <!-- 联系平台 / 申请介入 -->
+      <el-dialog v-model="escalateVisible" title="联系平台" width="580px" append-to-body>
+        <div class="escalate-hotline">
+          <div>
+            <div class="eh-label">平台客服热线</div>
+            <div class="eh-phone">400-800-1234</div>
+          </div>
+          <div class="eh-time">服务时间 9:00-21:00<br />热线繁忙时建议提交在线介入</div>
+        </div>
+        <el-alert
+          v-if="platformActive"
+          type="info"
+          show-icon
+          :closable="false"
+          :title="`工单 ${platformActive.ticketNo} 正在处理中`"
+          style="margin-bottom: 14px"
+        >
+          <div>
+            {{ platformActive.typeText }} · {{ platformActive.statusText }}。平台将在 24
+            小时内核实并反馈结果，请勿重复提交。
+          </div>
+        </el-alert>
+        <el-form v-else label-width="88px">
+          <el-form-item label="订单编号">
+            <span class="escalate-order-no">{{ order?.orderNo }}</span>
+          </el-form-item>
+          <el-form-item label="问题类型">
+            <el-select v-model="escalateForm.type" style="width: 100%">
+              <el-option
+                v-for="t in escalateTypes"
+                :key="t.value"
+                :label="t.label"
+                :value="t.value"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item v-if="escalateEstimate > 0" label="退款预估">
+            <span class="escalate-estimate">¥{{ format(escalateEstimate) }}</span>
+            <span class="escalate-hint">最终金额由平台核实后确定</span>
+          </el-form-item>
+          <el-form-item label="联系电话">
+            <el-input
+              v-model="escalateForm.contactPhone"
+              maxlength="11"
+              placeholder="默认使用收货手机号"
+            />
+          </el-form-item>
+          <el-form-item label="问题描述" required>
+            <el-input
+              v-model="escalateForm.reason"
+              type="textarea"
+              :rows="4"
+              maxlength="500"
+              show-word-limit
+              placeholder="请描述具体情况（至少 10 个字），便于平台快速核实"
+            />
+          </el-form-item>
+        </el-form>
+        <div v-if="!platformActive" class="escalate-tip">
+          提交后商家会收到平台介入提醒；平台将在 24 小时内给出处理结果。
+        </div>
+        <template #footer>
+          <el-button @click="escalateVisible = false">{{ platformActive ? '关闭' : '取消' }}</el-button>
+          <el-button
+            v-if="!platformActive"
+            type="primary"
+            :loading="escalateSubmitting"
+            @click="submitEscalate"
+            >提交介入申请</el-button
+          >
+        </template>
+      </el-dialog>
+
       <!-- 商品明细 -->
       <el-card class="section custom-card">
         <template #header><span>商品明细</span></template>
@@ -509,15 +665,49 @@
           </div>
           <div v-if="t.handleRemark" class="as-remark">处理备注：{{ t.handleRemark }}</div>
           <div v-if="t.evidenceUrls && t.evidenceUrls.length" class="as-evidence">
-            <el-image
-              v-for="(u, i) in t.evidenceUrls"
-              :key="i"
-              :src="u"
-              :preview-src-list="t.evidenceUrls"
-              fit="cover"
-              class="as-evidence-img"
-            />
+            <template v-for="(u, i) in t.evidenceUrls" :key="i">
+              <a v-if="/\.pdf$/i.test(u)" :href="u" target="_blank" class="as-evidence-pdf">
+                <span class="pdf-badge">PDF</span> 查看凭证文档
+              </a>
+              <el-image
+                v-else
+                :src="u"
+                :preview-src-list="t.evidenceUrls.filter(x => !/\.pdf$/i.test(x))"
+                fit="cover"
+                class="as-evidence-img"
+              />
+            </template>
           </div>
+        </div>
+      </el-card>
+
+      <!-- 平台介入记录 -->
+      <el-card v-if="platformTickets.length" class="section custom-card">
+        <template #header><span>平台介入记录</span></template>
+        <div v-for="t in platformTickets" :key="t.id" class="platform-ticket-row">
+          <div class="pt-title">
+            <el-tag
+              size="small"
+              :type="
+                t.status === 'RESOLVED_REFUND'
+                  ? 'success'
+                  : t.status === 'REJECTED'
+                    ? 'info'
+                    : 'warning'
+              "
+              >{{ t.statusText }}</el-tag
+            >
+            <span class="pt-type">{{ t.typeText }}</span>
+            <span class="pt-no">工单 {{ t.ticketNo }}</span>
+          </div>
+          <div class="pt-reason">{{ t.reason }}</div>
+          <div class="pt-meta">
+            提交时间 {{ formatTraceTime(t.createdAt) }}
+            <template v-if="t.refundAmount > 0"> · 平台核算 ¥{{ format(t.refundAmount) }}</template>
+            <template v-if="t.refundNo"> · 退款单号 {{ t.refundNo }}</template>
+            <template v-if="t.slaDeadline"> · 处理时限 {{ formatTraceTime(t.slaDeadline) }}</template>
+          </div>
+          <div v-if="t.handleRemark" class="pt-remark">平台处理说明：{{ t.handleRemark }}</div>
         </div>
       </el-card>
 
@@ -529,7 +719,7 @@
             <span class="label">订单编号</span><span>{{ order.orderNo }}</span>
           </div>
           <div class="info-item">
-            <span class="label">下单时间</span><span>{{ order.createdAt }}</span>
+            <span class="label">下单时间</span><span>{{ formatTime(order.createdAt) }}</span>
           </div>
           <div class="info-item">
             <span class="label">配送方式</span><span>{{ order.deliveryTypeText }}</span>
@@ -538,7 +728,7 @@
           <div v-if="order.expectedArrivalTime" class="info-item">
             <span class="label">承诺送达</span>
             <span
-              >{{ order.expectedArrivalTime }}
+              >{{ formatTime(order.expectedArrivalTime) }}
               <el-tag size="small" type="warning" effect="plain" style="margin-left: 6px"
                 >超时自动退配送费</el-tag
               ></span
@@ -576,7 +766,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Clock, Van, Select, SuccessFilled, Location, Timer, Plus } from '@element-plus/icons-vue'
@@ -586,7 +776,9 @@ import { orderColdChain } from '@/api/order'
 import { invoiceApply, invoiceOfOrder } from '@/api/invoice'
 import { reviewByOrderItem } from '@/api/review'
 import { uploadEvidence, aftersaleApply, aftersaleMy } from '@/api/aftersale'
+import { platformTicketCreate, platformMyTickets } from '@/api/platform'
 import { maskPhone } from '@/utils/phone'
+import { formatTime } from '@/utils/formatTime'
 import PaymentDialog from '@/components/PaymentDialog.vue'
 import ReviewDialog from '@/components/ReviewDialog.vue'
 import LazyImg from '@/components/LazyImg.vue'
@@ -942,6 +1134,118 @@ const afterSaleTypes = computed(() => {
 })
 const afterSaleForm = ref({ orderItemId: null, quantity: 1, type: 'QUALITY', reason: '', actualWeight: null })
 
+// ==================== 平台介入（联系平台 / 严重超时 / 退款被拒 / 售后被拒） ====================
+const platformTickets = ref([])
+const escalateVisible = ref(false)
+const escalateSubmitting = ref(false)
+const escalateForm = ref({ type: 'OTHER', reason: '', contactPhone: '' })
+
+const platformActive = computed(() => platformTickets.value.find((t) => t.active) || null)
+const paidOrder = computed(() => ['PAID', 'SHIPPED', 'DELIVERED', 'COMPLETED'].includes(order.value?.status))
+
+/** 当前超时分钟数：在途按当前时间算，已送达按签收时间算（与后端核算口径一致） */
+const delayMinutesNow = computed(() => {
+  const o = order.value
+  if (!o || !o.expectedArrivalTime) return 0
+  const eta = new Date(String(o.expectedArrivalTime).replace(' ', 'T')).getTime()
+  const end =
+    ['DELIVERED', 'COMPLETED'].includes(o.status) && o.receiveTime
+      ? new Date(String(o.receiveTime).replace(' ', 'T')).getTime()
+      : Date.now()
+  return Math.max(0, Math.round((end - eta) / 60000))
+})
+const severeDelay = computed(() => paidOrder.value && delayMinutesNow.value >= 60)
+const rejectedAfterSale = computed(
+  () => afterSaleTickets.value.find((t) => t.status === 'REJECTED') || null
+)
+const canEscalate = computed(() => paidOrder.value)
+
+const escalateTypes = computed(() => {
+  const list = []
+  if (severeDelay.value) {
+    list.push({ value: 'DELAY', label: `配送严重超时（已超 ${delayMinutesNow.value} 分钟）` })
+  }
+  if (order.value?.refundStatus === 'REJECTED') {
+    list.push({ value: 'REFUND_REJECTED', label: '商家拒绝退款' })
+  }
+  if (rejectedAfterSale.value) {
+    list.push({ value: 'AFTERSALE_REJECTED', label: '售后被商家拒绝' })
+  }
+  list.push({ value: 'OTHER', label: '其他问题' })
+  return list
+})
+const defaultEscalateType = computed(() => escalateTypes.value[0]?.value || 'OTHER')
+
+/** 平台核算口径的前端预估，仅用于让用户知道大概能退多少，最终由平台核实 */
+const escalateEstimate = computed(() => {
+  const o = order.value
+  if (!o) return 0
+  if (escalateForm.value.type === 'DELAY') return Math.max(Number(o.freightAmount) || 0, 5)
+  if (escalateForm.value.type === 'REFUND_REJECTED') return Number(o.refundAmount) || 0
+  if (escalateForm.value.type === 'AFTERSALE_REJECTED') {
+    const t = rejectedAfterSale.value
+    return Number(t?.refundDiff ?? t?.applyAmount ?? 0) || 0
+  }
+  return 0
+})
+
+function prefillEscalateReason(type) {
+  if (type === 'DELAY') {
+    return `订单已超过承诺送达时间 ${delayMinutesNow.value} 分钟，商家尚未给出处理方案，请平台协助核实。`
+  }
+  if (type === 'REFUND_REJECTED') {
+    return `商家驳回退款申请，驳回原因：${order.value?.refundAuditRemark || '未说明'}。请平台核实订单情况。`
+  }
+  if (type === 'AFTERSALE_REJECTED' && rejectedAfterSale.value) {
+    return `售后工单 ${rejectedAfterSale.value.ticketNo} 被商家拒绝，请平台核实处理。`
+  }
+  return ''
+}
+
+function openEscalate(type) {
+  const t = type || defaultEscalateType.value
+  escalateForm.value = {
+    type: t,
+    reason: prefillEscalateReason(t),
+    contactPhone: order.value?.receiverPhone || ''
+  }
+  escalateVisible.value = true
+}
+
+async function submitEscalate() {
+  const f = escalateForm.value
+  if (!f.reason || f.reason.trim().length < 10) {
+    ElMessage.warning('问题描述需 10 字以上，请补充现场细节')
+    return
+  }
+  escalateSubmitting.value = true
+  try {
+    await platformTicketCreate({
+      orderNo: order.value.orderNo,
+      type: f.type,
+      reason: f.reason.trim(),
+      contactPhone: f.contactPhone || undefined
+    })
+    ElMessage.success('平台已受理，将在 24 小时内核实处理')
+    escalateVisible.value = false
+    await loadPlatformTickets()
+  } catch (e) {
+    /* 响应拦截器已提示错误 */
+  } finally {
+    escalateSubmitting.value = false
+  }
+}
+
+async function loadPlatformTickets() {
+  if (!order.value) return
+  try {
+    const res = await platformMyTickets({ orderNo: order.value.orderNo })
+    platformTickets.value = res.data || []
+  } catch (e) {
+    platformTickets.value = []
+  }
+}
+
 /** 可申请售后：仅已发货/已收货的商品争议（未发货退款走「取消并退款」整单通道），后端为权威校验 */
 const canAfterSale = computed(() => {
   const o = order.value
@@ -1049,6 +1353,7 @@ async function load() {
     await loadTraces()
     await loadColdChain()
     await loadAfterSaleTickets()
+    await loadPlatformTickets()
     // 已评价状态批量探测（可评价订单才有意义）
     reviewedItemIds.value = new Set()
     if (canReview.value && order.value.items) {
@@ -1110,7 +1415,25 @@ function formatArrival(t) {
   return sameDay ? `今天 ${hm}` : `${d.getMonth() + 1}月${d.getDate()}日 ${hm}`
 }
 
-onMounted(load)
+/** 驳回通知/售后被拒通知直达：?escalate=1 打开「联系平台」并预选最匹配的类型 */
+function consumeEscalateQuery() {
+  if (String(route.query.escalate) !== '1' || !order.value) return
+  openEscalate()
+  const query = { ...route.query }
+  delete query.escalate
+  router.replace({ query })
+}
+
+onMounted(async () => {
+  await load()
+  consumeEscalateQuery()
+})
+
+// 已停留在本订单页时再点驳回通知：只变 query 不会重新挂载，需按参数变化再触发
+watch(
+  () => route.query.escalate,
+  () => consumeEscalateQuery()
+)
 </script>
 
 <style scoped>
@@ -1183,6 +1506,123 @@ onMounted(load)
 
 .refund-line b {
   color: var(--text-1);
+}
+
+.cold-hold-alert {
+  margin-bottom: 16px;
+}
+
+.cold-hold-body {
+  font-size: var(--fs-sm);
+  line-height: 1.7;
+}
+
+/* 平台介入 */
+.platform-alert {
+  margin-bottom: 16px;
+}
+
+.platform-alert-body {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: var(--fs-sm);
+  line-height: 1.7;
+}
+
+.platform-ticket-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 0;
+  border-bottom: 0.5px solid var(--color-border-tertiary, rgba(0, 0, 0, 0.08));
+}
+
+.platform-ticket-row:last-child {
+  border-bottom: none;
+}
+
+.pt-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pt-type {
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+
+.pt-no,
+.pt-meta {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.pt-reason,
+.pt-remark {
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  line-height: 1.6;
+}
+
+.pt-remark {
+  color: var(--color-primary, #2e7d32);
+}
+
+.escalate-hotline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  border-radius: 10px;
+  background: var(--color-primary-lighter, #eef7ee);
+}
+
+.eh-label {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.eh-phone {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--color-primary, #2e7d32);
+  letter-spacing: 0.5px;
+}
+
+.eh-time {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  line-height: 1.6;
+  text-align: right;
+}
+
+.escalate-order-no {
+  font-family: var(--font-mono, monospace);
+  font-size: var(--fs-sm);
+}
+
+.escalate-estimate {
+  font-size: 16px;
+  font-weight: 700;
+  color: #e6a23c;
+}
+
+.escalate-hint {
+  margin-left: 8px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.escalate-tip {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  line-height: 1.6;
 }
 
 /* P3-1 部分退款弹窗 */
@@ -1300,6 +1740,30 @@ onMounted(load)
   height: 64px;
   border-radius: 8px;
   border: 0.5px solid var(--color-border-tertiary, rgba(0, 0, 0, 0.08));
+}
+
+.pdf-badge {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.6;
+}
+
+.as-evidence-pdf {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border-tertiary, rgba(0, 0, 0, 0.08));
+  color: var(--brand-color, #18a058);
+  font-size: 13px;
+  text-decoration: none;
+  background: #fff;
 }
 
 .invoice-amount {

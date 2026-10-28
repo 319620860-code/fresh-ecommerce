@@ -12,7 +12,11 @@
 """
 import urllib.request, urllib.error, json, sys, os, subprocess, time, datetime
 
-BASE = os.environ.get("BASE_URL", "http://127.0.0.1:8081")
+BASE = os.environ.get("BASE") or os.environ.get("BASE_URL") or "http://127.0.0.1:8081"
+# 库名跟着 run_all 下发的 MYSQL 命令串走（旧别名 MYSQL_DB 优先）：写死 fresh_ecommerce 时，
+# BASE 指向隔离后端而 db() 仍去读主库，断言全空、报成业务失败（2026-10-28 实测）。
+DB = (os.environ.get("MYSQL_DB")
+      or (os.environ["MYSQL"].split()[-1] if os.environ.get("MYSQL") else "fresh_ecommerce"))
 PW = "123456"
 STAMP = datetime.datetime.now().strftime("%m%d%H%M%S")
 
@@ -38,7 +42,7 @@ def req(method, path, body=None, token=None):
 
 
 def db(sql):
-    p = subprocess.run(["mysql", "-uroot", "-p123456", "fresh_ecommerce", "-N", "-B", "-e", sql],
+    p = subprocess.run(["mysql", "-uroot", "-p123456", DB, "-N", "-B", "-e", sql],
                        capture_output=True, text=True)
     if p.returncode != 0:
         raise RuntimeError("mysql failed: %s" % p.stderr)
@@ -189,6 +193,12 @@ def main():
     # 清理本次测试地址与温度采样，避免污染演示数据
     req("DELETE", "/api/addresses/%s" % address_id, None, user)
     db("DELETE FROM temperature_record WHERE product_id=%d;" % pid)
+    # 商品夹具同样要回收：它会一直挂在商家端商品列表，并让 batch_stock_e2e 的
+    # B1e 全库不变式（批次合计=商品库存）在下一轮被遗留批次顶红。
+    db("DELETE FROM stock_log WHERE product_id=%d;" % pid)
+    db("DELETE FROM product_batch WHERE product_id=%d;" % pid)
+    db("DELETE FROM purchase_order WHERE product_id=%d;" % pid)
+    db("DELETE FROM product WHERE id=%d;" % pid)
 
     ok = sum(1 for _, c, _ in results if c)
     print("\nPASS=%d FAIL=%d" % (ok, len(results) - ok))

@@ -4,7 +4,7 @@
 > 基于 SpringBoot + Vue 的 B2C 生鲜电商平台。聚焦生鲜商品**时效性、易损耗、需冷链配送**的行业特性，
 > 在通用电商能力之上提供新鲜度分级、临期折扣提醒、冷链配送区域限制、库存智能预警等特色功能。
 >
-> 当前规模：**三大端 30 个页面 / 36 条路由 / 33 张业务表 / 27 个 Controller**，历经十八批业务迭代 + 一轮 UI 结构优化，全部功能已落地并通过回归。
+> 当前规模：**三大端 39 条子路由（用户端 13（含 2 条旧入口重定向）/ 商家端 18 / 管理端 8，另加登录页与 404 页）/ 43 张业务表（537 字段）/ 32 个 Controller**，历经十八批业务迭代 + 一轮 UI 结构优化，全部功能已落地并通过回归。路由与表数分别以 `frontend/src/router/index.js` 与 `sql/schema.sql`（由 `packaging/make_schema.py` 从运行库导出）为准；答辩正文只展开 15 个界面，其余归附录，清单见 `docs/06-部署验收与演示.md` 第九节。
 
 ## 一、题目要求与技术栈对照
 
@@ -13,35 +13,35 @@
 | Java 基础、SpringBoot、Spring、Spring MVC | Spring Boot 3.2.2（Java 21 字节码） |
 | MyBatis 主流后端框架 | MyBatis-Plus 3.5.8（复杂多表统计走 XML 手写 SQL） |
 | Vue、Element UI | Vue 3 + Element Plus + Vite + Pinia + Vue Router |
-| MySQL 数据库设计、多表关联、事务、优化 | MySQL 8，33 张业务表，索引/事务/连接池调优 |
+| MySQL 数据库设计、多表关联、事务、优化 | MySQL 8，43 张业务表，索引/事务/连接池调优 |
 | 电商业务流程、前后端联调 | 完整下单链路 + JWT 鉴权 + 全局异常 + 统一响应 |
 | 问题排查与功能迭代思维 | 全局异常处理、参数校验、日志分级 |
 
 ## 二、三大端模块
 
-### 用户端（10 页，横向菜单 5 项）
+### 用户端（13 条路由，横向菜单 5 项）
 
 - **菜单**：首页 / **限时促销**（秒杀 · 预售）/ 全部商品 / 购物车 / 我的订单
 - **能力**：注册登录、商品分类与筛选、秒杀预售、购物车、结算（会员价 + 券 + 积分）、模拟支付、
   订单中心与物流轨迹、商品评价、个人中心（会员卡 / 领券中心 / 券包）、站内消息铃铛
 
-### 商家端（15 页，左侧菜单分 5 组）
+### 商家端（18 条路由，左侧菜单分 5 组）
 
 | 菜单分组 | 页面 |
 |---|---|
 | 经营概览 | 经营看板（3 页签：经营看板 / 销售趋势 / 配送设置） |
 | 商品供应 | 商品管理 · 采购入库 · 供应商档案 |
-| 订单履约 | 订单管理 · 冷链监控 · 库存预警 · 库存流水 |
-| 营销运营 | 营销模板 · 活动推荐 · 我的活动 · 评价管理 |
+| 订单履约 | 订单管理 · 资金中心 · 冷链监控 · 库存预警 · 履约告警 · 库存流水 |
+| 营销运营 | 营销模板 · 店铺宣传页 · 活动推荐（含推荐详情，详情不进菜单）· 我的活动 · 评价管理 |
 | 智能决策 | 销量预测 · 智能定价 |
 
-### 平台管理端（5 页，左侧菜单分 3 组）
+### 平台管理端（8 条路由，左侧菜单分 3 组）
 
 | 菜单分组 | 页面 |
 |---|---|
-| 平台总览 | 运营总览 |
-| 用户与商家 | 用户管理 · 商家审核 |
-| 平台监控 | 库存预警 · 数据分析 |
+| 平台总览 | 运营总览（用户 / 商家 / 商品 / 订单 / 销售额） |
+| 用户与商家 | 用户管理 · 优惠券 · 商家审核 |
+| 平台监控 | 库存预警 · 介入工单 · 数据分析 · 资金与发票 |
 
 > 三端头部统一挂载**全局消息铃铛**（未读徽标、消息弹层、点击已读并跳转、全部已读、30s 轮询）。
 
@@ -50,28 +50,30 @@
 ```
 鲜达生鲜 · B2C 生鲜电商平台
 │
-├─ 👤 用户端（/，菜单 5 项）
+├─ 👤 用户端（/，13 条路由，横向菜单 5 项）
 │   ├─ 首页           hero · 数据带 · 特色功能 · 猜你喜欢（个性化推荐）
 │   ├─ 限时促销 ┬ 秒杀（倒计时 / 限购 / 乐观锁防超卖）
 │   │           └ 预售（预约 / 乐观扣库存 / 预计发货）
 │   ├─ 全部商品       分类树 · 关键词（FULLTEXT ngram）· 新鲜度/冷链/临期筛选 · 排序 · 热销榜
 │   ├─ 商品详情       多规格图（AVIF/WebP/JPEG）· 会员价 · 相似推荐 · 评价汇总
+│   ├─ 品牌馆         品牌落地页（商家宣传位）
 │   ├─ 购物车         失效项分区 · 满额免运费凑单提示 · 勾选结算
 │   ├─ 结算           配送日期/时段 · 多券叠加 · 积分抵扣 · 实时试算
 │   ├─ 我的订单       状态 Tab · 详情 · SLA 徽标 · 冷链物流时间线
+│   ├─ 我的发票       开票记录与状态
 │   └─ 个人中心       会员卡（等级/成长值/积分）· 领券中心 · 我的券包 · 地址管理
 │
-├─ 🏪 商家端（/merchant，菜单 5 组 15 页）
+├─ 🏪 商家端（/merchant，18 条路由，菜单 5 组）
 │   ├─ 经营概览       统计卡 · 状态分布 · 销售趋势 · 履约 SLA · 图片巡检 · 消息通知
 │   ├─ 商品供应       商品 CRUD/上下架 · 采购入库 · 供应商档案
-│   ├─ 订单履约       订单/发货 · 冷链监控（温度曲线）· 库存预警（预计 N 天缺货）· 库存流水
-│   ├─ 营销运营       营销模板（4 套可套用）· 活动推荐（算法+人工）· 我的活动 · 评价回复
+│   ├─ 订单履约       订单/发货 · 资金中心 · 冷链监控（温度曲线）· 库存预警（预计 N 天缺货）· 履约告警 · 库存流水
+│   ├─ 营销运营       营销模板（4 套可套用）· 店铺宣传页 · 活动推荐（算法+人工，含详情页）· 我的活动 · 评价回复
 │   └─ 智能决策       销量预测（三模型 MAPE 择优）· 智能定价（临期/周转/热度 → 建议折扣）
 │
-├─ 🛡 平台管理端（/admin，菜单 3 组 5 页）
+├─ 🛡 平台管理端（/admin，8 条路由，菜单 3 组）
 │   ├─ 平台总览       用户/商家/商品/订单/销售额
-│   ├─ 用户与商家     用户禁用启用 · 商家审核（通过/驳回）
-│   └─ 平台监控       全平台库存预警 · 数据分析（销售分析 / 经营排行）
+│   ├─ 用户与商家     用户禁用启用 · 优惠券发放 · 商家审核（通过/驳回）
+│   └─ 平台监控       全平台库存预警 · 介入工单 · 数据分析（销售分析 / 经营排行）· 资金与发票
 │
 └─ 🧠 智能供应链闭环（★ = 本项目的「智能」主线）
         智能推荐 ──▶ 销量预测  ──▶  库存预警  ──▶  智能定价
@@ -109,25 +111,31 @@ flowchart LR
 ```
 fresh-ecommerce/
 ├── backend/                  # Spring Boot 后端（端口 8081）
-│   ├── sql/schema.sql        # 33 张业务表建库脚本（含中文注释，由 make_schema.py 从运行库导出）
 │   └── src/main/java/com/fresh/
 │       ├── common/           # Result 统一响应 / JWT / 登录上下文 / 全局异常
 │       ├── config/           # MVC/拦截器/加密/自动填充/演示数据初始化
-│       ├── controller/       # 接口层（27 个 Controller）
+│       ├── controller/       # 接口层（32 个 Controller）
 │       ├── service/          # 业务层（预测 / 定价 / 预警 / 秒杀 / 预售 / 物流 / 会员 / 券 / 通知）
 │       ├── alert/            # 告警通道抽象（AlertMessage / AlertChannel / AlertDispatcher / Inbox）
 │       ├── algorithm/        # 纯函数算法（ForecastModels / PricingRules，配单元测试）
 │       ├── mapper/ entity/   # MyBatis-Plus
 │       └── interceptor/      # JWT 鉴权拦截器 + @RequireRole
-└── frontend/                 # Vue 3 前端（开发端口 5173，/api 代理 8081）
-    └── src/
-        ├── api/              # axios 封装 + 各模块接口（含 behavior / notification）
-        ├── components/       # NotificationBell / LazyImg / BrandLogo
-        ├── layouts/          # 用户端（顶部横向）/ 商家端 / 管理端（侧边分组菜单）
-        ├── router/           # 路由 36 条（含角色守卫 meta.role）
-        ├── stores/           # Pinia 登录态
-        ├── utils/            # exportCsv（UTF-8 BOM）/ brandPalette / productImage
-        └── views/            # 页面（用户端 10 / 商家端 15 / 管理端 5）
+├── frontend/                 # Vue 3 前端（开发端口 5173，/api 代理 8081）
+│   └── src/
+│       ├── api/              # axios 封装 + 各模块接口（含 behavior / notification）
+│       ├── components/       # NotificationBell / LazyImg / BrandLogo
+│       ├── layouts/          # 用户端（顶部横向）/ 商家端 / 管理端（侧边分组菜单）
+│       ├── router/           # 41 条路由（三大端 39 子路由 + 登录 + 404，含角色守卫 meta.role）
+│       ├── stores/           # Pinia 登录态
+│       ├── utils/            # exportCsv（UTF-8 BOM）/ brandPalette / productImage
+│       └── views/            # 39 个页面（用户端 11 / 商家端 18 / 管理端 8 / 登录 / 404）
+├── sql/                      # schema.sql（43 张业务表建库脚本，由 make_schema.py 从运行库导出）+ migration_*.sql + seed_demo_data.sql
+├── web-preview/              # 零依赖 Node 演示后端 + 前端产物（线上站同款拓扑）
+├── tests/                    # 接口/专项/UI e2e 与 run_all.py 分层编排
+├── scripts/                  # publish_preprocess.cjs（发布预处理）、ForecastBacktest、recommend_eval 等
+├── tools/                    # 离线规则引擎（供应商主体核验 / 报价预审）+ 确定性单测
+├── packaging/                # rebuild / make_schema / 绿色交付包模板
+└── docs/                     # 阶段文档、测试报告与论文正文
 ```
 
 ## 六、本地运行
@@ -177,8 +185,8 @@ chmod +x start.sh && ./start.sh
 ### 方式 B：手动分步
 
 ```bash
-# 1. 建库（首次）
-mysql -uroot -p123456 --default-character-set=utf8mb4 < backend/sql/schema.sql
+# 1. 建库（首次；schema.sql 自带 CREATE DATABASE + USE，不要带库名参数执行，否则会 DROP 运行库）
+mysql -uroot -p123456 --default-character-set=utf8mb4 < sql/schema.sql
 
 # 2. 启动后端（IDEA 或命令行）
 cd backend
@@ -213,7 +221,7 @@ cd web-preview && node server.js           # 默认 3000；PORT=3121 PERSIST=0 �
 
 **基础能力**
 - [x] 后端骨架：认证（注册/登录/JWT）、统一响应、全局异常、自动填充、演示账号
-- [x] 数据库 33 张业务表设计并初始化
+- [x] 数据库 43 张业务表设计并初始化
 - [x] 前端骨架：登录/注册、用户端布局、首页（特色功能展示）
 - [x] 商品模块：分类树、列表（分类/关键词/新鲜度/冷链/临期折扣筛选 + 排序）、详情（商家/折扣/相关推荐）、热销榜
 - [x] 购物车：加购（合并数量/库存上限）、改数量/勾选、删除、带折后价与小计
@@ -276,7 +284,7 @@ fresh-ecommerce/
 │   ├── auth_register_captcha.py                 # 注册与验证码专项（41 项）
 │   ├── refund_e2e.py                            # 退款闭环专项（33 项）
 │   ├── p1_lifecycle_e2e.py                      # 订单生命周期专项（52 项）
-│   ├── p2_gap_e2e.py                            # 业务缺口专项（40 项）
+│   ├── p2_gap_e2e.py                            # 业务缺口专项（96 项）
 │   ├── p3_capability_e2e.py                     # 能力补全专项（71 项：部分退款/结算提现/发票/注销）
 │   ├── p24_boolean_coercion_e2e.py              # 布尔入参容错专项（17 项：true/false ↔ 1/0）
 │   ├── probe_fresh_install.py                   # 干净库安装验收（14 项）
@@ -313,22 +321,26 @@ cd frontend && npm install && npm run lint
 
 | 项目 | 命令 | 结果 |
 |---|---|---|
-| 后端单元测试 | `mvn test` | ✅ **Tests run: 31, Failures: 0, Errors: 0**（预测 6 + 定价 10 + 支付 MQ 4 + 令牌吊销 8 + 改密吊销 3） |
+| 后端单元测试 | `mvn test` | ✅ **Tests run: 175, Failures: 0, Errors: 0, Skipped: 0**（26 个测试类：告警与 SLA 35 + 通知底座（短信/邮件）28 + 售后与营销 31 + 预测回测与定价规则 24 + 图像抠图 18 + 令牌吊销 11 + 骑手运力 7 + 推荐归因 6 + 支付 MQ 4 + 商品/缓存/频控 11） |
 | 接口端到端回归 | `python tests/api_e2e.py` | ✅ **PASS 46 / FAIL 0** |
 | 业务场景回归 | `python tests/scenario_business.py` | ✅ **PASS 76 / FAIL 0**（内置频控等待重试） |
 | 注册与验证码专项 | `python tests/auth_register_captcha.py` | ✅ **PASS 41 / FAIL 0** |
 | 退款闭环专项 | `python tests/refund_e2e.py` | ✅ **PASS 33 / FAIL 0** |
 | 订单生命周期专项 | `python tests/p1_lifecycle_e2e.py` | ✅ **PASS 52 / FAIL 0**（售后窗口 / 自动确认 / 审核超时） |
-| 业务缺口专项（P2） | `python tests/p2_gap_e2e.py` | ✅ **PASS 40 / FAIL 0**（商家关单 / 支付前校验 / 通知 / 积分等级） |
+| 业务缺口专项（P2） | `python tests/p2_gap_e2e.py` | ✅ **PASS 96 / FAIL 0**（商家关单 / 支付前校验 / 通知 / 积分等级 / 搭配购 / 商家售后处理 / 分页边界 / 路由语义 / 安全响应头 + 接口 no-store / 静态缓存与图片 MIME / 质检报告上传与整改提醒 / 售后凭证上传回读） |
 | 能力补全专项（P3） | `python tests/p3_capability_e2e.py` | ✅ **PASS 71 / FAIL 0**（部分退款 / 商家结算提现 / 电子发票 / 账号注销） |
 | 布尔入参容错专项（P24） | `python tests/p24_boolean_coercion_e2e.py` | ✅ **PASS 17 / FAIL 0**（true/false 映射 1/0，非法值 400） |
-| UI 端到端流程 | `node tests/ui_flows.cjs` | ✅ **PASS 13 / FAIL 0**，console error 0 |
+| UI 端到端流程 | `node tests/ui_flows.cjs` | ✅ **PASS 16 / FAIL 0**，console error 0 |
 | UI 全站遍历 | `node tests/ui_sweep.cjs` | ✅ 29 路由 / 507 元素 / 395 点击，页面级 JS 错误 **0**（3 处预存点击超时误报，与完整性加固无关） |
 | 多实例共享吊销 | `python packaging/demo_multi_instance.py` | ✅ **16/16**（memory vs redis 对照，见注） |
 | 控制台页面溢出 | `node tests/page_overflow_check.cjs` | ✅ 19 个控制台页面整页溢出全部 **0px** |
 | 干净库安装 | `python tests/probe_fresh_install.py` | ✅ 14 项断言全通过 |
-| 演示后端（web-preview）专项 | `node tests/preview_phase24_regression.cjs http://127.0.0.1:3121` | ✅ **通过 25 / 失败 0**（供应商资质准入 + 冷链订单/运单温度绑定 + 批次 FEFO 视图，由 CI `preview` job 守护） |
+| 演示后端（web-preview）专项 | `node tests/preview_phase24_regression.cjs http://127.0.0.1:3121` | ✅ **通过 29 / 失败 0**（供应商资质准入「建单+入库」双入口拦截与补证放行 + 冷链订单/运单温度绑定 + 批次 FEFO 视图，由 CI `preview` job 守护） |
+| 演示后端接口全量覆盖 | `node tests/mock_api_e2e.cjs http://127.0.0.1:3121` | ✅ **通过 246 / 失败 0**（非幂等，须跑在全新 PERSIST=0 种子上；含静态直出白名单、路径穿越、售后凭证回读、批次报废扫描、冷链手动采样与 AI 抠图断言，含纯色无主体图全透明回归） |
+| 演示后端未覆盖接口补测 | `node tests/uncovered_endpoints_e2e.cjs http://127.0.0.1:3122` | ✅ **通过 62 / 失败 0** |
+| 演示后端 UI 遍历 | `node tests/interaction_traversal.cjs http://127.0.0.1:3121` | ✅ **通过 96 / 失败 0**（101 项判定） |
 | 演示后端业务场景回归 | `node tests/journey_regression.cjs http://127.0.0.1:3121` | ✅ **通过 33 / 失败 0** |
+| 演示开场前置检查 | `node tests/demo_preflight.cjs http://127.0.0.1:3121` | ✅ **PASS 15 / WARN 1 / FAIL 0**（购物车按种子基线 `1x1+3x1` 判定，不再要求「空车」） |
 | 阶段 2/4 界面证据（需本机浏览器） | `BASE=http://127.0.0.1:3121 node tests/ui_phase24_shots.cjs` | ✅ **通过 7 / 失败 0**，页面 JS 错误 0，截图落 `docs/ui-audit/preview-phase24/` |
 | 前端构建 / 规范 | `npm run build` · `npm run lint` | ✅ 构建通过 · **0 error / 0 warning** |
 
@@ -356,3 +368,20 @@ cd frontend && npm install && npm run lint
 | 告警走通道抽象而非直连 | `AlertDispatcher` 扇出 + 幂等 + 异常隔离，新增短信/Webhook 只需实现 `AlertChannel`，业务代码不动 |
 | 菜单用 `open()` 而非 `:key` 重挂载 | EP 的 `initMenu` 只在挂载时执行，路由切换不会自动展开分组；`:key` 重挂载会闪屏，改用组件 expose 的 `open(index)` |
 | 溢出治理用「表内滚动」而非全站分页 | 表格页让卡片撑满可视区、`el-table max-height="100%"` 内部滚动、分页常驻右下角，头部筛选条件始终可见 |
+
+## 九、系统边界（哪些是模拟、哪些是真跑）
+
+答辩现场最容易被追问的是「这个功能是不是真的」，所以把边界一次性写清（逐行含实现程度、可验证位置与接入真实系统的改动量，见 `docs/毕设论文/论文正文.md` 第 5.5 节）：
+
+| 外部系统 | 当前形态 |
+|---|---|
+| 支付 | 网关回调与签名以 MOCK 通道替代，订单状态机与对账字段走真实逻辑 |
+| 物流轨迹 | 由定时任务按节点推进（`logistics.progress-interval-ms`），非真实运单回传 |
+| 冷链温度 | `IOT_MOCK` 采样器 + MQTT 订阅入口（MQTT 默认关闭），曲线与超温拦截为真实判定 |
+| 骑手运力 | `IDLE→DISPATCHED→BUSY→IDLE` 状态机为真实占用与释放，非 GPS 调度 |
+| 短信 / 邮件 | 走 `AlertChannel` SPI，Inbox 通道已落地，短信/Webhook 为扩展点 |
+| 发票 | 一单一票 + 退款红冲为真实账逻辑，未对接税务开票平台 |
+| 销量预测 | 三模型 MAPE 择优是真算：滚动原点回测留出 MAPE 1.38%，与「窗口内平均」口径 19.67% 分开标注 |
+| 推荐 | 协同过滤与热度基线的留一法 HR@K 实测**无提升**（97.44% vs 97.44%），如实写进论文而非只报好看的那档 |
+
+> 一句话口径：**证明的是能力，不是温度**——外部系统以可替换的适配层接入，业务链路与数据正确性由本系统自己扛。

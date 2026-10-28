@@ -9,8 +9,9 @@ OUT = r'D:\biyesheji\fresh-ecommerce-源码.zip'
 EXCLUDE_DIRS = {
     'node_modules', 'target', '.git', 'logs', 'uploads', '.workbuddy',
     'dist', 'dist_green', 'dist_green2', 'dist_green3',
+    '.tmp_e2e_state',  # 内含 .jwt-secret 等本地测试密钥，绝不进交付包
 }
-EXCLUDE_EXT = {'.log'}
+EXCLUDE_EXT = {'.log', '.genie'}
 EXCLUDE_FILES = {'.DS_Store', 'Thumbs.db'}
 # packaging/dist 里是绿色包 zip（32MB，可重新生成），排除
 EXCLUDE_REL_PREFIX = ('packaging/dist/', 'packaging\\dist\\')

@@ -3,6 +3,7 @@ package com.fresh.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fresh.common.BizException;
 import com.fresh.common.ScheduledLocked;
+import com.fresh.dto.ColdChainIssueVO;
 import com.fresh.entity.Order;
 import com.fresh.entity.OrderItem;
 import com.fresh.entity.Product;
@@ -112,6 +113,44 @@ public class ColdChainServiceImpl implements ColdChainService {
                 }
             }
         }
+    }
+
+    @Override
+    public ColdChainIssueVO findBreach(List<Long> productIds) {
+        if (productIds == null || productIds.isEmpty()) {
+            return null;
+        }
+        for (Long pid : productIds) {
+            Product p = productMapper.selectById(pid);
+            if (p == null || !Integer.valueOf(1).equals(p.getColdChainRequired())) {
+                continue;
+            }
+            String zone = resolveZone(p);
+            double[] bounds = ZONE_BOUNDS.get(zone);
+            if (bounds == null) {
+                continue;
+            }
+            List<TemperatureRecord> recent = tempMapper.selectList(new LambdaQueryWrapper<TemperatureRecord>()
+                    .eq(TemperatureRecord::getProductId, pid)
+                    .orderByDesc(TemperatureRecord::getRecordedAt)
+                    .last("limit 3"));
+            for (TemperatureRecord r : recent) {
+                double t = r.getTemp() == null ? 0 : r.getTemp().doubleValue();
+                if ("WARN".equals(r.getStatus()) || t < bounds[0] || t > bounds[1]) {
+                    ColdChainIssueVO vo = new ColdChainIssueVO();
+                    vo.setProductId(p.getId());
+                    vo.setProductName(p.getName());
+                    vo.setProductImage(p.getMainImage());
+                    vo.setZone(zone);
+                    vo.setTemp(r.getTemp());
+                    vo.setZoneMin(bounds[0]);
+                    vo.setZoneMax(bounds[1]);
+                    vo.setRecordedAt(r.getRecordedAt());
+                    return vo;
+                }
+            }
+        }
+        return null;
     }
 
     @Override

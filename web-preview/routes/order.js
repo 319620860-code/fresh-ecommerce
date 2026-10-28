@@ -5,6 +5,7 @@ const path = require('path');
 const db = require('../lib/store');
 const U = require('../lib/util');
 const D = require('../lib/domain');
+const RC = require('../lib/rider-capacity');
 const { biz } = require('../lib/core');
 
 const parseTime = (s) => new Date(String(s).replace(' ', 'T') + '+08:00').getTime();
@@ -26,34 +27,50 @@ function inBusinessHours(m) {
   return nowClock >= m.businessStart && nowClock <= m.businessEnd;
 }
 
+/**
+ * 冷链覆盖判定（对齐 Java）：inColdZone=1 只是用户声明，城市还必须存在于配送区域表。
+ * 否则城市随便填（如「火星市」）+ 勾选冷链区即可把冷链商品下单到未覆盖区域（第十一轮红队实证）。
+ * 城市比较按去掉末尾「市」归一化：种子区域存「成都」，地址常填「成都市」。
+ */
+function coldChainCovered(addr) {
+  if (!addr || addr.inColdZone !== 1) return false;
+  const city = String(addr.city || '').trim().replace(/市$/, '');
+  if (!city) return false;
+  return db.state.deliveryZones.some((z) => String(z.city || '').trim().replace(/市$/, '') === city);
+}
+
 /** 支付超时（30 分钟）懒取消 */
 function expireOrders() {
   const now = Date.now();
-  let changed = false;
+  let expired = 0;
   for (const o of db.state.orders) {
     if (o.status !== 'CREATED') continue;
+    // FDEMO 前缀是剧本化演示单，与 Java 侧 OrderTimeoutTask 同一放行口径：
+    // 种子按固定单号判存，被懒取消吃掉后「待支付/去支付」这屏就长期空白。
+    if (String(o.orderNo || '').startsWith('FDEMO')) continue;
     if (now - parseTime(o.createdAt) > 30 * 60e3) {
       o.status = 'CANCELLED';
       o.cancelReason = '支付超时自动取消';
       o.updatedAt = U.fmt(now);
-      for (const it of db.state.orderItems.filter((i) => i.orderId === o.id)) {
-        const p = D.P(it.productId);
-        if (p) D.pushStockLog(p, it.quantity, 'ORDER_CANCEL', o.orderNo, '支付超时回补库存', o.userId);
-      }
+      RC.release(o.riderId);
+      // 与手动取消同一套资产回退：券、积分、库存流水、秒杀/预售参与名额。
+      // 旧实现只回补库存，超时单会把券/积分/活动名额永久吃掉，与 Java 侧 systemCancel 不一致。
+      restoreOrderAssets(o, '支付超时回补库存');
       for (const pay of db.state.payments) {
         if (pay.orderId === o.id && pay.status === 'PENDING') pay.status = 'FAILED';
       }
-      changed = true;
+      expired += 1;
     }
   }
-  if (changed) db.save();
+  if (expired) db.save();
+  return expired;
 }
 
 /** 取消订单的资产回退（券 / 积分 / 库存 / 活动名额） */
-function restoreOrderAssets(order) {
+function restoreOrderAssets(order, stockRemark = '取消订单回补库存') {
   for (const it of db.state.orderItems.filter((i) => i.orderId === o_(order).id)) {
     const p = D.P(it.productId);
-    if (p) D.pushStockLog(p, it.quantity, 'ORDER_CANCEL', order.orderNo, '取消订单回补库存', order.userId);
+    if (p) D.pushStockLog(p, it.quantity, 'ORDER_CANCEL', order.orderNo, stockRemark, order.userId);
   }
   if (order.couponIds) {
     for (const cid of String(order.couponIds).split(',').filter(Boolean)) {
@@ -123,13 +140,9 @@ function addTrace(order, node, description, location, coldTemp) {
   });
 }
 
-function assignRider(order) {
-  const rider = db.state.riders.find((r) => r.status === 'IDLE') || db.state.riders[0];
-  if (rider) {
-    order.riderId = rider.id;
-    order.riderName = rider.name;
-  }
-  return rider;
+/** 占用骑手运力：离收货地址最近且确无在途单者；满载返回 null（订单不因此失败） */
+function assignRider(order, lat, lng) {
+  return RC.attach(order, lat, lng);
 }
 
 module.exports = function register(app) {
@@ -140,19 +153,24 @@ module.exports = function register(app) {
     const { addressId, cartItemIds, productId, quantity, remark, deliveryDate, deliverySlot, couponId, couponIds, usePoints } = ctx.body;
     const qty = Math.max(1, U.toInt(quantity, 1));
 
-    // 用户级下单频控：10 秒 1 单
+    // 用户级下单频控：10 秒 1 单；仅当上一单仍待支付时提示去支付（已支付/已取消不占窗口）
     const lastOrder = db.state.orders.filter((o) => o.userId === u.id).sort((a, b) => b.id - a.id)[0];
-    if (lastOrder && Date.now() - parseTime(lastOrder.createdAt) < 10000) throw biz('下单太频繁，请稍后再试');
+    if (lastOrder && lastOrder.status === 'CREATED' && Date.now() - parseTime(lastOrder.createdAt) < 10000) {
+      throw biz(`你刚刚已提交成功，订单 ${lastOrder.orderNo} 待支付；请完成支付或等待订单关闭后再下单`);
+    }
 
     const addr = db.state.addresses.find((a) => a.id === Number(addressId) && a.userId === u.id);
     if (!addr) throw biz('收货地址不存在');
 
     let lines = [];
+    let anyDropship = false;
     if (productId) {
       const p = D.P(productId);
       if (!p || p.status !== 1) throw biz('商品不存在或已下架');
       if (D.activePresaleOf(p.id)) throw biz('该商品正在预售中，请前往「产地预售」频道预约');
-      if (p.stock < qty) throw biz(`库存不足，仅剩 ${p.stock} 件`);
+      // P0-1 产地直发：库存管理上移到供应商产能，跳过平台现货校验
+      if (p.fulfillmentMode !== 'DROPSHIP' && p.stock < qty) throw biz(`库存不足，仅剩 ${p.stock} 件`);
+      anyDropship = p.fulfillmentMode === 'DROPSHIP';
       lines = [{ p, quantity: qty }];
     } else {
       let items;
@@ -166,14 +184,20 @@ module.exports = function register(app) {
         const p = D.P(c.productId);
         if (!p || p.status !== 1) throw biz('购物车中包含已下架商品，请清理后重试');
         if (D.activePresaleOf(p.id)) throw biz(`「${p.name}」正在预售中，请前往预售频道预约`);
-        if (p.stock < c.quantity) throw biz(`「${p.name}」库存不足，仅剩 ${p.stock} 件`);
+        if (p.fulfillmentMode !== 'DROPSHIP' && p.stock < c.quantity) throw biz(`「${p.name}」库存不足，仅剩 ${p.stock} 件`);
+        if (p.fulfillmentMode === 'DROPSHIP') anyDropship = true;
         lines.push({ p, quantity: c.quantity, cartId: c.id });
       }
     }
 
     // 冷链配送区域校验
-    if (lines.some((l) => l.p.coldChainRequired === 1) && addr.inColdZone !== 1) {
+    if (lines.some((l) => l.p.coldChainRequired === 1) && !coldChainCovered(addr)) {
       throw biz('收货地址不在冷链配送区域，请更换支持冷链的地址');
+    }
+    // 冷链温控前置拦截：下单即拦，避免用户付完款才发现门店发不了货
+    const coldIssue = D.coldChainIssue(lines.map((l) => l.p.id));
+    if (coldIssue) {
+      throw biz(`冷链温控异常：「${coldIssue.productName}」当前 ${coldIssue.temp}℃，合规区间 ${coldIssue.min}~${coldIssue.max}℃，门店复检中；请稍后重试或移除该商品`);
     }
     // 地理围栏
     const merchant = db.state.merchants.find((m) => m.id === lines[0].p.merchantId);
@@ -182,9 +206,11 @@ module.exports = function register(app) {
       if (dist > merchant.deliveryRadiusKm) throw biz('收货地址超出商家配送范围，请更换地址');
     }
 
-    // 原子预占库存
+    // 原子预占库存（P0-1：直发商品跳过——供应商产能预占由直发采购单承接）
     for (const l of lines) {
-      D.pushStockLog(l.p, -l.quantity, 'ORDER_RESERVE', null, '下单预占', u.id);
+      if (l.p.fulfillmentMode !== 'DROPSHIP') {
+        D.pushStockLog(l.p, -l.quantity, 'ORDER_RESERVE', null, '下单预占', u.id);
+      }
     }
 
     // 促销试算（会员价 → 券 → 积分）
@@ -206,10 +232,20 @@ module.exports = function register(app) {
       throw e.biz ? biz(e.message) : e;
     }
     const freight = D.freightFor(zone, promo.productTotal);
+    // 地址城市不落在任何配送区域时必须拒绝：此前 zone=null 被静默当成免运费+免起送价，
+    // 覆盖范围之外的地址可零运费下单（与 Java calcFreight 同款修复）。
+    if (!zone) {
+      for (const l of lines) {
+        if (l.p.fulfillmentMode !== 'DROPSHIP') {
+          D.pushStockLog(l.p, l.quantity, 'ORDER_CANCEL', null, '下单失败回补库存', u.id);
+        }
+      }
+      throw biz('当前收货地址不在配送范围内，请更换地址后再下单');
+    }
     const payAmount = U.round2(promo.payable + freight);
 
-    // 半小时达判定
-    const halfHour = merchant && merchant.halfHourEnabled === 1 && zone && zone.halfHourSupported === 1 && inBusinessHours(merchant);
+    // 半小时达判定（P0-1 分层：产地直发跨省市 1-3 天，物理上不可能 30 分钟达，必须排除）
+    const halfHour = !anyDropship && merchant && merchant.halfHourEnabled === 1 && zone && zone.halfHourSupported === 1 && inBusinessHours(merchant);
     const now = Date.now();
     const dist = merchant && merchant.latitude != null && addr.latitude != null
       ? U.distanceKm(merchant.latitude, merchant.longitude, addr.latitude, addr.longitude) : 3.5;
@@ -223,6 +259,7 @@ module.exports = function register(app) {
       totalAmount: promo.productTotal, freightAmount: freight, payAmount, status: 'CREATED',
       orderType: 'NORMAL', expectedDeliveryTime: null,
       deliveryType: coldChain ? 'COLD_CHAIN' : 'NORMAL', deliveryMode: halfHour ? 'HALF_HOUR' : 'STANDARD',
+      fulfillmentMode: anyDropship ? 'DROPSHIP' : 'HOLD',
       expectedArrivalTime: U.fmt(now + etaMinutes * 60e3), deliveryDistanceKm: U.round2(dist), etaMinutes,
       riderId: null, riderName: null,
       receiverName: addr.receiver, receiverPhone: addr.phone,
@@ -239,6 +276,23 @@ module.exports = function register(app) {
       slaStatus: 'NORMAL', delayMinutes: 0, pickingStarted: 0, updatedAt: U.fmt(now)
     };
     db.state.orders.push(order);
+    // P0-1 产地直发：向供应商下发采购单（现采现发；供应商沿用最近采购记录，无效则待补选）
+    for (const l of lines.filter((x) => x.p.fulfillmentMode === 'DROPSHIP')) {
+      const last = [...db.state.purchases]
+        .filter((po) => po.merchantId === l.p.merchantId && po.productId === l.p.id && po.supplierId)
+        .sort((a, b) => b.id - a.id)[0];
+      db.state.purchases.push({
+        id: db.nextId('purchases'),
+        purchaseNo: `CG${compact(now)}${U.randCode(4)}`,
+        merchantId: l.p.merchantId, productId: l.p.id, quantity: l.quantity,
+        supplierId: last ? last.supplierId : null,
+        supplier: last ? last.supplier : '产地直发供应商（待补选）',
+        unitPrice: l.p.costPrice || null, status: 'PENDING',
+        batchNo: null, producedAt: null, expiresAt: null,
+        remark: `产地直发订单 ${orderNo} 自动下发（P0-1 现采现发，跳过平台库存）`,
+        createdAt: U.fmt(now), stockedAt: null
+      });
+    }
     for (const l of lines) {
       db.state.orderItems.push({
         id: db.nextId('orderItems'), orderId, productId: l.p.id, productName: l.p.name,
@@ -267,7 +321,7 @@ module.exports = function register(app) {
         : db.state.cartItems.filter((c) => c.userId === u.id && c.checked === 1);
       db.state.cartItems = db.state.cartItems.filter((c) => !settled.includes(c));
     }
-    assignRider(order);
+    assignRider(order, addr.latitude, addr.longitude);
     db.save();
     ctx.ok(D.orderVO(order));
   });
@@ -321,6 +375,7 @@ module.exports = function register(app) {
       o.status = 'CANCELLED';
       o.cancelReason = reason;
       o.updatedAt = U.fmt(Date.now());
+      RC.release(o.riderId);
       for (const pay of db.state.payments) if (pay.orderId === o.id && pay.status === 'PENDING') pay.status = 'FAILED';
       D.pushNotification(u.id, 'ORDER', '订单已取消', `您的订单 ${o.orderNo} 已取消，退款/资产将原路返回`, `/orders?orderNo=${o.orderNo}`, `CANCEL:${o.orderNo}`);
       db.save();
@@ -346,6 +401,7 @@ module.exports = function register(app) {
       o.refundAmount = o.payAmount;
       o.refundTime = now;
       o.updatedAt = now;
+      RC.release(o.riderId);
       db.state.refunds.push({
         id: db.nextId('refunds'), refundNo, orderId: o.id, orderNo: o.orderNo, userId: u.id,
         merchantId: o.merchantId, kind: 'FULL', amount: o.payAmount, reason, status: 'REFUNDED',
@@ -371,6 +427,7 @@ module.exports = function register(app) {
     o.slaStatus = o.delayMinutes > 0 ? 'LATE' : 'ON_TIME';
     o.updatedAt = U.fmt(Date.now());
     settleOrder(o);
+    RC.release(o.riderId);
     D.pushNotification(u.id, 'ORDER', '订单已完成', `订单 ${o.orderNo} 已完成，期待您的评价`, `/orders?orderNo=${o.orderNo}`, `COMPLETED:${o.orderNo}`);
     db.save();
     ctx.ok(null);
@@ -480,14 +537,21 @@ module.exports = function register(app) {
     if (o.status !== 'PAID') throw biz('仅已支付订单可发货');
     const productIds = db.state.orderItems.filter((i) => i.orderId === o.id).map((i) => i.productId);
     const breach = D.coldChainBreach(productIds);
-    if (breach) throw biz(`冷链超温拦截：「${breach.name}」最近温控采样异常，禁止发货`);
+    if (breach) {
+      D.pushNotification(o.userId, 'ORDER', '温控异常，暂缓发货',
+        `订单 ${o.orderNo} 因温控异常暂缓发货，商家正在复检；超时可无责取消退款。`,
+        `/order/${o.orderNo}`, `COLDHOLD:${o.orderNo}`);
+      throw biz(`冷链超温拦截：「${breach.name}」最近温控采样异常，禁止发货`);
+    }
     const now = U.fmt(Date.now());
     o.status = 'SHIPPED';
     o.shipTime = now;
     o.updatedAt = now;
     // 冷链运单号：与后端 LogisticsServiceImpl.waybillOf 一致——已生成则复用，重试不换单
     if (o.deliveryType === 'COLD_CHAIN' && !o.waybillNo) o.waybillNo = `CC${o.orderNo}`;
-    assignRider(o);
+    // 发货补挂运力：下单时满载未挂到骑手的订单，此时再占一名空闲骑手
+    const shipAddr = db.state.addresses.find((a) => a.id === o.addressId);
+    assignRider(o, shipAddr ? shipAddr.latitude : null, shipAddr ? shipAddr.longitude : null);
     const m = db.state.merchants.find((x) => x.id === o.merchantId);
     const cold = o.deliveryType === 'COLD_CHAIN' ? 2.8 : null;
     addTrace(o, '已发货', '商品已从门店发出', m ? m.address : null, cold);
@@ -606,6 +670,7 @@ module.exports = function register(app) {
         o.cancelReason = '商品失效，订单自动取消';
         o.updatedAt = U.fmt(Date.now());
         pay.status = 'FAILED';
+        RC.release(o.riderId);
         for (const i2 of db.state.orderItems.filter((i) => i.orderId === o.id)) {
           const pp = D.P(i2.productId);
           if (pp) D.pushStockLog(pp, i2.quantity, 'ORDER_CANCEL', o.orderNo, '商品失效回补库存', o.userId);
@@ -621,6 +686,14 @@ module.exports = function register(app) {
     o.status = 'PAID';
     o.payTime = now;
     o.updatedAt = now;
+    // 支付后温控复查：异常时立刻告知「暂缓发货 + 可无责退款」，而不是等商家点发货才暴露
+    const paidItems = db.state.orderItems.filter((i) => i.orderId === o.id);
+    const coldHold = D.coldChainIssue(paidItems.map((i) => i.productId));
+    if (coldHold) {
+      D.pushNotification(o.userId, 'ORDER', '温控异常，暂缓发货',
+        `订单 ${o.orderNo} 因温控异常暂缓发货（「${coldHold.productName}」当前 ${coldHold.temp}℃，合规 ${coldHold.min}~${coldHold.max}℃），商家正在复检；超时可无责取消退款。`,
+        `/order/${o.orderNo}`, `COLDHOLD:${o.orderNo}`);
+    }
     // 累加销量与销量日报
     for (const it of db.state.orderItems.filter((i) => i.orderId === o.id)) {
       const p = D.P(it.productId);
@@ -738,7 +811,8 @@ module.exports = function register(app) {
     if (magic[0] === 0xff && magic[1] === 0xd8 && magic[2] === 0xff) ext = 'jpg';
     else if (magic[0] === 0x89 && magic[1] === 0x50 && magic[2] === 0x4e && magic[3] === 0x47) ext = 'png';
     else if (magic.toString('ascii', 0, 4) === 'RIFF' && magic.toString('ascii', 8, 12) === 'WEBP') ext = 'webp';
-    if (!ext) throw biz('仅支持 JPG / PNG / WebP 格式的图片');
+    else if (magic.toString('ascii', 0, 4) === '%PDF') ext = 'pdf';
+    if (!ext) throw biz('仅支持 JPG / PNG / WebP / PDF 格式的凭证（图片或 PDF）');
     const name = `e_${U.randHex(16)}.${ext}`;
     const dir = path.join(__dirname, '..', 'uploads', 'evidence');
     fs.mkdirSync(dir, { recursive: true });
@@ -914,5 +988,11 @@ module.exports = function register(app) {
       .filter((t) => t.userId === u.id)
       .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
     ctx.ok(list.map(asVO));
+  });
+
+  /* 手动触发一轮「待支付超时自动取消」扫描（对齐 Java 侧 OrderTimeoutTask 手动入口） */
+  app.post('/api/admin/order-timeout/scan', (ctx) => {
+    ctx.requireRole('ADMIN');
+    ctx.ok(expireOrders());
   });
 };

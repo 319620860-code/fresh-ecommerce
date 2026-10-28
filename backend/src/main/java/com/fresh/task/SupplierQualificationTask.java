@@ -48,6 +48,14 @@ public class SupplierQualificationTask {
     @Scheduled(fixedDelayString = "${supplier.qualification.scan-interval-ms:21600000}")
     @ScheduledLocked(key = "supplier-qualification", ttlSeconds = 3600)
     public void scan() {
+        runOnce();
+    }
+
+    /**
+     * 跑一轮巡检，返回本轮发出提醒的供应商家数。
+     * 巡检默认 6 小时一轮，演示与 e2e 不可能等窗口，故由管理端触发接口调用本方法。
+     */
+    public int runOnce() {
         LocalDate today = LocalDate.now();
         int expired = 0;
         int expiring = 0;
@@ -62,6 +70,7 @@ public class SupplierQualificationTask {
         if (expired > 0 || expiring > 0) {
             log.info("供应商资质巡检完成: 已过期 {} 家, 即将到期 {} 家", expired, expiring);
         }
+        return expired + expiring;
     }
 
     /** 无到期日 / 无需提醒 */

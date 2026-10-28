@@ -18,6 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -54,6 +55,13 @@ public class PurchaseController {
                 form.getProductId(), form.getQuantity(), form.getSupplierId(), form.getSupplier(),
                 form.getUnitPrice(), form.getBatchNo(), form.getProducedAt(), form.getExpiresAt(),
                 form.getRemark()));
+    }
+
+    /** 待入库采购单：改供应商 / 采购单价（仅 PENDING） */
+    @PutMapping("/{id}")
+    public Result<PurchaseVO> updatePending(@PathVariable Long id, @RequestBody UpdateForm form) {
+        return Result.success(purchaseService.updatePending(UserContext.getUserId(), id,
+                form.getSupplierId(), form.getUnitPrice()));
     }
 
     /** 入库：库存 += 数量，并联动解除库存预警 */
@@ -120,6 +128,15 @@ public class PurchaseController {
         private LocalDateTime expiresAt;
 
         private String remark;
+    }
+
+    @Data
+    public static class UpdateForm {
+        /** 供应商 ID；null 表示清空并显示「待选供应商」 */
+        private Long supplierId;
+
+        /** 采购单价；null 表示清空 */
+        private BigDecimal unitPrice;
     }
 
     @Data

@@ -3,8 +3,10 @@ package com.fresh.controller;
 import com.fresh.common.BizException;
 import com.fresh.common.Result;
 import com.fresh.common.UserContext;
+import com.fresh.dto.CartCrossSellVO;
 import com.fresh.dto.CartItemVO;
 import com.fresh.service.CartService;
+import com.fresh.service.ProductService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
@@ -24,10 +26,19 @@ public class CartController {
     @Autowired
     private CartService cartService;
 
+    @Autowired
+    private ProductService productService;
+
     /** 我的购物车 */
     @GetMapping
     public Result<List<CartItemVO>> list() {
         return Result.success(cartService.listByUser(currentUserId()));
+    }
+
+    /** 购物车搭配购（P1-5）：常与购物车商品一起买的 Top-N */
+    @GetMapping("/recommend")
+    public Result<CartCrossSellVO> recommend(@RequestParam(defaultValue = "4") int limit) {
+        return Result.success(productService.cartCrossSell(currentUserId(), limit));
     }
 
     /** 加入购物车 */

@@ -109,7 +109,9 @@
 
       <div class="table-grow">
         <el-table :data="rows" v-loading="loading" border stripe max-height="100%">
-        <el-table-column prop="createdAt" label="时间" min-width="170" />
+        <el-table-column label="时间" min-width="170">
+          <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
+        </el-table-column>
         <el-table-column label="商品" min-width="200">
           <template #default="{ row }">
             <span>{{ row.productName }}</span>
@@ -202,6 +204,7 @@ import {
   merchantProducts
 } from '@/api/merchant'
 import { exportCsv } from '@/utils/exportCsv'
+import { formatTime } from '@/utils/formatTime'
 
 const rows = ref([])
 const loading = ref(false)
@@ -326,7 +329,7 @@ async function doExport() {
   const n = exportCsv(
     '库存流水',
     [
-      { prop: 'createdAt', label: '时间' },
+      { prop: 'createdAt', label: '时间', format: formatTime },
       { prop: 'productName', label: '商品' },
       { prop: 'bizTypeText', label: '类型' },
       { prop: 'changeQty', label: '变动数量' },

@@ -188,6 +188,19 @@ class BackgroundRemoverTest {
     }
 
     @Test
+    @DisplayName("纯色无主体图（全白 40×40）：不抛异常，整图透明（泛洪栈溢出回归）")
+    void uniformImage_noForeground_allTransparent() {
+        BufferedImage src = canvas(40, 40);
+        fill(src, 0xFFFFFFFF);
+
+        BufferedImage out = BackgroundRemover.removeBackground(src);
+
+        assertEquals(0, alphaAt(out, 0, 0));
+        assertEquals(0, alphaAt(out, 20, 20), "无主体时不应把任何像素判为前景");
+        assertEquals(0, alphaAt(out, 39, 39));
+    }
+
+    @Test
     @DisplayName("极小图（<16px）：原样转 PNG，不抛异常")
     void tinyImage_returnedAsPng() throws IOException {
         BufferedImage src = canvas(8, 8);
@@ -208,6 +221,38 @@ class BackgroundRemoverTest {
     void invalidBytes_throwIOException() {
         byte[] garbage = "这不是图片".getBytes();
         assertThrows(IOException.class, () -> BackgroundRemover.removeBackground(garbage));
+    }
+
+    @Test
+    @DisplayName("超大尺寸 PNG：解码前按像素上限拒绝（防解压炸弹）")
+    void oversizedPng_rejectedBeforeDecode() {
+        byte[] png = pngHeader(5000, 5000);
+        IOException ex = assertThrows(IOException.class, () -> BackgroundRemover.removeBackground(png));
+        assertTrue(ex.getMessage() != null && ex.getMessage().contains("尺寸过大"),
+                "应命中尺寸上限而非解码失败：" + ex.getMessage());
+    }
+
+    /** 只构造 PNG 签名 + 合法 IHDR（含 CRC），不分配像素即可声明超大尺寸。 */
+    private static byte[] pngHeader(int w, int h) {
+        byte[] sig = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
+        byte[] ihdr = new byte[25];
+        java.nio.ByteBuffer bb = java.nio.ByteBuffer.wrap(ihdr);
+        bb.putInt(13); // data 长度
+        bb.put(new byte[]{'I', 'H', 'D', 'R'});
+        bb.putInt(w);
+        bb.putInt(h);
+        bb.put((byte) 8); // bit depth
+        bb.put((byte) 2); // color type: RGB
+        bb.put((byte) 0); // compression
+        bb.put((byte) 0); // filter
+        bb.put((byte) 0); // interlace
+        java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+        crc.update(ihdr, 4, 17); // type + data
+        bb.putInt((int) crc.getValue());
+        byte[] out = new byte[sig.length + ihdr.length];
+        System.arraycopy(sig, 0, out, 0, sig.length);
+        System.arraycopy(ihdr, 0, out, sig.length, ihdr.length);
+        return out;
     }
 
     private static byte[] toBytes(BufferedImage img, String format) throws IOException {

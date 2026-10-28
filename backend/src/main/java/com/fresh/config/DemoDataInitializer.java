@@ -1,6 +1,7 @@
 package com.fresh.config;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.fresh.entity.Address;
 import com.fresh.entity.Banner;
 import com.fresh.entity.CartItem;
@@ -11,6 +12,10 @@ import com.fresh.entity.DiscountReminder;
 import com.fresh.entity.MemberLevel;
 import com.fresh.entity.Merchant;
 import com.fresh.entity.Notification;
+import com.fresh.entity.Order;
+import com.fresh.entity.OrderItem;
+import com.fresh.entity.Payment;
+import com.fresh.entity.LogisticsTrace;
 import com.fresh.entity.PointsLedger;
 import com.fresh.entity.PresaleActivity;
 import com.fresh.entity.Product;
@@ -19,6 +24,7 @@ import com.fresh.entity.Rider;
 import com.fresh.entity.Review;
 import com.fresh.entity.SalesDaily;
 import com.fresh.entity.SeckillActivity;
+import com.fresh.entity.SlaAlert;
 import com.fresh.entity.StockAlert;
 import com.fresh.entity.TemperatureRecord;
 import com.fresh.entity.User;
@@ -33,6 +39,10 @@ import com.fresh.mapper.DiscountReminderMapper;
 import com.fresh.mapper.MemberLevelMapper;
 import com.fresh.mapper.MerchantMapper;
 import com.fresh.mapper.NotificationMapper;
+import com.fresh.mapper.LogisticsTraceMapper;
+import com.fresh.mapper.OrderItemMapper;
+import com.fresh.mapper.OrderMapper;
+import com.fresh.mapper.PaymentMapper;
 import com.fresh.mapper.PointsLedgerMapper;
 import com.fresh.mapper.PresaleActivityMapper;
 import com.fresh.mapper.PresaleOrderMapper;
@@ -43,6 +53,7 @@ import com.fresh.mapper.UserCouponMapper;
 import com.fresh.mapper.ReviewMapper;
 import com.fresh.mapper.SalesDailyMapper;
 import com.fresh.mapper.SeckillActivityMapper;
+import com.fresh.mapper.SlaAlertMapper;
 import com.fresh.mapper.SeckillOrderMapper;
 import com.fresh.mapper.StockAlertMapper;
 import com.fresh.mapper.TemperatureRecordMapper;
@@ -60,14 +71,29 @@ import java.util.Map;
 import java.util.Random;
 
 /**
- * 演示数据初始化器（幂等）：商家、分类、商品、配送区域、轮播图、临期折扣。
- * 与 DataInitializer（用户账号）互补：仅当对应表为空时插入，重复启动不会产生脏数据。
+ * 演示数据初始化器（幂等）：商家、分类、商品、配送区域、轮播图、临期折扣、活动与演示订单。
+ * 与 DataInitializer（用户账号）互补：判存一律按「业务键逐行」做，不按整表是否为空——
+ * 表级守卫会让被部分删除/被真实任务推走状态的库永久补不回来（台账 ㊱）。
  */
 @Component
 public class DemoDataInitializer implements CommandLineRunner {
 
+    /** 与 sql/seed_demo_data.sql、web-preview 镜像同口径的固定演示单号 */
+    private static final String DEMO_CREATED_ORDER_NO = "FDEMO0002CREA";
+    private static final String DEMO_SHIPPED_ORDER_NO = "FDEMO0001SHIP";
+    /** 评价锚单：已签收演示单，种子第 6 节与纯 Java 冷启补种共用这一单号 */
+    private static final String DEMO_REVIEW_ORDER_NO = "FDEMO0007REVK";
+
     @Autowired
     private UserMapper userMapper;
+    @Autowired
+    private OrderMapper orderMapper;
+    @Autowired
+    private OrderItemMapper orderItemMapper;
+    @Autowired
+    private LogisticsTraceMapper logisticsTraceMapper;
+    @Autowired
+    private SlaAlertMapper slaAlertMapper;
     @Autowired
     private MerchantMapper merchantMapper;
     @Autowired
@@ -92,6 +118,8 @@ public class DemoDataInitializer implements CommandLineRunner {
     private SeckillOrderMapper seckillOrderMapper;
     @Autowired
     private ReviewMapper reviewMapper;
+    @Autowired
+    private PaymentMapper paymentMapper;
     @Autowired
     private PresaleActivityMapper presaleActivityMapper;
     @Autowired
@@ -137,6 +165,7 @@ public class DemoDataInitializer implements CommandLineRunner {
         backfillAddressCoords();
         seedRiders();
         refreshExpiredDemoActivities();
+        rearmDemoOrders();
     }
 
     /**
@@ -186,6 +215,162 @@ public class DemoDataInitializer implements CommandLineRunner {
             org.slf4j.LoggerFactory.getLogger(DemoDataInitializer.class)
                     .warn("演示活动续期失败（不影响启动）", e);
         }
+    }
+
+    /**
+     * 演示订单时间窗自愈（与秒杀/预售续期同一思路）：固定单号的演示单会被真实任务推走状态——
+     * 待支付单 30 分钟被超时任务取消、在途单沿状态机走到已签收，而 sql/seed_demo_data.sql
+     * 按固定单号 NOT EXISTS 判存，被推走之后永远不会再种回来，「支付 / 超时取消」和
+     * 「冷链在途轨迹」两屏就此长期空白。启动时把状态与时间窗钉回设计值。
+     * 超时取消与配送自动推进任务已按 FDEMO 前缀放行，这里负责修复放行之前就已漂移的存量状态。
+     */
+    private void rearmDemoOrders() {
+        try {
+            User demo = userMapper.selectOne(new LambdaQueryWrapper<User>()
+                    .eq(User::getUsername, "user").last("limit 1"));
+            Address addr = demo == null ? null
+                    : addressMapper.selectOne(new LambdaQueryWrapper<Address>()
+                            .eq(Address::getUserId, demo.getId())
+                            .eq(Address::getIsDefault, 1)
+                            .last("limit 1"));
+            rearmCreatedOrder(demo, addr);
+            rearmShippedOrder();
+            rearmSlaAlerts();
+        } catch (Exception e) {
+            org.slf4j.LoggerFactory.getLogger(DemoDataInitializer.class)
+                    .warn("演示订单重新武装失败（不影响启动）", e);
+        }
+    }
+
+    /** 待支付演示单：超时取消后重置回 CREATED，库里没有这一单时（纯 Java 起的新库）补种一条 */
+    private void rearmCreatedOrder(User demo, Address addr) {
+        if (demo == null || addr == null) {
+            return;
+        }
+        Product product = productMapper.selectOne(new LambdaQueryWrapper<Product>()
+                .like(Product::getName, "苹果")
+                .eq(Product::getStatus, 1)
+                .last("limit 1"));
+        if (product == null) {
+            return;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        Order o = orderMapper.selectOne(new LambdaQueryWrapper<Order>()
+                .eq(Order::getOrderNo, DEMO_CREATED_ORDER_NO).last("limit 1"));
+        if (o == null) {
+            o = new Order();
+            o.setOrderNo(DEMO_CREATED_ORDER_NO);
+            o.setUserId(demo.getId());
+            o.setMerchantId(product.getMerchantId());
+            o.setAddressId(addr.getId());
+            o.setTotalAmount(product.getPrice());
+            o.setFreightAmount(BigDecimal.ZERO);
+            o.setPayAmount(product.getPrice());
+            o.setStatus("CREATED");
+            o.setOrderType("NORMAL");
+            o.setDeliveryType("NORMAL");
+            o.setDeliveryMode("RIDER");
+            o.setExpectedArrivalTime(now.plusMinutes(60));
+            o.setDeliveryDistanceKm(new BigDecimal("2.80"));
+            o.setEtaMinutes(60);
+            o.setReceiverName(addr.getReceiver());
+            o.setReceiverPhone(addr.getPhone());
+            o.setReceiverAddress(addr.getProvince() + addr.getCity() + addr.getDistrict() + addr.getDetail());
+            o.setRemark("普通配送");
+            o.setCreatedAt(now);
+            o.setUpdatedAt(now);
+            orderMapper.insert(o);
+            ensureDemoOrderItem(o, product);
+            System.out.println("[DemoDataInitializer] 待支付演示单已补种: " + DEMO_CREATED_ORDER_NO);
+            return;
+        }
+        // 只处理「超时取消」这一种漂移：演示里真的把它付掉了，就别把已支付的单倒回待支付
+        if (!"CANCELLED".equals(o.getStatus())) {
+            return;
+        }
+        // 取消原因必须显式置空：updateById 对 null 字段是「忽略不更新」语义，会留下待支付却带取消原因的矛盾行
+        orderMapper.update(null, new LambdaUpdateWrapper<Order>()
+                .eq(Order::getId, o.getId())
+                .set(Order::getStatus, "CREATED")
+                .set(Order::getCancelReason, null)
+                .set(Order::getPayTime, null)
+                .set(Order::getReceiveTime, null)
+                .set(Order::getCreatedAt, now)
+                .set(Order::getUpdatedAt, now)
+                .set(Order::getExpectedArrivalTime, now.plusMinutes(60)));
+        ensureDemoOrderItem(o, product);
+        System.out.println("[DemoDataInitializer] 待支付演示单已重新武装: " + DEMO_CREATED_ORDER_NO);
+    }
+
+    /** 在途演示单：被签收/自动收货推走后钉回 SHIPPED，并删掉超出剧本的尾部轨迹节点，避免「在途单已签收」穿帮。
+     *  送达窗口钉在「已过 135 分钟」而不是未来：这条单同时是 SLA 超时告警的锚点，改成准点送达会和待处理告警自相矛盾。*/
+    private void rearmShippedOrder() {
+        Order o = orderMapper.selectOne(new LambdaQueryWrapper<Order>()
+                .eq(Order::getOrderNo, DEMO_SHIPPED_ORDER_NO).last("limit 1"));
+        if (o == null || "SHIPPED".equals(o.getStatus())) {
+            return;
+        }
+        if (!"DELIVERED".equals(o.getStatus()) && !"COMPLETED".equals(o.getStatus())) {
+            return;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime overdueEta = now.minusMinutes(135);
+        orderMapper.update(null, new LambdaUpdateWrapper<Order>()
+                .eq(Order::getId, o.getId())
+                .set(Order::getStatus, "SHIPPED")
+                .set(Order::getReceiveTime, null)
+                .set(Order::getPayTime, now.minusHours(4))
+                .set(Order::getShipTime, now.minusHours(3))
+                .set(Order::getCreatedAt, now.minusHours(4))
+                .set(Order::getUpdatedAt, now)
+                .set(Order::getExpectedArrivalTime, overdueEta)
+                .set(Order::getExpectedDeliveryTime, overdueEta));
+        logisticsTraceMapper.delete(new LambdaQueryWrapper<LogisticsTrace>()
+                .eq(LogisticsTrace::getOrderId, o.getId())
+                .notIn(LogisticsTrace::getNode, "PAID", "PACKED", "SHIPPED", "DELIVERING"));
+        System.out.println("[DemoDataInitializer] 在途演示单已重新武装: " + DEMO_SHIPPED_ORDER_NO);
+    }
+
+    /**
+     * SLA 超时告警时间窗自愈：待处理告警按「预计送达 = 当前时间 - 超时分钟数」重锚。
+     * 告警行是种子/迁移一次性写死的，隔天再演示就会出现「超时 45 分钟」配着昨天的送达时间这种穿帮；
+     * 超时分钟数保持原值，只将预计送达时间平移，演示口径不变。
+     */
+    private void rearmSlaAlerts() {
+        List<SlaAlert> pending = slaAlertMapper.selectList(new LambdaQueryWrapper<SlaAlert>()
+                .eq(SlaAlert::getStatus, "PENDING"));
+        LocalDateTime now = LocalDateTime.now();
+        for (SlaAlert a : pending) {
+            long overdue = a.getOverdueMinutes() == null ? 45L : a.getOverdueMinutes();
+            LocalDateTime eta = now.minusMinutes(overdue);
+            if (a.getExpectedArrivalTime() != null
+                    && java.time.Duration.between(a.getExpectedArrivalTime(), eta).abs().toMinutes() < 2) {
+                continue;
+            }
+            slaAlertMapper.update(null, new LambdaUpdateWrapper<SlaAlert>()
+                    .eq(SlaAlert::getId, a.getId())
+                    .set(SlaAlert::getExpectedArrivalTime, eta));
+        }
+        if (!pending.isEmpty()) {
+            System.out.println("[DemoDataInitializer] SLA 待处理告警时间窗已重锚 " + pending.size() + " 条");
+        }
+    }
+
+    private void ensureDemoOrderItem(Order o, Product product) {
+        if (orderItemMapper.selectCount(new LambdaQueryWrapper<OrderItem>()
+                .eq(OrderItem::getOrderId, o.getId())) > 0) {
+            return;
+        }
+        OrderItem item = new OrderItem();
+        item.setOrderId(o.getId());
+        item.setProductId(product.getId());
+        item.setProductName(product.getName());
+        item.setProductImage(product.getMainImage());
+        item.setPrice(product.getPrice());
+        item.setQuantity(1);
+        item.setFreshnessLevel(product.getFreshnessLevel());
+        item.setCreatedAt(LocalDateTime.now());
+        orderItemMapper.insert(item);
     }
 
     private void rearmSeckill(String keyword, LocalDateTime start, LocalDateTime end) {
@@ -298,12 +483,9 @@ public class DemoDataInitializer implements CommandLineRunner {
 
     /**
      * 骑手运力池播种（论文 4.4 骑手调度）：为演示商家写入 3 名带坐标的空闲骑手。
-     * 幂等：已有骑手则跳过。
+     * 幂等：按骑手姓名逐行判存（表级守卫会让「删了一名骑手」的库永远补不回）。
      */
     private void seedRiders() {
-        if (riderMapper.selectCount(null) > 0) {
-            return;
-        }
         Long merchantId = merchantMapper.selectOne(new LambdaQueryWrapper<Merchant>().last("limit 1")).getId();
         rider("骑手小鲜", "13800000001", merchantId, "30.6000", "103.9800");
         rider("骑手阿冷", "13800000002", merchantId, "30.6200", "104.0200");
@@ -311,6 +493,9 @@ public class DemoDataInitializer implements CommandLineRunner {
     }
 
     private void rider(String name, String phone, Long merchantId, String lat, String lng) {
+        if (riderMapper.selectCount(new LambdaQueryWrapper<Rider>().eq(Rider::getName, name)) > 0) {
+            return;
+        }
         Rider r = new Rider();
         r.setMerchantId(merchantId);
         r.setName(name);
@@ -374,9 +559,7 @@ public class DemoDataInitializer implements CommandLineRunner {
 
     /** 预售活动：榴莲/西红柿（预订中）+ 羔羊腿（明天14点）+ 清远鸡（后天10点），共 4 场 */
     private void initPresaleActivities() {
-        if (presaleActivityMapper.selectCount(null) > 0) {
-            return;
-        }
+        // 同秒杀：判存在 presale() 里按标题逐行做，表级守卫会让只剩一场的库永远补不回其余场次
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime yesterday10 = now.minusDays(1).withHour(10).withMinute(0).withSecond(0).withNano(0);
         LocalDateTime tomorrow14 = now.plusDays(1).withHour(14).withMinute(0).withSecond(0).withNano(0);
@@ -396,6 +579,10 @@ public class DemoDataInitializer implements CommandLineRunner {
 
     private void presale(String title, String productKeyword, String price,
                          int stock, int limit, LocalDateTime start, LocalDateTime end, LocalDateTime delivery) {
+        if (presaleActivityMapper.selectCount(new LambdaQueryWrapper<PresaleActivity>()
+                .eq(PresaleActivity::getTitle, title)) > 0) {
+            return;
+        }
         Product product = productMapper.selectOne(new LambdaQueryWrapper<Product>()
                 .like(Product::getName, productKeyword)
                 .eq(Product::getStatus, 1)
@@ -416,31 +603,39 @@ public class DemoDataInitializer implements CommandLineRunner {
         presaleActivityMapper.insert(activity);
     }
 
-    /** 库存预警样本：大闸蟹低库存（5 < 阈值 10）生成一条待处理预警 */
+    /**
+     * 库存预警样本：挑「库存 ≤ 预警阈值」的在售商品补一条待处理低库存预警，按（商品, 类型）逐行判存。
+     * 老写法是表级判存 + 锚死大闸蟹：那件商品库存 20 已高于阈值 10，种出来是一条自相矛盾的预警；
+     * 而库里一旦有扫描任务生成的临期预警，表级守卫又把真正的低库存预警永久挡在门外。
+     * 目录里没有低于阈值的商品时就不补——低库存这一屏交给 StockScanTask 每 5 分钟真实扫出，不伪造。
+     */
     private void initStockAlerts() {
-        if (stockAlertMapper.selectCount(null) > 0) {
-            return;
-        }
-        Product crab = productMapper.selectOne(new LambdaQueryWrapper<Product>()
-                .like(Product::getName, "大闸蟹")
+        List<Product> low = productMapper.selectList(new LambdaQueryWrapper<Product>()
                 .eq(Product::getStatus, 1)
-                .last("limit 1"));
-        if (crab == null) {
-            return;
+                .isNotNull(Product::getAlertThreshold)
+                .apply("stock <= alert_threshold")
+                .orderByAsc(Product::getId)
+                .last("limit 5"));
+        for (Product p : low) {
+            if (stockAlertMapper.selectCount(new LambdaQueryWrapper<StockAlert>()
+                    .eq(StockAlert::getProductId, p.getId())
+                    .eq(StockAlert::getAlertType, "LOW_STOCK")) > 0) {
+                continue;
+            }
+            StockAlert alert = new StockAlert();
+            alert.setProductId(p.getId());
+            alert.setAlertType("LOW_STOCK");
+            alert.setAlertThreshold(p.getAlertThreshold());
+            alert.setCurrentStock(p.getStock());
+            alert.setStatus("PENDING");
+            stockAlertMapper.insert(alert);
         }
-        StockAlert alert = new StockAlert();
-        alert.setProductId(crab.getId());
-        alert.setAlertThreshold(crab.getAlertThreshold() == null ? 10 : crab.getAlertThreshold());
-        alert.setCurrentStock(crab.getStock());
-        alert.setStatus("PENDING");
-        stockAlertMapper.insert(alert);
     }
 
     /** 秒杀活动：今天整点场（进行中）+ +2小时场（即将开始）+ 明天10点早市场 + 昨晚22点场（已结束），共 11 个活动 */
     private void initSeckillActivities() {
-        if (seckillActivityMapper.selectCount(null) > 0) {
-            return;
-        }
+        // 判存在 seckill() 里按活动标题逐行做：表级守卫下，只要库里还剩一场（历史原因常见），
+        // 其余场次永远补不回来（实测演示库只剩 2 场 / 设计 11 场，秒杀页几乎空白）。
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime hourStart = now.withMinute(0).withSecond(0).withNano(0);
         LocalDateTime tomorrow10 = now.plusDays(1).withHour(10).withMinute(0).withSecond(0).withNano(0);
@@ -475,6 +670,10 @@ public class DemoDataInitializer implements CommandLineRunner {
 
     private void seckill(String title, String productKeyword, String price,
                          int stock, int limit, LocalDateTime start, LocalDateTime end) {
+        if (seckillActivityMapper.selectCount(new LambdaQueryWrapper<SeckillActivity>()
+                .eq(SeckillActivity::getTitle, title)) > 0) {
+            return;
+        }
         Product product = productMapper.selectOne(new LambdaQueryWrapper<Product>()
                 .like(Product::getName, productKeyword)
                 .eq(Product::getStatus, 1)
@@ -495,55 +694,206 @@ public class DemoDataInitializer implements CommandLineRunner {
     }
 
     /**
-     * 演示评价：合成少量历史评价（order_id/order_item_id 为演示值，无外键约束）。
-     * 真实评价由用户在「确认收货后」产生。
+     * 演示评价（买家「我的评价」/ 商家「评价管理」/ 商品详情评分）。
+     * 早期写法给每条评价自造 order_id=900001…，而 review 表没有外键，于是库里静默多出几条
+     * 「订单号空白、订单详情查不到」的无主行 —— 行数体检抓到过两次（台账 ㊱），主库补齐时又复现。
+     * 现改为只往已签收演示单（{@value #DEMO_REVIEW_ORDER_NO}）的真实明细上挂：
+     * review.order_item_id 是唯一索引，「一个明细一条评价」既是业务规则也是这里的幂等键。
+     * 挂不住就跳过，宁可少几条也不造孤儿。文案与种子 SQL 第 6 节逐字一致，两侧共用一套判存。
      */
     private void initReviews() {
-        if (reviewMapper.selectCount(null) > 0) {
-            return;
+        try {
+            User demoUser = userMapper.selectOne(
+                    new LambdaQueryWrapper<User>().eq(User::getUsername, "user"));
+            if (demoUser == null) {
+                return;
+            }
+            Order anchor = ensureReviewAnchorOrder(demoUser);
+            if (anchor == null) {
+                return;
+            }
+            List<OrderItem> items = orderItemMapper.selectList(new LambdaQueryWrapper<OrderItem>()
+                    .eq(OrderItem::getOrderId, anchor.getId())
+                    .orderByAsc(OrderItem::getId));
+            int inserted = 0;
+            for (OrderItem item : items) {
+                if (reviewMapper.selectCount(new LambdaQueryWrapper<Review>()
+                        .eq(Review::getOrderItemId, item.getId())) > 0) {
+                    continue;
+                }
+                reviewMapper.insert(demoReview(anchor, item, reviewCopy(item.getProductName())));
+                inserted++;
+            }
+            if (inserted > 0) {
+                System.out.println("[DemoDataInitializer] 演示评价已补种 " + inserted
+                        + " 条（挂在 " + DEMO_REVIEW_ORDER_NO + " 的明细上）");
+            }
+        } catch (Exception e) {
+            org.slf4j.LoggerFactory.getLogger(DemoDataInitializer.class)
+                    .warn("演示评价种子失败（不影响启动）", e);
         }
-        User demoUser = userMapper.selectOne(
-                new LambdaQueryWrapper<User>().eq(User::getUsername, "user"));
-        if (demoUser == null) {
-            return;
-        }
-        // 合成订单号用递增序号，保证 uk_order_item 不冲突；单条失败不影响其他种子
-        int seq = 1;
-        seq = review(demoUser.getId(), "苹果", 5, "苹果个头很大，脆甜多汁，包装严实没有坏果，发货也快。", 0, seq);
-        seq = review(demoUser.getId(), "苹果", 4, "第二次买了，品质稳定，就是物流稍慢一天。", 1, seq);
-        seq = review(demoUser.getId(), "草莓", 5, "冷链送到家还是冰的，草莓个头均匀，甜度很高。", 0, seq);
-        seq = review(demoUser.getId(), "白虾", 5, "虾仁很新鲜，壳薄肉厚，做了白灼虾孩子很爱吃。", 0, seq);
-        seq = review(demoUser.getId(), "土鸡蛋", 4, "蛋黄颜色确实深，拿来煎蛋很香。", 0, seq);
-        seq = review(demoUser.getId(), "榴莲", 5, "干苞黄肉，榴莲味浓郁，开了四房肉，值得。", 1, seq);
     }
 
-    /** @return 下一个序号（失败时序号照旧推进，避免复用撞唯一键） */
-    private int review(Long userId, String productKeyword, int rating, String content, int anonymous, int seq) {
-        try {
-            Product product = productMapper.selectOne(new LambdaQueryWrapper<Product>()
-                    .like(Product::getName, productKeyword)
-                    .eq(Product::getStatus, 1)
-                    .last("limit 1"));
-            if (product == null) {
-                return seq;
-            }
-            Review review = new Review();
-            // 合成演示订单号（递增序号保证唯一，无外键约束）
-            long demoOrderId = 900000L + seq;
-            review.setOrderId(demoOrderId);
-            review.setOrderItemId(demoOrderId);
-            review.setProductId(product.getId());
-            review.setUserId(userId);
-            review.setRating(rating);
-            review.setContent(content);
-            review.setAnonymous(anonymous);
-            reviewMapper.insert(review);
-        } catch (Exception e) {
-            // 种子失败只记录，不阻断应用启动
-            org.slf4j.LoggerFactory.getLogger(DemoDataInitializer.class)
-                    .warn("演示评价种子插入失败: keyword={}, seq={}", productKeyword, seq, e);
+    /** 演示评价文案位：星级 / 文案 / 图片 / 匿名 / 商家回复 / 签收后几小时评 */
+    private record ReviewCopy(int rating, String content, String images, int anonymous,
+                              String reply, long hoursAfterReceipt) {
+    }
+
+    /**
+     * 评价文案按商品名取，与 sql/seed_demo_data.sql 第 6 节逐字一致（含星级/匿名/商家回复/签收后间隔），
+     * 两侧共用一套文案才不会各插一遍、互相看不见。
+     */
+    private static ReviewCopy reviewCopy(String productName) {
+        String name = productName == null ? "" : productName;
+        if (name.contains("苹果")) {
+            return new ReviewCopy(5, "苹果非常新鲜，又大又甜，包装也很好，物流很快，冷链配送很到位！",
+                    "/products/apple.jpg", 0, null, 2);
         }
-        return seq + 1;
+        if (name.contains("榴莲")) {
+            return new ReviewCopy(5, "干苞黄肉，榴莲味浓郁，开了四房肉，值得。", null, 0, null, 8);
+        }
+        if (name.contains("草莓")) {
+            return new ReviewCopy(4, "草莓个头挺大，甜度可以，就是有点压痕，希望包装再加强。",
+                    null, 1, "感谢支持，会持续把控品质！", 20);
+        }
+        return new ReviewCopy(4, "生鲜品质不错，生产日期新鲜，包装也到位，会考虑回购。", null, 0, null, 20);
+    }
+
+    /** 评价时间一律取「签收之后」：早于签收会在订单详情与评价管理两处互相矛盾，体检判据专门盯这一条 */
+    private Review demoReview(Order anchor, OrderItem item, ReviewCopy copy) {
+        Review review = new Review();
+        review.setOrderId(anchor.getId());
+        review.setOrderItemId(item.getId());
+        review.setProductId(item.getProductId());
+        review.setUserId(anchor.getUserId());
+        review.setRating(copy.rating());
+        review.setContent(copy.content());
+        review.setImages(copy.images());
+        review.setAnonymous(copy.anonymous());
+        review.setReply(copy.reply());
+        LocalDateTime received = anchor.getReceiveTime();
+        review.setCreatedAt(received == null
+                ? LocalDateTime.now() : received.plusHours(copy.hoursAfterReceipt()));
+        return review;
+    }
+
+    /**
+     * 评价锚单：已签收演示单，与 sql/seed_demo_data.sql 第 6 节同一单号、同一时间口径
+     * （前 5 天下单 → 前 4 天发货 → 前 2 天签收，货款取在售前 3 件商品）。
+     * 纯 Java 起的新库里没有这一单，评价就没有能挂的明细，所以这里连单带明细、支付流水、
+     * 签收轨迹一起补；SQL 已经播过时直接复用，不改它的状态与金额。
+     */
+    private Order ensureReviewAnchorOrder(User demo) {
+        Order anchor = orderMapper.selectOne(new LambdaQueryWrapper<Order>()
+                .eq(Order::getOrderNo, DEMO_REVIEW_ORDER_NO).last("limit 1"));
+        if (anchor != null) {
+            return anchor;
+        }
+        Address addr = addressMapper.selectOne(new LambdaQueryWrapper<Address>()
+                .eq(Address::getUserId, demo.getId())
+                .orderByDesc(Address::getIsDefault)
+                .orderByAsc(Address::getId)
+                .last("limit 1"));
+        List<Product> products = productMapper.selectList(new LambdaQueryWrapper<Product>()
+                .eq(Product::getStatus, 1)
+                .orderByAsc(Product::getId)
+                .last("limit 3"));
+        if (addr == null || products.isEmpty()) {
+            return null;
+        }
+        LocalDateTime paidAt = LocalDateTime.now().minusDays(5);
+        LocalDateTime receivedAt = LocalDateTime.now().minusDays(2);
+
+        anchor = newAnchorOrder(demo, addr, products, paidAt, receivedAt);
+        orderMapper.insert(anchor);
+        for (Product p : products) {
+            orderItemMapper.insert(newAnchorItem(anchor, p, paidAt));
+        }
+        paymentMapper.insert(newAnchorPayment(anchor, demo.getId(), paidAt));
+
+        trace(anchor.getId(), "PAID", "订单支付成功，等待商家备货", paidAt);
+        trace(anchor.getId(), "PACKED", "商品已完成打包，冷链锁鲜出库", paidAt.plusHours(36));
+        trace(anchor.getId(), "SHIPPED", "冷链车已揽收发出，全程 0-4℃ 控温", paidAt.plusDays(1));
+        trace(anchor.getId(), "SIGNED", "收件人已当面签收，订单完成", receivedAt);
+        System.out.println("[DemoDataInitializer] 评价锚单已补种: " + DEMO_REVIEW_ORDER_NO);
+        return anchor;
+    }
+
+    /** 货款取这 3 件商品当前售价、运费 6 元，实付 = 货款 + 运费（体检判据「演示订单金额自洽」同口径） */
+    private Order newAnchorOrder(User demo, Address addr, List<Product> products,
+                                 LocalDateTime paidAt, LocalDateTime receivedAt) {
+        BigDecimal goods = products.stream().map(Product::getPrice)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal freight = new BigDecimal("6.00");
+        Order anchor = new Order();
+        anchor.setOrderNo(DEMO_REVIEW_ORDER_NO);
+        anchor.setUserId(demo.getId());
+        anchor.setMerchantId(products.get(0).getMerchantId());
+        anchor.setAddressId(addr.getId());
+        anchor.setTotalAmount(goods);
+        anchor.setFreightAmount(freight);
+        anchor.setPayAmount(goods.add(freight));
+        anchor.setStatus("COMPLETED");
+        anchor.setOrderType("NORMAL");
+        anchor.setDeliveryType("COLD_CHAIN");
+        anchor.setDeliveryMode("RIDER");
+        anchor.setReceiverName(addr.getReceiver());
+        anchor.setReceiverPhone(addr.getPhone());
+        anchor.setReceiverAddress(addr.getProvince() + addr.getCity() + addr.getDistrict() + addr.getDetail());
+        anchor.setRemark("冷链配送 · 已当面签收");
+        anchor.setPayTime(paidAt);
+        anchor.setShipTime(paidAt.plusDays(1));
+        anchor.setReceiveTime(receivedAt);
+        anchor.setCreatedAt(paidAt);
+        anchor.setUpdatedAt(receivedAt);
+        return anchor;
+    }
+
+    private OrderItem newAnchorItem(Order anchor, Product p, LocalDateTime paidAt) {
+        OrderItem item = new OrderItem();
+        item.setOrderId(anchor.getId());
+        item.setProductId(p.getId());
+        item.setProductName(p.getName());
+        item.setProductImage(p.getMainImage());
+        item.setPrice(p.getPrice());
+        item.setQuantity(1);
+        item.setFreshnessLevel(p.getFreshnessLevel());
+        item.setCreatedAt(paidAt);
+        return item;
+    }
+
+    /** 已签收单必须有成功支付，否则详情页「已支付」与流水自相矛盾（与种子第 6 节同一单号） */
+    private Payment newAnchorPayment(Order anchor, Long userId, LocalDateTime paidAt) {
+        Payment payment = new Payment();
+        payment.setPayNo("PDEMO0003REVK");
+        payment.setOrderId(anchor.getId());
+        payment.setUserId(userId);
+        payment.setChannel("WECHAT");
+        payment.setAmount(anchor.getPayAmount());
+        payment.setStatus("SUCCESS");
+        payment.setMock(1);
+        payment.setTransactionId("MOCKDEMO0003REVKTX");
+        payment.setCodeUrl("mockpay://pay/PDEMO0003REVK");
+        payment.setCreatedAt(paidAt);
+        payment.setPaidAt(paidAt);
+        return payment;
+    }
+
+    /** 轨迹节点按「单号 + 节点」判存：SQL 第 6 节播过同样四个节点，这里不重复插 */
+    private void trace(Long orderId, String node, String description, LocalDateTime at) {
+        if (logisticsTraceMapper.selectCount(new LambdaQueryWrapper<LogisticsTrace>()
+                .eq(LogisticsTrace::getOrderId, orderId)
+                .eq(LogisticsTrace::getNode, node)) > 0) {
+            return;
+        }
+        LogisticsTrace t = new LogisticsTrace();
+        t.setOrderId(orderId);
+        t.setNode(node);
+        t.setDescription(description);
+        t.setLocation("成都仓 → 锦江区");
+        t.setTraceTime(at);
+        t.setCreatedAt(at);
+        logisticsTraceMapper.insert(t);
     }
 
     /**
@@ -770,15 +1120,21 @@ public class DemoDataInitializer implements CommandLineRunner {
         cartItemMapper.insert(item);
     }
 
-    /** 商家：把演示账号 shop 绑定为「优选生鲜旗舰店」 */
+    /** 商家：把演示账号 shop 绑定为「优选生鲜旗舰店」（按 shop 账号自己的店铺判存，不按整表） */
     private Long initMerchant() {
-        if (merchantMapper.selectCount(null) > 0) {
-            return merchantMapper.selectOne(new LambdaQueryWrapper<Merchant>().last("limit 1")).getId();
-        }
         User shopUser = userMapper.selectOne(
                 new LambdaQueryWrapper<User>().eq(User::getUsername, "shop"));
+        Long shopUserId = shopUser != null ? shopUser.getId() : 2L;
+        // 表级判存 + 「取任意一家」在有多家门店的库里会把商品挂到别家门店上（iso 库的 shop2 就是这样），
+        // 改成只认 shop 账号名下那一家，没有就建。
+        Merchant existing = merchantMapper.selectOne(new LambdaQueryWrapper<Merchant>()
+                .eq(Merchant::getUserId, shopUserId)
+                .last("limit 1"));
+        if (existing != null) {
+            return existing.getId();
+        }
         Merchant merchant = new Merchant();
-        merchant.setUserId(shopUser != null ? shopUser.getId() : 2L);
+        merchant.setUserId(shopUserId);
         merchant.setShopName("优选生鲜旗舰店");
         merchant.setLogo("🏪");
         merchant.setDescription("产地直供，全程冷链，当日采当日发。");
@@ -897,19 +1253,19 @@ public class DemoDataInitializer implements CommandLineRunner {
         System.out.println("[DemoDataInitializer] 分类自愈：补建二级分类 " + name);
     }
 
-    /** 分类：6 个一级 + 8 个二级 */
+    /** 分类：6 个一级 + 8 个二级（按分类名逐行判存，缺哪个补哪个） */
     private Map<String, Long> initCategories() {
         Map<String, Long> ids = new HashMap<>();
-        if (categoryMapper.selectCount(null) > 0) {
-            categoryMapper.selectList(null).forEach(c -> ids.put(c.getName(), c.getId()));
-            return ids;
-        }
+        categoryMapper.selectList(null).forEach(c -> ids.put(c.getName(), c.getId()));
         String[][] parents = {
                 {"时令水果", "🍎"}, {"肉禽蛋品", "🥩"}, {"海鲜水产", "🦐"},
                 {"冷冻面点", "🥟"}, {"蔬菜豆制品", "🥬"}, {"乳品烘焙", "🥛"}
         };
-        int sort = 1;
+        int sort = ids.size() + 1;
         for (String[] p : parents) {
+            if (ids.containsKey(p[0])) {
+                continue;
+            }
             Category c = new Category();
             c.setName(p[0]);
             c.setIcon(p[1]);
@@ -929,6 +1285,9 @@ public class DemoDataInitializer implements CommandLineRunner {
                 {"鱼类", "🐟", "海鲜水产"}
         };
         for (String[] ch : children) {
+            if (ids.containsKey(ch[0])) {
+                continue;
+            }
             Category c = new Category();
             c.setName(ch[0]);
             c.setIcon(ch[1]);
@@ -943,16 +1302,15 @@ public class DemoDataInitializer implements CommandLineRunner {
     /** 商品：14 个，覆盖 FRESH/COLD/FROZEN 三级新鲜度与冷链/非冷链 */
     private void initProducts(Long merchantId, Map<String, Long> cat) {
         migrateLegacyEmojiImages();
-        if (productMapper.selectCount(null) > 0) {
-            return;
-        }
+        // 判存在 insert() 里按商品名逐行做，不在这里整表短路：表级守卫下，目录被删掉一部分的库
+        // 永远补不回来（实测演示库 14 件被一次夹具清理波及到只剩 3 件，重启也不会补齐）。
         LocalDate today = LocalDate.now();
         insert(merchantId, cat.get("苹果梨"), "山东烟台红富士苹果 5kg 礼盒装",
-                "脆甜多汁 · 霜降后采摘 · 果园直发", "/products/apple-matte.png", "39.90", "59.90",
+                "脆甜多汁 · 霜降后采摘 · 果园直发", "/products/apple.jpg", "39.90", "59.90",
                 200, "箱", "山东烟台", 30, today.minusDays(3), today.plusDays(27),
                 "FRESH", 0, 1520, "果径 80mm+，泡沫网格包装，坏果包赔。");
         insert(merchantId, cat.get("热带水果"), "泰国金枕榴莲 1个（约3-4斤）",
-                "干苞黄肉 · 奶香浓郁 · 顺丰包邮", "/products/durian-matte.png", "89.90", "109.90",
+                "干苞黄肉 · 奶香浓郁 · 顺丰包邮", "/products/durian.jpg", "89.90", "109.90",
                 56, "个", "泰国东部", 7, today.minusDays(1), today.plusDays(6),
                 "FRESH", 0, 320, "生熟可控，到货偏生可常温放置 1-2 天。");
         insert(merchantId, cat.get("浆果类"), "丹东 99 草莓 2盒装",
@@ -984,7 +1342,7 @@ public class DemoDataInitializer implements CommandLineRunner {
                 45, "箱", "厄瓜多尔", 365, today.minusDays(30), today.plusDays(335),
                 "FROZEN", 1, 610, "冷链运输，化冻后请勿复冻。");
         insert(merchantId, cat.get("虾蟹贝类"), "阳澄湖大闸蟹 8只礼盒（公3.5母2.5）",
-                "湖核心产区 · 蟹扣可查 · 顺丰冷链", "/products/crab-matte.png", "398.00", "458.00",
+                "湖核心产区 · 蟹扣可查 · 顺丰冷链", "/products/crab.jpg", "398.00", "458.00",
                 20, "盒", "江苏苏州阳澄湖", 7, today, today.plusDays(7),
                 "COLD", 1, 88, "死蟹包赔，附赠蟹醋与工具。");
         insert(merchantId, cat.get("冷冻面点"), "手工虾饺皇 1袋（24只）",
@@ -1007,9 +1365,11 @@ public class DemoDataInitializer implements CommandLineRunner {
 
     /** 旧库自愈：emoji 主图 → 本地真实图片路径（老库已种过数据时，启动时自动迁移） */
     private static final Map<String, String> LEGACY_IMAGE_MAP = new HashMap<>();
+    /** 已随「商品图单一来源」下线的抠图文件名 → 现用主图（老库里存的是这些路径时同样要回写） */
+    private static final Map<String, String> RETIRED_IMAGE_MAP = new HashMap<>();
     static {
-        LEGACY_IMAGE_MAP.put("苹果", "/products/apple-matte.png");
-        LEGACY_IMAGE_MAP.put("榴莲", "/products/durian-matte.png");
+        LEGACY_IMAGE_MAP.put("苹果", "/products/apple.jpg");
+        LEGACY_IMAGE_MAP.put("榴莲", "/products/durian.jpg");
         LEGACY_IMAGE_MAP.put("草莓", "/products/strawberry.jpg");
         LEGACY_IMAGE_MAP.put("蓝莓", "/products/blueberry.jpg");
         LEGACY_IMAGE_MAP.put("香梨", "/products/pear.jpg");
@@ -1017,11 +1377,16 @@ public class DemoDataInitializer implements CommandLineRunner {
         LEGACY_IMAGE_MAP.put("土鸡蛋", "/products/egg.jpg");
         LEGACY_IMAGE_MAP.put("清远鸡", "/products/chicken.jpg");
         LEGACY_IMAGE_MAP.put("白虾", "/products/shrimp.jpg");
-        LEGACY_IMAGE_MAP.put("大闸蟹", "/products/crab-matte.png");
+        LEGACY_IMAGE_MAP.put("大闸蟹", "/products/crab.jpg");
         LEGACY_IMAGE_MAP.put("虾饺", "/products/dumpling.jpg");
         LEGACY_IMAGE_MAP.put("菠菜", "/products/spinach.jpg");
         LEGACY_IMAGE_MAP.put("西红柿", "/products/tomato.jpg");
         LEGACY_IMAGE_MAP.put("鲜牛奶", "/products/milk.jpg");
+        // 抠图主图（*-matte.png）已从静态资源里删掉，只留 .jpg + 派生的 -300/-600 多尺寸；
+        // 库里若还存着这些路径，LazyImg 会按主图名派生出 *-300.avif 去请求，直接 404 白图。
+        RETIRED_IMAGE_MAP.put("/products/apple-matte.png", "/products/apple.jpg");
+        RETIRED_IMAGE_MAP.put("/products/durian-matte.png", "/products/durian.jpg");
+        RETIRED_IMAGE_MAP.put("/products/crab-matte.png", "/products/crab.jpg");
     }
 
     private void migrateLegacyEmojiImages() {
@@ -1030,6 +1395,14 @@ public class DemoDataInitializer implements CommandLineRunner {
             int fixed = 0;
             for (Product p : products) {
                 String img = p.getMainImage();
+                String retired = img == null ? null : RETIRED_IMAGE_MAP.get(img);
+                if (retired != null) {
+                    p.setMainImage(retired);
+                    p.setImages(RETIRED_IMAGE_MAP.getOrDefault(p.getImages(), p.getImages()));
+                    productMapper.updateById(p);
+                    fixed++;
+                    continue;
+                }
                 if (img != null && (img.startsWith("/") || img.startsWith("http"))) {
                     continue;
                 }
@@ -1052,8 +1425,8 @@ public class DemoDataInitializer implements CommandLineRunner {
                 fixed++;
             }
             if (fixed > 0) {
-                System.out.println("[DemoDataInitializer] 已迁移 " + fixed
-                        + " 个商品的 emoji 主图为本地真实图片（/products/*.jpg）");
+                System.out.println("[DemoDataInitializer] 已回写 " + fixed
+                        + " 个商品主图（emoji 或已下线的抠图路径 → /products/*.jpg）");
             }
         } catch (Exception e) {
             org.slf4j.LoggerFactory.getLogger(DemoDataInitializer.class)
@@ -1066,6 +1439,15 @@ public class DemoDataInitializer implements CommandLineRunner {
                         int stock, String unit, String origin, int shelfLifeDays,
                         LocalDate productionDate, LocalDate expiryDate,
                         String freshnessLevel, int coldChain, int sales, String description) {
+        // 同名商品已在＝这一件不缺，直接跳过（连期初批次也不补，重跑零增长）
+        if (productMapper.selectCount(new LambdaQueryWrapper<Product>().eq(Product::getName, name)) > 0) {
+            return;
+        }
+        if (categoryId == null) {
+            System.out.println("[DemoDataInitializer] 跳过商品「" + name + "」：分类 "
+                    + "未建，建分类那一步先失败了");
+            return;
+        }
         Product p = new Product();
         p.setMerchantId(merchantId);
         p.setCategoryId(categoryId);
@@ -1101,17 +1483,18 @@ public class DemoDataInitializer implements CommandLineRunner {
         productBatchMapper.insert(batch);
     }
 
-    /** 配送区域：含冷链/非冷链各一 */
+    /** 配送区域：含冷链/非冷链各一（按区域名逐行判存） */
     private void initDeliveryZones() {
-        if (deliveryZoneMapper.selectCount(null) > 0) {
-            return;
-        }
         zone("成都市主城区（五城区+高新）", "成都", 1, "0.00", "29.00");
         zone("成都市近郊（双流/温江/郫都）", "成都", 0, "6.00", "39.00");
         zone("北京市朝阳区", "北京", 1, "8.00", "49.00");
     }
 
     private void zone(String name, String city, int coldChain, String fee, String min) {
+        if (deliveryZoneMapper.selectCount(new LambdaQueryWrapper<DeliveryZone>()
+                .eq(DeliveryZone::getZoneName, name)) > 0) {
+            return;
+        }
         DeliveryZone z = new DeliveryZone();
         z.setZoneName(name);
         z.setCity(city);
@@ -1121,16 +1504,16 @@ public class DemoDataInitializer implements CommandLineRunner {
         deliveryZoneMapper.insert(z);
     }
 
-    /** 轮播图 */
+    /** 轮播图（按标题逐行判存） */
     private void initBanners() {
-        if (bannerMapper.selectCount(null) > 0) {
-            return;
-        }
         banner("每日鲜采 · 产地直发", "🌅", "/products?freshnessLevel=FRESH", 1);
         banner("冷链专区 · 锁鲜送达", "❄️", "/products?coldChain=true", 2);
     }
 
     private void banner(String title, String emoji, String link, int sort) {
+        if (bannerMapper.selectCount(new LambdaQueryWrapper<Banner>().eq(Banner::getTitle, title)) > 0) {
+            return;
+        }
         Banner b = new Banner();
         b.setTitle(title);
         b.setImageUrl(emoji);
@@ -1140,11 +1523,8 @@ public class DemoDataInitializer implements CommandLineRunner {
         bannerMapper.insert(b);
     }
 
-    /** 临期折扣：给「云南蓝莓」生成一条生效中的七折折扣（演示临期折扣提醒功能） */
+    /** 临期折扣：给「云南蓝莓」生成一条生效中的七折折扣（演示临期折扣提醒功能），按商品逐行判存 */
     private void initDiscountReminder(Map<String, Long> cat) {
-        if (discountReminderMapper.selectCount(null) > 0) {
-            return;
-        }
         Long blueberryCatId = cat.get("浆果类");
         if (blueberryCatId == null) {
             return;
@@ -1154,6 +1534,10 @@ public class DemoDataInitializer implements CommandLineRunner {
                 .like(Product::getName, "蓝莓")
                 .last("limit 1"));
         if (blueberry == null) {
+            return;
+        }
+        if (discountReminderMapper.selectCount(new LambdaQueryWrapper<DiscountReminder>()
+                .eq(DiscountReminder::getProductId, blueberry.getId())) > 0) {
             return;
         }
         DiscountReminder reminder = new DiscountReminder();

@@ -73,10 +73,11 @@ async function finalize() {
   const softFailed = report.pages.reduce((s, p) => s + (p.failed ? p.failed.length : 0), 0)
   const totalInteractive = report.pages.reduce((s, p) => s + (p.interactive || 0), 0)
   const totalClicked = report.pages.reduce((s, p) => s + (p.clicked || 0), 0)
-  report.summary = { pages: total, warn, softFailed, totalInteractive, totalClicked, crashed: report.crashed }
+  const rebuilt = report.pages.reduce((s, p) => s + ((p.skipKinds && p.skipKinds['(节点已重建)']) || 0), 0)
+  report.summary = { pages: total, warn, softFailed, totalInteractive, totalClicked, rebuilt, crashed: report.crashed }
   fs.writeFileSync('docs/test-report/ui-sweep.json', JSON.stringify(report, null, 2))
   const crashTip = report.crashed ? `，遍历中断=${report.crashed}` : ''
-  console.log(`\n===== 汇总：页面 ${total}，异常页 ${warn}，软点击失败 ${softFailed}，可交互元素 ${totalInteractive}，已点击 ${totalClicked}${crashTip} =====`)
+  console.log(`\n===== 汇总：页面 ${total}，异常页 ${warn}，软点击失败 ${softFailed}，可交互元素 ${totalInteractive}，已点击 ${totalClicked}，节点重建跳过 ${rebuilt}${crashTip} =====`)
   const hardErr = report.pages.some((p) => (p.pageErrors && p.pageErrors.length) || p.emptyPage)
   process.exit(hardErr ? 1 : 0)
 }
@@ -85,6 +86,8 @@ async function finalize() {
 // Edge 长跑约 15 分钟后目标关闭时，playwright 内部悬挂的导航 Promise 会在此刻
 // 拒绝——它不属于任何 await 链，只能在这里兜底：保证汇总行必输出、退出码合理。
 process.on('unhandledRejection', (e) => {
+  // finalize 之后（browser.close 关闭页面）残留的导航/点击 Promise 拒绝属关闭竞态，不算遍历中断
+  if (finalized) return        // 已出汇总，关闭竞态的拒绝不再打印，避免误导为异常
   console.error('未处理的 Promise 拒绝（转交汇总）：', e && e.message ? e.message : e)
   report.crashed = report.crashed || 'unhandledRejection'
   finalize()
@@ -100,7 +103,7 @@ async function login(page, role) {
   await page.goto(BASE + '/login', { waitUntil: 'networkidle' })
   await page.evaluate(() => localStorage.clear())
   await page.goto(BASE + '/login', { waitUntil: 'networkidle' })
-  await page.fill('input[placeholder="用户名"]', u)
+  await page.fill('input[placeholder="用户名 / 手机号"]', u)
   await page.fill('input[placeholder="密码"]', p)
   await page.click('button.submit-btn')
   await page.waitForTimeout(1800)
@@ -123,12 +126,20 @@ async function sweepPage(page, role, name, url, errs) {
   const items = await page.evaluate(() => {
     const out = []
     const nodes = document.querySelectorAll('button, [role="button"], .el-menu-item, .el-tabs__item, .el-radio-button, .el-checkbox, .el-switch')
+    let vid = 0
     nodes.forEach((el, i) => {
       const rect = el.getBoundingClientRect()
       const text = (el.innerText || el.getAttribute('aria-label') || el.getAttribute('placeholder') || '').trim().replace(/\s+/g, ' ')
       const visible = rect.width > 2 && rect.height > 2 && getComputedStyle(el).visibility !== 'hidden' && getComputedStyle(el).display !== 'none'
       const disabled = el.disabled || el.classList.contains('is-disabled') || el.getAttribute('aria-disabled') === 'true'
-      if (visible) out.push({ i, text: text.slice(0, 24), disabled })
+      // 可见元素打稳定标记：位置序号在 DOM 重建后会过期（前一次点击可能增删节点），
+      // 用 data-ui-sweep 定位不受重排影响；el-pagination 的上下页按钮只有 aria-label，
+      // 文本定位匹配不到，必须靠标记或 aria-label 回退
+      if (visible) {
+        const id = `sw${++vid}`
+        el.setAttribute('data-ui-sweep', id)
+        out.push({ i, id, text: text.slice(0, 24), disabled })
+      }
     })
     return out
   })
@@ -136,7 +147,6 @@ async function sweepPage(page, role, name, url, errs) {
   const clicked = []
   const skipped = []
   const failed = []
-  let idx = 0
   for (const it of items) {
     if (it.disabled) { skipped.push(it.text + '(disabled)'); continue }
     if (SKIP.test(it.text)) { skipped.push(it.text + '(破坏性)'); continue }
@@ -147,12 +157,19 @@ async function sweepPage(page, role, name, url, errs) {
     const beforeHtml = (await page.locator('body').innerText().catch(() => '')).length
     const errCountBefore = pageErrors.length
     try {
-      // 元素在遍历中可能因 DOM 变化而错位：先用「文本 + 仅可见」重新定位，
-      // 避免命中同名的隐藏节点（侧栏未展开的菜单项、另一组未激活的 tab/radio）
-      const byText = page.getByText(it.text, { exact: true }).filter({ visible: true }).first()
-      const loc = page.locator('button:visible, [role="button"]:visible, .el-menu-item:visible, .el-tabs__item:visible, .el-radio-button:visible, .el-checkbox:visible, .el-switch:visible').nth(idx)
-      const target = (await byText.count()) ? byText : loc
-      if (await target.isDisabled().catch(() => false)) { skipped.push(it.text + '(disabled)'); idx++; continue }
+      // playwright 1.49 的 filter({ visible: true }) 是静默无效的（1.51 才支持），
+      // 会命中 el-dialog 关闭后残留在 DOM 的同名隐藏节点，因此统一用 :visible 伪类。
+      // 定位优先级：捕获期稳定标记 → 可见文本 → 可见 aria-label；都命中不到说明节点
+      // 已被重建（状态相关，非缺陷），记为跳过而不是点击失败。
+      const VIS = 'button:visible, [role="button"]:visible, .el-menu-item:visible, .el-tabs__item:visible, .el-radio-button:visible, .el-checkbox:visible, .el-switch:visible'
+      const aria = it.text.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+      const byId = page.locator(`[data-ui-sweep="${it.id}"]:visible`).first()
+      const byText = page.locator(VIS).filter({ hasText: it.text }).first()
+      const byLabel = page.locator(`${VIS.split(',').map((s) => `${s.trim()}[aria-label="${aria}"]`).join(', ')}`).first()
+      let target = byId
+      if (!(await byId.count())) target = (await byText.count()) ? byText : (await byLabel.count()) ? byLabel : null
+      if (!target) { skipped.push(it.text + '(节点已重建)'); continue }
+      if (await target.isDisabled().catch(() => false)) { skipped.push(it.text + '(disabled)'); continue }
       await target.click({ timeout: 2500, force: true })
       await page.waitForTimeout(450)
       // 处理弹窗：只关闭，不提交
@@ -179,9 +196,8 @@ async function sweepPage(page, role, name, url, errs) {
         await page.waitForTimeout(500)
       }
     } catch (e) {
-      failed.push({ text: it.text, reason: '点击失败: ' + String(e.message).slice(0, 80) })
+      failed.push({ text: it.text, reason: '点击失败: ' + String(e.message).replace(/\s+/g, ' ').slice(0, 160) })
     }
-    idx++
   }
 
   page.off('pageerror', onErr)
@@ -193,6 +209,8 @@ async function sweepPage(page, role, name, url, errs) {
     interactive: items.length,
     clicked: clicked.length,
     skipped: skipped.length,
+    // 跳过原因分「破坏性/提交/disabled/节点已重建」四类，只有最后一类是定位失效信号，需留证据
+    skipKinds: skipped.reduce((m, s) => { const k = s.replace(/^[^(]*/, ''); m[k] = (m[k] || 0) + 1; return m }, {}),
     failed,
     pageErrors,
     emptyPage: bodyText.trim().length < 60
@@ -201,6 +219,7 @@ async function sweepPage(page, role, name, url, errs) {
   const status = failed.length || pageErrors.length || rec.emptyPage ? 'WARN' : 'OK  '
   console.log(`${status} [${role}] ${name.padEnd(24)} 元素=${String(items.length).padStart(3)} 点击=${String(clicked.length).padStart(3)} 跳过=${String(skipped.length).padStart(2)} 失败=${failed.length} 错误=${pageErrors.length}`)
   if (failed.length) failed.forEach((f) => console.log(`      ✗ ${f.text} → ${f.reason}`))
+  if (rec.skipKinds['(节点已重建)']) console.log(`      · 节点已重建（DOM 被前序点击改变）= ${rec.skipKinds['(节点已重建)']}`)
   if (pageErrors.length) pageErrors.slice(0, 3).forEach((e) => console.log('      ! ' + e))
   return rec
 }
@@ -220,7 +239,7 @@ async function main() {
     await page.click('button.submit-btn')
     await page.waitForTimeout(700)
     const emptyTip = await page.locator('.el-form-item__error, .el-message').first().innerText().catch(() => '')
-    await page.fill('input[placeholder="用户名"]', 'user')
+    await page.fill('input[placeholder="用户名 / 手机号"]', 'user')
     await page.fill('input[placeholder="密码"]', 'wrong-password')
     await page.click('button.submit-btn')
     await page.waitForTimeout(1200)

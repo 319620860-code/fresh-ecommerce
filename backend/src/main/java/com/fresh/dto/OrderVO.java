@@ -40,6 +40,9 @@ public class OrderVO {
 
     private String deliveryModeText;
 
+    /** 履约模式（P0-1）：HOLD-平台持库 DROPSHIP-产地直发 */
+    private String fulfillmentMode;
+
     /** 预计送达时间（半小时达订单） */
     private LocalDateTime expectedArrivalTime;
 
@@ -54,6 +57,12 @@ public class OrderVO {
 
     /** 延迟分钟数（LATE / AT_RISK 时有值） */
     private Long delayMinutes;
+
+    /** 已支付未发货的冷链单是否因温控异常暂缓发货 */
+    private Boolean coldBlocked;
+
+    /** 暂缓发货的温控证据（商品 / 实测温度 / 合规区间 / 采样时间） */
+    private ColdChainIssueVO coldHold;
 
     /** 调度骑手名称（就近匹配） */
     private String riderName;
@@ -136,6 +145,12 @@ public class OrderVO {
 
     /** 订单明细 */
     private List<OrderItemVO> items;
+
+    /** 售后工单（商家端详情用，最新在前） */
+    private List<AfterSaleTicketVO> aftersaleTickets;
+
+    /** 是否存在待处理售后工单（商家端列表标记用） */
+    private Boolean aftersalePending;
 
     /** 待支付订单的剩余支付时间（秒），null 表示无需倒计时 */
     private Long remainSeconds;

@@ -14,6 +14,7 @@ import com.fresh.dto.OrderVO;
 import com.fresh.dto.PricingSuggestionVO;
 import com.fresh.dto.ProductVO;
 import com.fresh.dto.ReviewAdminVO;
+import com.fresh.dto.RiderCapacityVO;
 import com.fresh.dto.SalesForecastVO;
 import com.fresh.dto.SlaAlertVO;
 import com.fresh.dto.SalesTrendVO;
@@ -23,6 +24,7 @@ import com.fresh.service.FulfillmentSlaService;
 import com.fresh.service.ImageAuditService;
 import com.fresh.service.MerchantConsoleService;
 import com.fresh.service.NotificationService;
+import com.fresh.service.RiderCapacityService;
 import com.fresh.service.SalesForecastService;
 import com.fresh.service.SlaAlertService;
 import jakarta.validation.Valid;
@@ -71,6 +73,9 @@ public class MerchantConsoleController {
     @Autowired
     private NotificationService notificationService;
 
+    @Autowired
+    private RiderCapacityService riderCapacityService;
+
     /** 本店商品分页 */
     @GetMapping("/products")
     public Result<Page<ProductVO>> products(
@@ -107,6 +112,19 @@ public class MerchantConsoleController {
         return Result.success();
     }
 
+    /** 设置商品履约模式（P0-1 零库存现采现发）：HOLD-平台持库 / DROPSHIP-产地直发 */
+    @PutMapping("/products/{id}/fulfillment-mode")
+    public Result<Void> setFulfillmentMode(@PathVariable Long id, @RequestParam String mode) {
+        merchantConsoleService.setFulfillmentMode(UserContext.getUserId(), id, mode);
+        return Result.success();
+    }
+
+    /** 产地直发订单列表（P0-1 直发履约看板） */
+    @GetMapping("/fulfillment/dropship-orders")
+    public Result<java.util.List<OrderVO>> dropshipOrders() {
+        return Result.success(merchantConsoleService.dropshipOrders(UserContext.getUserId()));
+    }
+
     /** 本店订单分页 */
     @GetMapping("/orders")
     public Result<Page<OrderVO>> orders(
@@ -130,10 +148,31 @@ public class MerchantConsoleController {
         return Result.success();
     }
 
-    /** 本店订单详情 */
+    /** 本店骑手运力视图（空闲/占用 + 每人在途单数，论文 4.4 调度引擎） */
+    @GetMapping("/riders/capacity")
+    public Result<RiderCapacityVO> riderCapacity() {
+        return Result.success(riderCapacityService.overviewByUser(UserContext.getUserId()));
+    }
+
+    /** 本店订单详情（含售后工单列表） */
     @GetMapping("/orders/{orderNo}")
     public Result<OrderVO> orderDetail(@PathVariable String orderNo) {
         return Result.success(merchantConsoleService.orderDetail(UserContext.getUserId(), orderNo));
+    }
+
+    /**
+     * 商家处理售后工单。body: { "action": "APPROVE" | "REJECT", "remark": "处理说明" }
+     * APPROVE 同意退款（精准赔付，不取消订单）；REJECT 拒绝。仅待处理工单可操作。
+     */
+    @PostMapping("/aftersale/{ticketNo}/handle")
+    public Result<Void> handleAftersale(@PathVariable String ticketNo,
+                                        @RequestBody(required = false) java.util.Map<String, Object> body) {
+        Object action = body == null ? null : body.get("action");
+        Object remark = body == null ? null : body.get("remark");
+        merchantConsoleService.handleAftersale(UserContext.getUserId(), ticketNo,
+                action == null ? null : String.valueOf(action),
+                remark == null ? null : String.valueOf(remark));
+        return Result.success();
     }
 
     /**

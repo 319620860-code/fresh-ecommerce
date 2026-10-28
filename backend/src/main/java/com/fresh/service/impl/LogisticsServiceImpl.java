@@ -285,6 +285,11 @@ public class LogisticsServiceImpl implements LogisticsService {
                 .isNotNull(Order::getShipTime));
         LocalDateTime now = LocalDateTime.now();
         for (Order order : shipping) {
+            // 剧本化演示单（FDEMO 前缀）交给 DemoDataInitializer 钉时间窗：本任务按 shipTime+9 分钟
+            // 就会把它推到「已签收」，而种子的冷链在途轨迹与 SLA 超时告警都依赖它停在这一步。
+            if (order.getOrderNo() != null && order.getOrderNo().startsWith("FDEMO")) {
+                continue;
+            }
             LocalDateTime shipTime = order.getShipTime();
             boolean coldChain = "COLD_CHAIN".equals(order.getDeliveryType());
             boolean halfHour = "HALF_HOUR".equals(order.getDeliveryMode());

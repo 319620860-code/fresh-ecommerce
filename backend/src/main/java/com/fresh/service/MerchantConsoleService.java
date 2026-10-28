@@ -29,11 +29,26 @@ public interface MerchantConsoleService {
     /** 删除商品（校验归属） */
     void removeProduct(Long userId, Long productId);
 
+    /**
+     * 设置商品履约模式（P0-1 零库存现采现发）：HOLD-平台持库 / DROPSHIP-产地直发。
+     * 校验归属 + 模式合法性；切直发后该商品下单跳过平台库存、自动向供应商下发采购单、不开半小时达。
+     */
+    void setFulfillmentMode(Long userId, Long productId, String mode);
+
+    /** 产地直发订单列表（P0-1 直发履约看板：仅本店 fulfillmentMode=DROPSHIP 的订单，最近 50 单） */
+    java.util.List<OrderVO> dropshipOrders(Long userId);
+
     /** 本店订单分页（orderNo 用于通知定位：精确匹配单个订单） */
     Page<OrderVO> pageOrders(Long userId, String status, String orderNo, long page, long size);
 
-    /** 本店订单详情 */
+    /** 本店订单详情（含售后工单列表与待处理标记） */
     OrderVO orderDetail(Long userId, String orderNo);
+
+    /**
+     * 商家处理售后工单：APPROVE-同意退款（精准赔付）/ REJECT-拒绝。
+     * 解析本店 merchantId 后委托售后工单服务，工单须属于本店且为待处理状态。
+     */
+    void handleAftersale(Long userId, String ticketNo, String action, String remark);
 
     /**
      * 商家审核退款：解析本店 merchantId 后委托订单服务执行。

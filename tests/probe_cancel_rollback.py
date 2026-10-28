@@ -5,13 +5,16 @@
 任一回滚校验失败则以退出码 1 告终，避免被频控/退出码 0 掩盖。
 """
 import json
+import os
 import re
 import sys
 import time
 import urllib.error
 import urllib.request
 
-BASE = 'http://127.0.0.1:8081'
+# run_all.py 只通过环境变量 BASE 传目标后端，不传 --base；这里此前写死 :8081，
+# 等于 --base 指向隔离实例时本探针仍在打主库后端。
+BASE = os.environ.get('BASE', 'http://127.0.0.1:8081')
 PHONE = '1' + '38' + '00000003'
 ADDR = {
     'receiver': '回滚测试',
@@ -20,6 +23,9 @@ ADDR = {
     'city': '成都市',
     'district': '武侯区',
     'detail': '测试路 3 号',
+    # 成都市属冷链配送覆盖区：演示目录里唯一库存充足的非预售商品（草莓）是冷链品，
+    # 地址不声明 inColdZone 会被区域校验整段拦掉，两个候选全失败 → 回滚校验根本没跑。
+    'inColdZone': 1,
 }
 
 
@@ -54,7 +60,9 @@ def place(tok, payload, wait_on_throttle=11):
     本探针连续下单会被频控拦截而整段跳过回滚校验、却仍以 exit 0 告终（假 PASS）。
     这里对频控做一次退避重试，确保回滚断言真正执行。"""
     r = req('POST', '/api/orders', tok, payload)
-    if not ok(r) and '频繁' in str(r[1].get('message', '')):
+    hit = str(r[1].get('message', ''))
+    # 同一个频控闸门两种文案：无待支付单报「下单过于频繁」，有则报「你刚刚已提交成功…」（OrderServiceImpl.java:238/241）
+    if not ok(r) and ('频繁' in hit or '刚刚已提交成功' in hit):
         time.sleep(wait_on_throttle)
         r = req('POST', '/api/orders', tok, payload)
     return r

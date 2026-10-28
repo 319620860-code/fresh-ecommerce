@@ -1,0 +1,104 @@
+{
+  "surface": "web-preview-mirror",
+  "generatedAt": "2026-10-28T08:25:24.105Z",
+  "ok": 19,
+  "gap": 0,
+  "skip": 0,
+  "rows": [
+    {
+      "name": "账号与多角色",
+      "verdict": "OK",
+      "detail": "users=15、merchants=2、addresses=3、memberLevels=3"
+    },
+    {
+      "name": "商品与首页",
+      "verdict": "OK",
+      "detail": "products=14、categories=14"
+    },
+    {
+      "name": "购物车与下单",
+      "verdict": "OK",
+      "detail": "cartItems=2、orders=35、orderItems=45、payments=34"
+    },
+    {
+      "name": "物流与履约",
+      "verdict": "OK",
+      "detail": "traces=34、deliveryZones=3、riders=3"
+    },
+    {
+      "name": "优惠券",
+      "verdict": "OK",
+      "detail": "couponTemplates=7、userCoupons=4"
+    },
+    {
+      "name": "评价",
+      "verdict": "OK",
+      "detail": "reviews=6"
+    },
+    {
+      "name": "发票",
+      "verdict": "OK",
+      "detail": "invoices=1"
+    },
+    {
+      "name": "售后与退款",
+      "verdict": "OK",
+      "detail": "refunds=2、refundItems=1、aftersaleTickets=4"
+    },
+    {
+      "name": "平台介入工单",
+      "verdict": "OK",
+      "detail": "platformTickets=3"
+    },
+    {
+      "name": "批次库存 FEFO 与损耗",
+      "verdict": "OK",
+      "detail": "stockLogs=51、stockAlerts=7；镜像无 batches"
+    },
+    {
+      "name": "供应商与采购（以销定采）",
+      "verdict": "OK",
+      "detail": "suppliers=2、purchases=4"
+    },
+    {
+      "name": "冷链温控与 SLA 告警",
+      "verdict": "OK",
+      "detail": "temperatureRecords=240、slaAlerts=1；镜像无 alertDispatchLogs"
+    },
+    {
+      "name": "会员积分",
+      "verdict": "OK",
+      "detail": "pointsLogs=1"
+    },
+    {
+      "name": "店铺运营与资金",
+      "verdict": "OK",
+      "detail": "withdrawals=1、settlements=20；镜像无 merchantPromos"
+    },
+    {
+      "name": "预售",
+      "verdict": "OK",
+      "detail": "presales=4、presaleOrders=3"
+    },
+    {
+      "name": "秒杀",
+      "verdict": "OK",
+      "detail": "seckills=11、seckillOrders=14"
+    },
+    {
+      "name": "行为推荐与报表",
+      "verdict": "OK",
+      "detail": "behaviors=160、salesDaily=840"
+    },
+    {
+      "name": "站内通知",
+      "verdict": "OK",
+      "detail": "notifications=17"
+    },
+    {
+      "name": "临期折扣提醒（按字段）",
+      "verdict": "OK",
+      "detail": "products.discountPrice 非空 1 件"
+    }
+  ]
+}

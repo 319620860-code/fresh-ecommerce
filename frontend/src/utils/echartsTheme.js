@@ -23,7 +23,8 @@ import {
   // 否则系列里的 markLine 配置会被静默忽略（冷链温区合规线曾因此不渲染）
   MarkLineComponent,
   MarkPointComponent,
-  MarkAreaComponent
+  MarkAreaComponent,
+  VisualMapComponent
 } from 'echarts/components'
 import { LabelLayout, UniversalTransition } from 'echarts/features'
 import { CanvasRenderer } from 'echarts/renderers'
@@ -52,6 +53,7 @@ echarts.use([
   MarkLineComponent,
   MarkPointComponent,
   MarkAreaComponent,
+  VisualMapComponent,
   LabelLayout,
   UniversalTransition,
   CanvasRenderer

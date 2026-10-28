@@ -159,6 +159,11 @@ export function updateDeliverySettings(data) {
   return request.put('/merchant/delivery-settings', data)
 }
 
+/** 本店骑手运力（空闲/占用 + 每人在途单数） */
+export function riderCapacity() {
+  return request.get('/merchant/riders/capacity')
+}
+
 /** 本店评价分页（params: rating, hasReply, page, size） */
 export function merchantReviews(params) {
   return request.get('/merchant/reviews', { params })
@@ -187,6 +192,11 @@ export function purchaseReceive(id) {
 /** 采购入库：作废（仅待入库） */
 export function purchaseCancel(id) {
   return request.post(`/merchant/purchases/${id}/cancel`)
+}
+
+/** 采购入库：修改待入库单的供应商 / 采购单价（supplierId 传 null 表示清空为待选） */
+export function purchaseUpdate(id, data) {
+  return request.put(`/merchant/purchases/${id}`, data)
 }
 
 /** 采购入库：退货（已入库单按量退货，库存 -= 数量） */
@@ -260,12 +270,12 @@ export function merchantWithdraw(data) {
 /* ================= 店铺宣传页 ================= */
 /** 读取宣传页配置（进店链接 / 页尾二维码） */
 export function merchantPromoSettings() {
-  return request.get('/merchant/promo-settings')
+  return request.get('/merchant/promo-settings', { silent: true })
 }
 
 /** 保存进店链接（http/https/weixin 链接，保存后宣传页页尾立即生效） */
 export function merchantPromoSaveLink(link) {
-  return request.put('/merchant/promo-settings', { link })
+  return request.put('/merchant/promo-settings', { link }, { silent: true })
 }
 
 /** 上传页尾二维码（PNG/JPG/WebP，≤2MB，建议白底方形码） */
@@ -274,13 +284,14 @@ export function merchantPromoUploadQr(file) {
   form.append('file', file)
   return request.post('/merchant/promo-settings/qr', form, {
     headers: { 'Content-Type': 'multipart/form-data' },
-    timeout: 30000
+    timeout: 30000,
+    silent: true
   })
 }
 
 /** 清除页尾二维码（恢复"二维码待替换"占位） */
 export function merchantPromoClearQr() {
-  return request.delete('/merchant/promo-settings/qr')
+  return request.delete('/merchant/promo-settings/qr', { silent: true })
 }
 
 /** 上传宣传页图片（slot：hero 主视觉 / cat-* 品类格，PNG/JPG/WebP ≤2MB，≥300×300） */
@@ -289,11 +300,22 @@ export function merchantPromoUploadImg(file, slot) {
   form.append('file', file)
   return request.post(`/merchant/promo-settings/img?slot=${slot}`, form, {
     headers: { 'Content-Type': 'multipart/form-data' },
-    timeout: 30000
+    timeout: 30000,
+    silent: true
   })
 }
 
 /** 清除宣传页某个图片位（恢复默认图） */
 export function merchantPromoClearImg(slot) {
-  return request.delete(`/merchant/promo-settings/img?slot=${slot}`)
+  return request.delete(`/merchant/promo-settings/img?slot=${slot}`, { silent: true })
+}
+
+/** 设置商品履约模式（P0-1 零库存现采现发）：mode = HOLD | DROPSHIP */
+export function merchantSetFulfillmentMode(id, mode) {
+  return request.put(`/merchant/products/${id}/fulfillment-mode?mode=${mode}`)
+}
+
+/** 产地直发订单列表（P0-1 直发履约看板） */
+export function merchantDropshipOrders() {
+  return request.get('/merchant/fulfillment/dropship-orders')
 }

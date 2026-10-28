@@ -18,6 +18,7 @@ require('./routes/auth')(app);
 require('./routes/catalog')(app);
 require('./routes/user')(app);
 require('./routes/order')(app);
+require('./routes/platform')(app);
 require('./routes/activity')(app);
 require('./routes/merchant')(app);
 require('./routes/admin')(app);
@@ -32,12 +33,18 @@ const MIME = {
   '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.avif': 'image/avif',
   '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff': 'font/woff',
   '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.map': 'application/json',
-  '.txt': 'text/plain; charset=utf-8', '.eml': 'message/rfc822'
+  '.txt': 'text/plain; charset=utf-8', '.eml': 'message/rfc822',
+  '.pdf': 'application/pdf'
 };
 
 function safeJoin(base, rel) {
-  const p = path.normalize(path.join(base, rel));
-  return p.startsWith(base) ? p : null;
+  // 用 path.relative 判断归属：仅前缀比较会让 web-preview-x 这类同前缀兄弟目录穿透；
+  // rel 来自 URL（以 / 开头），必须用 join 而非 resolve，否则会被当成盘符绝对路径
+  const root = path.resolve(base);
+  const p = path.normalize(path.join(root, rel));
+  const relToRoot = path.relative(root, p);
+  if (relToRoot === '') return p;
+  return relToRoot.startsWith('..') || path.isAbsolute(relToRoot) ? null : p;
 }
 
 function sendFile(res, fp, cache) {
@@ -135,12 +142,19 @@ function serveStatic(res, pathname, search) {
   }
   const rel = pathname === '/' ? '/index.html' : pathname;
   const fp = safeJoin(ROOT, rel);
-  if (fp && fs.existsSync(fp) && fs.statSync(fp).isFile()) {
+  // 白名单直出：构建产物、宣传页、商品图与售后凭证（服务端生成的 UUID 文件名）；
+  // server.js / lib / routes / data/state.json 等此前可被直接下载（泄露源码与用户数据），
+  // 必须按「相对 ROOT 的规范路径」判定，否则 /assets/../server.js 这类带 .. 或反斜杠的写法能绕过前缀检查。
+  const relNorm = fp ? path.relative(path.resolve(ROOT), fp).split(path.sep).join('/') : '';
+  const publicFile = relNorm === 'index.html' || relNorm === 'favicon.svg'
+    || relNorm.startsWith('assets/') || relNorm.startsWith('promo/')
+    || relNorm.startsWith('products/') || relNorm.startsWith('uploads/');
+  if (fp && publicFile && fs.existsSync(fp) && fs.statSync(fp).isFile()) {
     const ext = path.extname(fp).toLowerCase();
     const cache = ext === '.html' ? 'no-cache' : 'public, max-age=31536000, immutable';
     return sendFile(res, fp, cache);
   }
-  // 带扩展名的资源请求（图片/字体/脚本等）不存在时直接 404，避免 SPA 回退把 HTML 当静态资源返回
+  // 带扩展名的资源请求（图片/字体/脚本等）不存在或不在白名单时直接 404，避免 SPA 回退把 HTML 当静态资源返回
   if (/\.[a-zA-Z0-9]{2,5}$/.test(pathname)) return sendNotFound(res);
   // SPA history fallback
   const index = path.join(ROOT, 'index.html');
@@ -232,6 +246,10 @@ function sendJson(res, status, obj) {
 
 const server = http.createServer(async (req, res) => {
   res.req = req;
+  // 基础安全响应头（与 Java SecurityHeadersFilter 同口径）
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   const started = Date.now();
   const finish = (status) => {
     if (process.env.QUIET === '1') return;
@@ -245,7 +263,10 @@ const server = http.createServer(async (req, res) => {
     const pathname = decodeURIComponent(url.pathname);
 
     if (pathname.startsWith('/api/')) {
-      const matched = app.match(req.method, pathname);
+      // HEAD 与 GET 同语义（RFC 9110）：健康检查/预检普遍用 HEAD，Java 侧 Spring 也自动支持；
+      // 按原方法匹配会让 HEAD /api/** 全部 404，与 GET 的可达性不一致。Node 对 HEAD 自动丢弃响应体。
+      const method = req.method === 'HEAD' ? 'GET' : req.method;
+      const matched = app.match(method, pathname);
       if (!matched) {
         sendJson(res, 404, { code: 404, message: `接口不存在：${req.method} ${pathname}`, data: null });
         finish(404);
@@ -254,7 +275,7 @@ const server = http.createServer(async (req, res) => {
       const query = Object.fromEntries(url.searchParams.entries());
       let body = {};
       let files = null;
-      if (req.method !== 'GET' && req.method !== 'HEAD') {
+      if (method !== 'GET') {
         try {
           ({ body, files } = await parseBody(req));
         } catch (e) {
@@ -267,7 +288,7 @@ const server = http.createServer(async (req, res) => {
         }
       }
       // 鉴权闸门（白名单外的接口必须携带有效 JWT）
-      if (!isPublic(req.method, pathname)) {
+      if (!isPublic(method, pathname)) {
         const probe = new Ctx(req, res, matched.params, query, body);
         if (!probe.user) {
           sendJson(res, 401, { code: 401, message: '未登录或登录已过期', data: null });

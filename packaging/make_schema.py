@@ -118,6 +118,14 @@ def main():
 --       由 packaging/make_schema.py 从运行库导出，请勿手工增删列后忘记同步。
 -- 引擎统一 InnoDB，字符集 utf8mb4
 -- ============================================================
+--
+-- ⚠ 危险：本文件含 USE fresh_ecommerce，导入时会忽略命令行指定的库名！
+--    `mysql ... < sql/schema.sql` 会直接对 fresh_ecommerce 执行全部表的
+--    DROP TABLE + CREATE TABLE（清空业务数据），即使命令行写的是别的库。
+--    要在其它库（隔离库/测试库）建结构，必须先把库名改写成目标库再导入：
+--      sed 's/fresh_ecommerce/<目标库>/g' sql/schema.sql > /tmp/schema_target.sql
+--      grep -nE '^(CREATE DATABASE|USE )' /tmp/schema_target.sql   # 确认已替换
+--    2026-10-28 曾因直接导入本文件把演示主库清空，只能靠备份恢复。
 
 CREATE DATABASE IF NOT EXISTS fresh_ecommerce
     DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;

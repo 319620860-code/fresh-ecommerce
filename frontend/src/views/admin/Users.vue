@@ -41,7 +41,9 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="createdAt" label="注册时间" min-width="170" />
+        <el-table-column label="注册时间" min-width="170">
+          <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
+        </el-table-column>
         <el-table-column label="操作" width="100" fixed="right">
           <template #default="{ row }">
             <el-button
@@ -74,6 +76,7 @@ import { ref, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { adminUsers, setUserStatus } from '@/api/admin'
 import { exportCsv } from '@/utils/exportCsv'
+import { formatTime } from '@/utils/formatTime'
 
 const rows = ref([])
 const loading = ref(false)

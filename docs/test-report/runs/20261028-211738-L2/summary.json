@@ -1,0 +1,161 @@
+{
+  "tier": "L2",
+  "started_at": "2026-10-28T21:17:38",
+  "finished_at": "2026-10-28T21:22:53",
+  "duration_sec": 314.9,
+  "base": "http://127.0.0.1:8088",
+  "throttle_seconds": null,
+  "suites": [
+    {
+      "name": "api_e2e",
+      "path": "tests/api_e2e.py",
+      "kind": "python",
+      "exit_code": 0,
+      "pass_count": 51,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 2.0,
+      "log": "api_e2e.log"
+    },
+    {
+      "name": "scenario_business",
+      "path": "tests/scenario_business.py",
+      "kind": "python",
+      "exit_code": 0,
+      "pass_count": 77,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 37.6,
+      "log": "scenario_business.log"
+    },
+    {
+      "name": "auth_register_captcha",
+      "path": "tests/auth_register_captcha.py",
+      "kind": "python",
+      "exit_code": 0,
+      "pass_count": 41,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 3.1,
+      "log": "auth_register_captcha.log"
+    },
+    {
+      "name": "refund_e2e",
+      "path": "tests/refund_e2e.py",
+      "kind": "python",
+      "exit_code": 0,
+      "pass_count": 49,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 16.6,
+      "log": "refund_e2e.log"
+    },
+    {
+      "name": "p1_lifecycle_e2e",
+      "path": "tests/p1_lifecycle_e2e.py",
+      "kind": "python",
+      "exit_code": 0,
+      "pass_count": 52,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 61.4,
+      "log": "p1_lifecycle_e2e.log"
+    },
+    {
+      "name": "scenario_throttle",
+      "path": "tests/scenario_throttle.py",
+      "kind": "python",
+      "exit_code": 0,
+      "pass_count": 2,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 0.7,
+      "log": "scenario_throttle.log"
+    },
+    {
+      "name": "probe_cancel_rollback",
+      "path": "tests/probe_cancel_rollback.py",
+      "kind": "python",
+      "exit_code": 0,
+      "pass_count": 1,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 11.8,
+      "log": "probe_cancel_rollback.log"
+    },
+    {
+      "name": "p2_gap_e2e",
+      "path": "tests/p2_gap_e2e.py",
+      "kind": "python",
+      "exit_code": 0,
+      "pass_count": 103,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 109.9,
+      "log": "p2_gap_e2e.log"
+    },
+    {
+      "name": "p3_capability_e2e",
+      "path": "tests/p3_capability_e2e.py",
+      "kind": "python",
+      "exit_code": 0,
+      "pass_count": 87,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 15.6,
+      "log": "p3_capability_e2e.log"
+    },
+    {
+      "name": "rider_capacity_e2e",
+      "path": "tests/rider_capacity_e2e.py",
+      "kind": "python",
+      "exit_code": 1,
+      "pass_count": 17,
+      "fail_count": 1,
+      "extra": {},
+      "verdict": "FAIL",
+      "duration_sec": 1.9,
+      "log": "rider_capacity_e2e.log"
+    },
+    {
+      "name": "p24_boolean_coercion_e2e",
+      "path": "tests/p24_boolean_coercion_e2e.py",
+      "kind": "python",
+      "exit_code": 0,
+      "pass_count": 17,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 1.8,
+      "log": "p24_boolean_coercion_e2e.log"
+    },
+    {
+      "name": "demo_multi_instance",
+      "path": "packaging/demo_multi_instance.py",
+      "kind": "python",
+      "exit_code": 0,
+      "pass_count": null,
+      "fail_count": null,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 52.3,
+      "log": "demo_multi_instance.log"
+    }
+  ],
+  "total_pass": 497,
+  "total_fail": 1,
+  "failed_suites": [
+    "rider_capacity_e2e"
+  ],
+  "verdict": "FAIL",
+  "report_dir": "docs\\test-report\\runs\\20261028-211738-L2"
+}

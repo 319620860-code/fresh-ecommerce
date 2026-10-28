@@ -90,11 +90,19 @@
                 >临期折扣</el-tag
               >
             </div>
+            <div v-if="coldIssueOf(item)" class="cold-issue-label">
+              温控异常 · 当前 {{ coldIssueOf(item).temp }}℃ · 冷藏要求
+              {{ coldIssueOf(item).min }}~{{ coldIssueOf(item).max }}℃ · 门店复检中
+            </div>
           </div>
           <div class="goods-price">¥{{ format(item.price) }}</div>
           <div class="goods-qty">x{{ item.quantity }}</div>
           <div class="goods-subtotal">¥{{ format(item.subtotal) }}</div>
         </div>
+      </div>
+      <div v-if="coldIssues.length" class="cold-banner">
+        <el-icon><WarningFilled /></el-icon>
+        有 {{ coldIssues.length }} 件商品温控采样异常，提交前需先处理
       </div>
     </el-card>
 
@@ -241,6 +249,34 @@
       </template>
     </el-dialog>
 
+    <!-- 冷链温控异常弹窗（提交前拦截，给可执行的处理方式） -->
+    <el-dialog
+      v-model="coldDialogVisible"
+      title="冷链温控异常，暂无法结算"
+      width="520px"
+      :close-on-click-modal="false"
+    >
+      <div class="cold-dialog-tip">
+        以下商品最近温控采样超出合规区间，门店正在复检。为避免收到品质异常的商品，请选择处理方式：
+      </div>
+      <div v-for="issue in coldIssues" :key="issue.key" class="cold-issue-card">
+        <div class="ci-name">{{ issue.name }}</div>
+        <div class="ci-row"><span>实测温度</span><b>{{ issue.breachTemp }}℃</b></div>
+        <div class="ci-row"><span>合规区间</span><b>{{ issue.min }}~{{ issue.max }}℃</b></div>
+        <div class="ci-row"><span>采样时间</span><span>{{ formatTime(issue.breachAt) }}</span></div>
+      </div>
+      <template #footer>
+        <el-button @click="coldDialogVisible = false">暂不结算</el-button>
+        <template v-if="coldIssues.length === 1 && items.length === 1">
+          <el-button @click="onArrivalReminder(coldIssues[0])">到货提醒</el-button>
+          <el-button type="primary" @click="onSwitchSimilar(coldIssues[0])">换购同类商品</el-button>
+        </template>
+        <el-button v-else-if="items.length > 1" type="danger" plain @click="onRemoveColdItems">
+          移除该商品继续结算
+        </el-button>
+      </template>
+    </el-dialog>
+
     <!-- 支付弹窗 -->
     <PaymentDialog v-model="payDialogVisible" :order="createdOrder" @paid="onPaid" />
   </div>
@@ -253,13 +289,14 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { useUserStore } from '@/stores/user'
 import { addressList, addressAdd, deliveryZoneList } from '@/api/address'
 import { cartList } from '@/api/cart'
-import { productDetail } from '@/api/product'
+import { productDetail, productColdChain, productArrivalReminder } from '@/api/product'
 import { orderCreate, configFreight } from '@/api/order'
 import { memberInfo } from '@/api/member'
 import { promotionCalculate } from '@/api/promotion'
 import PaymentDialog from '@/components/PaymentDialog.vue'
 import LazyImg from '@/components/LazyImg.vue'
 import { maskPhone } from '@/utils/phone'
+import { formatTime } from '@/utils/formatTime'
 
 const route = useRoute()
 const router = useRouter()
@@ -397,6 +434,95 @@ const addressRules = {
 const payDialogVisible = ref(false)
 const createdOrder = ref(null)
 
+// ===== 冷链温控前置校验 =====
+// 结算前拉取每个冷链商品最近 3 条采样：任一条 WARN 或超出温区区间即视为异常，提交前拦截
+const coldIssues = ref([])
+const coldDialogVisible = ref(false)
+
+function isBreachPoint(r) {
+  if (!r) return false
+  if (r.status === 'WARN') return true
+  if (r.zoneMin == null || r.zoneMax == null) return false
+  const t = Number(r.temp)
+  return Number.isFinite(t) && (t < Number(r.zoneMin) || t > Number(r.zoneMax))
+}
+
+async function checkColdChain() {
+  const coldItems = items.value.filter((i) => i.coldChainRequired === 1)
+  if (!coldItems.length) {
+    coldIssues.value = []
+    return []
+  }
+  const issues = []
+  await Promise.all(
+    coldItems.map(async (item) => {
+      try {
+        const res = await productColdChain(item.productId, 3)
+        const records = Array.isArray(res.data) ? res.data : []
+        const breach = records.find(isBreachPoint)
+        if (!breach) return
+        const latest = records[0] || breach
+        issues.push({
+          key: item.key,
+          productId: item.productId,
+          name: item.name,
+          temp: latest.temp,
+          min: latest.zoneMin ?? breach.zoneMin,
+          max: latest.zoneMax ?? breach.zoneMax,
+          breachTemp: breach.temp,
+          breachAt: breach.recordedAt
+        })
+      } catch (e) {
+        // 温控接口不可用时不在前端误拦截，下单时服务端仍会兜底校验
+      }
+    })
+  )
+  const order = new Map(items.value.map((i, idx) => [i.key, idx]))
+  issues.sort((a, b) => order.get(a.key) - order.get(b.key))
+  coldIssues.value = issues
+  return issues
+}
+
+function coldIssueOf(item) {
+  return coldIssues.value.find((i) => i.productId === item.productId) || null
+}
+
+function onRemoveColdItems() {
+  const bad = new Set(coldIssues.value.map((i) => i.key))
+  items.value = items.value.filter((i) => !bad.has(i.key))
+  coldIssues.value = []
+  coldDialogVisible.value = false
+  if (!items.value.length) {
+    ElMessage.warning('已移除温控异常商品，订单中没有可结算的商品')
+    router.replace('/cart')
+    return
+  }
+  recalculate()
+  ElMessage.success('已移除温控异常商品，请确认金额后继续提交')
+}
+
+async function onArrivalReminder(issue) {
+  try {
+    await productArrivalReminder(issue.productId)
+    coldDialogVisible.value = false
+    ElMessage.success('已登记到货提醒，门店复检通过后第一时间通知你')
+  } catch (e) {
+    // 拦截器已提示
+  }
+}
+
+async function onSwitchSimilar(issue) {
+  coldDialogVisible.value = false
+  let categoryId = null
+  try {
+    const res = await productDetail(issue.productId)
+    categoryId = res.data?.categoryId || null
+  } catch (e) {
+    categoryId = null
+  }
+  router.push({ path: '/products', query: categoryId ? { categoryId } : { keyword: issue.name } })
+}
+
 async function loadAddresses() {
   const res = await addressList()
   addresses.value = res.data || []
@@ -500,7 +626,20 @@ function openCouponMenu() {
 }
 
 async function onSubmit() {
+  // 防重入：双击/回车连发时只允许一次下单
+  if (submitting.value) return
   if (!canSubmit.value) return
+  submitting.value = true
+  try {
+    // 提交前刷新温控采样，异常给出可执行的出口而不是通用报错
+    const issues = await checkColdChain()
+    if (issues.length) {
+      coldDialogVisible.value = true
+      return
+    }
+  } finally {
+    submitting.value = false
+  }
   if (couponReminderVisible.value) {
     try {
       await ElMessageBox.confirm(
@@ -513,6 +652,7 @@ async function onSubmit() {
       return
     }
   }
+  if (submitting.value) return
   submitting.value = true
   try {
     const payload = {
@@ -529,14 +669,48 @@ async function onSubmit() {
     } else {
       payload.cartItemIds = items.value.map((i) => i.key)
     }
-    const res = await orderCreate(payload)
+    // silent：下面的错误都要按类型给出口（待支付订单可跳转、温控异常可移除），不走通用 toast
+    const res = await orderCreate(payload, { silent: true })
     createdOrder.value = res.data
     payDialogVisible.value = true
   } catch (e) {
-    // 库存不足 / 冷链区域拦截等错误由拦截器提示
+    await handleCreateError(e)
   } finally {
     submitting.value = false
   }
+}
+
+/** 下单失败按可恢复性分流：待支付订单 → 去支付；温控异常 → 处理弹窗；其余 → 明确报错 */
+async function handleCreateError(e) {
+  if (e?.response?.status === 401) {
+    userStore.clearLocal()
+    ElMessage.warning('登录已过期，请重新登录')
+    router.push('/login')
+    return
+  }
+  const msg = e?.response?.data?.message || e?.message || ''
+  const pending = /订单\s+(F\d+)\s*待支付/.exec(msg)
+  if (pending) {
+    coldIssues.value = []
+    try {
+      await ElMessageBox.confirm(msg, '订单待支付', {
+        type: 'info',
+        confirmButtonText: '去支付',
+        cancelButtonText: '留在本页'
+      })
+      router.push(`/order/${pending[1]}`)
+    } catch (err) {
+      // 用户选择留在本页，订单号已在提示里给出
+    }
+    return
+  }
+  if (msg.includes('冷链温控异常')) {
+    await checkColdChain()
+    coldDialogVisible.value = true
+    if (!coldIssues.value.length) ElMessage.error(msg)
+    return
+  }
+  ElMessage.error(msg || '提交失败，请稍后重试')
 }
 
 function onPaid() {
@@ -588,6 +762,7 @@ onMounted(async () => {
   try {
     await loadAddresses()
     await loadItems()
+    await checkColdChain()
     await loadMember()
     await recalculate()
     // 拉取配送区域（运费/起送价展示）
@@ -984,5 +1159,55 @@ onMounted(async () => {
 .amount-row.discount .discount-val {
   color: var(--brand-price);
   font-weight: 600;
+}
+
+/* 冷链温控异常 */
+.cold-issue-label {
+  margin-top: 6px;
+  font-size: var(--fs-xs);
+  color: var(--el-color-warning-dark-2);
+}
+.cold-banner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-xs);
+  color: var(--el-color-warning-dark-2);
+  background: var(--el-color-warning-light-9);
+  border: 1px solid var(--el-color-warning-light-5);
+}
+.cold-dialog-tip {
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  line-height: 1.7;
+  margin-bottom: 12px;
+}
+.cold-issue-card {
+  border: 1px solid var(--el-color-warning-light-5);
+  background: var(--el-color-warning-light-9);
+  border-radius: var(--radius-sm);
+  padding: 10px 14px;
+  margin-bottom: 10px;
+}
+.cold-issue-card:last-child {
+  margin-bottom: 0;
+}
+.ci-name {
+  font-weight: 600;
+  color: var(--text-1);
+  margin-bottom: 6px;
+}
+.ci-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  line-height: 1.9;
+}
+.ci-row b {
+  color: var(--el-color-warning-dark-2);
 }
 </style>

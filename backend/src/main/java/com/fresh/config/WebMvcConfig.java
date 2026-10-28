@@ -5,6 +5,10 @@ import com.fresh.interceptor.OptionalAuthInterceptor;
 import com.fresh.interceptor.RoleInterceptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.web.embedded.tomcat.TomcatServletWebServerFactory;
+import org.springframework.boot.web.server.MimeMappings;
+import org.springframework.boot.web.server.WebServerFactoryCustomizer;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.CacheControl;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
@@ -12,6 +16,9 @@ import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.time.Duration;
 import java.util.Arrays;
 
 /**
@@ -40,6 +47,13 @@ public class WebMvcConfig implements WebMvcConfigurer {
     @Value("${cors.allowed-origins:}")
     private String allowedOrigins;
 
+    /**
+     * 上传文件落盘根目录（与 FileUploadController / AfterSaleController 同源配置）。
+     * URL 形如 /products/xxx.pdf、/evidence/xxx.jpg。
+     */
+    @Value("${upload.dir:./uploads}")
+    private String uploadDir;
+
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(jwtInterceptor)
@@ -66,6 +80,9 @@ public class WebMvcConfig implements WebMvcConfigurer {
                         "/api/presales/{id}",   // 预售活动详情（公开；预约 /reserve 仍需登录）
                         "/api/reviews/product/**", // 商品评价（公开）
                         "/api/config/**",          // 公开配置（满额免邮门槛等，无需登录）
+                        "/api/public/promo-shops", // 品牌馆过审店铺（公开只读）
+                        "/api/public/promo-qr",    // 宣传页页尾二维码图片（公开分享页使用）
+                        "/api/public/promo-img",   // 宣传页自定义图片（公开分享页使用）
                         "/api/internal/**",        // 内部告警入口：X-Alert-Token 共享密钥鉴权，不依赖登录态
                         "/error"
                 )
@@ -79,6 +96,9 @@ public class WebMvcConfig implements WebMvcConfigurer {
                         "/api/auth/sms/send", "/api/auth/sms/login", "/api/auth/sms/login/confirm",
                         "/api/auth/sms/reset", "/api/auth/sms/reset/confirm",
                         "/api/auth/captcha",
+                        "/api/public/promo-shops", // 公开只读，无用户角色概念
+                        "/api/public/promo-qr",    // 公开图片，无用户角色概念
+                        "/api/public/promo-img",   // 公开图片，无用户角色概念
                         "/api/internal/**",   // 内部告警入口：无用户角色概念
                         "/error")
                 .order(2);
@@ -90,15 +110,48 @@ public class WebMvcConfig implements WebMvcConfigurer {
     }
 
     /**
-     * 静态资源缓存策略：index.html 禁止缓存（no-cache，需回源校验），
-     * 否则前端发新版后浏览器可能仍用旧页面引用旧 hash 资源，导致「改了没生效」。
-     * 带 content hash 的 assets 仍走默认启发式缓存（命中 304 也很快，本机演示无压力）。
+     * 静态资源缓存策略：
+     * - index.html 与 SPA 兜底 no-cache，发新版立即生效；
+     * - /assets/** 是 Vite 内容哈希产物，一年 immutable（与镜像 server.js 同口径，重复访问不再回源校验）；
+     * - /products/** 商品图一天缓存（与镜像对齐）；上传文件名唯一，不存在同名覆盖读旧图。
      */
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
+        // 上传文件（商品图/质检报告/售后凭证）：必须先于下方 /** 显式注册。
+        // 背景：本类注册 /** 只挂 classpath:/static/ 后，Spring Boot 检测到该 pattern 已被
+        // 占用便不再注册默认静态链，application.yml 里的 file:./uploads/ 位置随之失效，
+        // 导致真后端上所有用户上传文件 404（node mock 站有独立静态服务，线上未暴露）。
+        Path uploadRoot = Paths.get(uploadDir).toAbsolutePath().normalize();
+        registry.addResourceHandler("/assets/**")
+                .addResourceLocations("classpath:/static/assets/")
+                .setCacheControl(CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable());
+        // 注意：资源映射匹配后 pattern 前缀会被剥离（/products/** + /products/a.pdf → 相对名 a.pdf），
+        // 因此 location 必须直接指向叶子目录；再补 classpath 兜底以继续服务打进 jar 的种子商品图。
+        registry.addResourceHandler("/products/**")
+                .addResourceLocations(
+                        "file:" + uploadRoot.resolve("products").toString().replace('\\', '/') + "/",
+                        "classpath:/static/products/")
+                .setCacheControl(CacheControl.maxAge(Duration.ofDays(1)).cachePublic());
+        registry.addResourceHandler("/evidence/**")
+                .addResourceLocations(
+                        "file:" + uploadRoot.resolve("evidence").toString().replace('\\', '/') + "/");
         registry.addResourceHandler("/index.html", "/", "/**")
                 .addResourceLocations("classpath:/static/")
                 .setCacheControl(CacheControl.noCache());
+    }
+
+    /**
+     * 补 avif/webp 的 MIME 映射：Tomcat 默认表没有这两种格式，
+     * 会以 application/octet-stream 下发，配合 nosniff 存在浏览器拒绝解码的风险。
+     */
+    @Bean
+    public WebServerFactoryCustomizer<TomcatServletWebServerFactory> imageMimeMappings() {
+        return factory -> {
+            MimeMappings mappings = new MimeMappings(MimeMappings.DEFAULT);
+            mappings.add("avif", "image/avif");
+            mappings.add("webp", "image/webp");
+            factory.setMimeMappings(mappings);
+        };
     }
 
     @Override

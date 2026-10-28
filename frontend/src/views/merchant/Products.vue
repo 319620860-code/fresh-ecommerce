@@ -8,13 +8,13 @@
             placeholder="搜索商品名"
             clearable
             style="width: 220px"
-            @keyup.enter="load"
+            @keyup.enter="manualLoad"
           />
-          <el-select v-model="statusFilter" placeholder="状态" clearable style="width: 130px" @change="load">
+          <el-select v-model="statusFilter" placeholder="状态" clearable style="width: 130px" @change="manualLoad">
             <el-option label="上架中" value="1" />
             <el-option label="已下架" value="0" />
           </el-select>
-          <el-button type="primary" @click="load">查询</el-button>
+          <el-button type="primary" @click="manualLoad">查询</el-button>
         </div>
         <div style="display: flex; gap: 8px">
           <el-button :disabled="rows.length === 0" @click="doExport">导出 CSV</el-button>
@@ -23,7 +23,15 @@
       </div>
 
       <div class="table-grow">
-        <el-table :data="rows" v-loading="loading" border stripe max-height="100%">
+        <el-table
+          ref="tableRef"
+          :data="rows"
+          :row-class-name="rowClassName"
+          v-loading="loading"
+          border
+          stripe
+          max-height="100%"
+        >
         <el-table-column prop="id" label="ID" width="70" />
         <el-table-column label="商品" min-width="200">
           <template #default="{ row }">
@@ -50,6 +58,24 @@
           </template>
         </el-table-column>
         <el-table-column prop="sales" label="销量" width="80" />
+        <el-table-column label="履约模式" width="110">
+          <template #default="{ row }">
+            <el-tooltip
+              :content="row.fulfillmentMode === 'DROPSHIP'
+                ? '产地直发：下单跳过平台库存，自动向供应商下发采购单；不支持半小时达'
+                : '平台持库：本地现货发货，可享半小时达'"
+              placement="top"
+            >
+              <el-switch
+                :model-value="row.fulfillmentMode === 'DROPSHIP'"
+                inline-prompt
+                active-text="直发"
+                inactive-text="持库"
+                @change="toggleFulfillmentMode(row)"
+              />
+            </el-tooltip>
+          </template>
+        </el-table-column>
         <el-table-column label="操作" width="220" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
@@ -224,28 +250,42 @@
               @dragleave="dragover = false"
               @drop.prevent="onDrop"
             >
-              <img v-if="isImageRef(form.mainImage)" :src="form.mainImage" alt="商品主图" />
+              <img v-if="form.mainImage && isImageRef(form.mainImage) && !isPdf(form.mainImage)" :src="form.mainImage" alt="商品主图" />
+              <div v-else-if="form.mainImage && isPdf(form.mainImage)" class="tile-pdf">
+                <span class="pdf-badge">PDF</span>
+                <a :href="form.mainImage" target="_blank" class="tile-pdf-link">预览主图文档</a>
+              </div>
               <div v-else class="tile-empty">
                 <span class="tile-icon"><el-icon><Camera /></el-icon></span>
-                点击或拖入图片<br />JPG / PNG / WebP，≤5MB，≥600×600
+                点击或拖入图片 / PDF<br />JPG / PNG / WebP / PDF，≤5MB，≥600×600
               </div>
-              <div v-if="isImageRef(form.mainImage)" class="tile-mask">点击更换</div>
+              <div v-if="form.mainImage" class="tile-mask">点击更换</div>
             </div>
             <div class="img-upload-tips">
-              <p>上传后进入 <b>图片编辑器</b>：1:1 裁剪 + 生鲜预设调色，自动压缩转码，符合平台主图规范</p>
-              <p>建议：白底或浅色背景、主体居中占比 ≥70%，突出鲜活色泽</p>
+              <p class="img-req"><span class="req-badge">上传要求</span> JPG / PNG / WebP / <b>PDF</b>，单张 ≤5MB；<b>图片</b>短边 ≥600px（建议 ≥800×800，1:1 最佳），低于门槛会被自动跳过；<b>PDF</b> 以文档形式展示，不进入裁剪编辑器</p>
+              <p>图片上传后进入 <b>图片编辑器</b>：1:1 裁剪 + 生鲜预设调色，自动压缩转码，符合平台主图规范</p>
+              <p>建议：白底或浅色背景、主体居中占比 ≥70%，突出鲜活色泽；白底图可点「AI 去背景」一键抠成透明底</p>
               <el-button v-if="isImageRef(form.mainImage)" link type="danger" @click.stop="form.mainImage = ''">
                 移除主图
               </el-button>
+              <el-button
+                v-if="isImageRef(form.mainImage) && !isPdf(form.mainImage)"
+                link
+                type="primary"
+                :loading="bgRemoving"
+                @click.stop="removeMainBg"
+              >
+                AI 去背景
+              </el-button>
             </div>
           </div>
-          <input
-            ref="fileInput"
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            hidden
-            @change="onFileChange"
-          />
+            <input
+              ref="fileInput"
+              type="file"
+              accept="image/jpeg,image/png,image/webp,application/pdf"
+              hidden
+              @change="onFileChange"
+            />
         </el-form-item>
         <el-form-item label="商品图集">
           <div
@@ -267,9 +307,18 @@
                 :class="{ 'is-done': item.status === 'done', 'is-uploading': item.status === 'uploading' }"
                 @click="editGalleryItem(item)"
               >
-                <img :src="item.url" alt="图集图片" />
+                <img v-if="!item.isPdf" :src="item.url" alt="图集图片" />
+                <div v-else class="gi-pdf">
+                  <span class="pdf-badge">PDF</span>
+                  <a
+                    :href="item.status === 'done' && item.path ? item.path : item.url"
+                    target="_blank"
+                    class="gi-pdf-link"
+                    @click.stop
+                  >{{ item.file?.name || '查看文档' }}</a>
+                </div>
                 <div class="gi-mask" @click.stop>
-                  <el-button link type="primary" @click="editGalleryItem(item)">编辑</el-button>
+                  <el-button v-if="!item.isPdf" link type="primary" @click="editGalleryItem(item)">编辑</el-button>
                   <el-button link type="danger" @click="removeGalleryItem(item)">移除</el-button>
                 </div>
                 <span v-if="item.status === 'uploading'" class="gi-spin" />
@@ -315,15 +364,16 @@
             <el-button link @click="clearGallery">清空</el-button>
             <span class="muted">已上传 {{ gallery.filter((g) => g.status === 'done').length }} 张，保存商品时一并提交</span>
           </div>
-          <input
-            ref="galleryInput"
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            multiple
-            hidden
-            @change="onGalleryChange"
-          />
-        </el-form-item>
+            <input
+              ref="galleryInput"
+              type="file"
+              accept="image/jpeg,image/png,image/webp,application/pdf"
+              multiple
+              hidden
+              @change="onGalleryChange"
+            />
+            <p class="img-req img-req-gallery"><span class="req-badge">上传要求</span> JPG / PNG / WebP / <b>PDF</b>，单张 ≤5MB；<b>图片</b>每张短边 ≥600px（建议 ≥800×800），低于门槛会被自动跳过；<b>PDF</b> 以文档形式展示，不进入裁剪编辑器，支持统一调色后批量上传</p>
+          </el-form-item>
         <el-form-item label="详情">
           <el-input v-model="form.description" type="textarea" :rows="3" />
         </el-form-item>
@@ -331,22 +381,30 @@
         <el-form-item label="质检报告">
           <div class="report-upload">
             <el-image
-              v-if="form.qualityReportUrl"
+              v-if="form.qualityReportUrl && !isPdf(form.qualityReportUrl)"
               :src="form.qualityReportUrl"
               :preview-src-list="[form.qualityReportUrl]"
               fit="cover"
               class="report-thumb"
             />
+            <a
+              v-else-if="form.qualityReportUrl"
+              :href="form.qualityReportUrl"
+              target="_blank"
+              class="report-pdf-link"
+            >
+              <span class="pdf-badge">PDF</span> 预览质检报告
+            </a>
             <el-button v-if="form.qualityReportUrl" link type="danger" @click="form.qualityReportUrl = ''">
               移除
             </el-button>
             <el-button v-else type="primary" plain size="small" :loading="reportUploading" @click="$refs.reportInput.click()">
-              上传报告图片
+              上传报告（图片 / PDF）
             </el-button>
             <input
               ref="reportInput"
               type="file"
-              accept="image/jpeg,image/png,image/webp"
+              accept="image/jpeg,image/png,image/webp,application/pdf"
               hidden
               @change="onReportChange"
             />
@@ -355,9 +413,13 @@
               v-model="form.qualityReportName"
               placeholder="报告名称，如：2026-10 批次农残检测报告"
               maxlength="120"
-              style="margin-top: 8px"
+              style="margin-top: 8px; width: 100%"
             />
           </div>
+          <p class="img-req report-req">
+            <span class="req-badge">上传要求</span>
+            JPG / PNG / WebP / <b>PDF</b>，单张 <b>≤5MB</b>；图片或 PDF 检测报告均可直接上传，上传后展示在商品详情「品质溯源」卡片
+          </p>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -377,19 +439,21 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, watch, nextTick } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   merchantProducts,
   createProduct,
   updateProduct,
   setProductStatus,
-  deleteProduct
+  deleteProduct,
+  merchantSetFulfillmentMode
 } from '@/api/merchant'
 import { categoryTree } from '@/api/category'
 import { exportCsv } from '@/utils/exportCsv'
 import { isImageRef } from '@/utils/productImage'
-import { uploadImage } from '@/api/upload'
+import { uploadImage, uploadReport, removeImageBackground } from '@/api/upload'
 import { loadImage, renderToBlob, ADJ_PRESETS, DEFAULT_ADJUSTMENTS } from '@/utils/imageProcess'
 import ImageEditorDialog from '@/components/ImageEditorDialog.vue'
 
@@ -400,6 +464,47 @@ const page = ref(1)
 const size = ref(10)
 const keyword = ref('')
 const statusFilter = ref('')
+
+/** 图片质量巡检跳转：高亮并滚动到指定商品 */
+const route = useRoute()
+const tableRef = ref(null)
+const highlightId = ref(null)
+
+function rowClassName({ row }) {
+  return row.id === highlightId.value ? 'ia-hl-row' : ''
+}
+
+async function applyHighlight() {
+  const id = route.query.highlight
+  if (id == null) {
+    highlightId.value = null
+    return
+  }
+  highlightId.value = Number(id)
+  // 清空筛选并放大单页容量，确保目标商品一定在列表内、不被分页藏起来
+  keyword.value = ''
+  statusFilter.value = ''
+  page.value = 1
+  size.value = 500
+  await load()
+  await nextTick()
+  const el = tableRef.value?.$el
+  if (!el) return
+  const rowsEls = el.querySelectorAll('.ia-hl-row')
+  if (!rowsEls.length) return
+  rowsEls[0].scrollIntoView({ behavior: 'smooth', block: 'center' })
+  rowsEls.forEach((r) => {
+    r.classList.add('ia-hl-flash')
+    setTimeout(() => r.classList.remove('ia-hl-flash'), 2200)
+  })
+}
+
+/** 手动查询/筛选：退出巡检高亮态，恢复常规分页 */
+function manualLoad() {
+  highlightId.value = null
+  size.value = 10
+  load()
+}
 
 /** 导出当前筛选条件下的本店商品（Excel 可直接打开） */
 async function doExport() {
@@ -500,6 +605,12 @@ async function validateImageSize(file) {
 async function onDrop(e) {
   dragover.value = false
   const f = e.dataTransfer?.files?.[0]
+  if (!f) return
+  // PDF 主图：直接上传，不进裁剪编辑器
+  if (f.type === 'application/pdf') {
+    await uploadMainPdf(f)
+    return
+  }
   if (f && validateImageFile(f) && (await validateImageSize(f))) {
     editorTarget = 'main'
     editorFile.value = f
@@ -511,6 +622,12 @@ async function onDrop(e) {
 async function onFileChange(e) {
   const f = e.target.files?.[0]
   e.target.value = '' // 允许再次选择同一文件
+  if (!f) return
+  // PDF 主图：直接上传，不进裁剪编辑器
+  if (f.type === 'application/pdf') {
+    await uploadMainPdf(f)
+    return
+  }
   if (f && validateImageFile(f) && (await validateImageSize(f))) {
     editorTarget = 'main'
     editorFile.value = f
@@ -519,20 +636,100 @@ async function onFileChange(e) {
   }
 }
 
+/** 主图 PDF：原样上传（/upload/report），不走裁剪编辑器 */
+async function uploadMainPdf(file) {
+  if (mainUploading.value) return
+  mainUploading.value = true
+  try {
+    form.mainImage = await uploadReport(file)
+    ElMessage.success('主图（PDF）已上传')
+  } catch {
+    // 请求层已统一提示，这里仅收尾
+  } finally {
+    mainUploading.value = false
+  }
+}
+
 // ===== D3 质检报告上传：直接上传（不走裁剪编辑器，保留报告原貌） =====
 const reportUploading = ref(false)
+// 主图若选 PDF：直接上传（不走裁剪编辑器）
+const mainUploading = ref(false)
 
 async function onReportChange(e) {
   const f = e.target.files?.[0]
   e.target.value = ''
   if (!f) return
-  if (!validateImageFile(f)) return
+  if (!validateReportFile(f)) return
   reportUploading.value = true
   try {
-    form.qualityReportUrl = await uploadImage(f)
+    form.qualityReportUrl = await uploadReport(f)
     ElMessage.success('质检报告已上传')
   } finally {
     reportUploading.value = false
+  }
+}
+
+/** 质检报告：图片或 PDF 均可，单张 ≤5MB（后端 /upload/report 原样存储，不裁剪成 1:1） */
+function validateReportFile(file) {
+  const okType = /^image\/(jpeg|png|webp)$/.test(file.type) || file.type === 'application/pdf'
+  if (!okType) {
+    ElMessage.warning(`「${file.name}」不是 JPG / PNG / WebP / PDF 格式，已跳过`)
+    return false
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    ElMessage.warning(`「${file.name}」超过 5MB，已跳过`)
+    return false
+  }
+  return true
+}
+
+/** 判断质检报告是否为 PDF（按访问路径后缀，避免依赖 Content-Type） */
+function isPdf(url) {
+  return /\.pdf$/i.test(url || '')
+}
+
+/** 主图 → 不超过 1600px、4.5MB 的 PNG（抠图接口限 ≤4096px / 5MB，且只收带透明通道的 PNG） */
+async function toMattedPng(blob) {
+  const url = URL.createObjectURL(blob)
+  try {
+    const img = await loadImage(url)
+    const maxSide = Math.max(img.width, img.height)
+    const caps = [...new Set([Math.min(1600, maxSide), 1200, 900, 700].filter((c) => c <= maxSide))]
+    for (const cap of caps) {
+      const scale = Math.min(1, cap / maxSide)
+      const w = Math.max(1, Math.round(img.width * scale))
+      const h = Math.max(1, Math.round(img.height * scale))
+      const canvas = document.createElement('canvas')
+      canvas.width = w
+      canvas.height = h
+      canvas.getContext('2d').drawImage(img, 0, 0, w, h)
+      const out = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
+      if (out && out.size <= 4.5 * 1024 * 1024) return out
+    }
+    return null
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
+/** AI 去背景：当前主图转 PNG 后调后端抠图，回写透明底 PNG 路径（点「保存」后生效） */
+const bgRemoving = ref(false)
+async function removeMainBg() {
+  if (!isImageRef(form.mainImage) || isPdf(form.mainImage) || bgRemoving.value) return
+  bgRemoving.value = true
+  const localFail = (message) => Object.assign(new Error(message), { local: true })
+  try {
+    const resp = await fetch(form.mainImage)
+    if (!resp.ok) throw localFail('主图读取失败，请重新上传后再试')
+    const png = await toMattedPng(await resp.blob())
+    if (!png) throw localFail('主图过大，请换一张更小的图再试')
+    form.mainImage = await removeImageBackground(png)
+    ElMessage.success('已去除背景，点击「保存」生效')
+  } catch (e) {
+    // 接口失败已由请求层统一提示（如「图片解析失败」），这里只补本地读取/转码的提示
+    if (e && e.local) ElMessage.error(e.message)
+  } finally {
+    bgRemoving.value = false
   }
 }
 
@@ -589,7 +786,8 @@ function makeGalleryItem(file) {
     crop: { scale: 1, x: 0, y: 0 },
     adjusted: false,
     status: 'pending',
-    path: ''
+    path: '',
+    isPdf: false
   }
 }
 
@@ -602,6 +800,14 @@ async function addGalleryFiles(fileList) {
   if (!files.length) return
   let added = 0
   for (const f of files) {
+    // PDF：原样入列（上传时走 /upload/report），不校验尺寸、不进裁剪编辑器
+    if (f.type === 'application/pdf') {
+      const item = makeGalleryItem(f)
+      item.isPdf = true
+      gallery.value.push(item)
+      added += 1
+      continue
+    }
     if (!validateImageFile(f)) continue
     if (!(await validateImageSize(f))) continue
     const item = makeGalleryItem(f)
@@ -614,7 +820,7 @@ async function addGalleryFiles(fileList) {
       .catch(() => {})
     added += 1
   }
-  if (added) ElMessage.success(`已添加 ${added} 张图片，可统一调色后批量上传`)
+  if (added) ElMessage.success(`已添加 ${added} 个文件（图片可统一调色后批量上传，PDF 直接上传）`)
 }
 
 function onGalleryChange(e) {
@@ -628,6 +834,10 @@ function onGalleryDrop(e) {
 }
 
 function editGalleryItem(item) {
+  if (item.isPdf) {
+    ElMessage.info('PDF 文档不支持裁剪调色')
+    return
+  }
   if (item.status === 'done') {
     ElMessage.info('已上传的图片不可再次编辑')
     return
@@ -655,9 +865,9 @@ function clearGallery() {
 
 /** 统一调色：以第一张待上传图为样本打开编辑器，确认后应用到全部 */
 function applyAllAdjust() {
-  const first = gallery.value.find((g) => g.status !== 'done')
+  const first = gallery.value.find((g) => g.status !== 'done' && !g.isPdf)
   if (!first) {
-    ElMessage.info('没有待处理的图片')
+    ElMessage.info('没有待处理的图片（PDF 不支持调色）')
     return
   }
   editorTarget = 'gallery-all'
@@ -700,9 +910,9 @@ const recommendPreset = computed(() => {
 
 /** 把预设参数应用到全部待上传图（保留各自裁剪，仅套用调色） */
 function applyPresetToAll(preset) {
-  const pending = gallery.value.filter((g) => g.status !== 'done')
+  const pending = gallery.value.filter((g) => g.status !== 'done' && !g.isPdf)
   if (!pending.length) {
-    ElMessage.info('没有待处理的图片')
+    ElMessage.info('没有待处理的图片（PDF 不支持调色）')
     recommendOpen.value = false
     return
   }
@@ -725,6 +935,19 @@ async function uploadGallery() {
   let ok = 0
   try {
     for (const item of pending) {
+      // PDF：原样上传（/upload/report），跳过图片渲染
+      if (item.isPdf) {
+        item.status = 'uploading'
+        try {
+          item.path = await uploadReport(item.file)
+          item.status = 'done'
+          ok += 1
+        } catch (e) {
+          item.status = 'pending'
+          break
+        }
+        continue
+      }
       if (!item.img) {
         try {
           item.img = await loadImage(item.url)
@@ -783,7 +1006,8 @@ function seedGallery(imagesStr) {
         adjusted: false,
         status: 'done',
         kind: 'remote',
-        path
+        path,
+        isPdf: isPdf(path)
       })
     })
 }
@@ -927,6 +1151,25 @@ async function toggleStatus(row) {
   load()
 }
 
+/** P0-1 切换履约模式：直发（零库存现采现发）↔ 持库（本地现货/半小时达） */
+async function toggleFulfillmentMode(row) {
+  const toDropship = row.fulfillmentMode !== 'DROPSHIP'
+  try {
+    await ElMessageBox.confirm(
+      toDropship
+        ? `确认把「${row.name}」切换为产地直发？切换后该商品下单将跳过平台库存、自动向供应商下发采购单，且不支持半小时达。`
+        : `确认把「${row.name}」切换回平台持库？切换后恢复本地现货发货与半小时达资格。`,
+      '切换履约模式',
+      { type: 'warning' }
+    )
+  } catch (e) {
+    return // 用户取消
+  }
+  await merchantSetFulfillmentMode(row.id, toDropship ? 'DROPSHIP' : 'HOLD')
+  ElMessage.success(toDropship ? '已切换为产地直发' : '已切换为平台持库')
+  load()
+}
+
 async function remove(row) {
   await ElMessageBox.confirm(`确认删除商品「${row.name}」？`, '提示', { type: 'warning' })
   await deleteProduct(row.id)
@@ -944,7 +1187,15 @@ onMounted(async () => {
     categories.value = []
   }
   await load()
+  // 从图片质量巡检跳转过来时，高亮并滚动到目标商品
+  await applyHighlight()
 })
+
+// 在已挂载的商品页之间再次跳转（如连续点不同问题项）也触发高亮
+watch(
+  () => route.query.highlight,
+  () => applyHighlight()
+)
 </script>
 
 <style scoped>
@@ -1037,11 +1288,108 @@ onMounted(async () => {
   border-radius: 6px;
   cursor: pointer;
 }
+.report-pdf-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: #f1f5f9;
+  color: var(--brand-green, #18a058);
+  font-weight: 600;
+  text-decoration: none;
+  border: 1px solid #e2e8f0;
+}
+.report-pdf-link:hover {
+  background: #e8f5ee;
+}
+.pdf-badge {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.6;
+}
+/* 主图 tile 内的 PDF 占位（不进裁剪编辑器，显示为可预览的文档徽标） */
+.tile-pdf {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  background: #f3f4f6;
+}
+.tile-pdf-link {
+  font-size: 12px;
+  color: #c2410c;
+  text-decoration: none;
+  font-weight: 600;
+}
+.tile-pdf-link:hover {
+  text-decoration: underline;
+}
+/* 图集内的 PDF 占位 */
+.gi-pdf {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+  padding: 4px;
+  background: #f3f4f6;
+  text-align: center;
+}
+.gi-pdf-link {
+  font-size: 11px;
+  color: #c2410c;
+  text-decoration: none;
+  word-break: break-all;
+  line-height: 1.3;
+}
+.gi-pdf-link:hover {
+  text-decoration: underline;
+}
 .img-upload-tips p {
   margin: 0;
 }
 .img-upload-tips b {
   color: var(--brand-green);
+}
+/* 上传硬性要求：常驻提示，与「建议」区分（琥珀色徽标） */
+.img-req {
+  color: var(--text-2);
+  font-weight: 500;
+  line-height: 1.75;
+}
+.img-req b {
+  color: #d97706;
+}
+.req-badge {
+  display: inline-block;
+  vertical-align: middle;
+  margin-right: 6px;
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  color: #c2410c;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+.img-req-gallery {
+  margin: 8px 0 0;
+}
+.report-req {
+  margin: 8px 0 0;
+  max-width: 520px;
 }
 .prod-name {
   font-weight: 600;
@@ -1094,5 +1442,23 @@ onMounted(async () => {
   background: var(--bg-hover);
   color: var(--brand-green);
   font-weight: 600;
+}
+/* 图片质量巡检跳转：目标商品高亮 + 闪动提示 */
+.merchant-products :deep(.el-table__row.ia-hl-row) {
+  box-shadow: inset 4px 0 0 var(--brand-green, #18a058);
+}
+.merchant-products :deep(.el-table__row.ia-hl-row > td) {
+  background-color: #e9f8ef !important;
+}
+@keyframes iaHlFlash {
+  0% {
+    background-color: #fff3bf;
+  }
+  100% {
+    background-color: #e9f8ef;
+  }
+}
+.merchant-products :deep(.el-table__row.ia-hl-flash > td) {
+  animation: iaHlFlash 0.7s ease-in-out 3 !important;
 }
 </style>

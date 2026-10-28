@@ -17,6 +17,8 @@ function norm(p) {
     .replace(/\{[^}]*\}/g, '{param}')
     .replace(/:(\w+)/g, '{param}')
     .replace(/\/\d+/g, '/{param}')
+    .replace(/%\(\w+\)s/g, '{param}')
+    .replace(/%[sd]/g, '{param}')
     .replace(/([a-zA-Z])\{param\}/g, '$1')
     .split('?')[0]
     .replace(/\/+$/, '') || '/';
@@ -58,11 +60,11 @@ function extractTestPaths() {
     const src = fs.readFileSync(fp, 'utf8');
     const file = path.relative(ROOT, fp).replace(/\\/g, '/');
     // 模式1：/api/xxx 形式（明确 API 调用；段内允许 ${a.b} 模板变量与查询参数）
-    const re1 = new RegExp('/api/((?:' + segAlt + ')(?:/[\\w-.${}\\?=&]+)*)', 'g');
+    const re1 = new RegExp('/api/((?:' + segAlt + ')(?:/[\\w-.${}%()\\?=&]+)*)', 'g');
     let m;
     while ((m = re1.exec(src))) addHit('/api/' + m[1], file);
-    // 模式2：裸路径 '/products' 形式（页面遍历会触发该页 API，视为间接覆盖）
-    const re2 = new RegExp('[\'"`]/((?:' + segAlt + ')(?:/\\w[\\w-.${}\\?=&]*)*)[\'"`]', 'g');
+    // 模式2：裸路径 '/products' / `${API}/products/%s` 形式（页面遍历或模板拼接，视为间接覆盖）
+    const re2 = new RegExp('[\'"`}]/((?:' + segAlt + ')(?:/[^\\s\'"`]+)*)[\'"`]', 'g');
     while ((m = re2.exec(src))) addHit('/api/' + m[1], file);
   }
   return hits;

@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""seed_coverage_audit.py — 演示种子数据覆盖度体检（只读）
+
+按「功能 → 依赖表」列出每张表的最小演示行数，跑出 GAP 清单，
+用于回答「后加的功能在演示库里有没有数据」。
+
+用法：
+  python tests/seed_coverage_audit.py                      # 默认主库
+  MYSQL="mysql -uroot -p123456 fresh_ecommerce_iso" python tests/seed_coverage_audit.py
+  python tests/seed_coverage_audit.py --json               # 另写 docs/test-report/seed-coverage.json
+  python tests/seed_coverage_audit.py --sweep-orphans      # 先清掉测试残渣再体检（唯一会改库的开关）
+
+退出码：0=全部功能有数据且引用完整性全部为 0；1=存在 GAP 或引用完整性不符（演示时该页面空态或自相矛盾）。
+"""
+import json
+import os
+import subprocess
+import sys
+
+# Windows 控制台默认 GBK，直接 print 中文表名会 UnicodeEncodeError
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+MYSQL = os.environ.get("MYSQL", "mysql -uroot -p123456 --default-character-set=utf8mb4 fresh_ecommerce")
+
+# 功能分组：表名 → 演示至少需要的行数（1 即「不能是空表」）
+FEATURES = [
+    ("账号与多角色", {"user": 3, "address": 1, "member_level": 1}),
+    ("商品与首页", {"product": 1, "category": 1, "banner": 1}),
+    ("购物车与下单", {"cart_item": 1, "order": 1, "order_item": 1, "payment": 1}),
+    ("物流与履约", {"logistics_trace": 1, "delivery_zone": 1, "rider": 1}),
+    ("优惠券", {"coupon_template": 1, "user_coupon": 1}),
+    ("评价", {"review": 1}),
+    ("发票", {"invoice": 1}),
+    ("售后与退款", {"aftersale_ticket": 1, "order_refund": 1, "order_refund_item": 1}),
+    ("平台介入工单", {"platform_ticket": 1}),
+    ("批次库存 FEFO 与损耗", {"product_batch": 1, "order_item_batch": 1, "stock_log": 1, "stock_alert": 1}),
+    ("供应商与采购（以销定采）", {"supplier": 1, "purchase_order": 1}),
+    ("冷链温控与 SLA 告警", {"temperature_record": 1, "sla_alert": 1}),
+    ("会员积分", {"points_ledger": 1}),
+    ("店铺运营与资金", {"merchant": 1, "merchant_promo": 1, "merchant_settlement": 1, "merchant_withdrawal": 1}),
+    ("预售", {"presale_activity": 1, "presale_order": 1}),
+    ("秒杀", {"seckill_activity": 1, "seckill_order": 1}),
+    ("临期折扣提醒", {"discount_reminder": 1}),
+    ("行为推荐与报表", {"user_behavior": 1, "sales_daily": 1}),
+    ("站内通知", {"notification": 1}),
+]
+
+# 有表、有写入方，但没有任何读接口或页面：为了 GAP 数字去播数据就是造假数据。
+# 这类表按 SKIP 单列报出（与 tests/seed_coverage_mirror.cjs 的 SKIP 口径一致），不计入 GAP。
+NON_VISIBLE = {
+    "冷链温控与 SLA 告警": {"alert_dispatch_log": "仅 AlertDispatcher 写入，无读接口与页面"},
+}
+
+# 引用完整性：光「表里有行」不够，行还得挂得住。
+# 早期 Java 初始化器把评价挂在自造的 order_id 900001~900004 上，那些订单行根本不存在，
+# 于是商家评价管理页「订单号」整列空白、订单详情又查不到这条评价 —— 行数体检抓不到这种矛盾。
+# 每条 SQL 返回一个计数，0 才算通过。
+# 「挂 order_id 的子表」那一类不手写清单，见 order_child_tables()：本仓库对 `order` 没有外键，
+# 手写漏一张就静默留孤儿。这里只留无法自动推导的三条。
+CONSISTENCY = [
+    ("无主评价明细（评价挂在不存在的明细行上）",
+     "SELECT COUNT(*) FROM review r LEFT JOIN order_item oi ON oi.id=r.order_item_id WHERE oi.id IS NULL"),
+    ("无主退款明细（明细挂在不存在的退款单上）",
+     "SELECT COUNT(*) FROM order_refund_item i LEFT JOIN order_refund rf ON rf.id=i.refund_id WHERE rf.id IS NULL"),
+    ("无主批次出库行（挂在已不存在的订单明细上）",
+     "SELECT COUNT(*) FROM order_item_batch b LEFT JOIN order_item oi ON oi.id=b.order_item_id WHERE oi.id IS NULL"),
+    ("演示评价时间早于所属订单的签收时间",
+     "SELECT COUNT(*) FROM review r JOIN `order` o ON o.id=r.order_id "
+     "WHERE o.order_no LIKE 'FDEMO%' AND o.receive_time IS NOT NULL AND r.created_at < o.receive_time"),
+    ("演示订单金额不自洽（实付 ≠ 货款 + 运费）",
+     "SELECT COUNT(*) FROM `order` WHERE order_no LIKE 'FDEMO%' "
+     "AND ABS(COALESCE(pay_amount,0) - COALESCE(total_amount,0) - COALESCE(freight_amount,0)) > 0.01"),
+]
+
+
+def exec_sql(sql):
+    """非 shell 执行，返回 stdout 行列表；失败返回 None。
+    SQL 里有反引号（`order` 是保留字必须加），走 shell 会被当成命令替换执行。"""
+    r = subprocess.run(MYSQL.split() + ["-N", "-B", "-e", sql],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if r.returncode != 0:
+        return None
+    return [l.strip() for l in r.stdout.splitlines() if l.strip()]
+
+
+def order_child_tables():
+    """库里所有用 order_id 挂在订单下的表（`order` 自身除外）。
+    从 information_schema 现取，测试加表或改表不用回来补清单。"""
+    got = exec_sql("SELECT TABLE_NAME FROM information_schema.COLUMNS "
+                   "WHERE COLUMN_NAME='order_id' AND TABLE_SCHEMA=DATABASE()")
+    if got is None:
+        return []
+    return [t for t in got if t.lower() != "order"]
+
+
+def orphan_checks():
+    # 必须带 `order_id IS NOT NULL`：这一列可空的三张表里，NULL 是正常业务态而不是孤儿 ——
+    # temperature_record 有 85 行「未绑定订单的巡检采样」、seckill_order 靠 order_id IS NULL
+    # 记「已抢但没成单」（§2.5 种子就按这个口径计数）。少了这个条件，体检会把这些活数据报成
+    # 无主行，--sweep-orphans 更会把它们直接删掉。
+    return [("无主订单子行：%s" % t,
+             "SELECT COUNT(*) FROM `%s` c LEFT JOIN `order` o ON o.id=c.order_id "
+             "WHERE c.order_id IS NOT NULL AND o.id IS NULL" % t)
+            for t in order_child_tables()]
+
+
+def sweep_orphans():
+    """删掉这些无主子行（--sweep-orphans 显式开启，默认只读）。
+    来源不是种子：种子只插父行齐全的完整单。是各测试套件「删自己造的测试单」时
+    各删各的子表留下的残渣 —— 2026-10-28 隔离库实测积下 3 条无主 order_item、
+    21 条无主 logistics_trace、4 条无主 order_refund。"""
+    print("----- 清扫无主订单子行（改库操作）-----")
+    # 1) 先顺着 order_id 清子表。order_item / order_refund 也在这一步里删，它们是下一步孙表的父表。
+    for t in order_child_tables():
+        res = exec_sql("DELETE c FROM `%s` c LEFT JOIN `order` o ON o.id=c.order_id "
+                       "WHERE c.order_id IS NOT NULL AND o.id IS NULL" % t)
+        print("  %s：%s" % (t, "已清" if res is not None else "清扫失败（保留 GAP，请手工核对）"))
+    # 2) 再清孙表（没有 order_id，只能按父键删）。必须在第 1 步之后：先删孙再删子，
+    #    第 1 步删掉的父行会立刻造出新一批无主孙行 —— 2026-10-28 实测那样跑完仍剩 4 条无主退款明细。
+    for sql in ["DELETE i FROM order_refund_item i "
+                "LEFT JOIN order_refund rf ON rf.id=i.refund_id WHERE rf.id IS NULL",
+                "DELETE b FROM order_item_batch b "
+                "LEFT JOIN order_item oi ON oi.id=b.order_item_id WHERE oi.id IS NULL",
+                "DELETE r FROM review r "
+                "LEFT JOIN order_item oi ON oi.id=r.order_item_id WHERE oi.id IS NULL"]:
+        table = sql.split(" FROM ")[1].split(" ")[0]
+        print("  %s：%s" % (table, "已清" if exec_sql(sql) is not None else "清扫失败（保留 GAP，请手工核对）"))
+
+
+
+def count_of(sql):
+    out = exec_sql(sql)
+    if not out:
+        return None
+    return int(out[0]) if out[0].isdigit() else None
+
+
+def scalar(sql):
+    r = subprocess.run("%s -N -B -e \"%s\"" % (MYSQL, sql), shell=True,
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if r.returncode != 0:
+        return None
+    out = r.stdout.strip().splitlines()
+    return out[0].strip() if out else None
+
+
+def rows_of(sql):
+    r = subprocess.run("%s -N -B -e \"%s\"" % (MYSQL, sql), shell=True,
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if r.returncode != 0:
+        return None
+    return [l.strip() for l in r.stdout.splitlines() if l.strip()]
+
+
+def existing_tables():
+    got = rows_of("SELECT table_name FROM information_schema.tables WHERE table_schema=DATABASE()")
+    if got is None:
+        print("连不上库，检查 MYSQL 环境变量：%s" % MYSQL)
+        sys.exit(2)
+    return set(got)
+
+
+def main():
+    want_json = "--json" in sys.argv
+    if "--sweep-orphans" in sys.argv:
+        sweep_orphans()
+    have = existing_tables()
+    rows = {}
+    gaps = []
+    for feature, tables in FEATURES:
+        miss = []
+        for t, need in tables.items():
+            if t not in have:
+                miss.append("%s(缺表)" % t)
+                continue
+            if t not in rows:
+                c = scalar("SELECT COUNT(*) FROM `%s`" % t)
+                rows[t] = int(c) if c and c.isdigit() else 0
+            if rows[t] < need:
+                miss.append("%s=%d" % (t, rows[t]))
+        status = "GAP " if miss else "OK  "
+        print("%s %-24s %s" % (status, feature, "、".join(miss) if miss else "、".join("%s=%d" % (t, rows[t]) for t in tables)))
+        if miss:
+            gaps.append({"feature": feature, "missing": miss})
+
+    skip = []
+    for feature, tables in NON_VISIBLE.items():
+        for t, why in tables.items():
+            if t not in have:
+                continue
+            c = scalar("SELECT COUNT(*) FROM `%s`" % t)
+            rows[t] = int(c) if c and c.isdigit() else 0
+            print("SKIP %-24s %s=%d（%s）" % (feature, t, rows[t], why))
+            skip.append({"feature": feature, "table": t, "reason": why})
+
+    print("\n===== 引用完整性（计数须为 0）=====")
+    integrity = []
+    for name, sql in CONSISTENCY + orphan_checks():
+        n = count_of(sql)
+        if n is None:
+            print("GAP  %-38s 查询失败" % name)
+            integrity.append({"check": name, "count": None})
+            continue
+        print("%s %-38s %d" % ("OK  " if n == 0 else "GAP ", name, n))
+        if n:
+            integrity.append({"check": name, "count": n})
+
+    print("\n===== 种子覆盖度：%d 个功能，OK %d，GAP %d，SKIP %d；引用完整性不符 %d ====="
+          % (len(FEATURES), len(FEATURES) - len(gaps), len(gaps), len(skip), len(integrity)))
+    if want_json:
+        out = {"db": scalar("SELECT DATABASE()"), "features": len(FEATURES),
+               "gaps": gaps, "skip": skip, "rows": rows, "integrity": integrity}
+        path = os.path.join("docs", "test-report", "seed-coverage.json")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(out, f, ensure_ascii=False, indent=2)
+        print("已写入 %s" % path)
+    sys.exit(1 if (gaps or integrity) else 0)
+
+
+if __name__ == "__main__":
+    main()

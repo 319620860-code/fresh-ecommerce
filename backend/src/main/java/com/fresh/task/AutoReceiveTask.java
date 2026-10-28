@@ -6,6 +6,7 @@ import com.fresh.common.ScheduledLocked;
 import com.fresh.entity.Order;
 import com.fresh.mapper.OrderMapper;
 import com.fresh.service.MerchantFundService;
+import com.fresh.service.RiderCapacityService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,6 +41,9 @@ public class AutoReceiveTask {
 
     @Autowired
     private MerchantFundService merchantFundService;
+
+    @Autowired
+    private RiderCapacityService riderCapacityService;
 
     /** 自动确认收货天数：DELIVERED 超过 N 天自动完成；<=0 关闭 */
     @Value("${order.auto-receive-days:7}")
@@ -80,6 +84,8 @@ public class AutoReceiveTask {
                 // P3-2：自动确认收货同样触发结算入账（与手动 receive 共用幂等入口）
                 order.setStatus("COMPLETED");
                 merchantFundService.settleOrder(order);
+                // 履约完成：释放该单占用的骑手运力（与手动 receive 同一口径）
+                riderCapacityService.release(order.getRiderId());
                 log.info("自动确认收货: orderNo={}, deliveredAt={}", order.getOrderNo(), order.getReceiveTime());
             }
         }

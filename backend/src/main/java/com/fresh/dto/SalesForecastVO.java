@@ -37,6 +37,9 @@ public class SalesForecastVO {
     /** 模型评估指标 */
     private Metrics metrics;
 
+    /** 滚动原点回测的逐日准确率曲线；历史不足时为 null，前端据此隐藏该区块 */
+    private Backtest backtest;
+
     /** 补货建议（按紧急度排序） */
     private List<ReplenishItem> replenishment;
 
@@ -64,6 +67,32 @@ public class SalesForecastVO {
         private double mae;
         private double mape;
         private double rmse;
+    }
+
+    /**
+     * 滚动原点回测结果：同一目标日被多个原点、多个步长重复预测后的逐日准确率。
+     * 与 {@link Metrics#getMape()}（单原点一次性留出）互为对照，见 {@code ForecastBacktest}。
+     */
+    @Data
+    public static class Backtest {
+        /** 被回测的模型（即最终采用模型） */
+        private String model;
+        /** 回测目标日（MM-dd） */
+        private List<String> dates;
+        /** 逐日 MAPE（%）；该日实际销量为 0 时为 null（MAPE 无定义，图表断开） */
+        private List<Double> mape;
+        /** 逐日 MAPE 的 7 日滚动平均，用于在噪声上看清趋势 */
+        private List<Double> mapeMovingAverage;
+        /** 全部「原点 × 步长」样本的 MAPE（%） */
+        private double avgMape;
+        /** 单原点一次性留出的 MAPE（%），便于对比两种口径差多少 */
+        private double holdoutMape;
+        /** 参与回测的目标日数 */
+        private int days;
+        /** 单个目标日最多被多少个预测原点命中 */
+        private int origins;
+        /** 参与统计的样本数（实际值 > 0 才计入） */
+        private int samples;
     }
 
     @Data

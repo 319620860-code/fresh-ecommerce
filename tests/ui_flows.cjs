@@ -45,9 +45,13 @@ async function main() {
     if (r.status() === 404) {
       const u = r.url().replace(BASE, '')
       notFound.push(u)
-      // 静态商品图 404（jar 内旧构建残留的 -matte- 引用，文件从未随包发布）不阻断流程判定，
-      // 仅记录诊断；其余 404（尤其 /api/ 接口）仍计入 console 错误并判 FAIL
-      if (!u.startsWith('/products/')) errors.push('404: ' + u)
+      // /products/ 静态图 404 由下面「商品图零 404」这条断言单独判定；
+      // 购物车推荐、品牌馆、复购提醒是首页可选楼层，Java 后端暂未镜像这两个接口，
+      // 前端已按 silent 降级——记入资源 404 供诊断，不计入控制台错误
+      const OPTIONAL = ['/api/repurchase/reminders', '/api/public/promo-shops']
+      if (!u.startsWith('/products/') && !OPTIONAL.includes(u.split('?')[0])) {
+        errors.push('404: ' + u)
+      }
     }
   })
 
@@ -70,7 +74,14 @@ async function main() {
   await page.waitForTimeout(1200)
   const afterFilter = await page.locator('.product-card').count()
   log('新鲜度筛选生效', afterFilter > 0 && afterFilter <= before, `${before} → ${afterFilter}`)
-  await page.locator('.sort-group .el-radio-button:has-text("价格 ↑")').click().catch(() => {})
+  // 排序控件：两个「价格」按钮的可见文案相同（↑/↓ 已在 emoji→SVG 整改里换成 Top/Bottom 图标，
+  // ProductList.vue:98-99），按 DOM 顺序第一个即升序。定位失败必须显式判红：
+  // 早先用 `.click().catch(() => {})` 吞掉「选择器命中 0 个」，把脚本缺陷伪装成「排序不生效」的产品缺陷。
+  const priceAsc = page.locator('.sort-group .el-radio-button__inner').filter({ hasText: '价格' }).first()
+  const ascCount = await page.locator('.sort-group .el-radio-button__inner').filter({ hasText: '价格' }).count()
+  log('价格升序控件存在', ascCount >= 1, `命中 ${ascCount} 个「价格」按钮`)
+  const clicked = await priceAsc.click().then(() => true).catch(() => false)
+  log('点击价格升序控件', clicked)
   await page.waitForTimeout(1200)
   const prices = await page.locator('.product-card .price').allInnerTexts()
   const nums = prices.map((t) => parseFloat(String(t).replace(/[^\d.]/g, ''))).filter((n) => !isNaN(n))
@@ -79,7 +90,22 @@ async function main() {
   await shot(page, '02-filter')
 
   // 3) 详情 → 加购
-  await page.goto(BASE + '/product/1', { waitUntil: 'networkidle' })
+  // 不能写死 /product/1：演示首件商品会被历轮回归把库存扣到 0（实测 iso 库 #1 已售罄，
+  // 加购只弹「商品已售罄」），也不能撞上预售/冷链态。按目录里「有库存且非预售」挑一件。
+  const pick = await page.evaluate(async () => {
+    const j = await (await fetch('/api/products?page=1&size=30')).json()
+    const rows = (j.data && j.data.records) || j.data || []
+    let presaleIds = []
+    try {
+      const s = await (await fetch('/api/presales')).json()
+      presaleIds = (s.data || []).map((a) => a.productId)
+    } catch (e) { /* 预售接口不可用时按无预售处理 */ }
+    const hit = rows.find((p) => (p.stock || 0) >= 6 && presaleIds.indexOf(p.id) < 0)
+    return hit ? { id: hit.id, name: hit.name, stock: hit.stock } : null
+  })
+  log('目录里选到可加购的有库存非预售商品', !!pick,
+      pick ? `#${pick.id} ${pick.name} 库存${pick.stock}` : '目录内无符合条件商品')
+  await page.goto(BASE + '/product/' + (pick ? pick.id : 1), { waitUntil: 'networkidle' })
   await page.waitForTimeout(1200)
   const qtyInput = page.locator('.el-input-number input').first()
   await qtyInput.fill('2')
@@ -211,6 +237,12 @@ async function main() {
   } else {
     log('评价入口存在', false, '未找到（订单状态可能不满足）')
   }
+
+  // 商品图 404 判红：种子主图曾指向已随「商品图单一来源」整改下线的 -matte 抠图文件，
+  // LazyImg 按主图名派生 *-300/-600.avif，结果整站这几张缩略图 404 白图。
+  // 旧口径把 /products/ 的 404 列成「仅诊断不判定」，正好把这个缺陷遮了整整一轮。
+  const imgMiss = [...new Set(notFound.filter((u) => u.startsWith('/products/')))]
+  log('商品图零 404', imgMiss.length === 0, imgMiss.slice(0, 3).join(', '))
 
   await browser.close()
   const passed = results.filter((r) => r.ok).length

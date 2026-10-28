@@ -61,7 +61,9 @@
             <el-tag :type="statusType(row.status)">{{ row.statusText || row.status }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="createdAt" label="预警时间" min-width="180" />
+        <el-table-column label="预警时间" min-width="180">
+          <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
+        </el-table-column>
         <el-table-column label="操作" width="260" fixed="right">
           <template #default="{ row }">
             <el-button
@@ -167,7 +169,13 @@
               placeholder="选择供应商（可选，关联供应商档案）"
               style="width: 100%"
             >
-              <el-option v-for="s in restockSuppliers" :key="s.id" :label="s.name" :value="s.id" />
+              <el-option
+                v-for="s in restockSupplierOptions"
+                :key="s.id"
+                :label="s.expired ? `${s.name}（资质过期）` : s.name"
+                :value="s.id"
+                :disabled="s.expired"
+              />
             </el-select>
             <el-input
               v-else
@@ -176,6 +184,9 @@
               placeholder="供应商档案加载失败，可手动填写名称"
             />
           </el-form-item>
+          <p v-if="expiredSupplierCount" class="expired-sup-tip">
+            有 {{ expiredSupplierCount }} 家供应商资质已过期，已禁止选择；请先到「供应商档案」更新证照有效期。
+          </p>
         </el-form>
         <p class="restock-tip">
           <template v-if="advice && advice.decision === 'DISCOUNT'">
@@ -198,12 +209,13 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { stockAlertPage, handleStockAlert, restockAdvice } from '@/api/stockAlert'
 import { purchaseCreate, purchaseReceive, supplierList } from '@/api/merchant'
 import { exportCsv } from '@/utils/exportCsv'
+import { formatTime } from '@/utils/formatTime'
 import { isImageRef } from '@/utils/productImage'
 
 const router = useRouter()
@@ -269,6 +281,13 @@ const restockSupplier = ref('')
 const restockSupplierId = ref(null)
 const restockSuppliers = ref([])
 const advice = ref(null)
+// 过期资质不可选：补货会立即入库，过期供应商必然被服务端拦截，提前在控件上禁用
+const restockSupplierOptions = computed(() =>
+  restockSuppliers.value.map((s) => ({ ...s, expired: s.qualificationStatus === 'EXPIRED' }))
+)
+const expiredSupplierCount = computed(
+  () => restockSupplierOptions.value.filter((s) => s.expired).length
+)
 
 async function openRestock(row) {
   restockRow.value = row
@@ -333,7 +352,7 @@ async function doExport() {
       { prop: 'daysToStockout', label: '预计可售天数' },
       { prop: 'stockoutHint', label: '断货提示' },
       { prop: (r) => r.statusText || r.status, label: '状态' },
-      { prop: 'createdAt', label: '预警时间' }
+      { prop: 'createdAt', label: '预警时间', format: formatTime }
     ],
     res.data?.records || []
   )
@@ -393,6 +412,12 @@ onMounted(load)
   font-size: 12px;
   color: var(--text-4);
   margin: 0;
+}
+
+.expired-sup-tip {
+  font-size: 12px;
+  color: var(--brand-price);
+  margin: -4px 0 8px 90px;
 }
 
 /* 补货建议卡片（双约束：防缺货 vs 防损耗） */

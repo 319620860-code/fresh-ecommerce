@@ -76,6 +76,7 @@ call :runsql "sql\migration_batch_stock.sql"
 call :runsql "sql\migration_supplier_qualification.sql"
 call :runsql "sql\migration_coldchain_order_binding.sql"
 call :runsql "sql\migrate_product_images.sql"
+call :runsql "sql\migration_p0p1_ops.sql"
 
 REM ---------- Step 3: demo data ----------
 echo.

@@ -1,5 +1,5 @@
 {
-  "base": "http://localhost:8081",
+  "base": "http://127.0.0.1:8088",
   "pages": [
     {
       "role": "anonymous",
@@ -17,9 +17,12 @@
       "name": "home",
       "url": "/home",
       "title": "鲜达生鲜",
-      "interactive": 11,
-      "clicked": 11,
-      "skipped": 0,
+      "interactive": 13,
+      "clicked": 12,
+      "skipped": 1,
+      "skipKinds": {
+        "(节点已重建)": 1
+      },
       "failed": [],
       "pageErrors": [],
       "emptyPage": false
@@ -29,15 +32,13 @@
       "name": "products",
       "url": "/products",
       "title": "鲜达生鲜",
-      "interactive": 22,
-      "clicked": 20,
-      "skipped": 1,
-      "failed": [
-        {
-          "text": "下一页",
-          "reason": "点击失败: locator.click: Timeout 2500ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('b"
-        }
-      ],
+      "interactive": 31,
+      "clicked": 22,
+      "skipped": 9,
+      "skipKinds": {
+        "(节点已重建)": 9
+      },
+      "failed": [],
       "pageErrors": [],
       "emptyPage": false
     },
@@ -49,6 +50,10 @@
       "interactive": 14,
       "clicked": 12,
       "skipped": 2,
+      "skipKinds": {
+        "(节点已重建)": 1,
+        "(disabled)": 1
+      },
       "failed": [],
       "pageErrors": [],
       "emptyPage": false
@@ -58,9 +63,14 @@
       "name": "cart",
       "url": "/cart",
       "title": "鲜达生鲜",
-      "interactive": 22,
-      "clicked": 14,
-      "skipped": 8,
+      "interactive": 20,
+      "clicked": 16,
+      "skipped": 4,
+      "skipKinds": {
+        "(节点已重建)": 1,
+        "(破坏性)": 2,
+        "(disabled)": 1
+      },
       "failed": [],
       "pageErrors": [],
       "emptyPage": false
@@ -70,9 +80,12 @@
       "name": "promotion",
       "url": "/promotion",
       "title": "鲜达生鲜",
-      "interactive": 14,
-      "clicked": 14,
-      "skipped": 0,
+      "interactive": 13,
+      "clicked": 12,
+      "skipped": 1,
+      "skipKinds": {
+        "(节点已重建)": 1
+      },
       "failed": [],
       "pageErrors": [],
       "emptyPage": false
@@ -82,9 +95,12 @@
       "name": "promotion-presale",
       "url": "/promotion?type=presale",
       "title": "鲜达生鲜",
-      "interactive": 12,
+      "interactive": 13,
       "clicked": 12,
-      "skipped": 0,
+      "skipped": 1,
+      "skipKinds": {
+        "(节点已重建)": 1
+      },
       "failed": [],
       "pageErrors": [],
       "emptyPage": false
@@ -94,9 +110,14 @@
       "name": "profile",
       "url": "/profile",
       "title": "鲜达生鲜",
-      "interactive": 23,
+      "interactive": 28,
       "clicked": 16,
-      "skipped": 7,
+      "skipped": 12,
+      "skipKinds": {
+        "(节点已重建)": 1,
+        "(disabled)": 8,
+        "(破坏性)": 3
+      },
       "failed": [],
       "pageErrors": [],
       "emptyPage": false
@@ -106,9 +127,14 @@
       "name": "orders",
       "url": "/orders",
       "title": "鲜达生鲜",
-      "interactive": 25,
-      "clicked": 22,
-      "skipped": 3,
+      "interactive": 26,
+      "clicked": 21,
+      "skipped": 5,
+      "skipKinds": {
+        "(节点已重建)": 2,
+        "(破坏性)": 2,
+        "(disabled)": 1
+      },
       "failed": [],
       "pageErrors": [],
       "emptyPage": false
@@ -118,9 +144,12 @@
       "name": "invoices",
       "url": "/invoices",
       "title": "鲜达生鲜",
-      "interactive": 9,
-      "clicked": 9,
-      "skipped": 0,
+      "interactive": 12,
+      "clicked": 11,
+      "skipped": 1,
+      "skipKinds": {
+        "(节点已重建)": 1
+      },
       "failed": [],
       "pageErrors": [],
       "emptyPage": false
@@ -130,19 +159,14 @@
       "name": "merchant-dashboard",
       "url": "/merchant/dashboard",
       "title": "鲜达生鲜",
-      "interactive": 9,
+      "interactive": 8,
       "clicked": 6,
-      "skipped": 1,
-      "failed": [
-        {
-          "text": "标记已读",
-          "reason": "点击失败: locator.click: Element is not visible\nCall log:\n\u001b[2m  - waiting for getByText('标"
-        },
-        {
-          "text": "标记已读",
-          "reason": "点击失败: locator.click: Element is not visible\nCall log:\n\u001b[2m  - waiting for getByText('标"
-        }
-      ],
+      "skipped": 2,
+      "skipKinds": {
+        "(破坏性)": 1,
+        "(节点已重建)": 1
+      },
+      "failed": [],
       "pageErrors": [],
       "emptyPage": false
     },
@@ -151,9 +175,13 @@
       "name": "merchant-products",
       "url": "/merchant/products",
       "title": "鲜达生鲜",
-      "interactive": 42,
-      "clicked": 20,
-      "skipped": 22,
+      "interactive": 24,
+      "clicked": 15,
+      "skipped": 9,
+      "skipKinds": {
+        "(破坏性)": 7,
+        "(disabled)": 2
+      },
       "failed": [],
       "pageErrors": [],
       "emptyPage": false
@@ -163,9 +191,14 @@
       "name": "merchant-orders",
       "url": "/merchant/orders",
       "title": "鲜达生鲜",
-      "interactive": 30,
-      "clicked": 25,
+      "interactive": 32,
+      "clicked": 27,
       "skipped": 5,
+      "skipKinds": {
+        "(破坏性)": 2,
+        "(节点已重建)": 2,
+        "(disabled)": 1
+      },
       "failed": [],
       "pageErrors": [],
       "emptyPage": false
@@ -175,9 +208,12 @@
       "name": "merchant-funds",
       "url": "/merchant/funds",
       "title": "鲜达生鲜",
-      "interactive": 12,
-      "clicked": 11,
+      "interactive": 13,
+      "clicked": 12,
       "skipped": 1,
+      "skipKinds": {
+        "(破坏性)": 1
+      },
       "failed": [],
       "pageErrors": [],
       "emptyPage": false
@@ -187,9 +223,12 @@
       "name": "merchant-cold-chain",
       "url": "/merchant/cold-chain",
       "title": "鲜达生鲜",
-      "interactive": 17,
-      "clicked": 16,
+      "interactive": 11,
+      "clicked": 10,
       "skipped": 1,
+      "skipKinds": {
+        "(破坏性)": 1
+      },
       "failed": [],
       "pageErrors": [],
       "emptyPage": false
@@ -199,9 +238,13 @@
       "name": "merchant-stock-alerts",
       "url": "/merchant/stock-alerts",
       "title": "鲜达生鲜",
-      "interactive": 45,
-      "clicked": 35,
-      "skipped": 10,
+      "interactive": 22,
+      "clicked": 19,
+      "skipped": 3,
+      "skipKinds": {
+        "(破坏性)": 1,
+        "(disabled)": 2
+      },
       "failed": [],
       "pageErrors": [],
       "emptyPage": false
@@ -214,6 +257,9 @@
       "interactive": 11,
       "clicked": 10,
       "skipped": 1,
+      "skipKinds": {
+        "(破坏性)": 1
+      },
       "failed": [],
       "pageErrors": [],
       "emptyPage": false
@@ -223,9 +269,12 @@
       "name": "merchant-dynamic-pricing",
       "url": "/merchant/dynamic-pricing",
       "title": "鲜达生鲜",
-      "interactive": 35,
-      "clicked": 33,
+      "interactive": 19,
+      "clicked": 17,
       "skipped": 2,
+      "skipKinds": {
+        "(破坏性)": 2
+      },
       "failed": [],
       "pageErrors": [],
       "emptyPage": false
@@ -235,43 +284,14 @@
       "name": "merchant-reviews",
       "url": "/merchant/reviews",
       "title": "鲜达生鲜",
-      "interactive": 24,
-      "clicked": 10,
-      "skipped": 6,
-      "failed": [
-        {
-          "text": "回复",
-          "reason": "点击失败: locator.click: Timeout 2500ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('b"
-        },
-        {
-          "text": "回复",
-          "reason": "点击失败: locator.click: Timeout 2500ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('b"
-        },
-        {
-          "text": "回复",
-          "reason": "点击失败: locator.click: Timeout 2500ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('b"
-        },
-        {
-          "text": "回复",
-          "reason": "点击失败: locator.click: Timeout 2500ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('b"
-        },
-        {
-          "text": "回复",
-          "reason": "点击失败: locator.click: Timeout 2500ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('b"
-        },
-        {
-          "text": "回复",
-          "reason": "点击失败: locator.click: Timeout 2500ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('b"
-        },
-        {
-          "text": "回复",
-          "reason": "点击失败: locator.click: Timeout 2500ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('b"
-        },
-        {
-          "text": "下一页",
-          "reason": "点击失败: locator.click: Timeout 2500ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('b"
-        }
-      ],
+      "interactive": 18,
+      "clicked": 14,
+      "skipped": 4,
+      "skipKinds": {
+        "(破坏性)": 1,
+        "(disabled)": 3
+      },
+      "failed": [],
       "pageErrors": [],
       "emptyPage": false
     },
@@ -280,9 +300,13 @@
       "name": "merchant-purchases",
       "url": "/merchant/purchases",
       "title": "鲜达生鲜",
-      "interactive": 14,
-      "clicked": 11,
-      "skipped": 3,
+      "interactive": 19,
+      "clicked": 15,
+      "skipped": 4,
+      "skipKinds": {
+        "(破坏性)": 2,
+        "(disabled)": 2
+      },
       "failed": [],
       "pageErrors": [],
       "emptyPage": false
@@ -292,9 +316,13 @@
       "name": "merchant-suppliers",
       "url": "/merchant/suppliers",
       "title": "鲜达生鲜",
-      "interactive": 12,
-      "clicked": 8,
-      "skipped": 4,
+      "interactive": 16,
+      "clicked": 10,
+      "skipped": 6,
+      "skipKinds": {
+        "(破坏性)": 4,
+        "(disabled)": 2
+      },
       "failed": [],
       "pageErrors": [],
       "emptyPage": false
@@ -304,9 +332,13 @@
       "name": "merchant-stock-logs",
       "url": "/merchant/stock-logs",
       "title": "鲜达生鲜",
-      "interactive": 14,
-      "clicked": 12,
+      "interactive": 15,
+      "clicked": 13,
       "skipped": 2,
+      "skipKinds": {
+        "(破坏性)": 1,
+        "(disabled)": 1
+      },
       "failed": [],
       "pageErrors": [],
       "emptyPage": false
@@ -316,27 +348,14 @@
       "name": "merchant-marketing",
       "url": "/merchant/marketing-templates",
       "title": "鲜达生鲜",
-      "interactive": 15,
-      "clicked": 8,
+      "interactive": 16,
+      "clicked": 13,
       "skipped": 3,
-      "failed": [
-        {
-          "text": "下载海报 PNG",
-          "reason": "点击失败: locator.click: Timeout 2500ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('b"
-        },
-        {
-          "text": "增加数值",
-          "reason": "点击失败: locator.click: Timeout 2500ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('b"
-        },
-        {
-          "text": "减少数值",
-          "reason": "点击失败: locator.click: Timeout 2500ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('b"
-        },
-        {
-          "text": "增加数值",
-          "reason": "点击失败: locator.click: Timeout 2500ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('b"
-        }
-      ],
+      "skipKinds": {
+        "(破坏性)": 1,
+        "(disabled)": 2
+      },
+      "failed": [],
       "pageErrors": [],
       "emptyPage": false
     },
@@ -345,15 +364,13 @@
       "name": "admin-dashboard",
       "url": "/admin/dashboard",
       "title": "鲜达生鲜",
-      "interactive": 6,
-      "clicked": 4,
+      "interactive": 9,
+      "clicked": 8,
       "skipped": 1,
-      "failed": [
-        {
-          "text": "用户管理",
-          "reason": "点击失败: locator.click: Element is not visible\nCall log:\n\u001b[2m  - waiting for getByText('用"
-        }
-      ],
+      "skipKinds": {
+        "(破坏性)": 1
+      },
+      "failed": [],
       "pageErrors": [],
       "emptyPage": false
     },
@@ -362,9 +379,13 @@
       "name": "admin-users",
       "url": "/admin/users",
       "title": "鲜达生鲜",
-      "interactive": 20,
+      "interactive": 21,
       "clicked": 10,
-      "skipped": 10,
+      "skipped": 11,
+      "skipKinds": {
+        "(破坏性)": 10,
+        "(disabled)": 1
+      },
       "failed": [],
       "pageErrors": [],
       "emptyPage": false
@@ -374,9 +395,13 @@
       "name": "admin-merchants",
       "url": "/admin/merchants",
       "title": "鲜达生鲜",
-      "interactive": 16,
-      "clicked": 11,
+      "interactive": 15,
+      "clicked": 10,
       "skipped": 5,
+      "skipKinds": {
+        "(破坏性)": 2,
+        "(disabled)": 3
+      },
       "failed": [],
       "pageErrors": [],
       "emptyPage": false
@@ -386,9 +411,13 @@
       "name": "admin-stock-alerts",
       "url": "/admin/stock-alerts",
       "title": "鲜达生鲜",
-      "interactive": 23,
-      "clicked": 20,
+      "interactive": 17,
+      "clicked": 14,
       "skipped": 3,
+      "skipKinds": {
+        "(破坏性)": 1,
+        "(disabled)": 2
+      },
       "failed": [],
       "pageErrors": [],
       "emptyPage": false
@@ -398,9 +427,12 @@
       "name": "admin-analytics",
       "url": "/admin/analytics",
       "title": "鲜达生鲜",
-      "interactive": 9,
-      "clicked": 8,
+      "interactive": 12,
+      "clicked": 11,
       "skipped": 1,
+      "skipKinds": {
+        "(破坏性)": 1
+      },
       "failed": [],
       "pageErrors": [],
       "emptyPage": false
@@ -410,23 +442,14 @@
       "name": "admin-finance",
       "url": "/admin/finance",
       "title": "鲜达生鲜",
-      "interactive": 13,
-      "clicked": 8,
-      "skipped": 2,
-      "failed": [
-        {
-          "text": "全部",
-          "reason": "点击失败: locator.click: Element is not visible\nCall log:\n\u001b[2m  - waiting for getByText('全"
-        },
-        {
-          "text": "待审核",
-          "reason": "点击失败: locator.click: Element is not visible\nCall log:\n\u001b[2m  - waiting for getByText('待"
-        },
-        {
-          "text": "已打款",
-          "reason": "点击失败: locator.click: Element is not visible\nCall log:\n\u001b[2m  - waiting for getByText('已"
-        }
-      ],
+      "interactive": 15,
+      "clicked": 11,
+      "skipped": 4,
+      "skipKinds": {
+        "(破坏性)": 2,
+        "(节点已重建)": 2
+      },
+      "failed": [],
       "pageErrors": [],
       "emptyPage": false
     }
@@ -435,10 +458,11 @@
   "summary": {
     "pages": 29,
     "warn": 0,
-    "softFailed": 19,
-    "totalInteractive": 522,
-    "totalClicked": 398,
-    "crashed": "unhandledRejection"
+    "softFailed": 0,
+    "totalInteractive": 486,
+    "totalClicked": 381,
+    "rebuilt": 23,
+    "crashed": null
   },
-  "crashed": "unhandledRejection"
+  "crashed": null
 }

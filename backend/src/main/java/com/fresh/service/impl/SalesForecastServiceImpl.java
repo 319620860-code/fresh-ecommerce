@@ -2,6 +2,7 @@ package com.fresh.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fresh.algorithm.DemandFactors;
+import com.fresh.algorithm.ForecastBacktest;
 import com.fresh.algorithm.ForecastModels;
 import com.fresh.algorithm.HttpWeatherFactor;
 import com.fresh.algorithm.WeatherFactor;
@@ -161,7 +162,8 @@ public class SalesForecastServiceImpl implements SalesForecastService {
             metrics.setMape(round(bestMape));
             metrics.setRmse(round(bestRmse));
             return buildVo(H, historyDates, historyValues, bestModel.forecast(series, H), residualStd,
-                    metrics, candidates, replenishment(merchantId, rows, from, today, H));
+                    metrics, candidates, backtest(series, historyDates, bestModel, H, metrics.getMape()),
+                    replenishment(merchantId, rows, from, today, H));
         }
 
         // 历史不足：退化为移动平均，指标用样本内残差近似
@@ -170,7 +172,41 @@ public class SalesForecastServiceImpl implements SalesForecastService {
         candidates.add(scoreOf(bestModel.name(), inScore));
         metricFill(metrics, bestModel.name(), inScore);
         return buildVo(H, historyDates, historyValues, pred, residualStd(series, bestModel.forecast(series, series.length)),
-                metrics, candidates, replenishment(merchantId, rows, from, today, H));
+                metrics, candidates, null, replenishment(merchantId, rows, from, today, H));
+    }
+
+    /**
+     * 滚动原点回测：对采用模型做逐日回测，窗口取最近最多 30 个完整日。
+     *
+     * <p>回测窗口不早于 2 个季节周期（14 天）起算——更早的目标日只有几天可训练，
+     * 误差主要来自样本不足而非模型本身，画进曲线只会误导。</p>
+     */
+    private SalesForecastVO.Backtest backtest(double[] series, List<String> historyDates,
+                                              ForecastModels.ForecastModel model, int H, double holdoutMape) {
+        int firstTarget = Math.max(2 * ForecastModels.PERIOD, series.length - 30);
+        ForecastBacktest.Result r = ForecastBacktest.run(series, model, H, firstTarget);
+        if (r == null || r.getSamples() == 0) {
+            return null;
+        }
+        SalesForecastVO.Backtest bt = new SalesForecastVO.Backtest();
+        bt.setModel(model.name());
+        List<String> dates = new ArrayList<>(r.getDays());
+        List<Double> mape = new ArrayList<>(r.getDays());
+        List<Double> ma = new ArrayList<>(r.getDays());
+        for (int i = 0; i < r.getDays(); i++) {
+            dates.add(historyDates.get(r.getStartIndex() + i));
+            mape.add(Double.isNaN(r.getMape()[i]) ? null : round(r.getMape()[i]));
+            ma.add(Double.isNaN(r.getMapeMa()[i]) ? null : round(r.getMapeMa()[i]));
+        }
+        bt.setDates(dates);
+        bt.setMape(mape);
+        bt.setMapeMovingAverage(ma);
+        bt.setAvgMape(round(r.getAvgMape()));
+        bt.setHoldoutMape(holdoutMape);
+        bt.setDays(r.getDays());
+        bt.setOrigins(r.getOrigins());
+        bt.setSamples(r.getSamples());
+        return bt;
     }
 
     // ==================== 组装 VO ====================
@@ -178,11 +214,13 @@ public class SalesForecastServiceImpl implements SalesForecastService {
     private SalesForecastVO buildVo(int H, List<String> hDates, List<Integer> hValues, double[] forecast,
                                     double std, SalesForecastVO.Metrics metrics,
                                     List<SalesForecastVO.ModelScore> candidates,
+                                    SalesForecastVO.Backtest backtest,
                                     List<SalesForecastVO.ReplenishItem> replenish) {
         SalesForecastVO vo = new SalesForecastVO();
         vo.setHorizonDays(H);
         vo.setHistoryDates(hDates);
         vo.setHistoryValues(hValues);
+        vo.setBacktest(backtest);
 
         double avg = hValues.stream().mapToInt(Integer::intValue).average().orElse(0);
         metrics.setAvgDaily(round(avg));

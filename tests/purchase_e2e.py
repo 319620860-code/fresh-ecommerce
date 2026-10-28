@@ -11,7 +11,7 @@
 """
 import urllib.request, urllib.error, urllib.parse, json, sys, os
 
-BASE = os.environ.get("BASE_URL", "http://127.0.0.1:8081")
+BASE = os.environ.get("BASE") or os.environ.get("BASE_URL") or "http://127.0.0.1:8081"
 PW = "123456"
 
 results = []

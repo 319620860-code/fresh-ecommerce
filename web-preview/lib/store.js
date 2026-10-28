@@ -2,8 +2,10 @@
 /** 内存数据库：种子初始化 + JSON 落盘（原子写，失败静默） */
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { buildSeed } = require('../data/seed');
 const { hashPassword, isHashed } = require('./password');
+const U = require('./util');
 
 /**
  * 数据落盘目录。默认放部署目录之外（../../app-data）：重新发布只覆盖部署目录，
@@ -42,7 +44,7 @@ if (!chosenDir) chosenDir = CANDIDATES[CANDIDATES.length - 1];
 const STATE_FILE = process.env.STATE_FILE || path.join(chosenDir, 'state.json');
 const PERSIST = process.env.PERSIST !== '0';
 /** 种子结构版本：调整种子/表结构时 +1，启动时自动重播种子（旧状态不匹配即丢弃重建） */
-const SEED_VERSION = 9;
+const SEED_VERSION = 14;
 
 /** 落盘健康状况（供 /api/system/diag 观测，写入失败不再只是静默 warn） */
 const persistStats = {
@@ -68,7 +70,7 @@ const TABLES = [
   'addresses', 'cartItems', 'notifications', 'reviews', 'behaviors',
   'stockLogs', 'stockAlerts', 'temperatureRecords', 'suppliers', 'purchases',
   'invoices', 'withdrawals', 'settlements', 'riders', 'deliveryZones',
-  'memberLevels', 'salesDaily', 'pointsLogs', 'slaAlerts', 'aftersaleTickets',
+  'memberLevels', 'salesDaily', 'pointsLogs', 'slaAlerts', 'aftersaleTickets', 'platformTickets',
   'captchas', 'smsCodes'
 ];
 
@@ -78,6 +80,19 @@ function emptyState() {
   return st;
 }
 
+/**
+ * 种子内容指纹：取 `data/seed.js` 源码的哈希。
+ * 落盘状态只在 `SEED_VERSION` 变化时重灌，所以「改了种子但忘了升版本」会让本地
+ * localhost 演示一直读到旧数据且毫无提示。这里不参与判定、只用于启动时提醒。
+ */
+function seedFingerprint() {
+  try {
+    return crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname, '..', 'data', 'seed.js'))).digest('hex').slice(0, 16);
+  } catch {
+    return '';
+  }
+}
+
 function load() {
   if (PERSIST && fs.existsSync(STATE_FILE)) {
     try {
@@ -85,6 +100,12 @@ function load() {
       if (raw && raw.version === 1 && raw.seedVersion === SEED_VERSION && Array.isArray(raw.users) && raw.users.length) {
         for (const t of TABLES) if (!Array.isArray(raw[t])) raw[t] = [];
         if (!raw.seq || typeof raw.seq !== 'object') raw.seq = {};
+        const fp = seedFingerprint();
+        if (raw.seedHash && fp && raw.seedHash !== fp) {
+          console.warn(`[store] data/seed.js 已改动但 SEED_VERSION 仍是 ${SEED_VERSION}：本地读到的是旧种子数据，新播的演示行不会出现。要让它们生效请把 SEED_VERSION +1 后重启（重启会重灌、运行期演示数据清零，发布前先 /api/system/export 备份）`);
+        } else if (!raw.seedHash && fp) {
+          raw.seedHash = fp; // 旧状态无指纹，以当前种子文件为基线，之后的改动才可比对
+        }
         console.log(`[store] 已从 ${path.basename(STATE_FILE)} 恢复状态（users=${raw.users.length}, orders=${raw.orders.length}）`);
         return raw;
       }
@@ -96,7 +117,10 @@ function load() {
     }
   }
   const st = buildSeed();
+  // 新增表在旧种子/旧状态中不存在时补齐为空数组，避免 syncSeq 等遍历非数组
+  for (const t of TABLES) if (!Array.isArray(st[t])) st[t] = [];
   st.seedVersion = SEED_VERSION;
+  st.seedHash = seedFingerprint();
   return st;
 }
 
@@ -147,6 +171,62 @@ syncSeq();
     }
   }
   if (n) console.log(`[store] 已为 ${n} 单冷链订单补运单号`);
+})();
+
+/**
+ * 演示单时间窗自愈（与后端 DemoDataInitializer.rearmDemoOrders 同口径）：两条固定单号的演示单
+ * 会被真实逻辑推走状态——FDEMO0002CREA（待支付）在 expireOrders 里被超时取消，
+ * FDEMO0001SHIP（在途）被签收/自动收货推到 DELIVERED/COMPLETED。而它们只在 buildSeed() 里播种，
+ * 落盘状态又要 SEED_VERSION 变化才重灌，一旦被推走就永远回不来，
+ * 「支付 / 超时取消」与「冷链在途 + SLA 超时」两屏就此永久空白。加载时把状态钉回设计值。
+ * 现在 expireOrders 已按 FDEMO 前缀放行演示单，本自愈负责修复放行之前就已漂移的存量状态。
+ * 库存/券/积分不回补：超时取消时已按同一套资产回退逻辑归还，重新武装只恢复状态。
+ */
+(function rearmDemoOrders() {
+  const NOW = Date.now();
+  const SHIPPING_NODES = ['拣货中', '已打包', '已发货', '运输中'];
+  let n = 0;
+  const crea = state.orders.find((o) => o.orderNo === 'FDEMO0002CREA');
+  // 只认「已取消」这一种漂移：演示里真把它付掉了，就别把已支付的单倒回待支付
+  if (crea && crea.status === 'CANCELLED') {
+    crea.status = 'CREATED';
+    crea.cancelReason = null;
+    crea.createdAt = U.fmt(NOW - 10 * 60e3);
+    crea.expectedArrivalTime = U.fmt(NOW + 20 * 60e3);
+    crea.updatedAt = U.fmt(NOW);
+    n++;
+  }
+  const ship = state.orders.find((o) => o.orderNo === 'FDEMO0001SHIP');
+  if (ship && (ship.status === 'DELIVERED' || ship.status === 'COMPLETED')) {
+    // 送达窗口保持在「已过约 135 分钟」：这条单同时是 SLA 超时告警的锚点，钉成准点会和待处理告警自相矛盾
+    ship.status = 'SHIPPED';
+    ship.receiveTime = null;
+    ship.updatedAt = U.fmt(NOW);
+    const before = state.traces.length;
+    const keep = state.traces.filter((t) => t.orderId !== ship.id || SHIPPING_NODES.includes(t.node));
+    if (keep.length !== before) state.traces = keep;
+    n++;
+  }
+  if (n) {
+    try { save(); } catch (e) { /* 保存失败不阻断启动 */ }
+    console.log(`[store] 已重新武装 ${n} 条演示订单时间窗（待支付 / 在途）`);
+  }
+  // 待处理 SLA 告警按「预计送达 = now − 超时分钟数」重锚（与后端 rearmSlaAlerts 同口径）：
+  // 告警时间是播种时一次写死的，落盘状态复用几天后会显示「超时 3361 分钟」这种穿帮（实测线上快照）。
+  // 超时分钟数保持原值，只平移预计送达，演示口径不变。
+  const parseTime = (s) => new Date(String(s).replace(' ', 'T') + '+08:00').getTime();
+  let re = 0;
+  for (const a of state.slaAlerts || []) {
+    if (a.status !== 'PENDING' || !a.overdueMinutes) continue;
+    const eta = NOW - a.overdueMinutes * 60e3;
+    if (a.expectedArrivalTime && Math.abs(parseTime(a.expectedArrivalTime) - eta) < 2 * 60e3) continue;
+    a.expectedArrivalTime = U.fmt(eta);
+    re++;
+  }
+  if (re) {
+    try { save(); } catch (e) { /* 保存失败不阻断启动 */ }
+    console.log(`[store] SLA 待处理告警时间窗已重锚 ${re} 条`);
+  }
 })();
 
 let saveTimer = null;
@@ -228,6 +308,7 @@ function restoreAll(data) {
   for (const t of TABLES) state[t] = next[t];
   state.seq = data.seq && typeof data.seq === 'object' ? data.seq : {};
   state.seedVersion = SEED_VERSION;
+  state.seedHash = seedFingerprint();
   syncSeq();
   flush();
   return { total, tables: TABLES.length };
@@ -237,6 +318,7 @@ function reset() {
   const fresh = buildSeed();
   for (const t of TABLES) state[t] = fresh[t];
   state.seq = fresh.seq;
+  state.seedHash = seedFingerprint();
   save();
 }
 

@@ -30,4 +30,11 @@ public interface CouponService {
 
     /** 平台端：新建券模板（支持会员等级定向，memberLevelId 0/2/3） */
     void createTemplate(com.fresh.dto.AdminCouponForm form);
+
+    /**
+     * 平台主动补偿发券（P1-2 SLA 硬超时）：绕过频控/限领/库存/等级校验（补偿不是营销），
+     * 幂等：同一订单只发一次（couponCode = SLA-{orderId}-{templateId}）。
+     * 返回 1=本次发放 0=已发过跳过；模板缺失返回 -1（运维信号，不抛异常阻断告警主流程）。
+     */
+    int grantCompensation(Long userId, Long orderId);
 }

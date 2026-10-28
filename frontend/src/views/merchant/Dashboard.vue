@@ -121,10 +121,13 @@
                     type="warning"
                     effect="plain"
                     round
+                    class="ia-issue-tag"
+                    @click="goFixImage(it)"
                   >
                     {{ it.productName }}：{{ it.problems.join('、') }}
                   </el-tag>
                   <span v-if="imageAudit.issues.length > 4" class="ia-more">等 {{ imageAudit.issues.length }} 项待优化</span>
+                  <span class="ia-hint">点击问题项前往商品管理换图；平台可能对不合规图片下发整改提醒</span>
                 </div>
                 <div v-else class="ia-ok"><el-icon><CircleCheckFilled /></el-icon> 全部商品图符合规范</div>
               </div>
@@ -135,24 +138,59 @@
         <el-row :gutter="16" class="dash-row">
           <!-- 订单状态分布（原独立整行卡片，移至原消息通知位置） -->
           <el-col :span="12">
-            <el-card shadow="never" header="订单状态分布">
-              <el-table :data="statusRows" size="small" max-height="120">
-                <el-table-column prop="statusText" label="状态" />
-                <el-table-column prop="count" label="数量" />
-              </el-table>
+            <el-card shadow="never" header="订单状态分布" class="status-card">
+              <div class="status-fill">
+                <el-table
+                  :data="statusRows"
+                  size="small"
+                  height="100%"
+                  :row-class-name="statusRowClass"
+                  @row-click="onStatusRowClick"
+                >
+                  <el-table-column prop="statusText" label="状态" />
+                  <el-table-column prop="count" label="数量" width="80" />
+                  <el-table-column label="" width="76" align="right">
+                    <template #default="{ row }">
+                      <span v-if="row.to" class="status-go">查看 <el-icon :size="12"><ArrowRight /></el-icon></span>
+                      <span v-else class="status-none">—</span>
+                    </template>
+                  </el-table-column>
+                </el-table>
+              </div>
             </el-card>
           </el-col>
-          <!-- 待办提醒 -->
+          <!-- 待办提醒：每项都是一个可跳转的处理入口 -->
           <el-col :span="12">
-            <el-card shadow="never" header="待办提醒">
-              <el-descriptions :column="1" border>
-                <el-descriptions-item label="待发货订单">{{
-                  overview.pendingShipOrders || 0
-                }}</el-descriptions-item>
-                <el-descriptions-item label="库存预警商品">{{
-                  overview.lowStockCount || 0
-                }}</el-descriptions-item>
-              </el-descriptions>
+            <el-card shadow="never" class="todo-card">
+              <template #header>
+                <div class="todo-head">
+                  <span>待办提醒</span>
+                  <span class="todo-badge" :class="todoPendingCount ? 'is-pending' : 'is-clear'">
+                    <el-icon v-if="!todoPendingCount"><CircleCheckFilled /></el-icon>
+                    {{ todoPendingCount ? `${todoPendingCount} 项待处理` : '全部已处理' }}
+                  </span>
+                </div>
+              </template>
+              <ul class="todo-list">
+                <li
+                  v-for="t in todoItems"
+                  :key="t.key"
+                  class="todo-item"
+                  :class="[`tone-${t.tone}`, { 'is-empty': !t.count }]"
+                  role="link"
+                  tabindex="0"
+                  @click="goTodo(t)"
+                  @keyup.enter="goTodo(t)"
+                >
+                  <span class="todo-ico"><el-icon :size="16"><component :is="t.icon" /></el-icon></span>
+                  <span class="todo-main">
+                    <span class="todo-label">{{ t.label }}</span>
+                    <span class="todo-desc">{{ t.desc }}</span>
+                  </span>
+                  <span class="todo-count">{{ t.count }}</span>
+                  <span class="todo-go">{{ t.count ? t.action : '查看' }} <el-icon :size="12"><ArrowRight /></el-icon></span>
+                </li>
+              </ul>
             </el-card>
           </el-col>
         </el-row>
@@ -201,6 +239,53 @@
             </el-form-item>
           </el-form>
         </el-card>
+
+        <!-- 骑手运力池：一名骑手同一时刻只承载一单，下单占用、完成/取消/全额退款释放 -->
+        <el-card shadow="never" class="capacity-card">
+          <template #header>
+            <div class="cap-head">
+              <span class="cap-title"><el-icon><Van /></el-icon> 骑手运力</span>
+              <span class="cap-summary" :class="{ 'is-saturated': capacitySaturated }">
+                空闲 {{ capacity.idle }} / {{ capacity.total }} 人 · 在途 {{ capacity.inFlightOrders }} 单
+                <template v-if="capacitySaturated">（运力满载，新订单暂不挂骑手）</template>
+              </span>
+              <el-button text type="primary" size="small" @click="loadCapacity">刷新</el-button>
+            </div>
+          </template>
+          <el-table :data="capacity.riders" size="small" empty-text="本店暂无骑手运力记录">
+            <el-table-column prop="name" label="骑手" width="120" />
+            <el-table-column prop="phone" label="联系电话" width="140" />
+            <el-table-column label="状态" width="100">
+              <template #default="{ row }">
+                <el-tag size="small" :type="riderStatusType(row.status)" effect="light">
+                  {{ riderStatusText(row.status) }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column prop="activeOrders" label="在途单" width="90" align="center" />
+            <el-table-column label="最近待履约订单">
+              <template #default="{ row }">
+                <router-link
+                  v-if="row.latestOrderNo"
+                  class="cap-order"
+                  :to="`/merchant/orders?orderNo=${row.latestOrderNo}`"
+                >{{ row.latestOrderNo }}</router-link>
+                <span v-else class="cap-none">—</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="坐标" width="180">
+              <template #default="{ row }">
+                <span v-if="row.latitude != null && row.longitude != null" class="cap-geo">
+                  {{ Number(row.latitude).toFixed(4) }}, {{ Number(row.longitude).toFixed(4) }}
+                </span>
+                <span v-else class="cap-none">未上报</span>
+              </template>
+            </el-table-column>
+          </el-table>
+          <div class="cap-note">
+            {{ capacity.note || '运力口径：一名骑手同一时刻只承载一单，下单即占用，完成收货/取消/全额退款后释放。' }}
+          </div>
+        </el-card>
       </el-tab-pane>
     </el-tabs>
   </div>
@@ -208,6 +293,7 @@
 
 <script setup>
 import { ref, reactive, computed, onMounted, nextTick, onBeforeUnmount, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Box, Wallet, Goods, Bell } from '@element-plus/icons-vue'
 import { initBrandChart } from '@/utils/echartsTheme'
@@ -218,7 +304,8 @@ import {
   merchantImageAudit,
   merchantSlaPendingCount,
   deliverySettings,
-  updateDeliverySettings
+  updateDeliverySettings,
+  riderCapacity
 } from '@/api/merchant'
 import { STATUS } from '@/utils/brandPalette'
 
@@ -257,13 +344,46 @@ const imageAudit = reactive({
 // 待处理 SLA 超时告警数
 const slaPending = ref(0)
 
+/* ---------- 骑手运力（论文 4.4：一名骑手同一时刻只承载一单） ---------- */
+const capacity = reactive({ total: 0, idle: 0, busy: 0, inFlightOrders: 0, note: '', riders: [] })
+const capacityLoaded = ref(false)
+// 满载 = 有骑手池且已无空闲运力；此时新订单不再挂骑手，需商家自行调度
+const capacitySaturated = computed(() => capacity.total > 0 && capacity.idle === 0)
+
+function riderStatusText(s) {
+  // 用「已派单」而非「配送中」：后者是订单状态（SHIPPED）的文案，避免同一词指两套枚举
+  return s === 'IDLE' ? '空闲' : s === 'DISPATCHED' ? '已派单' : (s || '未知')
+}
+
+function riderStatusType(s) {
+  return s === 'IDLE' ? 'success' : 'warning'
+}
+
+async function loadCapacity() {
+  try {
+    const res = await riderCapacity()
+    Object.assign(capacity, res.data || {})
+    if (!Array.isArray(capacity.riders)) capacity.riders = []
+    capacityLoaded.value = true
+  } catch (e) {
+    // 可选接口：异常时保持默认值，不影响看板其余数据
+  }
+}
+
 const days = ref(7)
 const chartRef = ref(null)
 let chart = null
 let trendLoaded = false
 
 /* ---------- 页签：默认经营看板；销售趋势首次打开时才初始化图表（隐藏容器初始化会得到 0 宽） ---------- */
-const dashTab = ref('overview')
+const route = useRoute()
+// ?tab=delivery 用于待办「运力满载」条目直接跳到配送设置页签
+const dashTab = ref(route.query.tab === 'delivery' ? 'delivery' : 'overview')
+// 同页二次进入（已在看板时点待办「看运力」）：组件被复用，只在 setup 读一次 query
+// 会导致页签不切换，故继续跟随 query 变化
+watch(() => route.query.tab, (t) => {
+  dashTab.value = t === 'delivery' ? 'delivery' : 'overview'
+})
 watch(dashTab, async (t) => {
   if (t !== 'trend') return
   await nextTick()
@@ -283,12 +403,91 @@ const statusTextMap = {
   COMPLETED: '已完成',
   CANCELLED: '已取消'
 }
+// 订单管理页签：待支付/待发货/已发货/已完成/已取消 五态均可跳转（已收货暂无对应页签）
+const statusJumpMap = {
+  CREATED: '/merchant/orders?status=CREATED',
+  PAID: '/merchant/orders?status=PAID',
+  SHIPPED: '/merchant/orders?status=SHIPPED',
+  COMPLETED: '/merchant/orders?status=COMPLETED',
+  CANCELLED: '/merchant/orders?status=CANCELLED'
+}
 const statusRows = computed(() =>
   Object.entries(overview.statusCounts || {}).map(([k, v]) => ({
     statusText: statusTextMap[k] || k,
-    count: v
+    count: v,
+    to: statusJumpMap[k] || ''
   }))
 )
+function statusRowClass({ row }) {
+  return row.to ? 'status-row-clickable' : ''
+}
+function onStatusRowClick(row) {
+  if (row.to) router.push(row.to)
+}
+
+/* ---------- 待办提醒：计数来自已加载的四组数据，逐条给出处置入口 ---------- */
+const router = useRouter()
+const todoItems = computed(() => [
+  {
+    key: 'ship',
+    label: '待发货订单',
+    desc: '已付款待出库，超时会影响履约时效',
+    count: Number(overview.pendingShipOrders || 0),
+    icon: 'Van',
+    tone: 'green',
+    action: '去发货',
+    to: '/merchant/orders?status=PAID'
+  },
+  {
+    key: 'stock',
+    label: '库存预警商品',
+    desc: '低于安全库存，需补货或折扣清仓',
+    count: Number(overview.lowStockCount || 0),
+    icon: 'Goods',
+    tone: 'amber',
+    action: '去补货',
+    to: '/merchant/stock-alerts'
+  },
+  {
+    key: 'sla',
+    label: '超时待处理告警',
+    desc: '在途超时订单，需联系骑手或用户',
+    count: slaPending.value,
+    icon: 'AlarmClock',
+    tone: 'danger',
+    action: '去处理',
+    to: '/merchant/sla-alerts'
+  },
+  {
+    key: 'rider',
+    label: '骑手运力满载',
+    desc: capacity.total ? `本店 ${capacity.total} 名骑手全部在途，新订单暂不挂骑手` : '本店未配置骑手运力池',
+    count: capacitySaturated.value ? capacity.busy : 0,
+    icon: 'Van',
+    tone: 'amber',
+    action: '看运力',
+    to: '/merchant/dashboard?tab=delivery'
+  },
+  {
+    key: 'image',
+    label: '商品图待优化',
+    desc: '主图尺寸 / 比例 / 体积不符合规范',
+    count: Number(imageAudit.failed || 0),
+    icon: 'Picture',
+    tone: 'neutral',
+    action: '去优化',
+    to: '/merchant/products'
+  }
+])
+const todoPendingCount = computed(() => todoItems.value.filter((t) => t.count > 0).length)
+
+function goTodo(t) {
+  router.push(t.to)
+}
+
+function goFixImage(it) {
+  router.push({ path: '/merchant/products', query: { highlight: it.productId } })
+}
 
 function formatMoney(v) {
   if (v == null) return '0.00'
@@ -413,14 +612,15 @@ async function saveHalfHour() {
 }
 
 onMounted(async () => {
-  // 五个数据源互不依赖：任一组失败不得中断其余加载（原先顺序 await，概览失败会连带
-  // 丢掉 SLA / 图片巡检 / 配送设置四组数据）
+  // 六个数据源互不依赖：任一组失败不得中断其余加载（原先顺序 await，概览失败会连带
+  // 丢掉 SLA / 图片巡检 / 配送设置 / 运力几组数据）
   await Promise.allSettled([
     loadOverview(),
     loadSla(),
     loadSlaPending(),
     loadImageAudit(),
-    loadHalfHour()
+    loadHalfHour(),
+    loadCapacity()
   ])
   // 销售趋势图表懒加载：切到「销售趋势」页签时再初始化
 })
@@ -508,6 +708,17 @@ onBeforeUnmount(() => {
   font-size: var(--fs-xs);
   color: var(--text-4);
 }
+.ia-issue-tag {
+  cursor: pointer;
+}
+.ia-issue-tag:hover {
+  opacity: 0.85;
+}
+.ia-hint {
+  flex-basis: 100%;
+  font-size: var(--fs-xs);
+  color: var(--text-4);
+}
 .ia-ok {
   font-size: var(--fs-sm);
   color: var(--brand-green);
@@ -515,6 +726,44 @@ onBeforeUnmount(() => {
 
 .half-hour-tip {
   margin-left: 12px;
+  font-size: var(--fs-xs);
+  color: var(--text-4);
+}
+/* —— 骑手运力：头部汇总 + 明细表 + 口径说明 —— */
+.capacity-card {
+  margin-top: 16px;
+}
+.cap-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.cap-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.cap-summary {
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  color: var(--text-4);
+}
+.cap-summary.is-saturated {
+  color: var(--el-color-warning-dark-2);
+}
+.cap-order {
+  color: var(--el-color-primary);
+  font-size: var(--fs-sm);
+}
+.cap-geo {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+.cap-none {
+  color: var(--text-4);
+}
+.cap-note {
+  margin-top: 10px;
   font-size: var(--fs-xs);
   color: var(--text-4);
 }
@@ -603,5 +852,163 @@ onBeforeUnmount(() => {
 
 .dash-row > .el-col > .el-card :deep(.el-card__body) {
   flex: 1;
+}
+
+/* —— 订单状态分布：表格撑满卡片，与右侧待办卡等高 —— */
+.status-card :deep(.el-card__body) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.status-fill {
+  flex: 1;
+  min-height: 0;
+}
+/* 可跳转的状态行给出「查看」入口 */
+.status-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: var(--fs-xs);
+  color: var(--brand-green);
+}
+.status-none {
+  color: var(--text-4);
+}
+:deep(.status-row-clickable) {
+  cursor: pointer;
+}
+
+/* —— 待办提醒：图标 + 说明 + 计数 + 跳转，整行可点 —— */
+.todo-card :deep(.el-card__body) {
+  padding-top: 12px;
+}
+.todo-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.todo-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  line-height: 1;
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+}
+.todo-badge.is-pending {
+  color: var(--brand-accent-text);
+  background: var(--amber-tint);
+}
+.todo-badge.is-clear {
+  color: var(--brand-green);
+  background: var(--brand-green-tint);
+}
+.todo-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.todo-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  cursor: pointer;
+  transition:
+    border-color 0.18s ease,
+    background 0.18s ease;
+}
+.todo-item:hover,
+.todo-item:focus-visible {
+  border-color: var(--mint-border);
+  background: var(--bg-hover);
+  outline: none;
+}
+.todo-ico {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tone-green .todo-ico {
+  background: var(--brand-green-tint);
+  color: var(--brand-green);
+}
+.tone-amber .todo-ico {
+  background: var(--amber-tint-deep);
+  color: var(--brand-accent-text);
+}
+.tone-danger .todo-ico {
+  background: var(--el-color-danger-light-9);
+  color: var(--el-color-danger-dark-2);
+}
+.tone-neutral .todo-ico {
+  background: var(--el-color-info-light-9);
+  color: var(--el-color-info-dark-2);
+}
+.todo-main {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.todo-label {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-1);
+}
+.todo-desc {
+  font-size: var(--fs-xs);
+  color: var(--text-4);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.todo-count {
+  font-size: var(--fs-md);
+  font-weight: 700;
+  color: var(--text-4);
+  font-variant-numeric: tabular-nums;
+  min-width: 24px;
+  text-align: right;
+}
+.tone-green .todo-count {
+  color: var(--brand-green);
+}
+.tone-amber .todo-count {
+  color: var(--brand-accent-text);
+}
+.tone-danger .todo-count {
+  color: var(--el-color-danger-dark-2);
+}
+.todo-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  font-size: var(--fs-xs);
+  color: var(--brand-green);
+}
+.todo-item.is-empty .todo-main,
+.todo-item.is-empty .todo-ico,
+.todo-item.is-empty .todo-go {
+  opacity: 0.55;
+}
+.todo-item.is-empty .todo-go {
+  color: var(--text-4);
 }
 </style>

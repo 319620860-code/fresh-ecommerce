@@ -18,7 +18,7 @@ public class PurchaseBatchVO {
     private Long productId;
     private String productName;
     private Integer quantity;
-    /** 剩余可售量 = 采购量 - 已退货量 */
+    /** 剩余可售量：优先取批次当前可用量（已扣订单售出与到期报废），无批次记录时回退为 采购量-已退货量 */
     private Integer remaining;
     private String supplier;
     private LocalDateTime producedAt;

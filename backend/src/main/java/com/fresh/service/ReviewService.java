@@ -16,8 +16,8 @@ public interface ReviewService {
     /** 商品评价分页 + 汇总 */
     ProductReviewPageVO pageByProduct(Long productId, long page, long size);
 
-    /** 查询某订单明细是否已评价（已评返回评价，否则 null） */
-    ReviewVO getByOrderItem(Long orderItemId);
+    /** 查询某订单明细是否已评价（仅限该订单买家；非本人明细或未评均返回 null） */
+    ReviewVO getByOrderItem(Long userId, Long orderItemId);
 
     /** 商家回复评价（校验评价对应商品归属本店；已回复则覆盖更新） */
     void reply(Long merchantUserId, Long reviewId, String content);

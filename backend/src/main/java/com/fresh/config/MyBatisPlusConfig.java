@@ -2,13 +2,21 @@ package com.fresh.config;
 
 import com.baomidou.mybatisplus.annotation.DbType;
 import com.baomidou.mybatisplus.core.handlers.MetaObjectHandler;
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
+import com.baomidou.mybatisplus.extension.plugins.inner.InnerInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
+import org.apache.ibatis.executor.Executor;
+import org.apache.ibatis.mapping.BoundSql;
+import org.apache.ibatis.mapping.MappedStatement;
 import org.apache.ibatis.reflection.MetaObject;
+import org.apache.ibatis.session.ResultHandler;
+import org.apache.ibatis.session.RowBounds;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import java.time.LocalDateTime;
+import java.util.Map;
 
 /**
  * MyBatis-Plus 配置：
@@ -24,8 +32,31 @@ public class MyBatisPlusConfig {
     @Bean
     public MybatisPlusInterceptor mybatisPlusInterceptor() {
         MybatisPlusInterceptor interceptor = new MybatisPlusInterceptor();
-        interceptor.addInnerInterceptor(new PaginationInnerInterceptor(DbType.MYSQL));
+        // size<0 时 PaginationInnerInterceptor 会整体跳过分页（无 LIMIT、不跑 count），
+        // 等于匿名可 ?size=-1 拉全表；分页前统一钳到合法区间
+        interceptor.addInnerInterceptor(new InnerInterceptor() {
+            @Override
+            public void beforeQuery(Executor executor, MappedStatement ms, Object parameter,
+                                    RowBounds rowBounds, ResultHandler resultHandler, BoundSql boundSql) {
+                if (parameter instanceof IPage<?> ip) {
+                    clampPage(ip);
+                } else if (parameter instanceof Map<?, ?> map) {
+                    for (Object v : map.values()) {
+                        if (v instanceof IPage<?> ip) clampPage(ip);
+                    }
+                }
+            }
+        });
+        PaginationInnerInterceptor pagination = new PaginationInnerInterceptor(DbType.MYSQL);
+        // size 由客户端传入，不设上限时 /api/products?size=100000 会拉全表并放大响应体
+        pagination.setMaxLimit(100L);
+        interceptor.addInnerInterceptor(pagination);
         return interceptor;
+    }
+
+    private static void clampPage(IPage<?> page) {
+        if (page.getSize() < 1) page.setSize(10);
+        else if (page.getSize() > 100) page.setSize(100);
     }
 
     @Bean

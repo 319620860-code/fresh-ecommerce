@@ -7,12 +7,12 @@ server.address: 0.0.0.0
 # 日志：控制台输出带请求链路号（TraceIdFilter 写入 MDC），一条 traceId 可串起整次请求
 logging.pattern.console: "%clr(%d{yyyy-MM-dd HH:mm:ss.SSS}){faint} %clr(%5p) %clr([%15.15t]){faint} %clr(%-40.40logger{39}){cyan} %clr(:){faint} [trace=%X{traceId:-}] %m%n%wEx"
 
-# Actuator：健康检查 + 运行指标（/actuator/health、/actuator/metrics）
+# Actuator：仅暴露健康检查（/actuator/metrics、/actuator/info 属运行指标/版本指纹，匿名可达会成为侦察面）
 # Redis 为可选组件（未配置时走内存实现），默认关闭其健康检查，避免 health 因「未部署 Redis」变 DOWN
-management.endpoints.web.exposure.include: health,info,metrics
+management.endpoints.web.exposure.include: health
 management.endpoint.health.show-details: never
 management.health.redis.enabled: ${REDIS_HEALTH_ENABLED:false}
-management.info.env.enabled: true
+management.info.env.enabled: false
 info.app.name: 鲜达生鲜电商平台
 info.app.description: Spring Boot 3 + Vue 3 生鲜电商系统（毕业设计）
 info.app.version: 1.0.0

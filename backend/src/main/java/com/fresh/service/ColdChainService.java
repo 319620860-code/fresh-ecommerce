@@ -1,5 +1,6 @@
 package com.fresh.service;
 
+import com.fresh.dto.ColdChainIssueVO;
 import com.fresh.entity.TemperatureRecord;
 
 import java.util.List;
@@ -14,6 +15,12 @@ public interface ColdChainService {
      * 无温度记录时视为合规（避免阻断正常流程）。
      */
     void assertShippable(Long orderId, List<Long> productIds);
+
+    /**
+     * 不抛异常的温控体检：最近 3 条采样任一超温/告警即返回首个异常详情。
+     * 用于结算前置提示、订单「暂缓发货」横幅与支付后告警，避免用户付款后才发现无法履约。
+     */
+    ColdChainIssueVO findBreach(List<Long> productIds);
 
     /** 某商品最近 N 条温度记录（追溯用） */
     List<TemperatureRecord> recent(Long productId, int limit);

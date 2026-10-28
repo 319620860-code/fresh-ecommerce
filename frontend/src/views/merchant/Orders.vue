@@ -4,6 +4,7 @@
       <div style="display: flex; align-items: center; justify-content: space-between">
         <el-tabs v-model="statusFilter" @tab-change="onTabChange">
           <el-tab-pane label="全部" name="" />
+          <el-tab-pane label="待支付" name="CREATED" />
           <el-tab-pane label="待发货" name="PAID" />
           <el-tab-pane label="已发货" name="SHIPPED" />
           <el-tab-pane label="已完成" name="COMPLETED" />
@@ -25,9 +26,18 @@
 
       <el-table :data="rows" v-loading="loading" border stripe :row-class-name="rowClassName">
         <el-table-column prop="orderNo" label="订单号" width="200" />
-        <el-table-column label="状态" width="100">
+        <el-table-column label="状态" width="150">
           <template #default="{ row }">
             <el-tag :type="statusType(row.status)">{{ row.statusText }}</el-tag>
+            <el-tag
+              v-if="row.coldBlocked && row.status === 'PAID'"
+              type="warning"
+              size="small"
+              effect="plain"
+              round
+              style="margin-left: 4px"
+              >温控暂缓</el-tag
+            >
           </template>
         </el-table-column>
         <el-table-column label="类型" width="90">
@@ -46,8 +56,10 @@
             <span v-else class="refund-none">—</span>
           </template>
         </el-table-column>
-        <el-table-column prop="createdAt" label="下单时间" min-width="170" />
-        <el-table-column label="操作" width="290" fixed="right">
+        <el-table-column label="下单时间" min-width="170">
+          <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
+        </el-table-column>
+        <el-table-column label="操作" width="340" fixed="right">
           <template #default="{ row }">
             <el-button
               v-if="row.refundStatus === 'APPLIED'"
@@ -57,27 +69,43 @@
               >退款审核</el-button
             >
             <template v-if="row.status === 'PAID' && !row.aftersalePending">
-              <el-button
-                link
-                type="primary"
-                :loading="pickingNo === row.orderNo"
-                @click="onStartPicking(row)"
-                >开始拣货</el-button
-              >
-              <el-button
-                link
-                type="warning"
-                :loading="packingNo === row.orderNo"
-                @click="onPickingDone(row)"
-                >拣货完成</el-button
-              >
-              <el-button
-                link
-                type="success"
-                :loading="shippingNo === row.orderNo"
-                @click="onShip(row)"
-                >发货</el-button
-              >
+              <!-- 温控异常：冻结发货，给商家两条可执行出口 -->
+              <template v-if="row.coldBlocked">
+                <el-tooltip :content="coldHoldText(row)" placement="top">
+                  <span class="ship-blocked"><el-button link type="success" disabled>发货</el-button></span>
+                </el-tooltip>
+                <el-button link type="warning" @click="openColdHold(row)">联系用户改约</el-button>
+                <el-button
+                  link
+                  type="danger"
+                  :loading="cancelingNo === row.orderNo"
+                  @click="onColdHoldRefund(row)"
+                  >发起退款</el-button
+                >
+              </template>
+              <template v-else>
+                <el-button
+                  link
+                  type="primary"
+                  :loading="pickingNo === row.orderNo"
+                  @click="onStartPicking(row)"
+                  >开始拣货</el-button
+                >
+                <el-button
+                  link
+                  type="warning"
+                  :loading="packingNo === row.orderNo"
+                  @click="onPickingDone(row)"
+                  >拣货完成</el-button
+                >
+                <el-button
+                  link
+                  type="success"
+                  :loading="shippingNo === row.orderNo"
+                  @click="onShip(row)"
+                  >发货</el-button
+                >
+              </template>
             </template>
             <!-- 存在待处理的售后工单：履约动作冻结，避免边售后边发货 -->
             <el-tag
@@ -97,7 +125,7 @@
               >模拟配送</el-button
             >
             <el-button
-              v-if="(row.status === 'PAID' && !row.aftersalePending) || row.status === 'CREATED'"
+              v-if="(row.status === 'PAID' && !row.aftersalePending && !row.coldBlocked) || row.status === 'CREATED'"
               link
               type="danger"
               :loading="cancelingNo === row.orderNo"
@@ -170,7 +198,7 @@
                 · 标重 {{ t.specWeight * t.quantity }}g · 实重 {{ t.actualWeight ?? '--' }}g</template
               >
               <template v-if="t.refundDiff != null && t.refundDiff > 0"> · 已退补差 ¥{{ t.refundDiff }}</template>
-              · {{ t.createdAt }}
+              · {{ formatTime(t.createdAt) }}
             </div>
             <div v-if="t.handleRemark" class="as-row-meta">处理备注：{{ t.handleRemark }}</div>
           </div>
@@ -231,6 +259,32 @@
       </template>
     </el-dialog>
 
+    <!-- 温控异常暂缓发货：发货按钮已冻结，这里给商家联系改约 / 退款两条出口 -->
+    <el-dialog v-model="coldDialog" title="温控异常 · 暂缓发货" width="480px">
+      <template v-if="coldRow">
+        <el-alert type="warning" :closable="false" show-icon :title="coldHoldText(coldRow)" />
+        <el-descriptions :column="1" border size="small" style="margin-top: 14px">
+          <el-descriptions-item label="订单号">{{ coldRow.orderNo }}</el-descriptions-item>
+          <el-descriptions-item label="收货人">{{ coldRow.receiverName }}</el-descriptions-item>
+          <el-descriptions-item label="联系电话">{{ coldRow.receiverPhone }}</el-descriptions-item>
+        </el-descriptions>
+        <div class="cold-contact-tip">
+          建议先致电用户说明温控复检情况，协商改约配送时间；用户也可无责取消并全额退款。
+        </div>
+      </template>
+      <template #footer>
+        <el-button @click="coldDialog = false">关闭</el-button>
+        <el-button @click="copyReceiverPhone">复制电话</el-button>
+        <el-button
+          type="danger"
+          plain
+          :loading="cancelingNo === coldRow?.orderNo"
+          @click="onColdHoldRefund(coldRow)"
+          >发起退款</el-button
+        >
+      </template>
+    </el-dialog>
+
     <!-- 退款审核弹窗：同意则原子退款（支付单原路退回 + 订单取消 + 库存/优惠券/积分回退） -->
     <el-dialog v-model="refundDialog" title="退款审核" width="440px">
       <template v-if="refundRow">
@@ -270,6 +324,7 @@ import {
   merchantHandleAftersale
 } from '@/api/merchant'
 import { exportCsv } from '@/utils/exportCsv'
+import { formatTime } from '@/utils/formatTime'
 import { isImageRef } from '@/utils/productImage'
 
 const rows = ref([])
@@ -286,6 +341,38 @@ const simulatingNo = ref(null)
 const pickingNo = ref(null)
 const packingNo = ref(null)
 const cancelingNo = ref(null)
+
+// 温控异常暂缓发货
+const coldDialog = ref(false)
+const coldRow = ref(null)
+
+function coldHoldText(row) {
+  const h = row?.coldHold
+  if (!h) return '该订单冷链温控异常，门店复检中，暂不可发货'
+  return `温控异常：「${h.productName}」最近采样 ${h.temp}℃（合规 ${h.zoneMin}~${h.zoneMax}℃），复检通过前暂不可发货`
+}
+
+function openColdHold(row) {
+  coldRow.value = row
+  coldDialog.value = true
+}
+
+async function copyReceiverPhone() {
+  const phone = coldRow.value?.receiverPhone
+  if (!phone) return
+  try {
+    await navigator.clipboard.writeText(phone)
+    ElMessage.success('电话已复制')
+  } catch (e) {
+    ElMessage.warning('复制失败，请手动选择电话')
+  }
+}
+
+function onColdHoldRefund(row) {
+  if (!row) return
+  coldDialog.value = false
+  onCancel(row, '冷链温控异常，无法按时履约，全额退款')
+}
 
 // D2 拣货称重
 const weightDialog = ref(false)
@@ -319,7 +406,7 @@ async function submitWeight() {
  * 商家主动取消（缺货关单）：待支付直接取消，已支付未发货取消即原路退款。
  * 后端对已发货订单会拒绝，这里在弹窗文案上先做提示，避免误操作。
  */
-async function onCancel(row) {
+async function onCancel(row, defaultReason = '缺货，无法履约') {
   const paid = row.status !== 'CREATED'
   let reason = ''
   try {
@@ -330,7 +417,7 @@ async function onCancel(row) {
         confirmButtonText: '确认取消',
         cancelButtonText: '返回',
         inputPlaceholder: '取消原因（如：缺货、商品报废）',
-        inputValue: '缺货，无法履约',
+        inputValue: defaultReason,
         type: 'warning'
       }
     )
@@ -460,10 +547,29 @@ function clearLocate() {
 /** 切状态页签视为放弃定位（该状态下可能看不到目标订单） */
 function onTabChange() {
   if (locateNo.value) clearLocate()
+  if (route.query.status) router.replace({ query: {} })
   load()
 }
 
+/**
+ * 看板待办跳转：/merchant/orders?status=PAID 直接落在对应状态页签。
+ * 只接受页签已有的状态，脏参数回落「全部」并提示，避免列表空得莫名其妙。
+ */
+const STATUS_TABS = ['CREATED', 'PAID', 'SHIPPED', 'COMPLETED', 'CANCELLED']
+function applyStatusQuery() {
+  const s = String(route.query.status || '')
+  if (!s) return false
+  if (!STATUS_TABS.includes(s)) {
+    ElMessage.warning(`未知的订单状态筛选「${s}」，已按全部展示`)
+    return false
+  }
+  statusFilter.value = s
+  page.value = 1
+  return true
+}
+
 onMounted(async () => {
+  applyStatusQuery()
   await load()
   await locateFromQuery()
 })
@@ -472,7 +578,11 @@ onMounted(async () => {
 watch(
   () => route.fullPath,
   () => {
-    if (route.query.orderNo) locateFromQuery()
+    if (route.query.orderNo) {
+      locateFromQuery()
+      return
+    }
+    if (applyStatusQuery()) load()
   }
 )
 
@@ -519,6 +629,10 @@ async function onTicketHandle(t, approve) {
 
 /** 发货（已支付 → 已发货，之后物流自动推进到签收） */
 async function onShip(row) {
+  if (row.coldBlocked) {
+    ElMessage.warning('该订单温控异常已暂缓发货，请先联系用户改约或发起退款')
+    return
+  }
   await ElMessageBox.confirm(`确认对订单 ${row.orderNo} 发货？`, '发货', {
     type: 'warning',
     confirmButtonText: '确认发货',
@@ -588,7 +702,7 @@ async function doExport() {
       { prop: 'payAmount', label: '实付金额' },
       { prop: 'receiverName', label: '收货人' },
       { prop: 'receiverPhone', label: '电话' },
-      { prop: 'createdAt', label: '下单时间' }
+      { prop: 'createdAt', label: '下单时间', format: formatTime }
     ],
     res.data?.records || []
   )
@@ -621,6 +735,18 @@ async function doExport() {
 }
 .refund-none {
   color: var(--text-4);
+}
+
+.ship-blocked {
+  display: inline-block;
+  cursor: not-allowed;
+}
+
+.cold-contact-tip {
+  margin-top: 12px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  line-height: 1.7;
 }
 
 .refund-remark {

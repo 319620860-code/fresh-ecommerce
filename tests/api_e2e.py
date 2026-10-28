@@ -25,6 +25,7 @@
 import json
 import os
 import subprocess
+import time
 import urllib.error
 import urllib.request
 
@@ -121,8 +122,13 @@ def main():
     first_pid = int(first_pid) if first_pid.strip().isdigit() else first_pid
     r, _ = req("GET", "/products/%s" % first_pid)
     check("商品详情", r.get("code") == 200 and (r.get("data") or {}).get("id") == first_pid)
+    # 断言上限取「在售商品数」与请求 limit 的较小值：演示库商品数可变，不能硬编码 5
+    catalog_n = int(db("SELECT COUNT(*) FROM product WHERE status=1") or 0)
     r, _ = req("GET", "/products/hot?limit=5")
-    check("热销榜（进程内缓存）", r.get("code") == 200 and len(r.get("data") or []) == 5)
+    hot = r.get("data") or []
+    check("热销榜（进程内缓存）",
+          r.get("code") == 200 and 0 < len(hot) <= 5 and len(hot) == min(5, catalog_n),
+          "n=%d catalog=%d" % (len(hot), catalog_n))
     r, _ = req("GET", "/seckills")
     check("秒杀活动列表", r.get("code") == 200)
     r, _ = req("GET", "/presales")
@@ -132,13 +138,18 @@ def main():
     group("智能推荐")
     r, _ = req("GET", "/products/recommend?limit=6")
     rec = r.get("data") or []
-    check("匿名猜你喜欢", r.get("code") == 200 and len(rec) == 6, "n=%d" % len(rec))
+    check("匿名猜你喜欢",
+          r.get("code") == 200 and len(rec) == min(6, catalog_n),
+          "n=%d catalog=%d" % (len(rec), catalog_n))
     check("推荐结果带理由", all(x.get("recommendReason") for x in rec))
     r, _ = req("GET", "/products/recommend?productId=%s&limit=4" % first_pid)
     ids = [x.get("id") for x in (r.get("data") or [])]
     check("相似推荐排除自身", r.get("code") == 200 and first_pid not in ids, "ids=%s" % ids)
     r, _ = req("GET", "/products/recommend?limit=5", TOKENS["user"])
-    check("登录用户个性化推荐", r.get("code") == 200 and len(r.get("data") or []) == 5)
+    pers = r.get("data") or []
+    check("登录用户个性化推荐",
+          r.get("code") == 200 and len(pers) == min(5, catalog_n),
+          "n=%d catalog=%d" % (len(pers), catalog_n))
 
     # ---------- 角色鉴权（@RequireRole） ----------
     group("角色鉴权（注解式 @RequireRole）")
@@ -188,12 +199,18 @@ def main():
         addr_id = addrs[0]["id"]
         cart_ids = [it["id"] for it in mine]
         so_before = db("SELECT COUNT(*) FROM `order`;")
-        r, _ = req("POST", "/orders", TOKENS["user"],
-                   {"addressId": addr_id, "cartItemIds": cart_ids[:1], "remark": "CI 回归"})
+        # 频控是产品行为（同用户 10 秒一单）：按约定重试一次，避免整层回归连跑时误红
+        for attempt in range(2):
+            r, _ = req("POST", "/orders", TOKENS["user"],
+                       {"addressId": addr_id, "cartItemIds": cart_ids[:1], "remark": "CI 回归"})
+            if "下单过于频繁" not in (r.get("message") or "") or attempt == 1:
+                break
+            time.sleep(11)
         order = r.get("data") or {}
         order_no = order.get("orderNo")
         order_id = order.get("id")
-        check("创建订单", r.get("code") == 200 and bool(order_no), "orderNo=%s" % order_no)
+        check("创建订单", r.get("code") == 200 and bool(order_no),
+              "orderNo=%s msg=%s" % (order_no, r.get("message")))
         if order_no and order_id:
             check("订单落库", so_before == "" or db("SELECT COUNT(*) FROM `order`;") != so_before)
             r, _ = req("POST", "/payments/create", TOKENS["user"], {"orderId": order_id})
@@ -223,6 +240,17 @@ def main():
     r, _ = req("GET", "/merchant/sales-forecast?days=7", TOKENS["shop"])
     m = (r.get("data") or {}).get("metrics") or {}
     check("销量预测（多模型择优）", r.get("code") == 200 and bool(m.get("model")), "model=%s" % m.get("model"))
+    d = r.get("data") or {}
+    bt = d.get("backtest") or {}
+    check("预测准确率逐日回测（滚动原点）", bool(bt) and len(bt.get("dates") or []) == bt.get("days")
+          and bt.get("samples") == (bt.get("days") or 0) * (bt.get("origins") or 0)
+          and len(bt.get("mape") or []) == bt.get("days")
+          and len(bt.get("mapeMovingAverage") or []) == bt.get("days"),
+          "窗口=%s 天 / 每日 %s 个原点 / 样本=%s / 回测 MAPE=%s%% vs 留出 %s%%"
+          % (bt.get("days"), bt.get("origins"), bt.get("samples"), bt.get("avgMape"), bt.get("holdoutMape")))
+    check("回测日期全部落在历史轴内（不引用未来数据）", bool(bt) and len(bt.get("dates") or []) > 0
+          and all(x in (d.get("historyDates") or []) for x in bt.get("dates") or []))
+    check("回测逐日 MAPE 非负", bool(bt) and all(v is None or v >= 0 for v in (bt.get("mape") or [])))
     r, _ = req("GET", "/merchant/pricing/suggestions", TOKENS["shop"])
     check("智能定价建议", r.get("code") == 200 and len(r.get("data") or []) > 0)
     r, _ = req("GET", "/merchant/reviews?page=1&size=5", TOKENS["shop"])
@@ -254,6 +282,23 @@ def main():
     check("管理端库存预警（同接口放行 ADMIN）", r.get("code") == 200)
     r, _ = req("PUT", "/admin/users/1/status?status=0", TOKENS["admin"])
     check("禁止禁用管理员自己", r.get("code") == 500, "msg=%s" % r.get("message"))
+
+    # ---------- 复购提醒 / 品牌馆 ----------
+    group("复购提醒与品牌馆")
+    r, _ = req("GET", "/repurchase/reminders", TOKENS["user"])
+    d = r.get("data") or {}
+    rows = d.get("reminders")
+    check("用户侧补货提醒（按 SKU 购买节奏）",
+          r.get("code") == 200 and isinstance(rows, list) and d.get("advanceDays") == 2,
+          "reminders=%s" % (len(rows) if isinstance(rows, list) else "?"))
+    if isinstance(rows, list) and rows:
+        check("补货提醒字段完整",
+              all(k in rows[0] for k in ("productId", "name", "cycleDays", "lastBuyAt", "dueAt", "daysLeft", "suggestQty")))
+    r, _ = req("GET", "/public/promo-shops")
+    shops = r.get("data")
+    check("品牌馆公开商家列表（免登录）",
+          r.get("code") == 200 and isinstance(shops, list) and len(shops) > 0,
+          "shops=%s" % (len(shops) if isinstance(shops, list) else "?"))
 
     # ---------- 收尾 ----------
     print("\n" + "=" * 92)

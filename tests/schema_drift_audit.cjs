@@ -8,9 +8,19 @@
  */
 const fs = require('fs');
 const path = require('path');
+const { execSync } = require('child_process');
 
 const ENT_DIR = path.resolve(__dirname, '../backend/src/main/java/com/fresh/entity');
 const TSV = path.resolve(__dirname, 'db_columns.tsv');
+
+// 快照会随库表演进过期：跑出漂移先 `--refresh` 从当前库重建，再判断是否真漂移
+if (process.argv.includes('--refresh')) {
+  const mysql = process.env.MYSQL || 'mysql -uroot -p123456 --default-character-set=utf8mb4 fresh_ecommerce';
+  const sql = 'SELECT table_name, column_name FROM information_schema.columns '
+    + 'WHERE table_schema=DATABASE() ORDER BY table_name, ordinal_position';
+  fs.writeFileSync(TSV, execSync(`${mysql} -N -B -e "${sql}"`, { encoding: 'utf8' }));
+  console.log(`已刷新列快照 → ${path.relative(process.cwd(), TSV)}`);
+}
 
 const db = {};
 for (const line of fs.readFileSync(TSV, 'utf8').split('\n')) {

@@ -33,8 +33,10 @@ public interface StockAlertService {
 
     /**
      * 按补货建议一键生成采购单（以销定采联动闭环）：
-     * 数量缺省取建议补货量，供应商自动沿用该商品最近一张采购单的供应商，
-     * 单价取商品成本价；生成 PENDING 采购单，走既有「入库」流程收货。
+     * 数量缺省取建议补货量；supplierId 显式指定时校验本店归属与资质有效期，
+     * 未指定时沿用该商品最近一张采购单的可用供应商；单价取商品成本价。
+     * 生成 PENDING 采购单，走既有「入库」流程收货。
      */
-    com.fresh.dto.PurchaseVO restockPurchase(Long userId, Long productId, Integer quantity);
+    com.fresh.dto.PurchaseVO restockPurchase(Long userId, Long productId, Integer quantity, Long supplierId,
+            java.math.BigDecimal unitPrice);
 }

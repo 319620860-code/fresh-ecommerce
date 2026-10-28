@@ -476,6 +476,33 @@ async function handleCommand(command) {
   color: #fff;
 }
 
+/* D6 大字版 header 修复：
+   index.css 的 html.large-font 对 body 与 .el-button/.el-input__inner 同时 zoom，
+   header 里的按钮在 body 缩放之上再叠一层，渲染尺寸超出布局盒 →
+   「搜索」按钮压住大字切换与通知铃铛、输入框被挤成只剩图标（走查 1440 视口实测）。
+   header 内部统一回退为字阶缩放（zoom:1），并按窄屏同等策略压缩间距。 */
+html.large-font .header-search :deep(.el-button),
+html.large-font .header-search :deep(.el-input__inner),
+html.large-font .font-toggle {
+  zoom: 1;
+}
+html.large-font .header-menu :deep(.el-menu-item) {
+  padding: 0 7px;
+}
+html.large-font .header-menu :deep(.el-menu-item .el-icon) {
+  display: none;
+}
+html.large-font .header-search {
+  margin-left: 10px;
+}
+html.large-font .search-input {
+  width: 110px;
+}
+html.large-font .header-right {
+  margin-left: 12px;
+  padding-left: 12px;
+}
+
 .nickname {
   font-size: var(--fs-base);
   color: var(--text-2);

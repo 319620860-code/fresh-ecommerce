@@ -6,6 +6,9 @@
     P2-2 支付确认前复查商品：商品下架后支付被拒，且订单自动取消、库存回补（不悬挂）
     P2-3 站内信触达：支付成功 / 已发货 / 退款完成 三条通知均落库且幂等
     P2-4 会员资产约束：积分到期核销（余额扣减 + EXPIRE 流水）、等级按成长值降级 + 站内信
+    P2-5 覆盖补测：售后凭证/工单、拣货称重、采购统计、复购提醒、推荐漏斗，
+         以及 10-28 新增的购物车搭配购（GET /cart/recommend）与商家售后处理
+         （POST /merchant/aftersale/{ticketNo}/handle，含列表/详情工单可见性、CAS 防重复退款）
 
 运行
 ----
@@ -21,16 +24,31 @@
 import atexit
 import json
 import os
+import random
+import re
+import struct
 import subprocess
 import time
 import urllib.error
 import urllib.request
+import zlib
+
+import fixture_product as fx
 
 BASE = os.environ.get("BASE", "http://localhost:8081")
 API = BASE + os.environ.get("API_PREFIX", "/api")
 MYSQL = os.environ.get("MYSQL", "mysql -uroot -p123456 fresh_ecommerce")
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 PASS = FAIL = 0
+# 目录池为空时自建顶上的夹具商品，收尾统一回收
+FIXTURE_PRODUCT_IDS = []
+
+
+def dispose_fixture_products():
+    for fpid in FIXTURE_PRODUCT_IDS:
+        mode, ok = fx.dispose(db, fpid)
+        check("自备夹具商品已回收（id=%s→%s）" % (fpid, mode), ok)
 
 
 def req(method, path, token=None, body=None):
@@ -92,7 +110,10 @@ def create_order_with_retry(token, body, retries=3):
         r, _ = req("POST", "/orders", token, body)
         if r.get("code") == 200:
             return r
-        if "下单过于频繁" in (r.get("message") or "") and i < retries - 1:
+        hit = r.get("message") or ""
+        # 同一个频控闸门有两种文案：无待支付单时报「下单过于频繁」，
+        # 有待支付单时报「你刚刚已提交成功…」（OrderServiceImpl.java:238/241），两者都要重试。
+        if ("下单过于频繁" in hit or "刚刚已提交成功" in hit) and i < retries - 1:
             time.sleep(11)
             continue
         return r
@@ -100,16 +121,22 @@ def create_order_with_retry(token, body, retries=3):
 
 
 def pick_product_id():
-    """按项目固化规则选品：非预售 + 库存足 + 单价过起送价。"""
-    presale = db("SELECT GROUP_CONCAT(product_id) FROM presale_activity "
-                 "WHERE end_time > NOW()") or "0"
-    pid = db("SELECT id FROM product WHERE status=1 AND stock>=30 AND price>=50 "
-             "AND cold_chain_required=0 AND id NOT IN (%s) "
-             "ORDER BY sales DESC, id DESC LIMIT 1" % presale)
-    if not pid:
-        pid = db("SELECT id FROM product WHERE status=1 AND stock>=30 AND price>=50 "
-                 "AND id NOT IN (%s) ORDER BY sales DESC, id DESC LIMIT 1" % presale)
-    return int(pid) if pid.strip().isdigit() else None
+    """按项目固化规则选品：非预售 + 库存足 + 单价过起送价；池子空了自建夹具顶上。
+
+    stock>=30 不是随手写的：本套件一轮要下十几单且库存不归还，门槛须留消耗量级的冗余。
+    但库存/冷链/预售/在售态都是随轮次变化的量（别的套件会下架改价、种子把商品置成预售），
+    压门槛救不了空池子——这时自建一件 69.90 元、库存 500 的常温商品，收尾由 fx.dispose
+    回收（见台账 ㉗/㉘）。
+    """
+    pid = (fx.pick(db, min_price=50, min_stock=30)
+           or fx.pick(db, min_price=50, min_stock=30, allow_cold=True))
+    if pid:
+        return pid
+    pid = fx.provision(db, price=69.90, stock=500, name="缺口回归商品")
+    if pid:
+        FIXTURE_PRODUCT_IDS.append(pid)
+        atexit.register(dispose_fixture_products)
+    return pid
 
 
 def pay_order(tok, order):
@@ -119,6 +146,40 @@ def pay_order(tok, order):
         return None, r
     r2, _ = req("POST", "/payments/%s/confirm" % pay_no, tok)
     return pay_no, r2
+
+
+def png_bytes(width=64, height=64):
+    """内存生成纯色 PNG（售后凭证只要求可解码，不强制尺寸）"""
+    raw = b"".join(b"\x00" + b"\x2e\x8b\x57" * width for _ in range(height))
+
+    def chunk(tag, data):
+        return (struct.pack(">I", len(data)) + tag + data
+                + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF))
+
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr)
+            + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+
+
+def upload_file(path, token, content, filename="evidence.png"):
+    boundary = "----FreshP2%d" % random.randint(100000, 999999)
+    head = ('--%s\r\nContent-Disposition: form-data; name="file"; filename="%s"\r\n'
+            'Content-Type: image/png\r\n\r\n' % (boundary, filename)).encode()
+    tail = ("\r\n--%s--\r\n" % boundary).encode()
+    r = urllib.request.Request(API + path, data=head + content + tail, method="POST")
+    r.add_header("Content-Type", "multipart/form-data; boundary=" + boundary)
+    r.add_header("Authorization", "Bearer " + token)
+    try:
+        with urllib.request.urlopen(r, timeout=30) as x:
+            return json.loads(x.read().decode("utf-8")), x.status
+    except urllib.error.HTTPError as e:
+        raw = e.read().decode("utf-8", "ignore")
+        try:
+            return json.loads(raw), e.code
+        except Exception:
+            return {"raw": raw[:200]}, e.code
+    except Exception as e:
+        return {"raw": str(e)}, 0
 
 
 def main():
@@ -147,6 +208,15 @@ def main():
           "addrId=%s productId=%s" % (addr_id, pid))
     if not (addr_id and pid):
         return
+
+    # 冷链品兜底：上一轮 p3 会主动注入超温记录，而发货/下单按「最近三条任一超温」拦截。
+    # 先补三轮正常采样，让本套件与历史数据、执行顺序无关。
+    if db("SELECT cold_chain_required FROM product WHERE id=%s" % pid) == "1":
+        for _ in range(3):
+            req("POST", "/admin/cold-chain/sample", admin_tok, {})
+        warn_left = db("SELECT COUNT(*) FROM (SELECT status FROM temperature_record "
+                       "WHERE product_id=%s ORDER BY id DESC LIMIT 3) t WHERE status='WARN'" % pid)
+        print("  \033[33m[INFO]\033[0m 选品为冷链品，已补 3 轮正常采样（最近三条 WARN 数=%s）" % warn_left)
 
     # 半小时达开关：营业时段（08:00-22:00）内、地址落在支持半小时达的配送区时，
     # 支付成功即自动拣货（PAID→SHIPPED），会破坏「已支付未发货」「部分退款后仍可发货」
@@ -268,6 +338,9 @@ def main():
     group("P2-4 积分到期核销：扣减余额 + EXPIRE 流水 + 站内信")
     points_before = int(db("SELECT points FROM user WHERE id=%s" % uid) or 0)
     stamp = str(int(time.time()))
+    # 清理历史中断运行残留的待过期测试流水，否则本轮扫描会连它们一起核销，扣减差额断言抖动
+    db("DELETE FROM points_ledger WHERE user_id=%s AND biz_no LIKE 'P2TEST_EXPIRE_%%' "
+       "AND expired=0" % uid)
     # 造一条「昨天就到期」的 EARN 流水（10 分），模拟历史积分自然到期
     db("INSERT INTO points_ledger (user_id, change_type, points, balance, biz_no, remark, "
        "expire_at, expired, created_at) VALUES (%s, 'EARN', 10, %d, 'P2TEST_EXPIRE_%s', "
@@ -276,6 +349,11 @@ def main():
     ledger_id = db("SELECT id FROM points_ledger WHERE biz_no='P2TEST_EXPIRE_%s'" % stamp)
     check("构造已到期积分流水", bool(ledger_id), "ledgerId=%s pointsBefore=%d" % (ledger_id, points_before))
 
+    # 扫描是全局的：期望扣减额取该用户当前全部「已到期未核销」流水合计，
+    # 既覆盖本条测试流水，也不会被真实环境里的其他到期流水带偏
+    pending_pts = int(db("SELECT COALESCE(SUM(points),0) FROM points_ledger WHERE user_id=%s "
+                         "AND change_type='EARN' AND expired=0 AND expire_at IS NOT NULL "
+                         "AND expire_at <= NOW()" % uid) or 0)
     r, _ = req("POST", "/admin/points/expire-scan", admin_tok)
     check("管理端触发到期扫描", r.get("code") == 200, "本轮核销 %s 分" % (r.get("data")))
 
@@ -284,7 +362,8 @@ def main():
     check("生成 EXPIRE 流水（10 分）", expired_row.startswith("EXPIRE|10|1"), expired_row or "<无>")
     check("原流水标记已核销", db("SELECT expired FROM points_ledger WHERE id=%s" % ledger_id) == "1")
     points_after = int(db("SELECT points FROM user WHERE id=%s" % uid) or 0)
-    check("用户积分余额已扣减 10", points_after == points_before - 10,
+    check("用户积分余额已扣减 %d（到期流水合计）" % pending_pts,
+          points_after == points_before - pending_pts,
           "%d -> %d" % (points_before, points_after))
     check("积分到期站内信已生成",
           db("SELECT COUNT(*) FROM notification WHERE biz_no='POINTS_EXPIRE:%s'" % ledger_id) == "1")
@@ -324,6 +403,341 @@ def main():
               db("SELECT CONCAT(growth, '|', member_level_id) FROM user WHERE id=%s" % uid)
               == "%s|%s" % (old_growth or 0, old_level or 1))
 
+    # ==================================================================
+    group("P2-5 覆盖补测：售后凭证 / 我的工单 / 拣货称重 / 采购统计 / 复购提醒 / 推荐漏斗")
+
+    # 我的售后工单（此前只测了提交工单，未测列表）
+    r, _ = req("GET", "/aftersale/my", user_tok)
+    check("我的售后工单列表可读", r.get("code") == 200 and isinstance(r.get("data"), list),
+          "工单 %s 条" % len(r.get("data") or []))
+
+    # 售后凭证上传：真图放行、伪装成 PNG 的文本必须被内容校验拦住
+    r, _ = upload_file("/aftersale/evidence", user_tok, png_bytes())
+    evidence_url = r.get("data") if isinstance(r.get("data"), str) else None
+    check("售后凭证上传（真图）", r.get("code") == 200 and (evidence_url or "").startswith("/evidence/"),
+          evidence_url or (r.get("message") or ""))
+    r, _ = upload_file("/aftersale/evidence", user_tok, b"not-an-image", filename="fake.png")
+    check("伪装 PNG 的文本被拒", r.get("code") != 200, r.get("message") or "")
+    if evidence_url:
+        fp = os.path.join(ROOT_DIR, "backend", "uploads", evidence_url.lstrip("/"))
+        try:
+            os.remove(fp)
+        except OSError:
+            pass
+
+    # 拣货称重：本店可录、0 克拒绝、他店越权拒绝，结束后还原原值
+    mid = db("SELECT id FROM merchant WHERE user_id=(SELECT id FROM user WHERE username='shop')")
+    item_id = ""
+    if mid.strip().isdigit():
+        item_id = db("SELECT oi.id FROM order_item oi JOIN product p ON p.id=oi.product_id "
+                     "WHERE p.merchant_id=%s ORDER BY oi.id DESC LIMIT 1" % mid)
+    check("准备：取得本店订单明细", item_id.strip().isdigit(), "orderItemId=%s" % item_id)
+    if item_id.strip().isdigit():
+        old_w = db("SELECT IFNULL(actual_weight,'NULL') FROM order_item WHERE id=%s" % item_id)
+        r, _ = req("POST", "/merchant/order-items/%s/weight" % item_id, shop_tok, {"actualWeight": 540})
+        check("拣货实重录入成功", r.get("code") == 200, r.get("message") or "")
+        check("实重已落库", db("SELECT actual_weight FROM order_item WHERE id=%s" % item_id) == "540")
+        r, _ = req("POST", "/merchant/order-items/%s/weight" % item_id, shop_tok, {"actualWeight": 0})
+        check("实重 0 克被拒", r.get("code") != 200, r.get("message") or "")
+        r, _ = req("POST", "/merchant/order-items/%s/weight" % item_id, shop2_tok, {"actualWeight": 500})
+        check("他店改本店订单实重被拒", r.get("code") != 200, r.get("message") or "")
+        if old_w == "NULL":
+            db("UPDATE order_item SET actual_weight=NULL WHERE id=%s" % item_id)
+        else:
+            db("UPDATE order_item SET actual_weight=%s WHERE id=%s" % (old_w, item_id))
+        check("称重字段已还原",
+              db("SELECT IFNULL(actual_weight,'NULL') FROM order_item WHERE id=%s" % item_id) == old_w)
+
+    # 采购统计
+    r, _ = req("GET", "/merchant/purchases/stats", shop_tok)
+    d = r.get("data") or {}
+    check("采购统计可读（金额/状态/排行/趋势）",
+          r.get("code") == 200 and isinstance(d, dict) and "totalAmount" in d and "trend" in d,
+          "pending=%s stocked=%s" % (d.get("pendingCount"), d.get("stockedCount")))
+
+    # 复购提醒推送：可调用且重复调用幂等（bizNo 去重）
+    r, _ = req("POST", "/repurchase/reminders/notify", user_tok)
+    d = r.get("data") or {}
+    check("复购提醒推送可调用", r.get("code") == 200 and "created" in d,
+          "created=%s total=%s" % (d.get("created"), d.get("total")))
+    r, _ = req("POST", "/repurchase/reminders/notify", user_tok)
+    check("重复推送幂等（不再新增）", (r.get("data") or {}).get("created") == 0,
+          "second created=%s" % (r.get("data") or {}).get("created"))
+
+    # 推荐归因漏斗：管理员可读、匿名拒绝
+    r, _ = req("GET", "/admin/stats/recommend-funnel?days=30", admin_tok)
+    d = r.get("data") or {}
+    check("推荐归因漏斗可读（曝光/点击/成交/推荐位）",
+          r.get("code") == 200 and d.get("days") == 30 and "exposures" in d and "sources" in d,
+          "曝光=%s 点击=%s 成交=%s" % (d.get("exposures"), d.get("clicks"), d.get("convertedOrders")))
+    r, _ = req("GET", "/admin/stats/recommend-funnel?days=30")
+    check("匿名读推荐漏斗被拒", r.get("code") != 200, r.get("message") or "")
+
+    # ==================================================================
+    group("P2-5 补测：购物车搭配购 / 商家售后工单处理（10-28 新增 Java 接口）")
+
+    # 搭配购：加购后推荐「常一起买」，且不回推购物车内商品、limit 生效
+    req("POST", "/cart", user_tok, {"productId": pid, "quantity": 1})
+    r, _ = req("GET", "/cart", user_tok)
+    cart_item_id = ""
+    for it in (r.get("data") or []):
+        if str(it.get("productId")) == str(pid):
+            cart_item_id = it.get("id")
+            break
+    check("准备：购物车加购测试商品", bool(cart_item_id), "cartItemId=%s" % cart_item_id)
+    r, _ = req("GET", "/cart/recommend?limit=4", user_tok)
+    d = r.get("data") or {}
+    rec_items = d.get("items") or []
+    check("搭配购推荐可读", r.get("code") == 200 and isinstance(rec_items, list),
+          "推荐 %d 条 · %s" % (len(rec_items), d.get("summary")))
+    check("搭配购条目含 reason/strategy",
+          all(it.get("reason") and it.get("strategy") for it in rec_items),
+          rec_items[0].get("strategy") if rec_items else "")
+    check("搭配购不回推购物车内商品",
+          all(str(it.get("id")) != str(pid) for it in rec_items))
+    r, _ = req("GET", "/cart/recommend?limit=1", user_tok)
+    check("搭配购 limit 生效", len((r.get("data") or {}).get("items") or []) <= 1)
+    if cart_item_id:
+        req("DELETE", "/cart/%s" % cart_item_id, user_tok)
+
+    # 商家售后处理：造一单已发货订单 → 用户申请（无凭证转人工）→ 商家同意 → 退款 + 站内信
+    r = create_order_with_retry(user_tok, {
+        "addressId": addr_id, "productId": pid, "quantity": 1, "remark": "P2-5 售后处理"})
+    o4 = r.get("data") or {}
+    no4 = o4.get("orderNo")
+    check("创建订单 4（售后处理）", bool(no4), no4 or (r.get("message") or ""))
+    if no4:
+        pay_no4, pr4 = pay_order(user_tok, o4)
+        check("订单 4 支付成功", (pr4.get("data") or {}).get("status") == "SUCCESS",
+              "payNo=%s" % pay_no4)
+        r, _ = req("POST", "/orders/%s/ship" % no4, shop_tok)
+        check("订单 4 发货", r.get("code") == 200, r.get("message") or "")
+        r, _ = req("POST", "/aftersale/apply", user_tok, {
+            "orderNo": no4, "type": "OTHER", "quantity": 1,
+            "reason": "P2-5 自动化回归：商品存在轻微瑕疵，请商家核实处理"})
+        ticket_no = (r.get("data") or {}).get("ticketNo")
+        check("售后申请提交", r.get("code") == 200 and bool(ticket_no), ticket_no or (r.get("message") or ""))
+        if ticket_no:
+            check("无凭证自动转人工（PENDING）",
+                  db("SELECT status FROM aftersale_ticket WHERE ticket_no='%s'" % ticket_no) == "PENDING",
+                  db("SELECT status FROM aftersale_ticket WHERE ticket_no='%s'" % ticket_no))
+
+            r, _ = req("GET", "/merchant/orders?orderNo=%s" % no4, shop_tok)
+            recs = (r.get("data") or {}).get("records") or []
+            check("商家订单列表带 aftersalePending=true",
+                  bool(recs) and recs[0].get("aftersalePending") is True,
+                  "records=%d" % len(recs))
+            r, _ = req("GET", "/merchant/orders/%s" % no4, shop_tok)
+            d = r.get("data") or {}
+            check("商家订单详情可见售后工单",
+                  d.get("aftersalePending") is True
+                  and any(t.get("ticketNo") == ticket_no for t in (d.get("aftersaleTickets") or [])))
+
+            r, _ = req("POST", "/merchant/aftersale/%s/handle" % ticket_no, shop2_tok,
+                       {"action": "APPROVE"})
+            check("他店商家处理被拒（数据隔离）", r.get("code") != 200, r.get("message") or "")
+            r, _ = req("POST", "/merchant/aftersale/%s/handle" % ticket_no, user_tok,
+                       {"action": "APPROVE"})
+            check("消费者处理售后被拒（角色）", r.get("code") != 200, r.get("message") or "")
+            r, _ = req("POST", "/merchant/aftersale/%s/handle" % ticket_no, shop_tok,
+                       {"action": "HACK", "remark": "P2-5 非法动作探针"})
+            check("非法处理动作被拒", r.get("code") != 200, r.get("message") or "")
+
+            r, _ = req("POST", "/merchant/aftersale/%s/handle" % ticket_no, shop_tok,
+                       {"action": "APPROVE", "remark": "P2-5 测试同意退款"})
+            check("商家同意退款", r.get("code") == 200, r.get("message") or "")
+            row = db("SELECT CONCAT(status, '|', IFNULL(refund_no,''), '|', IFNULL(handle_remark,'')) "
+                     "FROM aftersale_ticket WHERE ticket_no='%s'" % ticket_no)
+            check("工单状态=REFUNDED 且有退款单号", row.startswith("REFUNDED|R"), row)
+            check("商家处理备注落库", "P2-5 测试同意退款" in row)
+            check("同意退款站内信已生成",
+                  db("SELECT COUNT(*) FROM notification WHERE biz_no='AFTER_SALE_MERCHANT:%s'" % ticket_no) == "1")
+            r, _ = req("POST", "/merchant/aftersale/%s/handle" % ticket_no, shop_tok,
+                       {"action": "APPROVE"})
+            check("重复处理被拒（CAS 防重复退款）", r.get("code") != 200, r.get("message") or "")
+            r, _ = req("GET", "/merchant/orders/%s" % no4, shop_tok)
+            check("处理后 aftersalePending=false",
+                  (r.get("data") or {}).get("aftersalePending") is False)
+            r, _ = req("GET", "/aftersale/my", user_tok)
+            mine = [t for t in (r.get("data") or []) if t.get("ticketNo") == ticket_no]
+            check("用户侧工单可见已退款状态",
+                  bool(mine) and mine[0].get("status") == "REFUNDED")
+
+    group("P2-6 分页 size 上限防护（maxLimit=100，DB 分支与内存分支双覆盖）")
+
+    r, _ = req("GET", "/products?size=9999")
+    d = r.get("data") or {}
+    check("商品列表 size 超限被截断（DB 分页分支）",
+          r.get("code") == 200 and (d.get("size") or 0) <= 100 and len(d.get("records") or []) <= 100,
+          "size=%s records=%d" % (d.get("size"), len(d.get("records") or [])))
+    r, _ = req("GET", "/products?keyword=%E7%95%AA%E8%8C%84&size=9999")
+    d = r.get("data") or {}
+    check("关键词相关性排序分支同样受上限约束（内存分支）",
+          r.get("code") == 200 and (d.get("size") or 0) <= 100 and len(d.get("records") or []) <= 100,
+          "size=%s records=%d" % (d.get("size"), len(d.get("records") or [])))
+    r, _ = req("GET", "/merchant/products?size=9999", shop_tok)
+    d = r.get("data") or {}
+    check("商家商品列表 size 超限被截断",
+          r.get("code") == 200 and (d.get("size") or 0) <= 100 and len(d.get("records") or []) <= 100,
+          "size=%s records=%d" % (d.get("size"), len(d.get("records") or [])))
+    r, _ = req("GET", "/merchant/products?size=-1", shop_tok)
+    d = r.get("data") or {}
+    check("负数 size 不再绕过分页（count 正常执行）",
+          r.get("code") == 200 and (d.get("total") or 0) >= len(d.get("records") or []) > 0
+          and len(d.get("records") or []) <= 100,
+          "size=%s total=%s records=%d" % (d.get("size"), d.get("total"), len(d.get("records") or [])))
+    r, _ = req("GET", "/products/hot?limit=9999")
+    hot = r.get("data") or []
+    check("热销榜 limit 超限截断到 50", r.get("code") == 200 and len(hot) <= 50,
+          "length=%d" % len(hot))
+
+    group("P2-7 路由语义：未知接口 404 / 不支持的方法 405（不再兜底 500）")
+
+    r, st = req("GET", "/reviews")
+    check("不支持的方法返回 405", r.get("code") == 405 and st == 405,
+          "code=%s http=%s %s" % (r.get("code"), st, r.get("message") or ""))
+    r, st = req("GET", "/no-such-endpoint", user_tok)
+    check("未知接口返回 404", r.get("code") == 404 and st == 404,
+          "code=%s http=%s %s" % (r.get("code"), st, r.get("message") or ""))
+
+    group("P2-8 安全响应头（防嗅探 / 防嵌套 / 跨站不泄露完整路径）")
+
+    try:
+        with urllib.request.urlopen(API + "/products?size=1", timeout=20) as x:
+            hs = {k.lower(): v for k, v in x.getheaders()}
+    except Exception as e:
+        hs = {}
+        print("  请求失败：%s" % e)
+    check("X-Content-Type-Options: nosniff", hs.get("x-content-type-options") == "nosniff",
+          hs.get("x-content-type-options", ""))
+    check("X-Frame-Options: SAMEORIGIN", hs.get("x-frame-options") == "SAMEORIGIN",
+          hs.get("x-frame-options", ""))
+    check("Referrer-Policy: strict-origin-when-cross-origin",
+          "strict-origin-when-cross-origin" in (hs.get("referrer-policy") or ""),
+          hs.get("referrer-policy", ""))
+    check("接口响应 Cache-Control: no-store（与镜像对齐，防鉴权数据被缓存）",
+          "no-store" in (hs.get("cache-control") or ""), hs.get("cache-control", ""))
+
+    group("P2-9 静态资源缓存与 MIME（发版即时生效 / 哈希资源年缓存 / 图片类型正确）")
+
+    def raw_get(path):
+        try:
+            with urllib.request.urlopen(BASE + path, timeout=20) as x:
+                return x.getcode(), {k.lower(): v for k, v in x.getheaders()}, x.read()
+        except Exception as e:
+            print("  请求失败 %s：%s" % (path, e))
+            return 0, {}, b""
+
+    st, hs, body = raw_get("/")
+    check("index.html 不缓存（no-cache，发版即时生效）",
+          st == 200 and "no-cache" in (hs.get("cache-control") or ""), hs.get("cache-control", ""))
+
+    m = re.search(rb"/assets/index-[A-Za-z0-9_-]+\.js", body)
+    asset = m.group(0).decode() if m else ""
+    st, hs, _ = raw_get(asset) if asset else (0, {}, b"")
+    cc = hs.get("cache-control") or ""
+    check("内容哈希资源一年 immutable（重复访问免回源）",
+          st == 200 and "immutable" in cc and "max-age=31536000" in cc, "%s %s" % (asset, cc))
+
+    st, hs, _ = raw_get("/products/apple-300.avif")
+    check("avif 图片 Content-Type: image/avif",
+          st == 200 and (hs.get("content-type") or "").startswith("image/avif"),
+          hs.get("content-type", ""))
+
+    st, hs, _ = raw_get("/products/apple-300.webp")
+    check("webp 图片 Content-Type: image/webp",
+          st == 200 and (hs.get("content-type") or "").startswith("image/webp"),
+          hs.get("content-type", ""))
+
+    group("P2-10 质检报告上传与图片整改提醒（补齐未覆盖接口）")
+
+    b64png = ("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQ"
+              "DwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
+    import base64
+    png = base64.b64decode(b64png)
+    boundary = "----p2gap" + str(random.randint(100000, 999999))
+    body = b""
+    body += ("--%s\r\n" % boundary).encode()
+    body += ('Content-Disposition: form-data; name="file"; filename="report.png"\r\n').encode()
+    body += b"Content-Type: image/png\r\n\r\n" + png + b"\r\n"
+    body += ("--%s--\r\n" % boundary).encode()
+    up = urllib.request.Request(API + "/upload/report", data=body, method="POST")
+    up.add_header("Content-Type", "multipart/form-data; boundary=" + boundary)
+    up.add_header("Authorization", "Bearer " + shop_tok)
+    try:
+        with urllib.request.urlopen(up, timeout=20) as x:
+            ur = json.loads(x.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        ur = json.loads(e.read().decode("utf-8", "ignore") or "{}")
+    path = (ur.get("data") or "") if ur.get("code") == 200 else ""
+    check("商家上传质检报告（PNG）成功", bool(re.match(r"^/products/p_[0-9a-f]{16}\.png$", path)), path)
+    st, hs, _ = raw_get(path) if path else (0, {}, b"")
+    check("上传后的报告可访问且类型正确",
+          st == 200 and (hs.get("content-type") or "").startswith("image/png"),
+          "%s %s" % (st, hs.get("content-type", "")))
+    if path:
+        try:
+            os.remove(os.path.join(ROOT_DIR, "backend", "uploads", "products", os.path.basename(path)))
+        except OSError:
+            pass
+    # 售后凭证走 /evidence/** 独立映射；此前 /** 静态链抢占时所有上传文件 404，
+    # 这里做「上传→回读」闭环，防止映射被移除或前缀变更后只测到上传成功
+    ev_boundary = "----p2gagev" + str(random.randint(100000, 999999))
+    ev_body = ("--%s\r\n" % ev_boundary).encode()
+    ev_body += ('Content-Disposition: form-data; name="file"; filename="ev.png"\r\n').encode()
+    ev_body += b"Content-Type: image/png\r\n\r\n" + png + b"\r\n"
+    ev_body += ("--%s--\r\n" % ev_boundary).encode()
+    ev_up = urllib.request.Request(API + "/aftersale/evidence", data=ev_body, method="POST")
+    ev_up.add_header("Content-Type", "multipart/form-data; boundary=" + ev_boundary)
+    ev_up.add_header("Authorization", "Bearer " + user_tok)
+    try:
+        with urllib.request.urlopen(ev_up, timeout=20) as x:
+            evr = json.loads(x.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        evr = json.loads(e.read().decode("utf-8", "ignore") or "{}")
+    ev_path = (evr.get("data") or "") if evr.get("code") == 200 else ""
+    check("消费者上传售后凭证（PNG）成功", bool(re.match(r"^/evidence/e_[0-9a-f]{16}\.png$", ev_path)), ev_path)
+    st, hs, _ = raw_get(ev_path) if ev_path else (0, {}, b"")
+    check("售后凭证可回读且类型正确",
+          st == 200 and (hs.get("content-type") or "").startswith("image/png"),
+          "%s %s" % (st, hs.get("content-type", "")))
+    if ev_path:
+        try:
+            os.remove(os.path.join(ROOT_DIR, "backend", "uploads", "evidence", os.path.basename(ev_path)))
+        except OSError:
+            pass
+    nr, _ = req("POST", "/admin/images/audit/notify", admin_tok, {"productIds": []})
+    nd = nr.get("data") or {}
+    check("管理员图片整改提醒（幂等下发）",
+          nr.get("code") == 200 and isinstance(nd.get("notified"), int) and isinstance(nd.get("skipped"), int),
+          "notified=%s skipped=%s" % (nd.get("notified"), nd.get("skipped")))
+
+    group("P2-11 待支付超时扫描手动触发（10-28 新增 Java 接口，替代等 60 秒定时窗口）")
+
+    stock_before = db("SELECT stock FROM product WHERE id=%d" % pid)
+    o = create_order_with_retry(user_tok, {"addressId": addr_id, "productId": pid, "quantity": 1})
+    od = o.get("data") or {}
+    check("准备：下一笔待支付订单", o.get("code") == 200 and od.get("orderNo"),
+          "orderNo=%s msg=%s" % (od.get("orderNo"), o.get("message")))
+    if od.get("orderNo"):
+        db("UPDATE `order` SET created_at=DATE_SUB(NOW(), INTERVAL 31 MINUTE) WHERE id=%s" % od["id"])
+        denied, _ = req("POST", "/admin/order-timeout/scan", user_tok, {})
+        check("超时扫描仅平台管理员可触发", denied.get("code") != 200, "code=%s" % denied.get("code"))
+        r, _ = req("POST", "/admin/order-timeout/scan", admin_tok, {})
+        check("手动触发超时扫描返回本轮处理数",
+              r.get("code") == 200 and int(r.get("data") or 0) >= 1, "count=%s" % r.get("data"))
+        st = db("SELECT status FROM `order` WHERE id=%s" % od["id"]).strip()
+        check("超时订单被置为 CANCELLED", st == "CANCELLED", "status=%s" % st)
+        check("取消原因写明支付超时", "超时" in db("SELECT cancel_reason FROM `order` WHERE id=%s" % od["id"]),
+              db("SELECT cancel_reason FROM `order` WHERE id=%s" % od["id"])[:40])
+        check("超时取消回补库存",
+              db("SELECT stock FROM product WHERE id=%d" % pid) == stock_before,
+              "before=%s after=%s" % (stock_before, db("SELECT stock FROM product WHERE id=%d" % pid)))
+        r2, _ = req("POST", "/admin/order-timeout/scan", admin_tok, {})
+        check("重复扫描幂等（已取消订单不再变更）",
+              r2.get("code") == 200 and db("SELECT status FROM `order` WHERE id=%s" % od["id"]).strip() == "CANCELLED",
+              "count=%s" % r2.get("data"))
+
     print("\n" + "=" * 92)
     print("\033[36m p2_gap_e2e 结果：PASS %d / FAIL %d \033[0m" % (PASS, FAIL))
     print("=" * 92)
@@ -331,3 +745,5 @@ def main():
 
 if __name__ == "__main__":
     main()
+    # 前置条件不满足时 main 会提前返回，不能因此按 0 退出（假绿）
+    raise SystemExit(0 if FAIL == 0 else 1)

@@ -2,21 +2,27 @@ package com.fresh.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.fresh.algorithm.RecommendAttribution;
 import com.fresh.common.BizException;
 import com.fresh.common.TokenBlacklist;
 import com.fresh.dto.DailySalesTrendVO;
 import com.fresh.dto.MerchantAuditVO;
 import com.fresh.dto.PlatformAnalyticsVO;
 import com.fresh.dto.PlatformOverviewVO;
+import com.fresh.dto.RecommendFunnelVO;
 import com.fresh.dto.UserAdminVO;
 import com.fresh.entity.Merchant;
 import com.fresh.entity.Order;
+import com.fresh.entity.OrderItem;
 import com.fresh.entity.Product;
 import com.fresh.entity.User;
+import com.fresh.entity.UserBehavior;
 import com.fresh.mapper.MerchantMapper;
+import com.fresh.mapper.OrderItemMapper;
 import com.fresh.mapper.OrderMapper;
 import com.fresh.mapper.ProductMapper;
 import com.fresh.mapper.StatsMapper;
+import com.fresh.mapper.UserBehaviorMapper;
 import com.fresh.mapper.UserMapper;
 import com.fresh.service.AdminConsoleService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,8 +30,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -49,6 +58,12 @@ public class AdminConsoleServiceImpl implements AdminConsoleService {
 
     @Autowired
     private StatsMapper statsMapper;
+
+    @Autowired
+    private UserBehaviorMapper userBehaviorMapper;
+
+    @Autowired
+    private OrderItemMapper orderItemMapper;
 
     @Autowired
     private TokenBlacklist tokenBlacklist;
@@ -257,6 +272,109 @@ public class AdminConsoleServiceImpl implements AdminConsoleService {
             trend.add(item);
         }
         vo.setDailyTrend(trend);
+        vo.setConversionFunnel(buildFunnel(30));
+        return vo;
+    }
+
+    @Override
+    public com.fresh.dto.ConversionFunnelVO conversionFunnel(int days) {
+        return buildFunnel(days);
+    }
+
+    /** P1-3 转化漏斗装配：比率服务层计算 + 样本量披露（样本 &lt; 5 不给比率，防小样本误导） */
+    private com.fresh.dto.ConversionFunnelVO buildFunnel(int days) {
+        int window = Math.max(1, Math.min(days, 365));
+        com.fresh.dto.ConversionFunnelVO f = statsMapper.conversionFunnel(window);
+        f.setWindowDays(window);
+        long views = f.getViewUsers() == null ? 0 : f.getViewUsers();
+        long carts = f.getCartUsers() == null ? 0 : f.getCartUsers();
+        long ords = f.getOrderUsers() == null ? 0 : f.getOrderUsers();
+        StringBuilder note = new StringBuilder("近 " + window + " 天 · 样本 " + f.getUserCount()
+                + " 人（去重）；「下单」为提交订单口径（含未支付），比率样本 <5 人不展示");
+        // 埋点覆盖校验：ORDER 在下单事务内全量埋点，VIEW 仅部分端点埋点——
+        // 下游人数 > 上游人数说明埋点覆盖不完整，比率必 >100%，属不可信指标，按 D1 原则隐藏并披露原因
+        boolean badCoverage = ords > views || carts > views;
+        if (badCoverage) {
+            f.setViewToCartRate(null);
+            f.setCartToOrderRate(null);
+            f.setViewToOrderRate(null);
+            note.append("；⚠ 检测到下游行为人数多于上游（VIEW 埋点覆盖不完整），漏斗比率暂不可信已隐藏，"
+                    + "补齐 VIEW 埋点后自动恢复");
+        } else {
+            f.setViewToCartRate(views >= 5 ? round1(carts * 100.0 / views) : null);
+            f.setCartToOrderRate(carts >= 5 ? round1(ords * 100.0 / carts) : null);
+            f.setViewToOrderRate(views >= 5 ? round1(ords * 100.0 / views) : null);
+        }
+        f.setSampleNote(note.toString());
+        return f;
+    }
+
+    private Double round1(double v) {
+        return Math.round(v * 10.0) / 10.0;
+    }
+
+    /** 归因时间窗：点击后 7 天内支付才算推荐带来的成交 */
+    private static final Duration ATTRIBUTION_WINDOW = Duration.ofDays(7);
+
+    @Override
+    public RecommendFunnelVO recommendFunnel(int days) {
+        int window = Math.max(1, Math.min(days, 90));
+        LocalDateTime since = LocalDate.now().minusDays(window - 1L).atStartOfDay();
+
+        List<UserBehavior> behaviors = userBehaviorMapper.selectList(new LambdaQueryWrapper<UserBehavior>()
+                .ge(UserBehavior::getCreatedAt, since));
+        List<Order> paidOrders = orderMapper.selectList(new LambdaQueryWrapper<Order>()
+                .in(Order::getStatus, PAID_STATUSES)
+                .isNotNull(Order::getPayTime)
+                .ge(Order::getPayTime, since));
+
+        Map<Long, List<Long>> itemsByOrder = new HashMap<>();
+        if (!paidOrders.isEmpty()) {
+            List<Long> orderIds = paidOrders.stream().map(Order::getId).toList();
+            List<OrderItem> items = orderItemMapper.selectList(new LambdaQueryWrapper<OrderItem>()
+                    .in(OrderItem::getOrderId, orderIds)
+                    .orderByAsc(OrderItem::getId));
+            for (OrderItem it : items) {
+                itemsByOrder.computeIfAbsent(it.getOrderId(), k -> new ArrayList<>()).add(it.getProductId());
+            }
+        }
+
+        List<RecommendAttribution.Event> events = behaviors.stream()
+                .map(b -> new RecommendAttribution.Event(
+                        b.getUserId(), b.getProductId(), b.getBehaviorType(), b.getSource(), b.getCreatedAt()))
+                .toList();
+        List<RecommendAttribution.PaidOrder> orders = paidOrders.stream()
+                .map(o -> new RecommendAttribution.PaidOrder(
+                        o.getId(), o.getUserId(), o.getPayAmount(), o.getPayTime(),
+                        itemsByOrder.getOrDefault(o.getId(), List.of())))
+                .toList();
+
+        RecommendAttribution.Result r = RecommendAttribution.summarize(events, orders, ATTRIBUTION_WINDOW);
+
+        RecommendFunnelVO vo = new RecommendFunnelVO();
+        vo.setDays(window);
+        vo.setExposures(r.exposures());
+        vo.setClicks(r.clicks());
+        vo.setCtr(r.ctr());
+        vo.setConvertedOrders(r.convertedOrders());
+        vo.setConversionRate(r.conversionRate());
+        vo.setRecommendGmv(r.recommendGmv());
+        vo.setTotalGmv(r.totalGmv());
+        vo.setGmvShare(r.gmvShare());
+        List<RecommendFunnelVO.Source> sources = new ArrayList<>();
+        for (RecommendAttribution.Row row : r.rows()) {
+            RecommendFunnelVO.Source s = new RecommendFunnelVO.Source();
+            s.setSource(row.source());
+            s.setExposures(row.exposures());
+            s.setClicks(row.clicks());
+            s.setOrders(row.orders());
+            s.setGmv(row.gmv());
+            s.setCtr(row.ctr());
+            sources.add(s);
+        }
+        vo.setSources(sources);
+        vo.setNote("成交归因口径：点击后 7 天内支付且订单含该商品；一单只归因到最后一次推荐点击"
+                + "（近 " + window + " 天推荐埋点 " + behaviors.size() + " 条、已支付订单 " + paidOrders.size() + " 笔）");
         return vo;
     }
 }

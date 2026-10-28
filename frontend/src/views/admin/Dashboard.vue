@@ -80,13 +80,61 @@
         商家审核<span v-if="ov.pendingMerchants" class="badge">{{ ov.pendingMerchants }}</span>
       </el-button>
     </el-card>
+
+    <el-card shadow="never" style="margin-top: 16px" header="运维操作">
+      <div class="ops-grid">
+        <div class="ops-item">
+          <div class="ops-title">到期批次报废</div>
+          <div class="ops-desc">
+            定时任务每 5 分钟自动执行：把已过期且仍有可用量的批次清零并记 EXPIRE 流水（幂等）
+          </div>
+          <el-button type="danger" plain :loading="scanningExpiry" @click="runExpiryScan">
+            立即执行
+          </el-button>
+        </div>
+        <div class="ops-item">
+          <div class="ops-title">冷链探针采样</div>
+          <div class="ops-desc">
+            定时任务每 5 分钟自动执行：给冷链商品补仓内温度、为在途冷链订单按运单补采样
+          </div>
+          <el-button type="primary" plain :loading="samplingCold" @click="runColdChainSample">
+            立即采样
+          </el-button>
+        </div>
+        <div class="ops-item">
+          <div class="ops-title">复购提醒</div>
+          <div class="ops-desc">
+            定时任务每日执行：按用户最常买品类距上次支付 7–60 天推一条补货提醒
+          </div>
+          <el-button type="warning" plain :loading="reminding" @click="runRepurchaseReminder">
+            立即触达
+          </el-button>
+        </div>
+        <div class="ops-item">
+          <div class="ops-title">待支付超时取消</div>
+          <div class="ops-desc">
+            定时任务每 60 秒自动执行：取消超过 30 分钟未支付的订单并回补库存、券、积分与活动名额
+          </div>
+          <el-button type="danger" plain :loading="scanningTimeout" @click="runOrderTimeoutScan">
+            立即执行
+          </el-button>
+        </div>
+      </div>
+    </el-card>
   </div>
 </template>
 
 <script setup>
 import { reactive, ref, onMounted } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { User, Shop, Goods, Tickets, Wallet, Coin } from '@element-plus/icons-vue'
-import { adminOverview } from '@/api/admin'
+import {
+  adminOverview,
+  adminScanExpiryWriteOff,
+  adminSampleColdChain,
+  adminRunRepurchaseReminder,
+  adminScanOrderTimeout
+} from '@/api/admin'
 
 const ov = reactive({
   totalUsers: 0,
@@ -105,6 +153,77 @@ function formatMoney(v) {
 }
 
 const loadFailed = ref(false)
+
+const scanningExpiry = ref(false)
+const samplingCold = ref(false)
+const reminding = ref(false)
+const scanningTimeout = ref(false)
+
+async function runRepurchaseReminder() {
+  reminding.value = true
+  try {
+    const res = await adminRunRepurchaseReminder()
+    ElMessage.success(`本轮触达 ${Number(res.data) || 0} 位用户`)
+  } catch (e) {
+    console.warn('[admin/Dashboard] 复购提醒扫描失败', e)
+  } finally {
+    reminding.value = false
+  }
+}
+
+async function runExpiryScan() {
+  try {
+    await ElMessageBox.confirm(
+      '将把已过期且仍有可用量的批次清零并记 EXPIRE 流水（幂等，已清零批次不会重复记账），确认执行？',
+      '到期批次报废',
+      { type: 'warning', confirmButtonText: '执行', cancelButtonText: '取消' }
+    )
+  } catch {
+    return
+  }
+  scanningExpiry.value = true
+  try {
+    const res = await adminScanExpiryWriteOff()
+    ElMessage.success(`本轮报废 ${Number(res.data) || 0} 个批次`)
+  } catch (e) {
+    console.warn('[admin/Dashboard] 到期批次报废失败', e)
+  } finally {
+    scanningExpiry.value = false
+  }
+}
+
+async function runColdChainSample() {
+  samplingCold.value = true
+  try {
+    const res = await adminSampleColdChain()
+    ElMessage.success(`本轮写入 ${Number(res.data) || 0} 条温度采样`)
+  } catch (e) {
+    console.warn('[admin/Dashboard] 冷链探针采样失败', e)
+  } finally {
+    samplingCold.value = false
+  }
+}
+
+async function runOrderTimeoutScan() {
+  try {
+    await ElMessageBox.confirm(
+      '将把超过 30 分钟未支付的订单置为已取消，并回补库存、优惠券、积分与秒杀/预售活动名额（幂等，已取消的订单不会重复处理），确认执行？',
+      '待支付超时取消',
+      { type: 'warning', confirmButtonText: '执行', cancelButtonText: '取消' }
+    )
+  } catch {
+    return
+  }
+  scanningTimeout.value = true
+  try {
+    const res = await adminScanOrderTimeout()
+    ElMessage.success(`本轮取消 ${Number(res.data) || 0} 笔超时未支付订单`)
+  } catch (e) {
+    console.warn('[admin/Dashboard] 待支付超时扫描失败', e)
+  } finally {
+    scanningTimeout.value = false
+  }
+}
 
 onMounted(async () => {
   try {
@@ -176,5 +295,27 @@ onMounted(async () => {
   border-radius: var(--radius-sm);
   font-size: var(--fs-xs);
   margin-left: 6px;
+}
+.ops-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+}
+.ops-item {
+  padding: 14px 16px;
+  border: 1px solid var(--border-2);
+  border-radius: 10px;
+  background: var(--bg-table-header);
+}
+.ops-title {
+  font-weight: 600;
+  color: var(--text-1);
+  margin-bottom: 6px;
+}
+.ops-desc {
+  font-size: var(--fs-xs);
+  color: var(--text-4);
+  line-height: 1.6;
+  margin-bottom: 12px;
 }
 </style>

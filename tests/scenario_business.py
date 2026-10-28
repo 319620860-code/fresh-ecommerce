@@ -2,7 +2,7 @@
 """核心业务场景测试：正常流程 / 异常流程 / 边界值 / 越权与状态机。
 
 零依赖（仅标准库），需后端已启动（默认 8081）。
-用法：python tests/scenario_business.py [--base http://127.0.0.1:8081]
+用法：python tests/scenario_business.py [--base URL]（也可用环境变量 BASE，默认 http://127.0.0.1:8081）
 
 说明：下单频控（默认同一用户 10 秒 1 单）会干扰连续场景，
 建议以 ORDER_THROTTLE_SECONDS=0 启动后端跑本脚本；
@@ -13,12 +13,18 @@ import os
 import subprocess
 import sys
 import time
+import atexit
 import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-BASE = 'http://127.0.0.1:8081'
+import fixture_product as fx
+
+# 让它读 BASE 环境变量（--base 显式传参仍优先）。其余套件（api_e2e / p2_gap / refund …）都读 BASE，
+# 本套件此前只认 --base，整链按 BASE=:8088 编排时会被静默打到 :8081 主库后端，
+# 绿红都不是隔离环境的结果（2026-10-28 实测到：隔离库回归批次里本套件的失败其实是主库连接被拒）。
+BASE = os.environ.get('BASE', 'http://127.0.0.1:8081')
 for i, a in enumerate(sys.argv):
     if a == '--base' and i + 1 < len(sys.argv):
         BASE = sys.argv[i + 1]
@@ -64,9 +70,10 @@ def msg(res):
 
 def place_order(t, payload):
     """下单辅助：命中演示频控（10 秒窗口）时等待一个窗口后重试一次。
-    频控语义本身由 scenario_throttle.py 专项验证，这里保证业务断言不被频控掩盖。"""
+    频控语义本身由 scenario_throttle.py 专项验证，这里保证业务断言不被频控掩盖。
+    同一个闸门两种文案：无待支付单报「下单过于频繁」，有则报「你刚刚已提交成功…」。"""
     r = req('POST', '/api/orders', t, payload)
-    if not ok(r) and '频繁' in msg(r):
+    if not ok(r) and ('频繁' in msg(r) or '刚刚已提交成功' in msg(r)):
         time.sleep(11)
         r = req('POST', '/api/orders', t, payload)
     return r
@@ -95,6 +102,16 @@ def group(title):
     print('\n' + '=' * 78)
     print('【' + title + '】')
     print('=' * 78)
+
+
+# 现售目录选不出合格商品时自建并顶上的夹具商品，收尾统一回收（atexit，中途 return 也不会漏）
+FIXTURE_PRODUCT_IDS = []
+
+
+def dispose_fixture_products():
+    for fpid in FIXTURE_PRODUCT_IDS:
+        mode, clean = fx.dispose(db, fpid)
+        check('自备夹具商品已回收（id=%s→%s）' % (fpid, mode), clean)
 
 
 def login(username, password):
@@ -161,13 +178,24 @@ def main():
     presale_pids = {a.get('productId') for a in (req('GET', '/api/presales')[1].get('data') or [])
                     if a.get('activityStatus') in ('ONGOING', 'UPCOMING')}
     prods = req('GET', '/api/products?page=1&size=20')[1]['data']['records']
-    # 三重筛选：库存≥30（覆盖超库存加购/超量下单用例）、单价≥50（qty=1 也过各区域
-    # 29/39/49 起送价；冷链品可下单——ADDR_FALLBACK 已声明 inColdZone=1）、
-    # 不在未结束预售中（预售商品禁走普通购买通道）。
+    # 单价下限取接口里的真实起送价，不再写死 50：临期折扣种子（seed_demo_data.sql §20）会把
+    # 「到期最近」那个商品打到 7 折，单价随之落到 50 以下；预售种子（§19）又会占掉另一个高价品。
+    # 两个种子功能一叠加，写死的阈值会把「有货、非预售、明明能下单」的商品全误杀，本组用例整段放弃
+    # （2026-10-28 在隔离库实测到）。地址固定在成都，取成都各区的最高起送价即足够。
+    # 城市匹配与后端同口径（双向包含）：地址存「成都市」、区域存「成都」，写 == 会一个都匹配不上。
+    zones = req('GET', '/api/delivery-zones', user_t)[1].get('data') or []
+    city = ADDR_FALLBACK['city']
+    amounts = [float(z.get('minOrderAmount') or 0) for z in zones
+               if city in (z.get('city') or '') or (z.get('city') or '') in city]
+    min_amount = max(amounts or [49.0])
     enough = [p for p in prods if p.get('stock', 0) >= 30
-              and float(p.get('price') or 0) >= 50 and p['id'] not in presale_pids]
+              and float(p.get('price') or 0) >= min_amount and p['id'] not in presale_pids]
+    # 排序而非按接口返回顺序取第一个：接口默认按销量排，销量会被本套件自己的下单改掉，
+    # 选中的商品随之漂移。优先非冷链（本用例不必往 temperature_record 灌合规样本），再取单价高的。
+    enough.sort(key=lambda p: (p.get('coldChainRequired') or 0, -float(p['price'])))
     if not enough:
-        print('没有库存充足、单价达标且非预售的测试商品，请先执行 seed 刷新演示数据')
+        print('没有库存充足、单价达标且非预售的测试商品，请先执行 seed 刷新演示数据'
+              '（成都起送价 %.2f，候选商品 %s）' % (min_amount, [(p['id'], p.get('price'), p.get('stock')) for p in prods]))
         return 1
     pid = enough[0]['id']
     stock = enough[0]['stock']
@@ -316,18 +344,29 @@ def main():
     claimed_ok = False
     coupon_id = None
     if claimable:
-        c = claimable[0]
-        before = len(req('GET', '/api/coupons/my?status=UNUSED', claim_t)[1]['data'] or [])
-        r1 = req('POST', '/api/coupons/claim', claim_t, {'templateId': c['id']})
-        after = len(req('GET', '/api/coupons/my?status=UNUSED', claim_t)[1]['data'] or [])
-        check('新用户领券成功', ok(r1), msg(r1))
-        r2 = req('POST', '/api/coupons/claim', claim_t, {'templateId': c['id']})
-        check('超出每人限领被拒绝', not ok(r2), msg(r2))
-        check('超领未重复发券', after - before <= max(1, c.get('perLimit', 1)),
-              '券包 %s -> %s' % (before, after))
-        claimed_ok = ok(r1)
-        mine = req('GET', '/api/coupons/my?status=UNUSED', claim_t)[1]['data'] or []
-        coupon_id = mine[0]['id'] if mine else None
+        # claimable 列表里会带「会员专属」券（前端按 levelLocked 置灰并提示升级，
+        # CouponServiceImpl.java:227 领取时拦截），新注册账号是普通等级，
+        # 所以用例必须挑一张真正可领的券，而不是取列表第一张。
+        locked = [x for x in claimable if x.get('levelLocked')]
+        c = next((x for x in claimable
+                  if not x.get('levelLocked') and int(x.get('claimableLeft') or 0) > 0), None)
+        if locked:
+            rl = req('POST', '/api/coupons/claim', claim_t, {'templateId': locked[0]['id']})
+            check('等级不足的定向券被拒绝', not ok(rl), msg(rl))
+        if c is None:
+            check('存在普通等级可领的券', False, 'claimable=%d 张全部为定向券或已抢光' % len(claimable))
+        else:
+            before = len(req('GET', '/api/coupons/my?status=UNUSED', claim_t)[1]['data'] or [])
+            r1 = req('POST', '/api/coupons/claim', claim_t, {'templateId': c['id']})
+            after = len(req('GET', '/api/coupons/my?status=UNUSED', claim_t)[1]['data'] or [])
+            check('新用户领券成功', ok(r1), msg(r1))
+            r2 = req('POST', '/api/coupons/claim', claim_t, {'templateId': c['id']})
+            check('超出每人限领被拒绝', not ok(r2), msg(r2))
+            check('超领未重复发券', after - before <= max(1, c.get('perLimit', 1)),
+                  '券包 %s -> %s' % (before, after))
+            claimed_ok = ok(r1)
+            mine = req('GET', '/api/coupons/my?status=UNUSED', claim_t)[1]['data'] or []
+            coupon_id = (next((m for m in mine if m.get('templateId') == c['id']), mine[0]) or {}).get('id') if mine else None
     check('领取不存在的券被拒绝', not ok(req('POST', '/api/coupons/claim', claim_t, {'templateId': 99999999})))
 
     if claimed_ok and coupon_id and claim_addr:
@@ -389,31 +428,55 @@ def main():
 
     # ==================================================================
     group('九、并发下单（防超卖）')
-    mp = req('GET', '/api/merchant/products?page=1&size=50', shop_t)[1]['data']
-    rows = mp.get('records') if isinstance(mp, dict) else mp
-    target = rows[0] if rows else None
-    if target:
-        tid = target['id']
+    # 商家列表首行不能直接用：列表里会混进别的套件回收成「下架」的夹具残留行——它的
+    # 前台详情返回 code=500/data=null，本组断言会升级成 TypeError 把后面整段吞掉；
+    # 预售与低起送价商品同样会静默变成「成功 0 单」的假绿（2026-10-28 隔离库实测）。
+    # 改为按业务条件自选，选不出就自建，并只认自选到的那一行。
+    _m9 = db("SELECT id FROM merchant WHERE user_id=(SELECT id FROM user WHERE username='shop')")
+    tid9 = (fx.pick(db, merchant_id=_m9, min_price=min_amount, min_stock=2)
+            or fx.pick(db, merchant_id=_m9, min_price=min_amount, min_stock=2, allow_cold=True))
+    if not tid9:
+        tid9 = fx.provision(db, merchant_id=_m9, price=round(min_amount + 20.9, 2), stock=200,
+                            name='并发回归商品')
+        if tid9:
+            FIXTURE_PRODUCT_IDS.append(tid9)
+            atexit.register(dispose_fixture_products)
+    mp = req('GET', '/api/merchant/products?page=1&size=50', shop_t)[1].get('data')
+    rows = (mp.get('records') if isinstance(mp, dict) else mp) or []
+    target = next((r for r in rows if isinstance(r, dict) and r.get('id') == tid9), None)
+    check('九组自选到本店可下单商品', bool(target),
+          'productId=%s 起送价>=%.2f 同店候选=%s'
+          % (tid9, min_amount, fx.candidates(db, merchant_id=_m9, min_price=min_amount)))
+    # 防超卖要的是「1 单成功」而不是「不超过 1 单」：换用一个刚注册、名下无待支付单、
+    # 也不在下单频控窗口内的干净账号，0 单才不会被频控/待支付单掩盖成绿。
+    buy_t, _, buy_addr = new_user('oversell')
+    if target and buy_t:
         origin_stock = target['stock']
         body = {k: target.get(k) for k in ('name', 'subtitle', 'mainImage', 'categoryId', 'price',
                                            'originalPrice', 'unit', 'originPlace', 'freshnessLevel',
                                            'coldChainRequired', 'description', 'shelfLifeDays')}
         body['stock'] = 1
-        check('商家可修改库存（测试铺垫）', ok(req('PUT', '/api/merchant/products/%s' % tid, shop_t, body)))
+        check('商家可修改库存（测试铺垫）', ok(req('PUT', '/api/merchant/products/%s' % tid9, shop_t, body)))
 
         def buy():
-            return req('POST', '/api/orders', user_t, {'addressId': addr_id, 'productId': tid, 'quantity': 1})
+            return req('POST', '/api/orders', buy_t,
+                       {'addressId': buy_addr, 'productId': tid9, 'quantity': 1})
 
         with ThreadPoolExecutor(max_workers=4) as pool:
             res = list(pool.map(lambda _: buy(), range(4)))
         succ = [x for x in res if ok(x)]
-        check('库存 1 时并发下单仅 1 单成功', len(succ) <= 1, '成功 %d 单' % len(succ))
-        left = req('GET', '/api/products/%s' % tid)[1]['data']['stock']
-        check('并发下单后库存不为负', left >= 0, '剩余库存=%s' % left)
+        blocked = [msg(x) for x in res if not ok(x)]
+        check('库存 1 时并发下单恰好 1 单成功', len(succ) == 1,
+              '成功 %d 单 拦截原因=%s' % (len(succ), sorted(set(blocked))))
+        detail9 = req('GET', '/api/products/%s' % tid9)
+        data9 = detail9[1].get('data') or {}
+        left = data9.get('stock')
+        check('并发下单后库存不为负', left is not None and left >= 0,
+              '剩余库存=%s 详情返回=%s' % (left, msg(detail9)))
         for x in succ:
-            req('POST', '/api/orders/%s/cancel' % x[1]['data']['orderNo'], user_t)
+            req('POST', '/api/orders/%s/cancel' % x[1]['data']['orderNo'], buy_t)
         body['stock'] = origin_stock
-        req('PUT', '/api/merchant/products/%s' % tid, shop_t, body)
+        req('PUT', '/api/merchant/products/%s' % tid9, shop_t, body)
 
     # ==================================================================
     group('十、评价与通知')

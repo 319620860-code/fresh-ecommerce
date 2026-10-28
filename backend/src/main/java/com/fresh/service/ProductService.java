@@ -1,9 +1,11 @@
 package com.fresh.service;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.fresh.dto.CartCrossSellVO;
 import com.fresh.dto.ProductDetailVO;
 import com.fresh.dto.ProductPageQuery;
 import com.fresh.dto.ProductVO;
+import com.fresh.dto.TemperaturePointVO;
 
 import java.util.List;
 
@@ -32,8 +34,17 @@ public interface ProductService {
     List<ProductVO> recommend(Long userId, Long seedProductId, Long preferCategoryId, int limit);
 
     /**
-     * 冷链温控曲线（D3 品质可视化）：返回该商品最近 limit 条温控采样（按时间正序）。
+     * 购物车搭配购（P1-5）：按全站已支付订单的商品共现，推荐「常与购物车商品一起买」的 Top-N；
+     * 共现不足时用购物车商品所属分类的热销补位，空车退化为全站热销。
+     */
+    CartCrossSellVO cartCrossSell(Long userId, int limit);
+
+    /**
+     * 冷链温控曲线（D3 品质可视化）：返回该商品最近 limit 条温控采样（按时间正序，含温区合规区间）。
      * 仅上架商品可查；非冷链或无采样返回空列表。
      */
-    List<com.fresh.entity.TemperatureRecord> coldChainRecords(Long productId, int limit);
+    List<TemperaturePointVO> coldChainRecords(Long productId, int limit);
+
+    /** 登记到货提醒（站内信 bizNo 幂等，恢复供应后通知用户） */
+    void arrivalReminder(Long userId, Long productId);
 }

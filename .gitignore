@@ -50,3 +50,6 @@ scratch_*
 .tmp_e2e_state/
 .recon/
 .qoder-tmp-emoji*.json
+
+# Qoder 生成的 Repo Wiki（每台机器可重新生成，124 页 / 3.8MB，不入库）
+.qoder/repowiki/

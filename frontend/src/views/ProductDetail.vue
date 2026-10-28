@@ -206,13 +206,20 @@
           <div v-if="product.qualityReportUrl" class="trace-item">
             <span class="trace-label">质检报告</span>
             <span class="trace-value">
-              <el-image
-                :src="product.qualityReportUrl"
-                :preview-src-list="[product.qualityReportUrl]"
-                fit="cover"
-                class="report-img"
-              />
-              <span class="report-name">{{ product.qualityReportName || '点击查看报告' }}</span>
+              <template v-if="isPdf(product.qualityReportUrl)">
+                <a :href="product.qualityReportUrl" target="_blank" class="report-pdf-link">
+                  <span class="pdf-badge">PDF</span> {{ product.qualityReportName || '点击查看报告' }}
+                </a>
+              </template>
+              <template v-else>
+                <el-image
+                  :src="product.qualityReportUrl"
+                  :preview-src-list="[product.qualityReportUrl]"
+                  fit="cover"
+                  class="report-img"
+                />
+                <span class="report-name">{{ product.qualityReportName || '点击查看报告' }}</span>
+              </template>
             </span>
           </div>
         </div>
@@ -331,7 +338,7 @@
               </div>
               <p class="review-content">{{ rv.content }}</p>
               <div class="review-time">
-                {{ rv.createdAt }}<span v-if="rv.reply" class="review-reply">商家回复：{{ rv.reply }}</span>
+                {{ formatTime(rv.createdAt) }}<span v-if="rv.reply" class="review-reply">商家回复：{{ rv.reply }}</span>
               </div>
             </div>
             <el-empty v-if="!reviewsLoading && !reviews.length" description="暂无评价" :image-size="50" />
@@ -394,6 +401,7 @@ import { cartAdd } from '@/api/cart'
 import { recordBehavior } from '@/api/behavior'
 import { productReviews } from '@/api/review'
 import { useUserStore } from '@/stores/user'
+import { formatTime } from '@/utils/formatTime'
 import { memberInfo } from '@/api/member'
 import { publicPromoShops } from '@/api/promo'
 import LazyImg from '@/components/LazyImg.vue'
@@ -625,6 +633,10 @@ function formatRate(rate) {
 }
 function formatDate(d) {
   return d || '--'
+}
+/** 判断质检报告是否为 PDF（按访问路径后缀） */
+function isPdf(url) {
+  return /\.pdf$/i.test(url || '')
 }
 
 const memberData = ref(null)
@@ -987,6 +999,32 @@ onMounted(async () => {
   margin-left: 10px;
   font-size: var(--fs-sm);
   color: var(--text-2);
+}
+.report-pdf-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  background: #f1f5f9;
+  color: var(--brand-green, #18a058);
+  font-weight: 600;
+  text-decoration: none;
+  border: 1px solid #e2e8f0;
+  font-size: var(--fs-sm);
+}
+.report-pdf-link:hover {
+  background: #e8f5ee;
+}
+.pdf-badge {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.6;
 }
 .temp-chart {
   width: 100%;

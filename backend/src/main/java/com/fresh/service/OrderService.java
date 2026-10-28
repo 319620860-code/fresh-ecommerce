@@ -136,4 +136,15 @@ public interface OrderService {
      * @param amount   赔付金额（元，>0）
      */
     String compensate(Long userId, String orderNo, String reason, java.math.BigDecimal amount);
+
+    /**
+     * 平台介入判退：把商家已驳回的退款单重新置为可执行，并复用商家审核同款退款内核
+     * （全额取消订单/部分回补库存/积分与结算冲回），保证两条审批路径行为一致。
+     *
+     * @param orderNo  订单编号
+     * @param refundNo 被驳回的退款单号
+     * @param remark   平台处理说明（写入退款单 audit_remark）
+     * @return 实际执行的退款单号
+     */
+    String platformApproveRefund(String orderNo, String refundNo, String remark);
 }

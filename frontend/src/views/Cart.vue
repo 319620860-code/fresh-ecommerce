@@ -106,6 +106,20 @@
           <div class="ff-bar"><span :style="{ width: ffPercent + '%' }" /></div>
         </div>
 
+        <!-- 会员日提醒：当天 / 前一天提示积分双倍 -->
+        <div
+          class="memberday-tip"
+          :class="{ today: memberDay && memberDay.isMemberDay }"
+          v-if="memberDay && (memberDay.isMemberDay || memberDay.daysToMemberDay === 1)"
+          @click="router.push('/profile')"
+        >
+          <span class="mdt-badge">{{ memberDay.isMemberDay ? '今天会员日' : '明天会员日' }}</span>
+          <span class="mdt-text">
+            {{ memberDay.isMemberDay ? '本单结算积分双倍，成长值照常累计' : '明天结算积分双倍，先挑好放进购物车' }}
+          </span>
+          <span class="mdt-action">查看权益 →</span>
+        </div>
+
         <!-- 结算栏 -->
         <div class="cart-bar" v-if="validList.length">
           <div class="bar-left">
@@ -162,6 +176,7 @@ import LazyImg from '@/components/LazyImg.vue'
 import { cartList, cartUpdate, cartRemove, cartAdd } from '@/api/cart'
 import { configFreight } from '@/api/order'
 import { cartCrossSell } from '@/api/growth'
+import { memberInfo } from '@/api/member'
 import { trackExpose, trackClick, TRACK_SOURCE } from '@/utils/track'
 
 const router = useRouter()
@@ -169,6 +184,7 @@ const userStore = useUserStore()
 
 const list = ref([])
 const loading = ref(false)
+const memberDay = ref(null)
 const selected = ref([])
 const allChecked = ref(false)
 
@@ -233,6 +249,19 @@ const ffPercent = computed(() => {
   return Math.max(4, Math.min(100, Math.round((total.value / threshold) * 100)))
 })
 
+async function loadMemberDay() {
+  if (!userStore.isLoggedIn) {
+    memberDay.value = null
+    return
+  }
+  try {
+    const res = await memberInfo()
+    memberDay.value = res.data || null
+  } catch (e) {
+    memberDay.value = null
+  }
+}
+
 async function load() {
   if (!userStore.isLoggedIn) return
   loading.value = true
@@ -250,6 +279,7 @@ async function load() {
       freeFreightEnabled.value = false
     }
     await loadCrossSell()
+    await loadMemberDay()
   } finally {
     loading.value = false
   }
@@ -483,6 +513,47 @@ onMounted(load)
   font-size: 15px;
 }
 
+/* 会员日提醒条（6b） */
+.memberday-tip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 10px 0 2px;
+  padding: 9px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--brand-green-border, rgba(22, 163, 74, 0.18));
+  background: linear-gradient(120deg, var(--brand-green-tint) 0%, var(--bg-card) 78%);
+  cursor: pointer;
+}
+.memberday-tip.today {
+  border-color: rgba(245, 158, 11, 0.35);
+  background: linear-gradient(120deg, rgba(245, 158, 11, 0.12) 0%, var(--bg-card) 78%);
+}
+.mdt-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: 999px;
+  color: #fff;
+  background: var(--brand-green);
+}
+.memberday-tip.today .mdt-badge {
+  color: #1f2937;
+  background: #f59e0b;
+}
+.mdt-text {
+  flex: 1;
+  min-width: 180px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+.mdt-action {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--brand-green);
+}
+
 .cart-bar {
   display: flex;
   align-items: center;
@@ -633,7 +704,48 @@ onMounted(load)
 
 /* 移动端：结算栏上下两行，避免文字挤压与按钮被裁 */
 @media (max-width: 640px) {
-  .cart-bar {
+  /* 会员日提醒条（6b） */
+.memberday-tip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 10px 0 2px;
+  padding: 9px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--brand-green-border, rgba(22, 163, 74, 0.18));
+  background: linear-gradient(120deg, var(--brand-green-tint) 0%, var(--bg-card) 78%);
+  cursor: pointer;
+}
+.memberday-tip.today {
+  border-color: rgba(245, 158, 11, 0.35);
+  background: linear-gradient(120deg, rgba(245, 158, 11, 0.12) 0%, var(--bg-card) 78%);
+}
+.mdt-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: 999px;
+  color: #fff;
+  background: var(--brand-green);
+}
+.memberday-tip.today .mdt-badge {
+  color: #1f2937;
+  background: #f59e0b;
+}
+.mdt-text {
+  flex: 1;
+  min-width: 180px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+.mdt-action {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--brand-green);
+}
+
+.cart-bar {
     flex-direction: column;
     align-items: stretch;
     gap: 12px;

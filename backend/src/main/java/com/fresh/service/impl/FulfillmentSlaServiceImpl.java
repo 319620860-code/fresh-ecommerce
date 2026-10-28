@@ -35,6 +35,35 @@ public class FulfillmentSlaServiceImpl implements FulfillmentSlaService {
 
     private static final int WINDOW_DAYS = 30;
 
+    /** P1-2 品类履约时效承诺（小时），配置化：叶菜鲜品/冰鲜水果/冻品 */
+    @org.springframework.beans.factory.annotation.Value("${sla.promised-hours.fresh:12}")
+    private int promisedFresh;
+    @org.springframework.beans.factory.annotation.Value("${sla.promised-hours.cold:24}")
+    private int promisedCold;
+    @org.springframework.beans.factory.annotation.Value("${sla.promised-hours.frozen:48}")
+    private int promisedFrozen;
+
+    @Override
+    public int promisedHours(String freshnessLevel) {
+        if (freshnessLevel == null) {
+            return promisedCold;
+        }
+        return switch (freshnessLevel) {
+            case "FRESH" -> promisedFresh;
+            case "FROZEN" -> promisedFrozen;
+            default -> promisedCold;
+        };
+    }
+
+    @Override
+    public java.util.Map<String, Integer> promisedConfig() {
+        java.util.Map<String, Integer> m = new java.util.LinkedHashMap<>();
+        m.put("FRESH", promisedFresh);
+        m.put("COLD", promisedCold);
+        m.put("FROZEN", promisedFrozen);
+        return m;
+    }
+
     @Override
     public SlaOverviewVO merchantSla(Long userId) {
         Merchant merchant = merchantMapper.selectOne(new LambdaQueryWrapper<Merchant>()

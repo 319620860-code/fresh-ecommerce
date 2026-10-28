@@ -71,3 +71,8 @@ export function productSearchSuggest(keyword) {
 export function productColdChain(id, limit = 24) {
   return request.get(`/products/${id}/cold-chain`, { params: { limit } })
 }
+
+/** 登记到货提醒（商品恢复供应后站内信通知，同一商品重复登记幂等） */
+export function productArrivalReminder(id) {
+  return request.post(`/products/${id}/arrival-reminder`)
+}

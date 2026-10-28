@@ -6,11 +6,14 @@ import com.fresh.common.UserContext;
 import com.fresh.entity.Address;
 import com.fresh.service.AddressService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import lombok.Data;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 /**
@@ -41,6 +44,8 @@ public class AddressController {
         address.setDetail(form.getDetail());
         address.setInColdZone(form.getInColdZone());
         address.setIsDefault(form.getIsDefault());
+        address.setLatitude(form.getLatitude());
+        address.setLongitude(form.getLongitude());
         return Result.success(addressService.add(currentUserId(), address));
     }
 
@@ -56,6 +61,8 @@ public class AddressController {
         address.setDetail(form.getDetail());
         address.setInColdZone(form.getInColdZone());
         address.setIsDefault(form.getIsDefault());
+        address.setLatitude(form.getLatitude());
+        address.setLongitude(form.getLongitude());
         addressService.update(currentUserId(), id, address);
         return Result.success();
     }
@@ -104,5 +111,15 @@ public class AddressController {
 
         /** 是否默认地址：1-是 0-否 */
         private Integer isDefault;
+
+        /** 纬度（选填）：缺省时该地址不参与就近派单与配送半径校验 */
+        @DecimalMin(value = "-90", message = "纬度取值应在 -90 ~ 90")
+        @DecimalMax(value = "90", message = "纬度取值应在 -90 ~ 90")
+        private BigDecimal latitude;
+
+        /** 经度（选填） */
+        @DecimalMin(value = "-180", message = "经度取值应在 -180 ~ 180")
+        @DecimalMax(value = "180", message = "经度取值应在 -180 ~ 180")
+        private BigDecimal longitude;
     }
 }

@@ -18,6 +18,7 @@ function buildSeed() {
   T('stockLogs'); T('stockAlerts'); T('temperatureRecords'); T('suppliers'); T('purchases');
   T('invoices'); T('withdrawals'); T('settlements'); T('riders'); T('deliveryZones');
   T('memberLevels'); T('salesDaily'); T('pointsLogs'); T('slaAlerts'); T('aftersaleTickets');
+  T('platformTickets');
   T('captchas'); T('smsCodes');
 
   /* ---------- 用户 ---------- */
@@ -293,17 +294,23 @@ function buildSeed() {
 
   /* ---------- 库存预警 ---------- */
   const daysToExpiry = (p) => Math.max(0, Math.ceil((new Date(p.expiryDate + 'T00:00:00+08:00').getTime() - U.startOfDayOffset(NOW)) / DAY));
+  // 预警时间 = 扫描任务发现该问题的时刻；一轮扫描逐商品入库，因此每条相差约 40 秒
+  let scanTick = NOW - 12 * 60e3;
+  const scanAt = () => {
+    scanTick += 40e3;
+    return U.fmt(scanTick);
+  };
   st.stockAlerts.push({
     id: nid('stockAlerts'), productId: 10, alertType: 'LOW_STOCK', alertThreshold: 10, currentStock: 5,
-    remark: '库存低于预警阈值', status: 'PENDING', handledBy: null, handledAt: null, createdAt: U.daysAgo(1)
+    remark: '库存低于预警阈值', status: 'PENDING', handledBy: null, handledAt: null, createdAt: scanAt()
   });
   for (const p of st.products) {
     const dte = daysToExpiry(p);
     if (dte > 0 && dte <= 7) {
       st.stockAlerts.push({
-        id: nid('stockAlerts'), productId: p.id, alertType: 'EXPIRING', alertThreshold: p.alertThreshold,
+        id: nid('stockAlerts'), productId: p.id, alertType: 'EXPIRING', alertThreshold: 0,
         currentStock: p.stock, remark: `距到期 ${dte} 天`, status: 'PENDING', handledBy: null, handledAt: null,
-        createdAt: U.daysAgo(1)
+        createdAt: scanAt()
       });
     }
   }
@@ -399,6 +406,157 @@ function buildSeed() {
     }
   }
 
+  /* ---------- 商品成本价兜底：未填 costPrice 的按售价 62% 估入，保证补货建议单价有初始值 ---------- */
+  for (const p of st.products) {
+    if (p.costPrice == null && p.price != null) p.costPrice = U.round2(p.price * 0.62);
+  }
+
+  /* ---------- 复购样本会员（5 个会员各 2~3 单，保证平台均值样本 ≥5，口径见 lib/member-metrics.js） ---------- */
+  const memberDefs = [
+    ['member01', '会员陈先生', '13800210001', 3, [[75, [[1, 1], [5, 1]]], [45, [[3, 1]]], [15, [[2, 1]]]]],
+    ['member02', '会员刘女士', '13800210002', 2, [[70, [[5, 2]]], [38, [[9, 1], [14, 1]]], [12, [[3, 2]]]]],
+    ['member03', '会员张同学', '13800210003', 2, [[64, [[13, 1]]], [30, [[1, 1]]], [8, [[7, 1]]]]],
+    ['member04', '会员周阿姨', '13800210004', 3, [[58, [[6, 1]]], [26, [[12, 1]]], [5, [[5, 1]]]]],
+    ['member05', '会员吴先生', '13800210005', 2, [[50, [[4, 1]]], [20, [[2, 1], [7, 1]]]]]
+  ];
+  for (const [username, nickname, phone, level, plans] of memberDefs) {
+    const uid = mkUser(username, nickname, 'USER', phone, {
+      points: 320, growth: 900, memberLevelId: level, createdAt: U.daysAgo(120)
+    });
+    for (const [d, items] of plans) {
+      const created = U.startOfDayOffset(U.daysAgo(d)) + 10 * 3600e3 + Math.floor(rng() * 3600e3);
+      const total = U.round2(items.reduce((s, [pid, q]) => s + P(pid).price * q, 0));
+      const freight = total >= 49 ? 0 : st.deliveryZones[0].deliveryFee;
+      const memberDiscount = U.round2(total * 0.05);
+      const payAmount = U.round2(Math.max(0.01, total + freight - memberDiscount));
+      const orderNo = `F${U.fmt(created).replace(/[-:]/g, '').replace(' ', '')}${U.randCode(6, rng)}`;
+      const orderId = nid('orders');
+      const shipTime = created + 3 * 3600e3;
+      const expectedArrival = shipTime + 40 * 60e3;
+      st.orders.push({
+        id: orderId, orderNo, userId: uid, merchantId: 1, addressId: ADDR.id,
+        totalAmount: total, freightAmount: freight, payAmount, status: 'COMPLETED',
+        orderType: 'NORMAL', expectedDeliveryTime: null,
+        deliveryType: 'NORMAL', deliveryMode: 'STANDARD',
+        expectedArrivalTime: U.fmt(expectedArrival), deliveryDistanceKm: 3.5, etaMinutes: 40,
+        riderId: 1, riderName: '骑手小鲜', receiverName: nickname, receiverPhone: phone,
+        receiverAddress: `${ADDR.province}${ADDR.city}${ADDR.district}${ADDR.detail}`, remark: '',
+        deliveryDate: null, deliverySlot: null, couponId: null, couponIds: null, couponDiscount: 0,
+        memberDiscount, pointsDiscount: 0, discountAmount: memberDiscount, pointsUsed: 0,
+        payTime: U.fmt(created + 20 * 60e3), shipTime: U.fmt(shipTime),
+        receiveTime: U.fmt(expectedArrival + 25 * 60e3),
+        createdAt: U.fmt(created), cancelReason: null,
+        refundStatus: 'NONE', refundNo: null, refundReason: null, refundAmount: null, partialRefundAmount: null,
+        refundTime: null, refundAuditRemark: null, refundApplyTime: null,
+        slaStatus: 'ON_TIME', delayMinutes: 0, pickingStarted: 1, updatedAt: U.fmt(shipTime)
+      });
+      for (const [pid, q] of items) {
+        st.orderItems.push({
+          id: nid('orderItems'), orderId, productId: pid, productName: P(pid).name,
+          productImage: P(pid).mainImage, price: P(pid).price, quantity: q,
+          subtotal: U.round2(P(pid).price * q), freshnessLevel: P(pid).freshnessLevel, createdAt: U.fmt(created)
+        });
+        st.stockLogs.push({ id: nid('stockLogs'), merchantId: 1, productId: pid, changeQty: -q, beforeStock: P(pid).stock + q, afterStock: P(pid).stock, bizType: 'ORDER_RESERVE', bizNo: orderNo, remark: '下单预占', operatorId: uid, createdAt: U.fmt(created) });
+      }
+      st.payments.push({
+        id: nid('payments'), payNo: `P${U.fmt(created).replace(/[-:]/g, '').replace(' ', '')}${U.randCode(8, rng)}`,
+        orderId, channel: 'WECHAT', amount: payAmount, status: 'SUCCESS', mock: 1,
+        transactionId: 'MOCK' + U.randCode(16, rng), codeUrl: null,
+        createdAt: U.fmt(created), paidAt: U.fmt(created + 20 * 60e3), refundNo: null, refundAmount: null, refundTime: null
+      });
+      const commission = U.round2(payAmount * 0.05);
+      const net = U.round2(payAmount - commission);
+      balance = U.round2(balance + net);
+      merchant.fund.balance = balance;
+      merchant.fund.totalSettled = U.round2(merchant.fund.totalSettled + payAmount);
+      merchant.fund.totalCommission = U.round2(merchant.fund.totalCommission + commission);
+      st.settlements.push({
+        id: nid('settlements'), merchantId: 1, orderNo, type: 'SETTLE', refundNo: '',
+        amount: net, commission, balanceAfter: balance,
+        remark: `订单确认收货结算（实付 ¥${payAmount.toFixed(2)}，佣金 5%）`, createdAt: U.fmt(expectedArrival + 25 * 60e3)
+      });
+    }
+  }
+
+  /* ---------- 普通用户复购样本（对照组：3 个普通用户各 1~2 单） ---------- */
+  const normalDefs = [
+    ['user01', [[68, [[11, 1]]], [22, [[13, 1]]]]],
+    ['user02', [[42, [[7, 2]]], [9, [[1, 1]]]]],
+    ['user03', [[33, [[5, 1]]], [16, [[9, 1]]]]]
+  ];
+  for (const [username, plans] of normalDefs) {
+    const uid = st.users.find((u) => u.username === username).id;
+    for (const [d, items] of plans) {
+      const created = U.startOfDayOffset(U.daysAgo(d)) + 15 * 3600e3 + Math.floor(rng() * 3600e3);
+      const total = U.round2(items.reduce((s, [pid, q]) => s + P(pid).price * q, 0));
+      const freight = total >= 49 ? 0 : st.deliveryZones[0].deliveryFee;
+      const payAmount = U.round2(Math.max(0.01, total + freight));
+      const orderNo = `F${U.fmt(created).replace(/[-:]/g, '').replace(' ', '')}${U.randCode(6, rng)}`;
+      const orderId = nid('orders');
+      const shipTime = created + 3 * 3600e3;
+      const expectedArrival = shipTime + 40 * 60e3;
+      st.orders.push({
+        id: orderId, orderNo, userId: uid, merchantId: 1, addressId: ADDR.id,
+        totalAmount: total, freightAmount: freight, payAmount, status: 'COMPLETED',
+        orderType: 'NORMAL', expectedDeliveryTime: null,
+        deliveryType: 'NORMAL', deliveryMode: 'STANDARD',
+        expectedArrivalTime: U.fmt(expectedArrival), deliveryDistanceKm: 3.5, etaMinutes: 40,
+        riderId: 1, riderName: '骑手小鲜', receiverName: `鲜达用户${username.slice(-2)}`, receiverPhone: '13800000000',
+        receiverAddress: `${ADDR.province}${ADDR.city}${ADDR.district}${ADDR.detail}`, remark: '',
+        deliveryDate: null, deliverySlot: null, couponId: null, couponIds: null, couponDiscount: 0,
+        memberDiscount: 0, pointsDiscount: 0, discountAmount: 0, pointsUsed: 0,
+        payTime: U.fmt(created + 20 * 60e3), shipTime: U.fmt(shipTime),
+        receiveTime: U.fmt(expectedArrival + 25 * 60e3),
+        createdAt: U.fmt(created), cancelReason: null,
+        refundStatus: 'NONE', refundNo: null, refundReason: null, refundAmount: null, partialRefundAmount: null,
+        refundTime: null, refundAuditRemark: null, refundApplyTime: null,
+        slaStatus: 'ON_TIME', delayMinutes: 0, pickingStarted: 1, updatedAt: U.fmt(shipTime)
+      });
+      for (const [pid, q] of items) {
+        st.orderItems.push({
+          id: nid('orderItems'), orderId, productId: pid, productName: P(pid).name,
+          productImage: P(pid).mainImage, price: P(pid).price, quantity: q,
+          subtotal: U.round2(P(pid).price * q), freshnessLevel: P(pid).freshnessLevel, createdAt: U.fmt(created)
+        });
+      }
+      st.payments.push({
+        id: nid('payments'), payNo: `P${U.fmt(created).replace(/[-:]/g, '').replace(' ', '')}${U.randCode(8, rng)}`,
+        orderId, channel: 'WECHAT', amount: payAmount, status: 'SUCCESS', mock: 1,
+        transactionId: 'MOCK' + U.randCode(16, rng), codeUrl: null,
+        createdAt: U.fmt(created), paidAt: U.fmt(created + 20 * 60e3), refundNo: null, refundAmount: null, refundTime: null
+      });
+    }
+  }
+
+  /* ---------- 转化漏斗行为样本（近 30 天 VIEW/CART/ORDER：保证漏斗样本 ≥5、各级比率可见） ---------- */
+  {
+    const funnelUsers = st.users.filter((x) => x.role === 'USER');
+    const pickPids = [1, 2, 3, 5, 7, 9, 13, 14];
+    funnelUsers.forEach((u, idx) => {
+      const views = 2 + (idx % 3);
+      for (let i = 0; i < views; i++) {
+        st.behaviors.push({
+          id: nid('behaviors'), userId: u.id, productId: pickPids[(idx + i) % pickPids.length],
+          type: 'VIEW', source: i === 0 ? 'home' : 'detail', createdAt: U.fmt(U.daysAgo((i * 7 + idx) % 30))
+        });
+      }
+      // 加购：约 8 成用户（跳过 idx % 5 === 0）
+      if (idx % 5 !== 0) {
+        st.behaviors.push({
+          id: nid('behaviors'), userId: u.id, productId: pickPids[idx % pickPids.length],
+          type: 'CART', source: 'detail', createdAt: U.fmt(U.daysAgo((idx * 3) % 28))
+        });
+      }
+      // 下单：约 2/3 用户（跳过 idx % 4 === 3 及 idx % 7 === 6）
+      if (idx % 4 !== 3 && idx % 7 !== 6) {
+        st.behaviors.push({
+          id: nid('behaviors'), userId: u.id, productId: pickPids[(idx + 2) % pickPids.length],
+          type: 'ORDER', source: 'detail', createdAt: U.fmt(U.daysAgo((idx * 4) % 25))
+        });
+      }
+    });
+  }
+
   /* ---------- 四个标志性演示订单 ---------- */
   // 1) 已发货冷链单（超时 → SLA 告警）
   {
@@ -426,7 +584,7 @@ function buildSeed() {
     st.orderItems.push({ id: nid('orderItems'), orderId, productId: 3, productName: P(3).name, productImage: P(3).mainImage, price: 69.90, quantity: 1, subtotal: 69.90, freshnessLevel: 'FRESH', createdAt: U.fmt(created) });
     st.payments.push({ id: nid('payments'), payNo: 'PDEMO0001SHIP', orderId, channel: 'WECHAT', amount: total, status: 'SUCCESS', mock: 1, transactionId: 'MOCK' + U.randCode(16, rng), codeUrl: null, createdAt: U.fmt(created), paidAt: U.fmt(created + 15 * 60e3), refundNo: null, refundAmount: null, refundTime: null });
     st.notifications.push({ id: nid('notifications'), userId: DEMO_USER, type: 'ORDER', title: '订单已发货', content: `您的订单 ${orderNo} 已发货，冷链运输中，预计 40 分钟送达`, readFlag: 0, link: `/orders?orderNo=${orderNo}`, bizNo: `SHIP:${orderNo}`, createdAt: U.fmt(shipTime) });
-    st.slaAlerts.push({ id: nid('slaAlerts'), orderId, orderNo, merchantId: 1, expectedArrivalTime: U.fmt(expectedArrival), overdueMinutes: 135, status: 'PENDING', createdAt: NOW - 2 * 3600e3, handledAt: null });
+    st.slaAlerts.push({ id: nid('slaAlerts'), orderId, orderNo, merchantId: 1, expectedArrivalTime: U.fmt(expectedArrival), overdueMinutes: 135, status: 'PENDING', createdAt: U.fmt(NOW - 2 * 3600e3), handledAt: null });
     st.notifications.push({ id: nid('notifications'), userId: SHOP, type: 'SLA_ALERT', title: '订单履约超时提醒', content: `订单 ${orderNo} 已超预计送达 135 分钟，请及时跟进配送`, readFlag: 0, link: `/merchant/orders?orderNo=${orderNo}`, bizNo: `SLA_ALERT:${orderId}`, createdAt: NOW - 2 * 3600e3 });
     // 物流轨迹（拣货 → 打包 → 发货 → 运输中）
     const demoTrace = [
@@ -517,6 +675,280 @@ function buildSeed() {
     });
   }
 
+  /* ---------- 售后工单 / 平台介入 / 预售预约（后加功能的演示数据） ---------- */
+  // 记录字段与 routes/order.js #/api/aftersale/apply、routes/platform.js #POST /api/platform-tickets 的写入口径一致，
+  // 让「缺重核验自动补差 → 商家驳回 → 平台介入 → 平台先行赔付 → 预售锁量」每条链在演示里都有可点的数据。
+  const parseAt = (s) => new Date(String(s).replace(' ', 'T') + '+08:00').getTime();
+  const compactAt = (t) => U.fmt(t).replace(/[-:]/g, '').replace(' ', '');
+  const byName = (n) => st.users.find((u) => u.username === n);
+  const ADMIN_NAME = (st.users.find((u) => u.role === 'ADMIN') || {}).nickname || '平台管理员';
+  // 仍在 7 日售后窗口内的已签收单（与 apply 的窗口守卫同口径，避免种子出现「违规申请」）
+  const receivedOrders = st.orders.filter((o) => o.status === 'COMPLETED' && o.receiveTime
+    && parseAt(o.receiveTime) >= NOW - 7 * DAY);
+  const itemOf = (order, needSpec) => st.orderItems.find((i) => i.orderId === order.id
+    && (!needSpec || (P(i.productId) || {}).specWeight));
+  const shippedOrder = st.orders.find((o) => o.orderNo === 'FDEMO0001SHIP');
+  const weightOrder = receivedOrders.find((o) => itemOf(o, true));
+  const rejectOrder = receivedOrders.find((o) => o.id !== weightOrder.id && o.userId === DEMO_USER);
+  const closeOrder = receivedOrders.find((o) => o.userId !== DEMO_USER);
+  const otherOrder = receivedOrders.find((o) => o.userId === DEMO_USER
+    && o.id !== weightOrder.id && o.id !== rejectOrder.id);
+
+  /** 落一条售后工单，并按 routes 的真实副作用补站内信 / 退款流水 */
+  const pushAftersale = (order, item, cfg) => {
+    const p = P(item.productId) || {};
+    const ticket = {
+      id: nid('aftersaleTickets'), ticketNo: `AS${compactAt(cfg.at)}${U.randCode(4, rng)}`,
+      userId: order.userId, orderId: order.id, orderNo: order.orderNo, orderItemId: item.id,
+      productId: item.productId, productName: item.productName, quantity: cfg.quantity,
+      type: cfg.type, reason: cfg.reason, applyAmount: cfg.applyAmount,
+      refundDiff: cfg.refundDiff === undefined ? null : cfg.refundDiff,
+      specWeight: p.specWeight ?? null, actualWeight: cfg.actualWeight ?? null,
+      status: cfg.status, autoApproved: cfg.autoApproved || 0, riskFlag: cfg.riskFlag || 0,
+      refundNo: cfg.refundNo || null, handleRemark: cfg.handleRemark ?? null,
+      evidenceUrls: cfg.evidenceUrls || [], createdAt: U.fmt(cfg.at),
+      handledAt: cfg.handledAt ? U.fmt(cfg.handledAt) : null
+    };
+    st.aftersaleTickets.push(ticket);
+    st.notifications.push({
+      id: nid('notifications'), userId: order.userId, type: 'AFTER_SALE',
+      title: ticket.status === 'REFUNDED' ? '售后已自动退款' : '售后工单已提交',
+      content: ticket.status === 'REFUNDED'
+        ? `工单 ${ticket.ticketNo} 已通过极速赔自动审核${ticket.refundDiff ? `，补差 ¥${ticket.refundDiff.toFixed(2)}` : ''} 原路退回。`
+        : `工单 ${ticket.ticketNo} 已提交，商家将尽快处理。`,
+      readFlag: 0, link: `/order/${order.orderNo}`, bizNo: `AFTER_SALE:${ticket.ticketNo}`, createdAt: U.fmt(cfg.at)
+    });
+    if (ticket.status === 'PENDING') {
+      st.notifications.push({
+        id: nid('notifications'), userId: SHOP, type: 'AFTER_SALE',
+        title: `收到新的售后工单（${{ QUALITY: '商品变质', WEIGHT: '缺重少称', DAMAGE: '包装破损', WRONG: '发错商品', OTHER: '其他问题' }[ticket.type]}）`,
+        content: `订单 ${order.orderNo} 的售后工单 ${ticket.ticketNo} 待处理：${ticket.productName} ×${ticket.quantity}，预估 ¥${ticket.applyAmount.toFixed(2)}，请在 48 小时内处理（超时系统将自动同意退款）。`,
+        readFlag: 0, link: `/merchant/orders?orderNo=${order.orderNo}`, bizNo: `AFTER_SALE_MERCHANT:${ticket.ticketNo}`, createdAt: U.fmt(cfg.at)
+      });
+    }
+    return ticket;
+  };
+
+  // 1) 在途冷链单到货变质：预估超极速赔上限 → 转人工（商家订单列表出现「待处理售后」标记）
+  pushAftersale(shippedOrder, itemOf(shippedOrder), {
+    type: 'QUALITY', quantity: 1, status: 'PENDING', riskFlag: 1,
+    applyAmount: U.round2(itemOf(shippedOrder).price),
+    reason: '草莓盒底渗水并发软，开箱后有两颗明显霉斑，无法食用',
+    evidenceUrls: [P(3).mainImage], handleRemark: '预估金额超过极速赔上限 ¥50',
+    at: NOW - 50 * 60e3
+  });
+
+  // 2) 冻白虾缺重核验：标重 2kg、允许偏差 ±4%，实测 1850g → 按实付单价自动补差并原路退回
+  {
+    const item = itemOf(weightOrder, true);
+    const p = P(item.productId);
+    const specTotal = p.specWeight * item.quantity;
+    const tol = p.weightTolerance != null ? p.weightTolerance : 0.05;
+    const actual = Math.round(specTotal * (1 - tol) * 0.96);
+    const paidTotal = U.round2(item.price * item.quantity);
+    const diff = Math.min(paidTotal, U.round2(((specTotal * (1 - tol) - actual) / specTotal) * paidTotal));
+    const at = parseAt(weightOrder.receiveTime) + 50 * 60e3;
+    const refundNo = `RF${compactAt(at)}${U.randCode(4, rng)}`;
+    const ticket = pushAftersale(weightOrder, item, {
+      type: 'WEIGHT', quantity: item.quantity, status: 'REFUNDED', autoApproved: 1,
+      applyAmount: diff, refundDiff: diff, actualWeight: actual, refundNo,
+      reason: '冻白虾净重不足，解冻后称重明显低于标重 2kg',
+      evidenceUrls: [p.mainImage], handleRemark: `缺重 ${Math.round(specTotal * (1 - tol) - actual)}g，按实付单价自动补差 ¥${diff.toFixed(2)}，已原路退回`,
+      at, handledAt: at
+    });
+    const pay = st.payments.find((x) => x.orderId === weightOrder.id && x.status === 'SUCCESS');
+    if (pay) {
+      pay.refundNo = ticket.refundNo;
+      pay.refundAmount = U.round2((pay.refundAmount || 0) + diff);
+      pay.refundTime = U.fmt(at);
+    }
+  }
+
+  // 3) 菠菜变质：无开箱凭证转人工，商家核实后驳回（→ 供「售后被拒」平台介入取证）
+  {
+    const item = itemOf(rejectOrder);
+    const at = parseAt(rejectOrder.receiveTime) + 40 * 60e3;
+    const rejectedAt = at + 3 * 3600e3;
+    const ticket = pushAftersale(rejectOrder, item, {
+      type: 'QUALITY', quantity: 1, status: 'REJECTED', riskFlag: 1,
+      applyAmount: U.round2(item.price),
+      reason: '有机菠菜签收次日叶片发黄打蔫，怀疑冷链断链导致损耗',
+      evidenceUrls: [], handleRemark: '商家拒绝：签收已超过 24 小时且未提供开箱凭证，无法认定变质发生在配送环节',
+      at, handledAt: rejectedAt
+    });
+    st.notifications.push({
+      id: nid('notifications'), userId: rejectOrder.userId, type: 'AFTER_SALE',
+      title: '售后工单处理结果：商家已拒绝',
+      content: `工单 ${ticket.ticketNo} 商家已拒绝，原因：签收已超过 24 小时且未提供开箱凭证，无法认定变质发生在配送环节。如需继续协商可联系平台客服，或直接申请平台介入。`,
+      readFlag: 0, link: `/order/${rejectOrder.orderNo}?escalate=1`, bizNo: `AFTER_SALE_M:${ticket.ticketNo}`, createdAt: U.fmt(rejectedAt)
+    });
+  }
+
+  // 4) 香梨缺重申报：实测 4800g 在 ±5% 允许偏差内 → 当场关闭不补差（演示缺重核验的「不赔」分支）
+  {
+    const item = itemOf(closeOrder, true);
+    const p = P(item.productId);
+    const specTotal = p.specWeight * item.quantity;
+    const tol = p.weightTolerance != null ? p.weightTolerance : 0.05;
+    const actual = Math.round(specTotal * (1 - tol) * 1.01);
+    const at = parseAt(closeOrder.receiveTime) + 45 * 60e3;
+    pushAftersale(closeOrder, item, {
+      type: 'WEIGHT', quantity: item.quantity, status: 'CLOSED',
+      applyAmount: 0, refundDiff: 0, actualWeight: actual,
+      reason: '香梨整箱称重感觉比标签的 5kg 少，申请缺重核验',
+      evidenceUrls: [p.mainImage], handleRemark: `实重 ${actual}g 在标重 ${specTotal}g 的允许偏差（±${Math.round(tol * 100)}%）内，属正常损耗`,
+      at, handledAt: at
+    });
+  }
+
+  /** 落一条平台介入工单，并按 routes/platform.js 的副作用补用户 / 商家站内信 */
+  const pushPlatformTicket = (order, cfg) => {
+    const shop = st.merchants.find((m) => m.id === order.merchantId) || st.merchants[0];
+    const typeText = (t) => ({ DELAY: '配送严重超时', REFUND_REJECTED: '商家拒绝退款', AFTERSALE_REJECTED: '售后被拒', OTHER: '其他问题' }[t]);
+    const delayMinutes = Math.max(0, Math.round(
+      ((['DELIVERED', 'COMPLETED'].includes(order.status) && order.receiveTime
+        ? parseAt(order.receiveTime) : NOW) - parseAt(order.expectedArrivalTime)) / 60e3
+    ));
+    const ticket = {
+      id: nid('platformTickets'), ticketNo: `PT${compactAt(cfg.at)}${U.randCode(4, rng)}`,
+      orderId: order.id, orderNo: order.orderNo, userId: order.userId, merchantId: order.merchantId,
+      type: cfg.type, source: 'USER_APPLY', userRequestedType: cfg.type, reason: cfg.reason,
+      contactPhone: order.receiverPhone, status: cfg.status, refundAmount: cfg.refundAmount,
+      refundNo: cfg.refundNo || null, handleRemark: cfg.handleRemark ?? null,
+      handledBy: cfg.handledBy ?? null, delayMinutes, slaDeadline: U.fmt(cfg.at + 24 * 3600e3),
+      createdAt: U.fmt(cfg.at), handledAt: cfg.handledAt ? U.fmt(cfg.handledAt) : null, urgedAt: null
+    };
+    st.platformTickets.push(ticket);
+    st.notifications.push({
+      id: nid('notifications'), userId: order.userId, type: 'ORDER', title: '平台已受理你的介入申请',
+      content: `订单 ${order.orderNo} 的「${typeText(ticket.type)}」介入工单 ${ticket.ticketNo} 已受理，平台将在 24 小时内核实处理，结果会在此通知。`,
+      readFlag: 0, link: `/order/${order.orderNo}`, bizNo: `PLATFORM_TICKET:${ticket.ticketNo}`, createdAt: U.fmt(cfg.at)
+    });
+    st.notifications.push({
+      id: nid('notifications'), userId: shop.userId, type: 'ORDER', title: '平台介入提醒',
+      content: `订单 ${order.orderNo} 用户申请平台介入（${typeText(ticket.type)}）：${ticket.reason}。请配合平台核实，平台最长 24 小时内会作出处理。`,
+      readFlag: 0, link: `/merchant/orders?orderNo=${order.orderNo}`, bizNo: `PLATFORM_TICKET_M:${ticket.ticketNo}:CREATE`, createdAt: U.fmt(cfg.at)
+    });
+    if (cfg.handledAt && cfg.resultTitle) {
+      st.notifications.push({
+        id: nid('notifications'), userId: order.userId, type: 'ORDER', title: cfg.resultTitle,
+        content: cfg.resultContent, readFlag: 0, link: `/order/${order.orderNo}`,
+        bizNo: `PLATFORM_RESULT:${ticket.ticketNo}`, createdAt: U.fmt(cfg.handledAt)
+      });
+    }
+    return ticket;
+  };
+  const remainingOf = (o) => U.round2(Math.max(0, (o.payAmount || 0) - (o.partialRefundAmount || 0) - (o.compensateAmount || 0)));
+
+  // A) 售后被拒 → 用户补充凭证后申请平台介入，待平台处理（金额由服务端核算，此处同口径预置）
+  pushPlatformTicket(rejectOrder, {
+    type: 'AFTERSALE_REJECTED', status: 'PENDING', at: NOW - 6 * 3600e3,
+    refundAmount: Math.min(remainingOf(rejectOrder), st.aftersaleTickets
+      .filter((t) => t.orderId === rejectOrder.id && t.status === 'REJECTED')
+      .reduce((s, t) => Math.max(s, t.refundDiff != null ? t.refundDiff : t.applyAmount), 0)),
+    reason: '已补充开箱照片与签收时间，菠菜到货当晚即发黄，商家仍拒绝售后，请平台核实'
+  });
+
+  // B) 其他问题（榴莲开果夹生）：平台核实为签收后放置过久，驳回退款
+  {
+    const at = parseAt(otherOrder.receiveTime) + 5 * 3600e3;
+    const handledAt = at + 6 * 3600e3;
+    const remark = '经核实签收后放置超过 24 小时才申请，无法认定损耗发生在配送环节，不予支持退款';
+    pushPlatformTicket(otherOrder, {
+      type: 'OTHER', status: 'REJECTED', refundAmount: 0, handleRemark: remark,
+      handledBy: ADMIN_NAME, handledAt, at,
+      reason: '榴莲开果后果肉夹生无法食用，商家认为是我放置过久，请平台判定责任',
+      resultTitle: '平台介入结果：未支持本次申请',
+      resultContent: `订单 ${otherOrder.orderNo} 的介入工单经平台核实：${remark}。如仍有异议，可补充证据后再次联系我们。`
+    });
+  }
+
+  // C) 缺重核验关闭后用户仍不满 → 平台介入判定按其他问题先行赔付 8 元（走 lib/refund.compensate 同口径资金流水）
+  {
+    const at = parseAt(closeOrder.receiveTime) + 26 * 3600e3;
+    const handledAt = at + 8 * 3600e3;
+    const amount = U.round2(Math.min(8, remainingOf(closeOrder)));
+    const refundNo = `RC${compactAt(handledAt)}${U.randCode(6, rng)}`;
+    const ticket = pushPlatformTicket(closeOrder, {
+      type: 'OTHER', status: 'RESOLVED_REFUND', refundAmount: amount, refundNo,
+      handleRemark: '商家称重与装箱录像未能证明足量，平台按其他问题先行赔付',
+      handledBy: ADMIN_NAME, handledAt, at,
+      reason: '香梨整箱缺重且有两处压伤，商家关闭工单后我仍不认可，请平台先行处理'
+    });
+    const pay = st.payments.find((x) => x.orderId === closeOrder.id && x.status === 'SUCCESS');
+    st.payments.push({
+      id: nid('payments'), payNo: `COMP${String(handledAt % 10000000000)}`, orderId: closeOrder.id,
+      channel: pay ? pay.channel : 'MOCK', amount, status: 'REFUNDED', mock: 1,
+      transactionId: null, codeUrl: null, refundNo, refundAmount: amount, refundTime: U.fmt(handledAt),
+      createdAt: U.fmt(handledAt)
+    });
+    closeOrder.compensateAmount = U.round2((closeOrder.compensateAmount || 0) + amount);
+    closeOrder.updatedAt = U.fmt(handledAt);
+    st.notifications.push({
+      id: nid('notifications'), userId: closeOrder.userId, type: 'ORDER', title: '平台介入处理完成：已退款',
+      content: `订单 ${closeOrder.orderNo} 的介入工单 ${ticket.ticketNo} 已由平台处理，退款 ¥${amount.toFixed(2)} 已原路退回（退款单号 ${refundNo}）。`,
+      readFlag: 0, link: `/order/${closeOrder.orderNo}`, bizNo: `PLATFORM_RESULT:${ticket.ticketNo}`, createdAt: U.fmt(handledAt)
+    });
+  }
+
+  /* ---------- 预售预约记录（含对应预售订单：以销定采的需求侧数据来源） ---------- */
+  /* 待支付预售单必须落在 30 分钟支付窗口内（routes/order.js expireOrders 懒取消），
+     否则重启后立刻被判「支付超时自动取消」，演示里看不到待支付的预约态。 */
+  for (const [ps, u, status, agoMin] of [
+    [st.presales[0], byName('member01'), 'PAID', 20 * 60],
+    [st.presales[0], byName('user01'), 'CREATED', 6],
+    [st.presales[1], st.users.find((x) => x.id === DEMO_USER), 'PAID', 10 * 60]
+  ]) {
+    const product = P(ps.productId);
+    const price = ps.presalePrice;
+    const freight = price >= 49 ? 0 : st.deliveryZones[0].deliveryFee;
+    const payAmount = U.round2(price + freight);
+    const created = Math.max(parseAt(ps.startTime) + 30 * 60e3, NOW - agoMin * 60e3);
+    const shipPlan = ps.deliveryTime || ps.endTime;
+    const orderNo = `F${compactAt(created)}${U.randCode(6, rng)}`;
+    const orderId = nid('orders');
+    st.orders.push({
+      id: orderId, orderNo, userId: u.id, merchantId: product.merchantId, addressId: ADDR.id,
+      totalAmount: price, freightAmount: freight, payAmount, status, orderType: 'PRESALE',
+      expectedDeliveryTime: shipPlan, deliveryType: product.coldChainRequired === 1 ? 'COLD_CHAIN' : 'NORMAL',
+      deliveryMode: 'STANDARD', expectedArrivalTime: U.fmt(parseAt(shipPlan) + 2 * 3600e3),
+      deliveryDistanceKm: 3.5, etaMinutes: 40, riderId: null, riderName: null,
+      receiverName: u.nickname || ADDR.receiver, receiverPhone: u.phone || ADDR.phone,
+      receiverAddress: `${ADDR.province}${ADDR.city}${ADDR.district}${ADDR.detail}`,
+      remark: `产地预售：${ps.title}`, deliveryDate: null, deliverySlot: null,
+      couponId: null, couponIds: null, couponDiscount: 0, memberDiscount: 0, pointsDiscount: 0,
+      discountAmount: 0, pointsUsed: 0,
+      payTime: status === 'CREATED' ? null : U.fmt(created + 15 * 60e3),
+      shipTime: null, receiveTime: null, createdAt: U.fmt(created), cancelReason: null,
+      refundStatus: 'NONE', refundNo: null, refundReason: null, refundAmount: null,
+      partialRefundAmount: null, refundTime: null, refundAuditRemark: null, refundApplyTime: null,
+      slaStatus: 'NORMAL', delayMinutes: 0, pickingStarted: 0, updatedAt: U.fmt(created)
+    });
+    st.orderItems.push({
+      id: nid('orderItems'), orderId, productId: product.id, productName: product.name,
+      productImage: product.mainImage, price, quantity: 1, subtotal: price,
+      freshnessLevel: product.freshnessLevel, createdAt: U.fmt(created)
+    });
+    st.stockLogs.push({
+      id: nid('stockLogs'), merchantId: product.merchantId, productId: product.id, changeQty: -1,
+      beforeStock: product.stock + 1, afterStock: product.stock, bizType: 'ORDER_RESERVE',
+      bizNo: orderNo, remark: '预售下单预占', operatorId: u.id, createdAt: U.fmt(created)
+    });
+    if (status !== 'CREATED') {
+      st.payments.push({
+        id: nid('payments'), payNo: `P${compactAt(created)}${U.randCode(8, rng)}`, orderId,
+        channel: 'MOCK', amount: payAmount, status: 'SUCCESS', mock: 1,
+        transactionId: 'MOCK' + U.randCode(16, rng), codeUrl: null,
+        createdAt: U.fmt(created), paidAt: U.fmt(created + 15 * 60e3),
+        refundNo: null, refundAmount: null, refundTime: null
+      });
+    }
+    st.presaleOrders.push({
+      id: nid('presaleOrders'), activityId: ps.id, userId: u.id, orderId, createdAt: U.fmt(created)
+    });
+    ps.soldCount += 1;
+  }
+
   /* ---------- 评价（6 条） ---------- */
   const reviewDefs = [
     [1, 5, '苹果很脆甜，礼盒包装也上档次，送人很有面子', 0, null, 11, null],
@@ -526,13 +958,27 @@ function buildSeed() {
     [7, 4, '土鸡蛋蛋黄很黄，快递无破损', 0, null, 3, null],
     [2, 5, '榴莲干包黄肉，甜度够，开箱就能吃', 1, null, 1, null]
   ];
+  // 明细按「未被占用 + 订单已签收」取：后端 review.order_item_id 是唯一索引（一个明细限评一次），
+  // 早先 find(productId) 既会让两条苹果评价挂在同一条明细上，也会挑到在途/未支付单——
+  // 评价时间早于签收、挂在没完成的订单上，买家「我的评价」与商家「评价管理」两处互相矛盾。
+  const usedReviewItems = new Set();
+  let reviewSkipped = 0;
+  const orderStatus = (it) => (st.orders.find((o) => o.id === it.orderId) || {}).status;
+  const pickItem = (productId, ok) =>
+    st.orderItems.find((it) => it.productId === productId && !usedReviewItems.has(it.id) && ok(it));
   for (const [productId, rating, content, anonymous, images, daysAgo_, reply] of reviewDefs) {
-    const item = st.orderItems.find((it) => it.productId === productId);
+    const item = pickItem(productId, (it) => orderStatus(it) === 'COMPLETED')
+      || pickItem(productId, (it) => ['DELIVERED', 'SHIPPED'].includes(orderStatus(it)));
+    if (!item) { reviewSkipped++; continue; }
+    usedReviewItems.add(item.id);
     st.reviews.push({
-      id: nid('reviews'), orderItemId: item ? item.id : null, productId, userId: DEMO_USER,
+      id: nid('reviews'), orderItemId: item.id, productId, userId: DEMO_USER,
       rating, content, images: images || [], anonymous, reply,
       createdAt: U.fmt(U.daysAgo(daysAgo_))
     });
+  }
+  if (reviewSkipped) {
+    console.warn(`[seed] ${reviewSkipped} 条演示评价找不到已签收订单的明细，已跳过（评价页条数会少于设计值）`);
   }
 
   /* ---------- 购物车 / 行为埋点 ---------- */

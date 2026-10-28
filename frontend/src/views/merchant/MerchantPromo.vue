@@ -16,6 +16,16 @@
       </div>
     </el-card>
 
+    <el-alert
+      v-if="unavailable"
+      class="unavailable-tip"
+      type="info"
+      :closable="false"
+      show-icon
+      title="宣传页配置服务暂不可用"
+      description="预览仍可打开默认宣传页；请稍后刷新重试。"
+    />
+
     <!-- 进店链接 -->
     <el-card shadow="never" class="block-card">
       <template #header><span class="block-title">进店链接</span></template>
@@ -29,11 +39,11 @@
           />
         </el-form-item>
         <el-form-item>
-          <el-button type="primary" :loading="savingLink" @click="saveLink">保存链接</el-button>
+          <el-button type="primary" :loading="savingLink" :disabled="unavailable" @click="saveLink">保存链接</el-button>
           <span class="meta">须以 http://、https:// 或 weixin:// 开头</span>
         </el-form-item>
       </el-form>
-      <p class="meta" v-if="updatedAt">最近更新：{{ updatedAt }}</p>
+      <p class="meta" v-if="updatedAt">最近更新：{{ formatTime(updatedAt) }}</p>
     </el-card>
 
     <!-- 页尾二维码 -->
@@ -51,11 +61,12 @@
           <el-upload
             :show-file-list="false"
             :http-request="uploadQr"
+            :disabled="unavailable"
             accept="image/png,image/jpeg,image/webp"
           >
-            <el-button type="primary" :loading="uploading">上传二维码</el-button>
+            <el-button type="primary" :loading="uploading" :disabled="unavailable">上传二维码</el-button>
           </el-upload>
-          <el-button v-if="qrUrl" link type="danger" @click="onClearQr">清除二维码</el-button>
+          <el-button v-if="qrUrl" link type="danger" :disabled="unavailable" @click="onClearQr">清除二维码</el-button>
           <p class="meta">PNG / JPG / WebP，≤2MB；建议白底方形码、边长 ≥ 300px，手机长按可识别。</p>
           <p class="meta">未上传时，访客在宣传页页尾看到占位框。</p>
         </div>
@@ -79,14 +90,16 @@
         <div class="slot-ops">
           <b>{{ slotMeta.hero.label }}</b>
           <p class="meta">{{ slotMeta.hero.tip }}</p>
-          <el-upload :show-file-list="false" :http-request="(o) => uploadImg('hero', o)" accept="image/png,image/jpeg,image/webp">
-            <el-button size="small" type="primary" plain :loading="busySlot === 'hero'">
+          <el-upload :show-file-list="false" :http-request="(o) => uploadImg('hero', o)" :disabled="unavailable" accept="image/png,image/jpeg,image/webp">
+            <el-button size="small" type="primary" plain :loading="busySlot === 'hero'" :disabled="unavailable">
               {{ imgs.hero ? '更换主视觉' : '上传主视觉' }}
             </el-button>
           </el-upload>
-          <el-button v-if="imgs.hero" size="small" link type="danger" @click="clearImg('hero')">恢复默认</el-button>
+          <el-button v-if="imgs.hero" size="small" link type="danger" :disabled="unavailable" @click="clearImg('hero')">恢复默认</el-button>
+          <p class="meta up-req"><span class="req-badge">上传要求</span>JPG / PNG / WebP，单张 ≤2MB，建议 ≥600×600 白底商品图</p>
         </div>
       </div>
+      <p class="meta up-req slot-grid-req"><span class="req-badge">上传要求</span>JPG / PNG / WebP，单张 ≤2MB，建议 ≥600×600 白底商品图（品类六格同此要求）</p>
       <!-- 品类六格 -->
       <div class="slot-grid">
         <div class="slot-cell" v-for="s in catSlots" :key="s.key">
@@ -95,12 +108,12 @@
             <span v-else class="slot-default">默认</span>
           </div>
           <p class="slot-label">{{ s.label }}</p>
-          <el-upload :show-file-list="false" :http-request="(o) => uploadImg(s.key, o)" accept="image/png,image/jpeg,image/webp">
-            <el-button size="small" link type="primary" :loading="busySlot === s.key">
+          <el-upload :show-file-list="false" :http-request="(o) => uploadImg(s.key, o)" :disabled="unavailable" accept="image/png,image/jpeg,image/webp">
+            <el-button size="small" link type="primary" :loading="busySlot === s.key" :disabled="unavailable">
               {{ imgs[s.key] ? '更换' : '上传' }}
             </el-button>
           </el-upload>
-          <el-button v-if="imgs[s.key]" size="small" link type="danger" @click="clearImg(s.key)">清除</el-button>
+          <el-button v-if="imgs[s.key]" size="small" link type="danger" :disabled="unavailable" @click="clearImg(s.key)">清除</el-button>
         </div>
       </div>
       <p class="meta">图片保存后立即生效：公开宣传页的首屏与品类层架将替换为您的商品图。</p>
@@ -113,6 +126,7 @@ import { ref, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { View } from '@element-plus/icons-vue'
 import { merchantPromoSettings, merchantPromoSaveLink, merchantPromoUploadQr, merchantPromoClearQr, merchantPromoUploadImg, merchantPromoClearImg } from '@/api/merchant'
+import { formatTime } from '@/utils/formatTime'
 
 const linkInput = ref('')
 const savedLink = ref(null)
@@ -123,6 +137,7 @@ const imgs = ref({})
 const busySlot = ref(null)
 const savingLink = ref(false)
 const uploading = ref(false)
+const unavailable = ref(false)
 
 /** 宣传页可自定义的图片位：hero 主视觉 + 品类层架六格 */
 const slotMeta = {
@@ -138,14 +153,19 @@ const catSlots = [
 ]
 
 async function load() {
-  const res = await merchantPromoSettings()
-  const s = res.data || {}
-  savedLink.value = s.link || null
-  linkInput.value = s.link || ''
-  qrUrl.value = s.qr || null
-  updatedAt.value = s.updatedAt || null
-  merchantId.value = s.merchantId || null
-  imgs.value = s.imgs || {}
+  try {
+    const res = await merchantPromoSettings()
+    const s = res.data || {}
+    savedLink.value = s.link || null
+    linkInput.value = s.link || ''
+    qrUrl.value = s.qr || null
+    updatedAt.value = s.updatedAt || null
+    merchantId.value = s.merchantId || null
+    imgs.value = s.imgs || {}
+    unavailable.value = false
+  } catch (e) {
+    unavailable.value = true
+  }
 }
 
 async function uploadImg(slot, { file }) {
@@ -158,6 +178,9 @@ async function uploadImg(slot, { file }) {
     const res = await merchantPromoUploadImg(file, slot)
     imgs.value = (res.data || {}).imgs || {}
     ElMessage.success('图片已更新，宣传页立即生效')
+  } catch (e) {
+    unavailable.value = true
+    ElMessage.warning('图片上传失败，请稍后重试')
   } finally {
     busySlot.value = null
   }
@@ -169,6 +192,9 @@ function clearImg(slot) {
     .then((res) => {
       imgs.value = (res.data || {}).imgs || {}
       ElMessage.success('已恢复默认图')
+    })
+    .catch(() => {
+      ElMessage.warning('恢复默认图失败，请稍后重试')
     })
     .finally(() => {
       busySlot.value = null
@@ -189,6 +215,9 @@ async function saveLink() {
     qrUrl.value = s.qr || null
     updatedAt.value = s.updatedAt || null
     ElMessage.success('已保存，宣传页页尾立即生效')
+  } catch (e) {
+    unavailable.value = true
+    ElMessage.warning('保存失败，请稍后重试')
   } finally {
     savingLink.value = false
   }
@@ -206,6 +235,9 @@ async function uploadQr({ file }) {
     qrUrl.value = s.qr || null
     updatedAt.value = s.updatedAt || null
     ElMessage.success('二维码已更新，宣传页页尾立即生效')
+  } catch (e) {
+    unavailable.value = true
+    ElMessage.warning('二维码上传失败，请稍后重试')
   } finally {
     uploading.value = false
   }
@@ -218,7 +250,9 @@ function onClearQr() {
     await merchantPromoClearQr()
     qrUrl.value = null
     ElMessage.success('已清除')
-  }).catch(() => {})
+  }).catch((e) => {
+    if (e !== 'cancel') ElMessage.warning('清除失败，请稍后重试')
+  })
 }
 
 function openPreview() {
@@ -231,6 +265,7 @@ onMounted(load)
 
 <style scoped>
 .head-card :deep(.el-card__body) { padding: 18px 20px; }
+.unavailable-tip { margin-top: 14px; }
 .head-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .page-title { margin: 0 0 6px; font-size: 17px; }
 .page-desc { margin: 0; color: var(--el-text-color-secondary); font-size: 13px; line-height: 1.7; max-width: 640px; }
@@ -272,6 +307,20 @@ onMounted(load)
 .slot-cell .slot-img { width: 100%; aspect-ratio: 1; }
 .slot-cell .slot-img img { width: 100%; height: 100%; object-fit: cover; }
 .slot-label { margin: 0; font-size: 12px; color: var(--el-text-color-primary); }
+.req-badge {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: #fff7ed;
+  color: #c2410c;
+  border: 1px solid #fed7aa;
+  font-size: 11px;
+  font-weight: 700;
+  vertical-align: middle;
+  margin-right: 6px;
+}
+.up-req { margin-top: 8px; line-height: 1.6; color: var(--el-text-color-secondary); }
+.slot-grid-req { margin: 0 0 4px; }
 @media (max-width: 900px) {
   .slot-grid { grid-template-columns: repeat(3, 1fr); }
 }

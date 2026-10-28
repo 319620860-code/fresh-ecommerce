@@ -3,7 +3,7 @@
  * 鲜达生鲜 Mock API 全功能回归（对运行中的服务执行）
  * 用法: node tests/mock_api_e2e.cjs [baseUrl]
  */
-const BASE = process.argv[2] || 'http://127.0.0.1:8081';
+const BASE = process.argv[2] || process.env.BASE || 'http://127.0.0.1:8081';
 const fs = require('fs');
 const path = require('path');
 
@@ -30,7 +30,7 @@ async function api(method, path, { body, token, raw, headers = {} } = {}) {
   const res = await fetch(BASE + path, { method, headers: h, body: payload });
   let json = null;
   try { json = await res.json(); } catch { /* non-json */ }
-  return { status: res.status, json };
+  return { status: res.status, json, headers: res.headers };
 }
 
 const section = (name) => console.log(`\n== ${name} ==`);
@@ -104,12 +104,22 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const prices = priceAsc.json.data.records.map((p) => p.price);
     ok(prices[0] <= prices[1] && prices[1] <= prices[2], '价格升序排序');
 
+    const cap = await api('GET', '/api/products?size=9999');
+    ok(cap.json.data.size === 100 && cap.json.data.records.length <= 100, '分页 size 超限截断到 100（与 Java maxLimit 对齐）', `size=${cap.json.data.size}`);
+    ok(cap.headers.get('x-content-type-options') === 'nosniff'
+      && cap.headers.get('x-frame-options') === 'SAMEORIGIN'
+      && (cap.headers.get('referrer-policy') || '').includes('strict-origin-when-cross-origin'),
+      '安全响应头齐全（nosniff / SAMEORIGIN / referrer-policy）',
+      `${cap.headers.get('x-content-type-options')}|${cap.headers.get('x-frame-options')}|${cap.headers.get('referrer-policy')}`);
+
     const detail = await api('GET', '/api/products/1');
     ok(detail.json.data.id === 1 && detail.json.data.images.length >= 1 && detail.json.data.relatedProducts.length > 0, '商品详情（含图集与相关推荐）');
     ok(/^\/products\/.+\.(jpg|png|webp)$/.test(detail.json.data.mainImage || ''), '主图为已优化成品图');
 
     const hot = await api('GET', '/api/products/hot?limit=5');
     ok(hot.json.data.length === 5 && hot.json.data[0].sales >= hot.json.data[4].sales, '热销榜');
+    const hotCap = await api('GET', '/api/products/hot?limit=9999');
+    ok(hotCap.json.data.length <= 50, '热销榜 limit 超限截断到 50', `length=${hotCap.json.data.length}`);
 
     const rec = await api('GET', '/api/products/recommend?limit=4', { token: global.userToken });
     ok(rec.json.data.length === 4 && rec.json.data[0].recommendReason, '个性化推荐（带理由）');
@@ -144,7 +154,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ok(upd.json.code === 200, '修改数量/勾选');
     const cart2 = await api('GET', '/api/cart', { token: global.newToken });
     ok(cart2.json.data[0].quantity === 3, '数量已更新');
-    const del = await api('DELETE', '/api/cart/' + cart.json.data[0].id, { token: global.newToken });
+    // 搭配购（P1-5）：按购物车共购关系推荐，且不回推购物车内商品
+    const crec = await api('GET', '/api/cart/recommend?limit=3', { token: global.newToken });
+    const crecD = (crec.json && crec.json.data) || {};
+    ok(crec.json.code === 200 && Array.isArray(crecD.items), '购物车搭配购可读', crecD.summary || '');
+    ok((crecD.items || []).every((it) => it.reason && it.strategy), '搭配购条目含理由与策略');
+    ok((crecD.items || []).every((it) => it.id !== 1), '搭配购不回推购物车内商品');
+    const del = await api('DELETE', '/api/cart/' + cart2.json.data[0].id, { token: global.newToken });
     ok(del.json.code === 200, '删除购物车条目');
     const presaleAdd = await api('POST', '/api/cart', { token: global.newToken, body: { productId: 2, quantity: 1 } });
     ok(presaleAdd.json.code === 500 && presaleAdd.json.message.includes('预售'), '预售中商品禁止加购');
@@ -196,9 +212,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const o1 = await api('GET', '/api/orders/' + order.orderNo, { token: global.userToken });
     ok(o1.json.data.status === 'SHIPPED' && o1.json.data.shipTime, '订单已发货');
 
-    // 模拟配送
-    const sim1 = await api('POST', `/api/orders/${order.orderNo}/simulate-delivery`, { token: global.userToken });
+    // 模拟配送（路由守卫限定商家/管理员，与商家端 Orders.vue 的「模拟配送」按钮同口径）
+    const sim1 = await api('POST', `/api/orders/${order.orderNo}/simulate-delivery`, { token: global.shopToken });
     ok(sim1.json.code === 200, '模拟配送推进');
+    const userSim = await api('POST', `/api/orders/${order.orderNo}/simulate-delivery`, { token: global.userToken });
+    ok(userSim.json.code === 500 && userSim.json.message.includes('商家'), '消费者无权模拟配送');
     const traces = await api('GET', '/api/orders/' + order.orderNo + '/traces', { token: global.userToken });
     ok(Array.isArray(traces.json.data) && traces.json.data.length >= 3, '物流轨迹');
     const dispatch = await api('GET', '/api/orders/' + order.orderNo + '/dispatch-map', { token: global.userToken });
@@ -206,7 +224,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
     // 推进到送达
     for (let i = 0; i < 3; i++) {
-      const s = await api('POST', `/api/orders/${order.orderNo}/simulate-delivery`, { token: global.userToken });
+      const s = await api('POST', `/api/orders/${order.orderNo}/simulate-delivery`, { token: global.shopToken });
       if (s.json.code !== 200) break;
     }
     const delivered = await api('GET', '/api/orders/' + order.orderNo, { token: global.userToken });
@@ -219,6 +237,37 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     }
     const completed = await api('GET', '/api/orders/' + order.orderNo, { token: global.userToken });
     ok(completed.json.data.status === 'COMPLETED', '订单完成');
+
+    // 商家售后工单处理（10-28 对齐 Java 侧）：无凭证转人工 → 列表/详情可见 → 同意退款 → CAS 防重复
+    {
+      const itemId = (completed.json.data.items || [])[0]?.id;
+      const apply = await api('POST', '/api/aftersale/apply', {
+        token: global.userToken,
+        body: { orderNo: order.orderNo, orderItemId: itemId, type: 'OTHER', quantity: 1,
+          reason: '回归测试：商品存在轻微瑕疵，请商家核实处理' }
+      });
+      ok(apply.json.code === 200 && apply.json.data.status === 'PENDING', '售后申请转人工（PENDING）',
+        (apply.json.data && apply.json.data.status) || '');
+      const tno = apply.json.data && apply.json.data.ticketNo;
+      if (tno) {
+        const ml = await api('GET', '/api/merchant/orders?orderNo=' + order.orderNo, { token: global.shopToken });
+        ok((ml.json.data.records || [])[0]?.aftersalePending === true, '商家订单列表标记待处理售后');
+        const md = await api('GET', '/api/merchant/orders/' + order.orderNo, { token: global.shopToken });
+        ok(((md.json.data || {}).aftersaleTickets || []).some((t) => t.ticketNo === tno), '商家订单详情可见工单');
+        const h1 = await api('POST', `/api/merchant/aftersale/${tno}/handle`, {
+          token: global.shopToken, body: { action: 'APPROVE', remark: '回归测试同意退款' }
+        });
+        ok(h1.json.code === 200, '商家同意售后退款', h1.json.message || '');
+        const my = await api('GET', '/api/aftersale/my', { token: global.userToken });
+        const tk = (my.json.data || []).find((t) => t.ticketNo === tno);
+        ok(tk && tk.status === 'REFUNDED' && !!tk.refundNo, '工单已退款并生成退款单号',
+          tk ? tk.status : '');
+        const h2 = await api('POST', `/api/merchant/aftersale/${tno}/handle`, {
+          token: global.shopToken, body: { action: 'APPROVE' }
+        });
+        ok(h2.json.code === 500, '重复处理被拒（CAS）', h2.json.message || '');
+      }
+    }
 
     // 取消未支付订单（回补库存）——用户级下单频控为 10s，需等待
     console.log('  … 等待下单频控窗口（10s）');
@@ -342,11 +391,64 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const addrDel = await api('DELETE', '/api/addresses/' + addrAdd.json.data, { token: global.newToken });
     ok(addrDel.json.code === 200, '删除地址');
 
+    // 地址坐标：就近派单与配送半径的前置条件，须与 Java 侧 AddressForm 同口径
+    const findAddr = (list, id) => list.json.data.find((a) => a.id === id) || {};
+    const geoAdd = await api('POST', '/api/addresses', {
+      token: global.newToken,
+      body: { receiver: '坐标回归', phone: '13812345679', province: '四川省', city: '成都市',
+        district: '双流区', detail: '坐标测试路 1 号', latitude: 30.5789, longitude: 103.9476 }
+    });
+    ok(geoAdd.json.code === 200 && geoAdd.json.data > 0, '新增带坐标地址');
+    const geoList = await api('GET', '/api/addresses', { token: global.newToken });
+    const geoRow = findAddr(geoList, geoAdd.json.data);
+    ok(Number(geoRow.latitude) === 30.5789 && Number(geoRow.longitude) === 103.9476, '地址坐标按写入值回读');
+    const noGeo = await api('POST', '/api/addresses', {
+      token: global.newToken,
+      body: { receiver: '无坐标', phone: '13812345680', province: '四川省', city: '成都市', detail: '留空坐标' }
+    });
+    const noGeoRow = findAddr(await api('GET', '/api/addresses', { token: global.newToken }), noGeo.json.data);
+    ok(noGeo.json.code === 200 && noGeoRow.latitude === null && noGeoRow.longitude === null,
+      '留空坐标保持 null（不参与派单）');
+    const badLat = await api('POST', '/api/addresses', {
+      token: global.newToken,
+      body: { receiver: '越界', phone: '13812345681', detail: '越界坐标', latitude: 91, longitude: 104 }
+    });
+    ok(badLat.json.code === 500 && String(badLat.json.message).includes('纬度'), '纬度越界被拒',
+      String(badLat.json.message || ''));
+    const badLng = await api('POST', '/api/addresses', {
+      token: global.newToken,
+      body: { receiver: '越界', phone: '13812345682', detail: '越界坐标', latitude: 30, longitude: 181 }
+    });
+    ok(badLng.json.code === 500 && String(badLng.json.message).includes('经度'), '经度越界被拒',
+      String(badLng.json.message || ''));
+    // 编辑请求带完整表单（与前端地址弹窗、Java @Valid 要求一致），只是不带经纬度
+    const addrForm = (detail, extra) => Object.assign({
+      receiver: '坐标回归', phone: '13812345679', province: '四川省', city: '成都市',
+      district: '双流区', detail
+    }, extra || {});
+    const keepGeo = await api('PUT', '/api/addresses/' + geoAdd.json.data, {
+      token: global.newToken, body: addrForm('坐标测试路 2 号（编辑不带坐标）')
+    });
+    const keptRow = findAddr(await api('GET', '/api/addresses', { token: global.newToken }), geoAdd.json.data);
+    ok(keepGeo.json.code === 200 && Number(keptRow.latitude) === 30.5789,
+      '编辑不带坐标不清空已有坐标', 'lat=' + keptRow.latitude);
+    await api('PUT', '/api/addresses/' + geoAdd.json.data, {
+      token: global.newToken, body: addrForm('坐标测试路 3 号', { latitude: 30.7, longitude: 104.1 })
+    });
+    const movedRow = findAddr(await api('GET', '/api/addresses', { token: global.newToken }), geoAdd.json.data);
+    ok(Number(movedRow.latitude) === 30.7 && Number(movedRow.longitude) === 104.1, '显式传坐标时按新值更新');
+    for (const id of [geoAdd.json.data, noGeo.json.data]) {
+      await api('DELETE', '/api/addresses/' + id, { token: global.newToken });
+    }
+    const geoCleaned = await api('GET', '/api/addresses', { token: global.newToken });
+    ok(!geoCleaned.json.data.some((a) => a.id === geoAdd.json.data || a.id === noGeo.json.data),
+      '坐标测试地址已清理');
+
     // 评价：找一条已完成订单的明细
     const orders = await api('GET', '/api/orders?status=COMPLETED&size=5', { token: global.userToken });
     const doneOrder = orders.json.data.records.find((o) => o.items.length > 0);
     const item = doneOrder.items[0];
-    const dup = await api('GET', '/api/reviews/order-item/' + item.id);
+    const dup = await api('GET', '/api/reviews/order-item/' + item.id, { token: global.userToken });
     ok(dup.json.code === 200, '查询订单明细是否已评价');
     if (!dup.json.data) {
       const rev = await api('POST', '/api/reviews', {
@@ -357,7 +459,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     }
     const pReviews = await api('GET', '/api/reviews/product/' + item.productId);
     ok(pReviews.json.data.summary.totalCount >= 1 && pReviews.json.data.summary.avgRating > 0, '商品评价汇总');
-    ok(pReviews.json.data.records[0].userNickname.includes('*'), '评价昵称脱敏');
+    // 逐条判：匿名走「匿名用户」，非匿名必须含掩码星号（只看 records[0] 会撞上匿名评价而误判）
+    const masked = pReviews.json.data.records.every((r) => (r.anonymous === 1
+      ? r.userNickname === '匿名用户'
+      : r.userNickname.includes('*')));
+    ok(masked, '评价昵称脱敏', JSON.stringify(pReviews.json.data.records.map((r) => [r.anonymous, r.userNickname])));
 
     // 发票：找一条已支付且未开票订单
     const paidOrders = await api('GET', '/api/orders?status=PAID&size=10', { token: global.userToken });
@@ -466,6 +572,23 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const purAgain = await api('POST', '/api/merchant/purchases/' + purCreate.json.data.id + '/receive', { token: global.shopToken });
     ok(purAgain.json.code === 500, '重复入库被拦截');
 
+    // 到期批次自动报废：造一张「已过期」的入库批次，扫描后库存回落并记 EXPIRE 流水
+    const woCreate = await api('POST', '/api/merchant/purchases', {
+      token: global.shopToken,
+      body: { productId: 7, quantity: 50, supplierId: 1, unitPrice: 0.8, expiresAt: '2020-01-01', remark: '回归：到期报废夹具' }
+    });
+    const woReceive = await api('POST', '/api/merchant/purchases/' + woCreate.json.data.id + '/receive', { token: global.shopToken });
+    ok(woReceive.json.code === 200, '到期批次入库（夹具）');
+    const stockExpired = (await api('GET', '/api/products/7')).json.data.stock;
+    const woScan = await api('POST', '/api/admin/expiry-writeoff/scan', { token: global.adminToken });
+    ok(woScan.json.code === 200 && woScan.json.data >= 1, '到期批次自动报废扫描', `written=${woScan.json.data}`);
+    const stockAfterWo = (await api('GET', '/api/products/7')).json.data.stock;
+    ok(stockAfterWo === stockExpired - 50, '报废后库存按批次余量回落', `${stockExpired} -> ${stockAfterWo}`);
+    const woLogs = await api('GET', '/api/merchant/stock-logs?bizType=EXPIRE&size=5', { token: global.shopToken });
+    ok((woLogs.json.data.records || []).some((l) => l.changeQty === -50 && /批次到期自动报废/.test(l.remark || '')), '报废记 EXPIRE 流水');
+    const woAgain = await api('POST', '/api/admin/expiry-writeoff/scan', { token: global.adminToken });
+    ok(woAgain.json.code === 200 && woAgain.json.data === 0, '重复扫描不重复报废', `written=${woAgain.json.data}`);
+
     // 损耗登记 + 库存健康度
     const loss = await api('POST', '/api/merchant/stock-logs/loss', { token: global.shopToken, body: { productId: 12, quantity: 2, lossType: 'DAMAGE', reason: '回归测试损耗' } });
     ok(loss.json.code === 200, '登记损耗');
@@ -515,6 +638,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const forecast = await api('GET', '/api/merchant/sales-forecast?days=7', { token: global.shopToken });
     ok(forecast.json.data.forecastValues.length === 7 && forecast.json.data.metrics.mape >= 0, '销量预测（含误差指标）');
     ok(forecast.json.data.replenishment.length > 0, '补货建议表');
+    const fb = forecast.json.data.backtest || {};
+    const fHistDates = forecast.json.data.historyDates || [];
+    ok(fb.dates && fb.dates.length === fb.days && fb.samples === fb.days * fb.origins &&
+      fb.mape.length === fb.days && fb.mapeMovingAverage.length === fb.days && fb.model,
+      '预测准确率逐日回测（与后端 ForecastBacktest 同口径）',
+      JSON.stringify({ days: fb.days, origins: fb.origins, samples: fb.samples, avgMape: fb.avgMape, holdoutMape: fb.holdoutMape }));
+    ok(fb.dates && fb.dates.every((x) => fHistDates.includes(x)), '回测日期全部落在历史轴内（不引用未来数据）');
+    ok(fb.mape && fb.mape.every((v) => v === null || v >= 0), '逐日 MAPE 非负，零销量日以 null 表示无定义');
 
     // 图片巡检 / 通知 / 配送设置
     const imgAudit = await api('GET', '/api/merchant/images/audit', { token: global.shopToken });
@@ -525,6 +656,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ok(mUnread.json.data >= 0, '商家未读数');
     const ds = await api('PUT', '/api/merchant/delivery-settings', { token: global.shopToken, body: { halfHourEnabled: true, businessStart: '08:00', businessEnd: '22:00' } });
     ok(ds.json.code === 200, '配送设置');
+
+    // 骑手运力视图：字段齐平 + 口径不变量（一名骑手同一时刻只承载一单，状态位随在途单纠偏）
+    const cap = await api('GET', '/api/merchant/riders/capacity', { token: global.shopToken });
+    const capData = cap.json.data || {};
+    ok(cap.json.code === 200 && capData.total > 0 && capData.riders.length === capData.total && !!capData.note, '运力视图字段', JSON.stringify({ total: capData.total, idle: capData.idle, busy: capData.busy, inFlight: capData.inFlightOrders }));
+    ok(capData.idle + capData.busy === capData.total, '运力空闲/忙碌计数自洽');
+    ok(capData.riders.every((r) => r.status === 'IDLE' ? r.activeOrders === 0 : true), '空闲骑手无在途单');
+    ok(capData.riders.every((r) => r.activeOrders > 0 ? r.status === 'DISPATCHED' : true), '有在途单的骑手状态位为已派单');
+    ok(capData.riders.every((r) => r.id != null && r.name && ['IDLE', 'DISPATCHED'].includes(r.status)), '运力行字段完整');
 
     // 商家订单
     const mOrders = await api('GET', '/api/merchant/orders?page=1&size=5', { token: global.shopToken });
@@ -542,6 +682,25 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     // 删除测试商品
     const del = await api('DELETE', '/api/merchant/products/' + pid, { token: global.shopToken });
     ok(del.json.code === 200, '删除测试商品');
+
+    // 运力释放闭环：商家取消一单后，该骑手在途单数减一，归零即回空闲
+    const capOrders = await api('GET', '/api/merchant/orders?page=1&size=20', { token: global.shopToken });
+    const occupied = capOrders.json.data.records.filter((o) => o.riderId != null && ['CREATED', 'PAID'].includes(o.status));
+    if (occupied.length) {
+      const target = occupied[0];
+      const before = await api('GET', '/api/merchant/riders/capacity', { token: global.shopToken });
+      const riderBefore = before.json.data.riders.find((r) => r.id === target.riderId);
+      const cancel = await api('POST', `/api/merchant/orders/${target.orderNo}/cancel`, { token: global.shopToken, body: { reason: 'e2e 运力释放校验' } });
+      ok(cancel.json.code === 200, '商家取消订单（运力释放前置）');
+      const after = await api('GET', '/api/merchant/riders/capacity', { token: global.shopToken });
+      const riderAfter = after.json.data.riders.find((r) => r.id === target.riderId);
+      ok(riderAfter.activeOrders === riderBefore.activeOrders - 1, '取消后该骑手在途单数减一', JSON.stringify({ orderNo: target.orderNo, before: riderBefore.activeOrders, after: riderAfter.activeOrders }));
+      if (riderAfter.activeOrders === 0) {
+        ok(riderAfter.status === 'IDLE', '在途单归零后骑手回空闲');
+      }
+      const reOccupied = after.json.data.riders.every((r) => r.status === 'IDLE' ? r.activeOrders === 0 : r.activeOrders > 0);
+      ok(reOccupied, '释放后运力状态位与在途单仍一一对应');
+    }
   }
 
   /* ========== 9. 平台管理端 ========== */
@@ -552,7 +711,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
     const users = await api('GET', '/api/admin/users?page=1&size=10', { token: global.adminToken });
     ok(users.json.data.total >= 10 && users.json.data.records[0].roleText, '用户分页');
-    const u01 = users.json.data.records.find((u) => u.username === 'user01');
+    // 按 keyword 精确定位，不能用第 1 页前 10 条碰运气：种子扩到 15 用户后 user01 已不在首页
+    const u01Res = await api('GET', '/api/admin/users?keyword=user01&page=1&size=10', { token: global.adminToken });
+    const u01 = u01Res.json.data.records.find((u) => u.username === 'user01');
+    if (!u01) throw new Error('未找到 user01，后续禁用/启用用例无法执行');
     const disable = await api('PUT', `/api/admin/users/${u01.id}/status?status=0`, { token: global.adminToken });
     ok(disable.json.code === 200, '禁用用户');
     const loginDisabled = await api('POST', '/api/auth/login', { body: { username: 'user01', password: '123456' } });
@@ -599,8 +761,19 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ok(scan3.json.data >= 0, '自动收货扫描');
     const scan4 = await api('POST', '/api/admin/points/expire-scan', { token: global.adminToken });
     ok(scan4.json.data >= 0, '积分过期扫描');
+    const ccSample = await api('POST', '/api/admin/cold-chain/sample', { token: global.adminToken });
+    ok(ccSample.json.code === 200 && ccSample.json.data >= 1, '冷链采样任务（手动触发）', `samples=${ccSample.json.data}`);
     const scan5 = await api('POST', '/api/admin/member-level/review', { token: global.adminToken });
     ok(scan5.json.data >= 0, '会员等级评审');
+    const scan6 = await api('POST', '/api/admin/order-timeout/scan', { token: global.adminToken });
+    ok(scan6.json.code === 200 && typeof scan6.json.data === 'number' && scan6.json.data >= 0,
+      '待支付超时扫描（手动触发）', `expired=${scan6.json.data}`);
+    const scan6b = await api('POST', '/api/admin/order-timeout/scan', { token: global.adminToken });
+    ok(scan6b.json.data === 0, '超时扫描幂等（同轮第二次不再取消订单）', `again=${scan6b.json.data}`);
+    const scan6x = await api('POST', '/api/admin/order-timeout/scan', { token: global.userToken });
+    ok(scan6x.json.code !== 200, '超时扫描限平台管理员', `code=${scan6x.json.code}`);
+    const scan6a = await api('POST', '/api/admin/order-timeout/scan');
+    ok(scan6a.json.code === 401, '超时扫描未登录被拒', `code=${scan6a.json.code}`);
     const adminSla = await api('GET', '/api/admin/fulfillment/sla', { token: global.adminToken });
     ok(adminSla.json.data.totalOrders > 0, '平台履约 SLA');
     const adminImg = await api('GET', '/api/admin/images/audit', { token: global.adminToken });
@@ -622,6 +795,62 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const imgCt = imgGet.headers.get('content-type') || '';
     ok(imgGet.status === 200 && /^image\//.test(imgCt), '上传图片可访问');
 
+    // AI 抠图（对齐后端 /upload/remove-bg）：白底红包块 → 透明底 PNG，四角透明、主体保留
+    const rb = require(path.join(__dirname, '..', 'web-preview', 'lib', 'removebg'));
+    const rw = 40;
+    const rh = 40;
+    const rgba = Buffer.alloc(rw * rh * 4);
+    for (let y = 0; y < rh; y++) {
+      for (let x = 0; x < rw; x++) {
+        const o = (y * rw + x) * 4;
+        const inSquare = x >= 10 && x < 30 && y >= 10 && y < 30;
+        rgba[o] = inSquare ? 200 : 250;
+        rgba[o + 1] = inSquare ? 30 : 250;
+        rgba[o + 2] = inSquare ? 30 : 250;
+        rgba[o + 3] = 255;
+      }
+    }
+    const rbForm = new FormData();
+    rbForm.append('file', new Blob([rb.encodePng(rw, rh, rgba)], { type: 'image/png' }), 'rb.png');
+    const rbUp = await fetch(BASE + '/api/upload/remove-bg', { method: 'POST', headers: { Authorization: `Bearer ${global.shopToken}` }, body: rbForm });
+    const rbJson = await rbUp.json();
+    ok(rbUp.status === 200 && rbJson.code === 200 && /^\/products\/rb_[0-9a-f]{16}\.png$/.test(rbJson.data || ''), 'AI 抠图返回 PNG 路径', rbJson.message || '');
+    const rbGet = await fetch(BASE + rbJson.data);
+    const rbBuf = Buffer.from(await rbGet.arrayBuffer());
+    ok(rbGet.status === 200 && (rbGet.headers.get('content-type') || '').startsWith('image/png'), '抠图结果可访问（image/png）');
+    const rbOut = rb.decodePng(rbBuf);
+    const alphaAt = (x, y) => rbOut.data[(y * rw + x) * 4 + 3];
+    ok(alphaAt(0, 0) === 0 && alphaAt(20, 20) === 255, '抠图背景透明、主体保留', `corner=${alphaAt(0, 0)} center=${alphaAt(20, 20)}`);
+    const rbJpg = new FormData();
+    rbJpg.append('file', new Blob([sample], { type: 'image/jpeg' }), 'sample.jpg');
+    const rbJpgUp = await fetch(BASE + '/api/upload/remove-bg', { method: 'POST', headers: { Authorization: `Bearer ${global.shopToken}` }, body: rbJpg });
+    const rbJpgJson = await rbJpgUp.json();
+    ok(rbJpgJson.code === 500 && /PNG/.test(rbJpgJson.message || ''), '镜像抠图对 JPG 给出明确边界提示', rbJpgJson.message || '');
+    // 解压炸弹防护：IHDR 声称 5000×5000（超过 4096×4096 上限），IDAT 只有一张小图
+    const bigPng = rb.encodePng(20, 20, Buffer.alloc(20 * 20 * 4, 255));
+    bigPng.writeUInt32BE(5000, 16);
+    bigPng.writeUInt32BE(5000, 20);
+    const bigForm = new FormData();
+    bigForm.append('file', new Blob([bigPng], { type: 'image/png' }), 'big.png');
+    const bigUp = await fetch(BASE + '/api/upload/remove-bg', { method: 'POST', headers: { Authorization: `Bearer ${global.shopToken}` }, body: bigForm });
+    const bigJson = await bigUp.json();
+    ok(bigJson.code === 500 && /解析失败/.test(bigJson.message || ''), '超大尺寸 PNG 被拒绝（解压炸弹防护）', bigJson.message || '');
+    // 纯色无主体图：全部像素都是背景，泛洪补洞若重复压栈会溢出/丢像素，整图应保持全透明
+    const flatPng = rb.encodePng(40, 40, Buffer.alloc(40 * 40 * 4, 255));
+    const flatForm = new FormData();
+    flatForm.append('file', new Blob([flatPng], { type: 'image/png' }), 'flat.png');
+    const flatUp = await fetch(BASE + '/api/upload/remove-bg', { method: 'POST', headers: { Authorization: `Bearer ${global.shopToken}` }, body: flatForm });
+    const flatJson = await flatUp.json();
+    const flatOut = flatJson.code === 200 ? rb.decodePng(Buffer.from(await (await fetch(BASE + flatJson.data)).arrayBuffer())) : null;
+    const flatCenter = flatOut ? flatOut.data[(20 * 40 + 20) * 4 + 3] : -1;
+    ok(flatJson.code === 200 && flatCenter === 0, '纯色无主体图整图透明（泛洪栈溢出回归）', flatJson.message || `centerAlpha=${flatCenter}`);
+    for (const dir of ['web-preview', 'web-online']) {
+      for (const p of [rbJson.data, flatJson.data]) {
+        const fp = path.join(__dirname, '..', dir, 'uploads', 'products', path.basename(p || ''));
+        if (fs.existsSync(fp)) fs.unlinkSync(fp);
+      }
+    }
+
     const badUp = await fetch(BASE + '/api/upload/image', {
       method: 'POST',
       headers: { Authorization: `Bearer ${global.shopToken}`, 'Content-Type': 'multipart/form-data; boundary=x' },
@@ -636,6 +865,23 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     });
     const roleJson = await roleUp.json();
     ok(roleJson.code === 500, '消费者无权上传图片');
+
+    // 售后凭证上传后必须可回读：镜像静态直出白名单漏掉 uploads/ 前缀时，
+    // 工单里的凭证 URL 会 404，用户已上传成功却看不到图
+    const evForm = new FormData();
+    evForm.append('file', new Blob([png], { type: 'image/png' }), 'ev.png');
+    const evUp = await fetch(BASE + '/api/aftersale/evidence', {
+      method: 'POST', headers: { Authorization: `Bearer ${global.userToken}` }, body: evForm
+    });
+    const evJson = await evUp.json();
+    const evUrl = evJson.data || '';
+    ok(evUp.status === 200 && evJson.code === 200 && /^\/uploads\/evidence\/e_[0-9a-f]{16}\.png$/.test(evUrl), '售后凭证上传');
+    const evGet = await fetch(BASE + evUrl);
+    ok(evGet.status === 200 && (evGet.headers.get('content-type') || '').startsWith('image/png'), '售后凭证可回读');
+    for (const dir of ['web-preview', 'web-online']) {
+      const fp = path.join(__dirname, '..', dir, 'uploads', 'evidence', path.basename(evUrl));
+      if (fs.existsSync(fp)) fs.unlinkSync(fp);
+    }
 
     // 内部告警通道默认禁用：只有显式注入 ALERT_INTERNAL_TOKEN（≥16 位）才开放
     const alertToken = process.env.ALERT_INTERNAL_TOKEN || '';
@@ -661,6 +907,50 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ok(userToAdmin.json.code === 500, '消费者访问平台接口被拒');
     const merchantToAdmin = await api('GET', '/api/admin/users', { token: global.shopToken });
     ok(merchantToAdmin.json.code === 500, '商家访问平台接口被拒');
+  }
+
+  /* ========== 系统诊断脱敏 ========== */
+  section('系统诊断脱敏');
+  {
+    const diag = await api('GET', '/api/system/diag');
+    const d = (diag.json && diag.json.data) || {};
+    ok(diag.json.code === 200, '诊断接口可访问');
+    ok(!('node' in d) && !('pid' in d) && !('lastUsername' in d),
+      '公开诊断不含运行时指纹与末位用户名');
+    const p = d.persist || {};
+    ok(!('dir' in p) && !('file' in p) && !('probeErrors' in p),
+      '公开诊断不含部署绝对路径');
+    ok('lastUserId' in d === false && !('counts' in d),
+      '公开诊断不含业务规模与末位用户 ID');
+  }
+
+  /* ========== 静态资源与路径穿越 ========== */
+  section('静态资源与路径穿越');
+  {
+    const index = await fetch(BASE + '/index.html');
+    ok(index.status === 200, '首页 index.html 可访问');
+    const home = await fetch(BASE + '/');
+    ok(home.status === 200, '根路径返回 SPA 入口');
+    const traversals = ['/%2e%2e/app-data/state.json', '/%2e%2e/web-preview-x/secret.txt', '/products/%2e%2e%2fserver.js'];
+    let blocked = 0;
+    for (const p of traversals) {
+      const r = await fetch(BASE + p);
+      if (r.status === 404) blocked++;
+    }
+    ok(blocked === traversals.length, `路径穿越被拦截 (${blocked}/${traversals.length})`);
+    // 白名单之前：server.js / lib / routes / data/state.json / package.json 都能被直接下载（源码与用户数据泄露）
+    const secrets = ['/server.js', '/package.json', '/lib/store.js', '/routes/auth.js',
+      '/data/state.json', '/data/seed.js', '/assets/../server.js', '/assets\\..\\server.js'];
+    let leaked = 0;
+    for (const p of secrets) {
+      const r = await fetch(BASE + p);
+      if (r.status !== 404) leaked++;
+    }
+    ok(leaked === 0, `源码/运行态文件不可直出 (${secrets.length - leaked}/${secrets.length})`);
+    const html = await index.text();
+    const am = html.match(/\/assets\/index-[A-Za-z0-9_-]+\.js/);
+    const assetStatus = am ? (await fetch(BASE + am[0])).status : 0;
+    ok(assetStatus === 200, '构建产物 assets/*.js 可直出');
   }
 
   /* ========== 汇总 ========== */

@@ -1,0 +1,93 @@
+{
+  "base": "https://xianda-fresh-37800.app.workbuddy.host",
+  "out": "D:\\biyesheji\\fresh-ecommerce\\docs\\test-report\\shots\\live-20261025",
+  "results": [
+    {
+      "name": "A1 智能补货建议供应商可点选，过期项置灰",
+      "ok": true,
+      "detail": "options=2 usable=1 expiredDisabled=1 picked=海南果业合作社 shown=海南果业合作社"
+    },
+    {
+      "name": "A1b 未选供应商时一键生成被拦截并给出下一步",
+      "ok": true,
+      "detail": "请先为「有机西红柿 2kg」选择供应商；如无可用供应商，请到「供应商档案」新增或更新资质有效期"
+    },
+    {
+      "name": "A2 待入库单可改供应商/采购单价",
+      "ok": true,
+      "detail": "修改供应商 / 采购单价采购单CG1792921266091487E · 厄瓜多尔冻白虾 2kg（40/50规格）供应商海南果业合作社采购单价取消保存"
+    },
+    {
+      "name": "B1 温度曲线出现橙色超温段/超温标记",
+      "ok": true,
+      "detail": "orangePixels=823 warnFlags=1"
+    },
+    {
+      "name": "C2 通知首次进入订单高亮",
+      "ok": true,
+      "detail": "https://xianda-fresh-37800.app.workbuddy.host/merchant/orders?orderNo=FDEMO0001SHIP"
+    },
+    {
+      "name": "C2 同订单二次点通知仍重新高亮定位",
+      "ok": true,
+      "detail": "https://xianda-fresh-37800.app.workbuddy.host/merchant/orders?orderNo=FDEMO0001SHIP&_locate=1792922845317"
+    },
+    {
+      "name": "C3 模拟配送推进节点且不报订单不存在",
+      "ok": true,
+      "detail": "已推进一个配送节点"
+    },
+    {
+      "name": "C1 超时订单联系平台弹窗含热线与工单状态/类型",
+      "ok": true,
+      "detail": "联系平台平台客服热线400-800-1234服务时间 9:00-21:00热线繁忙时建议提交在线介入工单 PT202610251741115UXF 正在处理中商家拒绝退款 · 待平"
+    },
+    {
+      "name": "C1 驳回通知直达联系平台弹窗",
+      "ok": true,
+      "detail": "联系平台平台客服热线400-800-1234服务时间 9:00-21:00热线繁忙时建议提交在线介入工单 PT202610251741115"
+    },
+    {
+      "name": "E1 同页二次点同一通知仍弹窗（路由参数二次生效）",
+      "ok": true,
+      "detail": "联系平台平台客服热线400-800-1234服务时间 9:00-21:00热线繁忙时建议提交在线介入工单 PT202610251741115"
+    },
+    {
+      "name": "B2 前置：注入最新超温采样",
+      "ok": true,
+      "detail": "{\"productId\":3,\"result\":\"已注入超温记录，下次发货将被冷链拦截\"}"
+    },
+    {
+      "name": "B2 超温结算弹窗给出可执行处理方式",
+      "ok": true,
+      "detail": "冷链温控异常，暂无法结算 以下商品最近温控采样超出合规区间，门店正在复检。为避免收到品质异常的商品，请选择处理方式： 丹东 99 草莓 2盒装实测温度9℃合规区间0~4℃采样时间2026-10-25 18:07:43暂不"
+    },
+    {
+      "name": "E2 页内切换入口后横幅/场次落预售",
+      "ok": true,
+      "detail": "https://xianda-fresh-37800.app.workbuddy.host/promotion?type=presale"
+    },
+    {
+      "name": "D1 会员卡展示近 90 天复购次数",
+      "ok": true,
+      "detail": "你近 90 天复购 11 次 复购指首单之后的再次下单"
+    },
+    {
+      "name": "D1 平台复购卡含复购率与样本人数",
+      "ok": true,
+      "detail": "复购率对比（近 90 天，会员 vs 普通用户）口径：复购率 = 窗口内下单 ≥2 次的人数 / 有支付人数；人均月均复购次数 =（订单数 − 1）/ 人数 / 月数，首单不计复购 会员 3.7 次/月 （1 人） 复购率 100%（1/1"
+    },
+    {
+      "name": "C1 平台待办出现该介入工单",
+      "ok": true,
+      "detail": "工单类型订单 / 实付用户 / 商家平台核算状态时限 / 已等待操作PT202610251741115UXF用户申请商家拒绝退款FDEMO0001SHIP已收货 · ¥69.90鲜达用户 138***"
+    },
+    {
+      "name": "页面无 JS 运行时错误",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "pageErrors": [],
+  "at": "2026-10-25T10:08:09.874Z"
+}

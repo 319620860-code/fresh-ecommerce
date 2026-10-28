@@ -23,13 +23,20 @@
       @error="failed = true"
     />
   </picture>
+  <!-- PDF 文档：无法作为位图渲染，统一显示可点击预览的 PDF 徽标 -->
+  <div v-else-if="showPdf" class="lazy-pdf">
+    <a :href="src" target="_blank" rel="noopener" class="lazy-pdf-link" :title="alt">
+      <span class="pdf-ico">PDF</span>
+      <span class="pdf-txt">点击查看文档</span>
+    </a>
+  </div>
   <!-- 非图片引用 / 加载失败：统一回退占位图 -->
   <img v-else :src="fallback" :alt="alt" class="ph-img" />
 </template>
 
 <script setup>
 import { computed, ref } from 'vue'
-import { isImageRef } from '@/utils/productImage'
+import { isImageRef, isPdf } from '@/utils/productImage'
 
 const props = defineProps({
   // 图片引用（路径 / http(s) / data:），非图片引用（如 emoji）会直接回退占位图
@@ -46,7 +53,9 @@ const props = defineProps({
 
 const failed = ref(false)
 // 仅在「确为图片引用且未加载失败」时展示真实图；否则回退占位图
-const showReal = computed(() => isImageRef(props.src) && !failed.value)
+const showReal = computed(() => isImageRef(props.src) && !failed.value && !isPdf(props.src))
+// PDF 文档：显示可点击预览的徽标（不进 <picture> 位图渲染）
+const showPdf = computed(() => isPdf(props.src))
 
 // 仅内置商品图（/products/xxx.jpg 且非 p_ 上传图）有预生成多规格；
 // 外部 URL / data: / 上传图 保持单图，避免规格不存在导致裂图。
@@ -86,5 +95,39 @@ const jpgSrcset = computed(() =>
   display: block;
   width: 100%;
   height: 100%;
+}
+/* PDF 文档徽标：占满父容器，居中显示，点击新窗口预览 */
+.lazy-pdf {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  background: #f3f4f6;
+}
+.lazy-pdf-link {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-decoration: none;
+  color: #c2410c;
+}
+.pdf-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: #c2410c;
+  color: #fff;
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: 1px;
+}
+.pdf-txt {
+  font-size: 12px;
 }
 </style>

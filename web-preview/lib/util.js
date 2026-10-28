@@ -90,7 +90,8 @@ function daysAfter(n, from = Date.now()) {
 /** MyBatis-Plus Page 结构 */
 function page(arr, pageNo = 1, size = 10) {
   const p = Math.max(1, parseInt(pageNo, 10) || 1);
-  const s = Math.max(1, parseInt(size, 10) || 10);
+  // 与 Java 端 PaginationInnerInterceptor.maxLimit=100 对齐，避免 ?size=99999 拉出超大响应
+  const s = Math.min(100, Math.max(1, parseInt(size, 10) || 10));
   const total = arr.length;
   const pages = Math.max(1, Math.ceil(total / s));
   const current = Math.min(p, pages);

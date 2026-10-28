@@ -23,6 +23,9 @@ public interface PurchaseService {
     /** 本店采购单分页 */
     Page<PurchaseVO> pageByUser(Long userId, String status, long page, long size);
 
+    /** 待入库采购单改供应商/单价：仅 PENDING；供应商须属本店且资质未过期，单价 > 0 */
+    PurchaseVO updatePending(Long userId, Long purchaseId, Long supplierId, BigDecimal unitPrice);
+
     /** 入库：库存 += quantity，采购单置 STOCKED，并自动解除该商品的待处理库存预警 */
     PurchaseVO receive(Long userId, Long purchaseId);
 
@@ -46,4 +49,11 @@ public interface PurchaseService {
      * 每行一条采购单记录，单号 = 批次单号-行序号（前缀相同可归组）。
      */
     List<PurchaseVO> batchCreate(Long userId, PurchaseBatchForm form);
+
+    /**
+     * P0-1 产地直发：订单支付链路自动下发采购单（现采现发，跳过平台库存）。
+     * 供应商沿用该商品最近一张有效采购单；过期/缺失落「待补选」，绝不静默挂无效供应商。
+     * 由下单事务调用（merchantId 为商品归属商家，非下单用户），幂等靠调用方唯一 orderNo 语义。
+     */
+    PurchaseVO dispatch(Long merchantId, Long productId, Integer quantity, String orderNo);
 }

@@ -96,7 +96,7 @@
           <el-input-number
             v-model="withdrawAmount"
             :min="0.01"
-            :max="Number(funds.balance) || 0"
+            :max="wdMax"
             :precision="2"
             :step="10"
           />
@@ -145,6 +145,10 @@ const rateText = computed(() => {
   return `${(r * 100).toFixed(r * 100 % 1 === 0 ? 0 : 1)}%`
 })
 
+// max 必须始终 ≥ min(0.01)，否则 ElementPlus 抛 [InputNumber] min should not be greater than max：
+// 余额为 0 或接口未返回时旧的 `Number(funds.balance) || 0` 会让 max=0 < min，弹窗一打开就报错
+const wdMax = computed(() => Math.max(0.01, Number(funds.value.balance) || 0))
+
 function money(v) {
   return Number(v || 0).toFixed(2)
 }
@@ -188,6 +192,10 @@ function openWithdraw() {
 }
 
 async function submitWithdraw() {
+  if (Number(funds.value.balance || 0) < 0.01) {
+    ElMessage.warning('可提现余额不足，暂无法申请提现')
+    return
+  }
   if (!withdrawAmount.value || Number(withdrawAmount.value) < 0.01) {
     ElMessage.warning('提现金额至少 0.01 元')
     return

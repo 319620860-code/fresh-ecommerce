@@ -49,6 +49,21 @@ jobs:
         working-directory: frontend
         run: npm run lint
 
+      # 发布前预处理脚本的自检（同步/比对逻辑本身），以及「已提交产物引用图闭合」。
+      # 历史事故：演示实例还在跑时执行 rm -rf assets && cp -r，只拷上一半（167/209，
+      # 缺 30 CSS + 12 JS）→ 页面白屏只剩 404。入口 index.html 一致也盖不住懒加载 chunk 缺失，
+      # 所以判据是从 index.html 沿引用图爬全所有 js/css，逐个必须在磁盘上存在。
+      - name: 发布预处理脚本自检
+        run: node tests/publish_preprocess_selftest.cjs
+
+      - name: 已提交前端产物引用图闭合（web-preview）
+        run: node scripts/publish_preprocess.cjs --check-assets --targets web-preview
+
+      # 注意：这里跑的是 --check-assets，不是 --check。原因是仓库 core.autocrlf=true 且没有
+      # .gitattributes，同一份源码在 Linux(LF) 与 Windows(CRLF) 下构建出的 chunk 内容哈希名
+      # 不同（实测 209 vs 207 个文件、多数名字对不上），「新构建产物 vs 已提交产物」的逐文件
+      # 比对在 CI 里必然假红；引用图闭合只依赖已提交目录自身，与平台换行符无关。
+
   # ---------- 端到端回归：后端 + MySQL + Python 验证脚本 ----------
   # 固化「漏洞与 Bug 排查」修复：主回归 + 修复专项 + 并发压测。
   # 新增的 tests/fix_verification_e2e.py 与 tests/concurrency_stress.py 作为回归守护，
@@ -154,6 +169,14 @@ jobs:
         with:
           node-version: '20'
 
+      # 离线体检：只 require 种子构造器，不连实例、不落盘。后加功能若忘了播演示数据，在这里就红，而不是等演示时页面空白
+      - name: 演示种子覆盖度体检（web-preview）
+        run: node tests/seed_coverage_mirror.cjs
+
+      # 改了 data/seed.js 却忘了升 SEED_VERSION 会让本地/线上一直读旧种子且毫无提示
+      - name: 种子指纹提醒自测（web-preview）
+        run: node tests/seed_hash_guard_selftest.cjs
+
       - name: 启动演示服务（隔离实例，PERSIST=0 不落盘）
         run: |
           (cd web-preview && PORT=3121 PERSIST=0 node server.js > /tmp/preview.log 2>&1 &)
@@ -219,4 +242,25 @@ jobs:
           assert len(s["unresolved"]) == 1, s["unresolved"]
           assert s["state"] == "REVIEW_REQUIRED", s["state"]
           print("offline engines OK")
+          PY
+
+      # 推荐离线评估：留一法 HR@K，同口径对比「线上同款协同过滤 / 热度 / 随机」三档。
+      # 样例是刻意构造的（cf 全胜、热度次胜、随机垫底），三档数字与顺序一起钉死：
+      # 只要有人把候选池、白名单或留一法切法改坏，分层关系就会塌，这里直接变红。
+      - name: 推荐离线评估自检（HR@K 三档基线分层）
+        run: |
+          python3 tools/recommend_eval.py \
+            --input tools/examples/recommend/interactions_sample.csv --out-dir /tmp/re --json > /tmp/re.json
+          python3 - <<'PY'
+          import json
+          p = json.load(open("/tmp/re.json", encoding="utf-8"))
+          m = p["metrics"]
+          assert (p["users_evaluated"], p["users_skipped_cold_start"]) == (12, 2), p
+          assert (p["interactions_usable"], p["item_pool"]) == (86, 26), p
+          assert p["input_stats"]["ignored_rows"] == 1, p["input_stats"]
+          assert (m["cf"]["hr@5"], m["popularity"]["hr@5"], m["random"]["hr@5"]) == (1.0, 0.6667, 0.25), m
+          assert (m["cf"]["hr@10"], m["popularity"]["hr@10"], m["random"]["hr@10"]) == (1.0, 1.0, 0.4167), m
+          assert m["random"]["hr@5"] < m["popularity"]["hr@5"] < m["cf"]["hr@5"], m
+          assert all(m[k]["empty_candidates"] == 0 for k in m), m
+          print("recommend eval OK")
           PY

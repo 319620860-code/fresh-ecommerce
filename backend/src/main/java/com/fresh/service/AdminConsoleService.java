@@ -28,4 +28,10 @@ public interface AdminConsoleService {
 
     /** 平台运营数据分析（多表关联查询：销量排行/分类占比/商家排行/用户排行/趋势/评价统计） */
     com.fresh.dto.PlatformAnalyticsVO analytics();
+
+    /** 转化率漏斗（P1-3 访问→加购→下单）：days 钳制 1~365，含样本量披露 */
+    com.fresh.dto.ConversionFunnelVO conversionFunnel(int days);
+
+    /** 推荐归因漏斗（P1-6 曝光→点击→成交）：days 钳制 1~90，按推荐位拆分 */
+    com.fresh.dto.RecommendFunnelVO recommendFunnel(int days);
 }

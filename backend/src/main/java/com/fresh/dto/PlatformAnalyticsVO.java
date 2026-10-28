@@ -27,4 +27,7 @@ public class PlatformAnalyticsVO {
 
     /** 商品评价统计 TOP10（LEFT JOIN + CASE WHEN） */
     private List<ProductReviewStatVO> reviewStat;
+
+    /** 转化率漏斗（P1-3 访问→加购→下单，含样本量披露） */
+    private ConversionFunnelVO conversionFunnel;
 }

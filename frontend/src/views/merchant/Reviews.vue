@@ -50,7 +50,9 @@
             <el-tag v-else type="warning" size="small">待回复</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="createdAt" label="评价时间" width="180" />
+        <el-table-column label="评价时间" width="180">
+          <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
+        </el-table-column>
         <el-table-column label="操作" width="110" align="center" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="openReply(row)">
@@ -100,6 +102,7 @@ import { onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { merchantReviews, replyReview } from '@/api/merchant'
 import { exportCsv } from '@/utils/exportCsv'
+import { formatTime } from '@/utils/formatTime'
 import { isImageRef } from '@/utils/productImage'
 
 const rows = ref([])
@@ -165,7 +168,7 @@ function doExport() {
       { prop: 'rating', label: '评分' },
       { prop: 'content', label: '评价内容' },
       { prop: 'reply', label: '商家回复' },
-      { prop: 'createdAt', label: '评价时间' }
+      { prop: 'createdAt', label: '评价时间', format: formatTime }
     ],
     rows.value
   )

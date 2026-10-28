@@ -19,8 +19,16 @@ import json
 import os
 import re
 import subprocess
+import sys
 import urllib.error
 import urllib.request
+
+import fixture_order as fo
+
+# Windows 下 stdout 被重定向时默认 GBK，打印 ¥ 会抛 UnicodeEncodeError 中途崩溃
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
 
 BASE = os.environ.get("BASE", "http://localhost:8081")
 API = BASE + os.environ.get("API_PREFIX", "/api")
@@ -94,7 +102,10 @@ def create_order_with_retry(token, body, retries=3):
         r, _ = req("POST", "/orders", token, body)
         if r.get("code") == 200:
             return r
-        if "下单过于频繁" in (r.get("message") or "") and i < retries - 1:
+        hit = r.get("message") or ""
+        # 同一个频控闸门有两种文案：无待支付单时报「下单过于频繁」，
+        # 有待支付单时报「你刚刚已提交成功…」（OrderServiceImpl.java:238/241），两者都要重试。
+        if ("下单过于频繁" in hit or "刚刚已提交成功" in hit) and i < retries - 1:
             time.sleep(11)
             continue
         return r
@@ -438,15 +449,11 @@ def main():
             if not uid.strip():
                 continue
             u = uid.strip()
-            db("DELETE FROM payment WHERE order_id IN (SELECT id FROM `order` WHERE user_id=%s)" % u)
-            db("DELETE FROM order_item WHERE order_id IN (SELECT id FROM `order` WHERE user_id=%s)" % u)
-            db("DELETE FROM order_refund_item WHERE refund_id IN "
-               "(SELECT id FROM order_refund WHERE order_id IN "
-               "(SELECT id FROM `order` WHERE user_id=%s))" % u)
-            db("DELETE FROM order_refund WHERE order_id IN "
-               "(SELECT id FROM `order` WHERE user_id=%s)" % u)
+            # 订单及其全部子行按引用图整删（本仓库对 `order` 无外键，手写子表清单必漏：
+            # 此前只删 payment/order_item/order_refund* 就会把 logistics_trace、
+            # order_item_batch、review 等留成无主行，见 tests/fixture_order.py）
+            fo.purge_user_orders(db, u)
             db("DELETE FROM points_ledger WHERE user_id=%s" % u)
-            db("DELETE FROM `order` WHERE user_id=%s" % u)
             db("DELETE FROM address WHERE user_id=%s" % u)
             db("DELETE FROM merchant WHERE user_id=%s" % u)
             db("DELETE FROM user WHERE id=%s" % u)
@@ -456,3 +463,5 @@ def main():
 
 if __name__ == "__main__":
     main()
+    # 前置条件不满足时 main 会提前返回，不能因此按 0 退出（假绿）
+    raise SystemExit(0 if FAIL == 0 else 1)

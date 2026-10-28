@@ -179,7 +179,7 @@ const PUBLIC_PATTERNS = [
   'GET /api/products', 'GET /api/products/hot', 'GET /api/products/recommend',
   'GET /api/products/:id', 'GET /api/products/search-suggest',
   'GET /api/products/:id/cold-chain',
-  'GET /api/reviews/product/:productId', 'GET /api/reviews/order-item/:orderItemId',
+  'GET /api/reviews/product/:productId',
   'GET /api/config/freight', 'GET /api/delivery-zones',
   'GET /api/seckills', 'GET /api/seckills/:id',
   'GET /api/presales', 'GET /api/presales/:id',

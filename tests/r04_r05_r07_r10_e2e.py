@@ -135,9 +135,9 @@ def create_order(user_tok, addr_id, pid, qty=1, remark="R3B"):
         if pidv == pid:
             cid = it.get("id")
             break
-    if cid is None and items:
-        cid = items[-1].get("id")
     if cid is None:
+        # 只认 productId 命中自己那一行：拿 items[-1] 顶班会认领到共用账号 user 名下
+        # 别的套件刚加的行，随后 DELETE 会把别人的夹具删掉（跨套件互相拆台）。
         return None, None
     orr, _ = req("POST", "/orders", user_tok,
                  {"addressId": int(addr_id), "cartItemIds": [cid], "remark": remark})

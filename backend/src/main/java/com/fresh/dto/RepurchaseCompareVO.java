@@ -30,6 +30,27 @@ public class RepurchaseCompareVO {
     /** 窗口内有消费的普通用户数 */
     private Long normalUsers;
 
+    /** 会员窗口内人均复购次数（非月均，用于个人卡片对比） */
+    private Double memberAvgRepurchase;
+
+    /** 会员复购率（%，窗口内下单 ≥2 次的会员 / 有支付会员） */
+    private Double memberRepurchaseRate;
+
+    /** 普通用户复购率（%，口径同上） */
+    private Double normalRepurchaseRate;
+
+    /** 窗口内复购（下单 ≥2 次）的会员数 */
+    private Long memberRepeatBuyers;
+
+    /** 窗口内复购（下单 ≥2 次）的普通用户数 */
+    private Long normalRepeatBuyers;
+
+    /** 会员均值样本量（= memberUsers） */
+    private Long sampleSize;
+
+    /** 展示平台均值所需的最小样本量 */
+    private Integer minSampleSize = 5;
+
     /** 一句话文案（前端直接展示），如「会员月均复购 7.7 次，是普通用户（4.6 次）的 1.7 倍」 */
     private String label;
 }

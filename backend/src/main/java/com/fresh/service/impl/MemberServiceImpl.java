@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.fresh.common.BizException;
 import com.fresh.dto.MemberInfoVO;
+import com.fresh.dto.MyRepurchaseVO;
 import com.fresh.dto.RepurchaseCompareVO;
 import com.fresh.entity.MemberLevel;
 import com.fresh.entity.Order;
@@ -88,7 +89,9 @@ public class MemberServiceImpl implements MemberService {
         fillSaved(vo, userId);
         fillMemberDay(vo);
         try {
-            vo.setRepurchaseCompare(repurchaseCompare(90));
+            RepurchaseCompareVO compare = repurchaseCompare(90);
+            vo.setRepurchaseCompare(compare);
+            vo.setMyRepurchase(myRepurchase(userId, 90, compare));
         } catch (Exception ignored) {
             // 统计异常不影响会员卡主流程
         }
@@ -120,6 +123,23 @@ public class MemberServiceImpl implements MemberService {
         vo.setMemberDayBenefit("会员日下单积分双倍");
     }
 
+    /** 个人复购次数：窗口内已支付订单数 − 1（首单不算复购） */
+    private MyRepurchaseVO myRepurchase(Long userId, int windowDays, RepurchaseCompareVO compare) {
+        long paid = orderMapper.selectCount(new LambdaQueryWrapper<Order>()
+                .eq(Order::getUserId, userId)
+                .isNotNull(Order::getPayTime)
+                .ge(Order::getPayTime, LocalDateTime.now().minusDays(windowDays)));
+        long sample = compare.getSampleSize() == null ? 0L : compare.getSampleSize();
+        MyRepurchaseVO vo = new MyRepurchaseVO();
+        vo.setWindowDays(windowDays);
+        vo.setCount(Math.max(0L, paid - 1));
+        vo.setMemberAvg(compare.getMemberAvgRepurchase());
+        vo.setSampleSize(sample);
+        vo.setMinSampleSize(compare.getMinSampleSize());
+        vo.setShowPlatformAvg(sample >= compare.getMinSampleSize());
+        return vo;
+    }
+
     @Override
     public RepurchaseCompareVO repurchaseCompare(int windowDays) {
         RepurchaseCompareVO vo = new RepurchaseCompareVO();
@@ -143,6 +163,12 @@ public class MemberServiceImpl implements MemberService {
             vo.setRatio(0.0);
             vo.setMemberUsers(0L);
             vo.setNormalUsers(0L);
+            vo.setMemberAvgRepurchase(0.0);
+            vo.setMemberRepurchaseRate(0.0);
+            vo.setNormalRepurchaseRate(0.0);
+            vo.setMemberRepeatBuyers(0L);
+            vo.setNormalRepeatBuyers(0L);
+            vo.setSampleSize(0L);
             vo.setLabel("统计窗口内暂无支付订单");
             return vo;
         }
@@ -153,17 +179,26 @@ public class MemberServiceImpl implements MemberService {
         }
         long memberRepurchase = 0;
         long memberUsers = 0;
+        long memberRepeatBuyers = 0;
         long normalRepurchase = 0;
         long normalUsers = 0;
+        long normalRepeatBuyers = 0;
         for (Map.Entry<Long, Integer> e : orderCountByUser.entrySet()) {
             int repurchase = Math.max(0, e.getValue() - 1); // 首单不算复购
+            boolean repeat = e.getValue() >= 2;
             boolean isMember = levelByUser.getOrDefault(e.getKey(), 1) > 1;
             if (isMember) {
                 memberRepurchase += repurchase;
                 memberUsers++;
+                if (repeat) {
+                    memberRepeatBuyers++;
+                }
             } else {
                 normalRepurchase += repurchase;
                 normalUsers++;
+                if (repeat) {
+                    normalRepeatBuyers++;
+                }
             }
         }
         double months = Math.max(1, windowDays) / 30.0;
@@ -175,6 +210,13 @@ public class MemberServiceImpl implements MemberService {
         vo.setNormalMonthlyRepurchase(normalAvg);
         vo.setMemberUsers(memberUsers);
         vo.setNormalUsers(normalUsers);
+        vo.setMemberAvgRepurchase(memberUsers == 0 ? 0.0 : round1(memberRepurchase / (double) memberUsers));
+        vo.setMemberRepurchaseRate(memberUsers == 0 ? 0.0 : round1(memberRepeatBuyers * 100.0 / memberUsers));
+        vo.setNormalRepurchaseRate(normalUsers == 0 ? 0.0 : round1(normalRepeatBuyers * 100.0 / normalUsers));
+        vo.setMemberRepeatBuyers(memberRepeatBuyers);
+        vo.setNormalRepeatBuyers(normalRepeatBuyers);
+        vo.setSampleSize(memberUsers);
+        vo.setMinSampleSize(5);
         vo.setRatio(normalAvg <= 0 ? null : round1(memberAvg / normalAvg));
         if (memberUsers == 0 || normalUsers == 0) {
             vo.setLabel(String.format("会员月均复购 %.1f 次（普通用户样本不足）", memberAvg));

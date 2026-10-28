@@ -6,6 +6,7 @@ import com.fresh.common.Result;
 import com.fresh.common.UserContext;
 import com.fresh.dto.AdminCouponForm;
 import com.fresh.dto.CouponTemplateVO;
+import com.fresh.dto.ImageAuditNotifyForm;
 import com.fresh.dto.ImageAuditVO;
 import com.fresh.dto.MerchantAuditVO;
 import com.fresh.dto.PlatformAnalyticsVO;
@@ -21,6 +22,7 @@ import com.fresh.service.ImageAuditService;
 import com.fresh.service.SlaAlertService;
 import com.fresh.task.AutoReceiveTask;
 import com.fresh.task.RefundAuditTimeoutTask;
+import com.fresh.task.SupplierQualificationTask;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -57,10 +59,43 @@ public class AdminConsoleController {
     @Autowired
     private com.fresh.service.MemberService memberService;
 
+    @Autowired
+    private com.fresh.service.RepurchaseReminderService repurchaseReminderService;
+
     /** 复购率对比（会员 vs 普通用户，近 90 天人均月均复购） */
     @GetMapping("/stats/repurchase-compare")
     public Result<com.fresh.dto.RepurchaseCompareVO> repurchaseCompare(@RequestParam(defaultValue = "90") int windowDays) {
         return Result.success(memberService.repurchaseCompare(windowDays));
+    }
+
+    /** 转化率漏斗（P1-3 访问→加购→下单，含样本量披露） */
+    @GetMapping("/stats/conversion-funnel")
+    public Result<com.fresh.dto.ConversionFunnelVO> conversionFunnel(@RequestParam(defaultValue = "30") int windowDays) {
+        return Result.success(adminConsoleService.conversionFunnel(windowDays));
+    }
+
+    /** 推荐归因漏斗（P1-6 曝光→点击→成交，按推荐位拆分；口径与 Node 演示端一致） */
+    @GetMapping("/stats/recommend-funnel")
+    public Result<com.fresh.dto.RecommendFunnelVO> recommendFunnel(@RequestParam(defaultValue = "30") int days) {
+        return Result.success(adminConsoleService.recommendFunnel(days));
+    }
+
+    /** 手动触发复购提醒扫描（P0-2，亦供演示/运维；定时任务每日 09:30 自动跑） */
+    @PostMapping("/tasks/repurchase-reminder")
+    public Result<Integer> runRepurchaseReminder() {
+        return Result.success(repurchaseReminderService.scan());
+    }
+
+    /** 手动触发 SLA 超时扫描（P1-2：告警+退运费+硬超时补偿券；定时任务每 5 分钟自动跑） */
+    @PostMapping("/sla/scan")
+    public Result<Integer> slaScan() {
+        return Result.success(slaAlertService.scan());
+    }
+
+    /** 品类履约时效承诺配置（P1-2 分层：FRESH/COLD/FROZEN 小时数） */
+    @GetMapping("/fulfillment/promised-config")
+    public Result<java.util.Map<String, Integer>> promisedConfig() {
+        return Result.success(fulfillmentSlaService.promisedConfig());
     }
 
     /** 优惠券模板列表（平台级会员定向发券） */
@@ -83,6 +118,9 @@ public class AdminConsoleController {
     private AutoReceiveTask autoReceiveTask;
 
     @Autowired
+    private SupplierQualificationTask supplierQualificationTask;
+
+    @Autowired
     private com.fresh.task.PointsExpireTask pointsExpireTask;
 
     @Autowired
@@ -90,6 +128,9 @@ public class AdminConsoleController {
 
     @Autowired
     private com.fresh.task.ExpiryWriteOffTask expiryWriteOffTask;
+
+    @Autowired
+    private com.fresh.task.OrderTimeoutTask orderTimeoutTask;
 
     @Autowired
     private ColdChainService coldChainService;
@@ -112,10 +153,26 @@ public class AdminConsoleController {
         return Result.success(imageAuditService.platformAudit());
     }
 
+    /** 向不合规商品所属商家下发整改提醒（bizNo 幂等，重复点击不刷屏） */
+    @PostMapping("/images/audit/notify")
+    public Result<ImageAuditVO.NotifyResult> notifyImageAudit(
+            @RequestBody(required = false) ImageAuditNotifyForm form) {
+        return Result.success(imageAuditService.notifyIssues(form == null ? null : form.getProductIds()));
+    }
+
     /** 手动触发 SLA 超时告警扫描（定时任务每 5 分钟自动执行，此接口便于演示） */
     @PostMapping("/sla-alerts/scan")
     public Result<Integer> scanSlaAlerts() {
         return Result.success(slaAlertService.scan());
+    }
+
+    /**
+     * 手动触发供应商资质巡检（定时任务默认 6 小时一轮，此接口便于演示与 e2e 确定性复跑）：
+     * 重算资质状态并补发「已过期 / 即将到期」站内信，返回本轮提醒的供应商家数。
+     */
+    @PostMapping("/supplier-qualification/scan")
+    public Result<Integer> scanSupplierQualification() {
+        return Result.success(supplierQualificationTask.runOnce());
     }
 
     /**
@@ -179,6 +236,18 @@ public class AdminConsoleController {
     @PostMapping("/cold-chain/sample")
     public Result<Integer> sampleColdChain() {
         return Result.success(coldChainService.mockSample());
+    }
+
+    /**
+     * 手动触发一轮「待支付超时自动取消」扫描：超过 order.timeout.minutes（默认 30 分钟）
+     * 仍未支付的订单取消并回补库存/券/积分/活动名额。定时任务每 60 秒一拍，演示与回归
+     * 都不能靠等窗口来断言状态流转，故提供此入口。
+     *
+     * @return 本轮纳入超时处理的订单数
+     */
+    @PostMapping("/order-timeout/scan")
+    public Result<Integer> scanOrderTimeout() {
+        return Result.success(orderTimeoutTask.cancelTimeout());
     }
 
     /** 全平台 SLA 超时告警列表 */

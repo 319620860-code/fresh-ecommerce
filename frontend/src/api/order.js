@@ -1,8 +1,8 @@
 import request from './request'
 
-/** 创建订单（购物车结算或直接购买） */
-export function orderCreate(data) {
-  return request.post('/orders', data)
+/** 创建订单（购物车结算或直接购买）；config 可传 { silent: true } 由页面自行呈现错误 */
+export function orderCreate(data, config) {
+  return request.post('/orders', data, config)
 }
 
 /** 我的订单分页 */
@@ -49,11 +49,6 @@ export function orderTraces(orderNo) {
 export function orderColdChain(orderNo) {
   // silent：后端未升级到含该路由的版本时，页面降级为「暂无在途温度记录」空态而非报错弹窗
   return request.get(`/orders/${orderNo}/cold-chain`, { silent: true })
-}
-
-/** 模拟配送推进一步（商家/管理员，演示用） */
-export function orderSimulate(orderNo) {
-  return request.post(`/orders/${orderNo}/simulate-delivery`)
 }
 
 /** 公开配置：满额免运费门槛（驱动购物车/结算页凑单提示） */

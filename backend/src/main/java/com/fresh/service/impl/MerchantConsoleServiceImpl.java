@@ -23,6 +23,7 @@ import com.fresh.mapper.MerchantMapper;
 import com.fresh.mapper.OrderItemMapper;
 import com.fresh.mapper.OrderMapper;
 import com.fresh.mapper.ProductMapper;
+import com.fresh.service.AfterSaleService;
 import com.fresh.service.MerchantConsoleService;
 import com.fresh.service.OrderService;
 import com.fresh.service.ReviewService;
@@ -41,6 +42,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -55,6 +57,13 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
     private static final java.util.regex.Pattern IMAGE_URL_PATTERN =
             java.util.regex.Pattern.compile("^/products/[A-Za-z0-9._-]+\\.(svg|jpg|jpeg|png|webp|gif)$", java.util.regex.Pattern.CASE_INSENSITIVE);
 
+    /**
+     * 质检报告地址白名单：与 /api/upload/report 的可上传格式对齐（图片 + PDF）。
+     * 原先复用图片白名单，导致上传 PDF 成功但保存商品被拒「质检报告地址非法」。
+     */
+    private static final java.util.regex.Pattern REPORT_URL_PATTERN =
+            java.util.regex.Pattern.compile("^/products/[A-Za-z0-9._-]+\\.(svg|jpg|jpeg|png|webp|gif|pdf)$", java.util.regex.Pattern.CASE_INSENSITIVE);
+
     @Autowired
     private ProductMapper productMapper;
     @Autowired
@@ -67,6 +76,8 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
     private OrderItemMapper orderItemMapper;
     @Autowired
     private OrderService orderService;
+    @Autowired
+    private AfterSaleService afterSaleService;
     @Autowired
     private ReviewService reviewService;
     @Autowired
@@ -135,6 +146,8 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
         }
     }
 
+    @Override
+    @org.springframework.transaction.annotation.Transactional
     public ProductVO createProduct(Long userId, MerchantProductForm form) {
         Long merchantId = resolveMerchantId(userId);
         if (!StringUtils.hasText(form.getName())) {
@@ -213,6 +226,82 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
         cache.evictPrefix("product:hot:"); cache.evictPrefix("product:detail:");
     }
 
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public void setFulfillmentMode(Long userId, Long productId, String mode) {
+        Long merchantId = resolveMerchantId(userId);
+        Product p = ownedProduct(merchantId, productId);
+        // 模式合法性显式校验：非法值拒绝而非静默兜底（对齐准入一致性口径）
+        if (!"HOLD".equals(mode) && !"DROPSHIP".equals(mode)) {
+            throw new BizException("无效的履约模式，仅支持 HOLD（平台持库）或 DROPSHIP（产地直发）");
+        }
+        p.setFulfillmentMode(mode);
+        p.setUpdatedAt(java.time.LocalDateTime.now());
+        productMapper.updateById(p);
+        cache.evictPrefix("product:hot:"); cache.evictPrefix("product:detail:");
+    }
+
+    @Override
+    public java.util.List<OrderVO> dropshipOrders(Long userId) {
+        Long merchantId = resolveMerchantId(userId);
+        List<Order> orders = orderMapper.selectList(
+                new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<Order>()
+                        .eq(Order::getMerchantId, merchantId)
+                        .eq(Order::getFulfillmentMode, "DROPSHIP")
+                        .orderByDesc(Order::getId)
+                        .last("limit 50"));
+        java.util.List<OrderVO> out = new java.util.ArrayList<>(orders.size());
+        for (Order o : orders) {
+            OrderVO vo = new OrderVO();
+            vo.setId(o.getId());
+            vo.setOrderNo(o.getOrderNo());
+            vo.setStatus(o.getStatus());
+            vo.setStatusText(statusText(o.getStatus()));
+            vo.setOrderType(o.getOrderType());
+            vo.setDeliveryType(o.getDeliveryType());
+            vo.setDeliveryMode(o.getDeliveryMode());
+            vo.setFulfillmentMode(o.getFulfillmentMode());
+            vo.setTotalAmount(o.getTotalAmount());
+            vo.setFreightAmount(o.getFreightAmount());
+            vo.setPayAmount(o.getPayAmount());
+            vo.setReceiverName(o.getReceiverName());
+            vo.setReceiverPhone(o.getReceiverPhone());
+            vo.setPayTime(o.getPayTime());
+            vo.setShipTime(o.getShipTime());
+            vo.setCreatedAt(o.getCreatedAt());
+            vo.setItems(orderItemMapper.selectList(
+                    new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<com.fresh.entity.OrderItem>()
+                            .eq(com.fresh.entity.OrderItem::getOrderId, o.getId()))
+                    .stream().map(this::toOrderItemVO).collect(java.util.stream.Collectors.toList()));
+            out.add(vo);
+        }
+        return out;
+    }
+
+    /** 订单状态中文文案（直发看板用，与订单中心同口径） */
+    private String statusText(String status) {
+        return switch (status == null ? "" : status) {
+            case "CREATED" -> "待支付";
+            case "PAID" -> "已支付";
+            case "SHIPPED" -> "已发货";
+            case "DELIVERED" -> "已收货";
+            case "COMPLETED" -> "已完成";
+            case "CANCELLED" -> "已取消";
+            default -> status == null ? "" : status;
+        };
+    }
+
+    private com.fresh.dto.OrderItemVO toOrderItemVO(com.fresh.entity.OrderItem oi) {
+        com.fresh.dto.OrderItemVO vo = new com.fresh.dto.OrderItemVO();
+        vo.setId(oi.getId());
+        vo.setProductId(oi.getProductId());
+        vo.setProductName(oi.getProductName());
+        vo.setProductImage(oi.getProductImage());
+        vo.setPrice(oi.getPrice());
+        vo.setQuantity(oi.getQuantity());
+        return vo;
+    }
+
     /** 校验商品归属当前商家 */
     private Product ownedProduct(Long merchantId, Long productId) {
         Product p = productMapper.selectById(productId);
@@ -247,7 +336,7 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
         p.setWeightTolerance(form.getWeightTolerance());
         p.setQualityReportUrl(form.getQualityReportUrl());
         p.setQualityReportName(form.getQualityReportName());
-        validateImageField(form.getQualityReportUrl(), "质检报告");
+        validateReportField(form.getQualityReportUrl(), "质检报告");
         p.setServingTag(form.getServingTag());
         p.setOriginPlace(form.getOriginPlace());
         p.setShelfLifeDays(form.getShelfLifeDays());
@@ -266,18 +355,41 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
         }
     }
 
+    /** 质检报告地址白名单：图片 + PDF（与上传接口支持的格式一致） */
+    private void validateReportField(String url, String fieldName) {
+        if (url == null || url.isEmpty()) return;
+        if (!REPORT_URL_PATTERN.matcher(url).matches()) {
+            throw new BizException(fieldName + "地址非法（仅支持 /products/ 下的图片或 PDF）");
+        }
+    }
+
     // ---------- 订单 ----------
 
     @Override
     public Page<OrderVO> pageOrders(Long userId, String status, String orderNo, long page, long size) {
         Long merchantId = resolveMerchantId(userId);
-        return orderService.pageByMerchant(merchantId, status, orderNo, page, size);
+        Page<OrderVO> result = orderService.pageByMerchant(merchantId, status, orderNo, page, size);
+        // 待处理售后标记：前端据此在列表中提示「有售后待处理」并禁用发货等动作
+        Set<Long> pending = afterSaleService.pendingOrderIds(
+                result.getRecords().stream().map(OrderVO::getId).toList());
+        result.getRecords().forEach(vo -> vo.setAftersalePending(pending.contains(vo.getId())));
+        return result;
     }
 
     @Override
     public OrderVO orderDetail(Long userId, String orderNo) {
         Long merchantId = resolveMerchantId(userId);
-        return orderService.merchantDetail(merchantId, orderNo);
+        OrderVO vo = orderService.merchantDetail(merchantId, orderNo);
+        vo.setAftersaleTickets(afterSaleService.ticketsOfOrder(vo.getId()));
+        vo.setAftersalePending(vo.getAftersaleTickets().stream()
+                .anyMatch(t -> "PENDING".equals(t.getStatus())));
+        return vo;
+    }
+
+    @Override
+    public void handleAftersale(Long userId, String ticketNo, String action, String remark) {
+        Long merchantId = resolveMerchantId(userId);
+        afterSaleService.handleByMerchant(merchantId, ticketNo, action, remark);
     }
 
     @Override

@@ -9,6 +9,8 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.BindException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -60,10 +62,24 @@ public class GlobalExceptionHandler {
         return Result.error(400, "请求体格式错误，请检查 JSON 语法与字段类型");
     }
 
-    /** 路径/查询参数类型不匹配（如 /api/orders/abc）：同样按 400 处理 */
+    /** 路径/查询参数类型不匹配（如 /api/orders/abc）：同样按 400 处理；不回显原始值，避免反射内容进日志/文案 */
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public Result<Void> handleTypeMismatch(MethodArgumentTypeMismatchException e) {
-        return Result.error(400, "参数 " + e.getName() + " 类型不匹配：" + e.getValue());
+        return Result.error(400, "参数 " + e.getName() + " 类型不匹配");
+    }
+
+    /** 数据库约束（列超长、非空、唯一键冲突等）：属于入参问题，返回 400 而非「系统繁忙」 */
+    @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
+    public Result<Void> handleDataIntegrity(org.springframework.dao.DataIntegrityViolationException e) {
+        Throwable root = e.getMostSpecificCause();
+        log.warn("数据完整性校验失败：{}", root == null ? e.getMessage() : root.getMessage());
+        return Result.error(400, "提交内容超出长度限制或格式不合法");
+    }
+
+    /** 必填查询参数缺失（如 /api/products/search-suggest 不带 keyword）：400 而非「系统繁忙」500 */
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public Result<Void> handleMissingParam(MissingServletRequestParameterException e) {
+        return Result.error(400, "缺少必要参数：" + e.getParameterName());
     }
 
     /**
@@ -82,6 +98,14 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(Result.error(404, "接口不存在：" + e.getResourcePath()));
+    }
+
+    /** 路径存在但 HTTP 方法不支持：明确 405，避免被兜底成 500「系统繁忙」 */
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<Result<Void>> handleMethodNotSupported(HttpRequestMethodNotSupportedException e) {
+        return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Result.error(405, "请求方法不支持：" + e.getMethod()));
     }
 
     private String readIndexHtml() {

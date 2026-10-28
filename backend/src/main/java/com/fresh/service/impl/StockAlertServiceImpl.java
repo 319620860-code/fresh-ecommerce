@@ -3,6 +3,7 @@ package com.fresh.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fresh.common.BizException;
+import com.fresh.common.SupplierQualification;
 import com.fresh.dto.PurchaseVO;
 import com.fresh.dto.RestockAdviceVO;
 import com.fresh.dto.RestockSuggestionVO;
@@ -12,11 +13,13 @@ import com.fresh.entity.Product;
 import com.fresh.entity.PurchaseOrder;
 import com.fresh.entity.SalesDaily;
 import com.fresh.entity.StockAlert;
+import com.fresh.entity.Supplier;
 import com.fresh.mapper.MerchantMapper;
 import com.fresh.mapper.ProductMapper;
 import com.fresh.mapper.PurchaseOrderMapper;
 import com.fresh.mapper.SalesDailyMapper;
 import com.fresh.mapper.StockAlertMapper;
+import com.fresh.mapper.SupplierMapper;
 import com.fresh.service.PurchaseService;
 import com.fresh.service.StockAlertService;
 import com.fresh.task.StockScanTask;
@@ -63,6 +66,9 @@ public class StockAlertServiceImpl implements StockAlertService {
 
     @Autowired
     private PurchaseOrderMapper purchaseOrderMapper;
+
+    @Autowired
+    private SupplierMapper supplierMapper;
 
     @Autowired
     private PurchaseService purchaseService;
@@ -203,6 +209,7 @@ public class StockAlertServiceImpl implements StockAlertService {
     @Override
     public List<RestockSuggestionVO> restockSuggestions(Long userId) {
         Merchant m = resolveMerchant(userId);
+        java.util.Map<Long, Long> useCount = supplierUseCount(m.getId());
         List<Product> products = productMapper.selectList(new LambdaQueryWrapper<Product>()
                 .eq(Product::getMerchantId, m.getId())
                 .eq(Product::getStatus, 1));
@@ -224,16 +231,18 @@ public class StockAlertServiceImpl implements StockAlertService {
             s.setReason(advice.getReason());
             s.setAbcLevel(advice.getAbcLevel());
             s.setDaysToStockout(advice.getDaysToStockout());
-            s.setUnitPrice(p.getCostPrice());
-            // 供应商沿用：该商品最近一张有供应商的采购单（以销定采的采购落地口径）
-            PurchaseOrder last = purchaseOrderMapper.selectOne(new LambdaQueryWrapper<PurchaseOrder>()
-                    .eq(PurchaseOrder::getMerchantId, m.getId())
-                    .eq(PurchaseOrder::getProductId, p.getId())
-                    .isNotNull(PurchaseOrder::getSupplierId)
-                    .orderByDesc(PurchaseOrder::getId).last("limit 1"));
-            if (last != null) {
-                s.setSupplierId(last.getSupplierId());
-                s.setSupplierName(last.getSupplier());
+            // 建议单价回退链：该商品最近一张采购单单价 → 商品成本价（都没有则 null，前端可手填）
+            java.math.BigDecimal sugPrice = lastPurchasePrice(m.getId(), p.getId());
+            if (sugPrice == null) {
+                sugPrice = p.getCostPrice();
+            }
+            s.setUnitPrice(sugPrice);
+            // 供应商推荐：优先沿用该商品最近一张采购单的可用供应商；无历史/资质过期时
+            // 自动推荐「本店历史合作次数最多且资质有效」的供应商，让建议行开箱即可一键生成（仍可手动改选）
+            Supplier rec = recommendSupplier(m, p.getId(), useCount);
+            if (rec != null) {
+                s.setSupplierId(rec.getId());
+                s.setSupplierName(rec.getName());
             } else {
                 s.setSupplierName("待选供应商");
             }
@@ -245,8 +254,61 @@ public class StockAlertServiceImpl implements StockAlertService {
         return out.size() > 10 ? out.subList(0, 10) : out;
     }
 
+    /** 建议单价回退链第一级：该商品最近一张带单价的采购单单价（无则 null） */
+    private java.math.BigDecimal lastPurchasePrice(Long merchantId, Long productId) {
+        PurchaseOrder last = purchaseOrderMapper.selectOne(new LambdaQueryWrapper<PurchaseOrder>()
+                .eq(PurchaseOrder::getMerchantId, merchantId)
+                .eq(PurchaseOrder::getProductId, productId)
+                .isNotNull(PurchaseOrder::getUnitPrice)
+                .orderByDesc(PurchaseOrder::getId).last("limit 1"));
+        return last == null ? null : last.getUnitPrice();
+    }
+
+    /** 推荐供应商：该商品最近采购记录的可用供应商优先；否则取本店资质有效供应商中历史合作次数最多者（并列取 id 小） */
+    private Supplier recommendSupplier(Merchant m, Long productId, java.util.Map<Long, Long> useCount) {
+        PurchaseOrder last = purchaseOrderMapper.selectOne(new LambdaQueryWrapper<PurchaseOrder>()
+                .eq(PurchaseOrder::getMerchantId, m.getId())
+                .eq(PurchaseOrder::getProductId, productId)
+                .isNotNull(PurchaseOrder::getSupplierId)
+                .orderByDesc(PurchaseOrder::getId).last("limit 1"));
+        LocalDate today = LocalDate.now();
+        if (last != null) {
+            Supplier sp = supplierMapper.selectById(last.getSupplierId());
+            if (sp != null && Objects.equals(sp.getMerchantId(), m.getId())
+                    && !SupplierQualification.hasExpired(sp, today)) {
+                return sp;
+            }
+        }
+        Supplier best = null;
+        long bestCount = -1;
+        for (Supplier sp : supplierMapper.selectList(new LambdaQueryWrapper<Supplier>()
+                .eq(Supplier::getMerchantId, m.getId()))) {
+            if (SupplierQualification.hasExpired(sp, today)) {
+                continue;
+            }
+            long c = useCount.getOrDefault(sp.getId(), 0L);
+            if (c > bestCount || (c == bestCount && best != null && sp.getId() < best.getId())) {
+                best = sp;
+                bestCount = c;
+            }
+        }
+        return best;
+    }
+
+    /** 本店采购单的供应商使用次数统计（推荐排序用） */
+    private java.util.Map<Long, Long> supplierUseCount(Long merchantId) {
+        return purchaseOrderMapper.selectList(new LambdaQueryWrapper<PurchaseOrder>()
+                        .eq(PurchaseOrder::getMerchantId, merchantId)
+                        .isNotNull(PurchaseOrder::getSupplierId)
+                        .select(PurchaseOrder::getSupplierId))
+                .stream()
+                .collect(java.util.stream.Collectors.groupingBy(PurchaseOrder::getSupplierId,
+                        java.util.stream.Collectors.counting()));
+    }
+
     @Override
-    public PurchaseVO restockPurchase(Long userId, Long productId, Integer quantity) {
+    public PurchaseVO restockPurchase(Long userId, Long productId, Integer quantity, Long supplierId,
+            java.math.BigDecimal unitPrice) {
         Merchant m = resolveMerchant(userId);
         Product p = productMapper.selectById(productId);
         if (p == null || !Objects.equals(p.getMerchantId(), m.getId())) {
@@ -265,13 +327,28 @@ public class StockAlertServiceImpl implements StockAlertService {
                     ? Math.max(1, (p.getAlertThreshold() == null ? 10 : p.getAlertThreshold()) - (p.getStock() == null ? 0 : p.getStock()))
                     : qty;
         }
-        PurchaseOrder last = purchaseOrderMapper.selectOne(new LambdaQueryWrapper<PurchaseOrder>()
-                .eq(PurchaseOrder::getMerchantId, m.getId())
-                .eq(PurchaseOrder::getProductId, productId)
-                .isNotNull(PurchaseOrder::getSupplierId)
-                .orderByDesc(PurchaseOrder::getId).last("limit 1"));
-        Long supplierId = last == null ? null : last.getSupplierId();
-        String supplierName = last == null || last.getSupplier() == null ? "待选供应商" : last.getSupplier();
+        // 供应商：显式指定优先；未指定时沿用最近采购记录的可用供应商，
+        // 无历史/资质过期时自动推荐合作最多的合格供应商（过期/跨店绝不回填）
+        Long effectiveSupplierId = null;
+        String supplierName = null;
+        if (supplierId != null) {
+            Supplier sp = supplierMapper.selectById(supplierId);
+            if (sp == null || !Objects.equals(sp.getMerchantId(), m.getId())) {
+                throw new BizException("供应商不存在或不属于本店");
+            }
+            if (SupplierQualification.hasExpired(sp, LocalDate.now())) {
+                throw new BizException("供应商「" + sp.getName()
+                        + "」资质已过期，无法生成采购单；请先在供应商档案更新营业执照/食品经营许可证有效期");
+            }
+            effectiveSupplierId = sp.getId();
+            supplierName = sp.getName();
+        } else {
+            Supplier rec = recommendSupplier(m, productId, supplierUseCount(m.getId()));
+            if (rec != null) {
+                effectiveSupplierId = rec.getId();
+                supplierName = rec.getName();
+            }
+        }
         String reason = advice.getReason() == null ? "" : advice.getReason();
         if (reason.length() > 180) {
             reason = reason.substring(0, 180);
@@ -280,8 +357,20 @@ public class StockAlertServiceImpl implements StockAlertService {
         if (remark.length() > 255) {
             remark = remark.substring(0, 255);
         }
-        return purchaseService.create(userId, productId, qty, supplierId, supplierName,
-                p.getCostPrice(), null, null, null, remark);
+        // 单价：显式指定优先（手填）→ 最近采购单价 → 成本价；超上限拦截
+        java.math.BigDecimal effectivePrice = unitPrice != null && unitPrice.compareTo(java.math.BigDecimal.ZERO) > 0
+                ? unitPrice : null;
+        if (effectivePrice == null) {
+            effectivePrice = lastPurchasePrice(m.getId(), productId);
+        }
+        if (effectivePrice == null) {
+            effectivePrice = p.getCostPrice();
+        }
+        if (effectivePrice != null && effectivePrice.compareTo(new java.math.BigDecimal("99999")) > 0) {
+            throw new BizException("采购单价过大，请人工核对后再下单");
+        }
+        return purchaseService.create(userId, productId, qty, effectiveSupplierId, supplierName,
+                effectivePrice, null, null, null, remark);
     }
 
     /** 由 userId 解析商家（商家端接口数据隔离） */

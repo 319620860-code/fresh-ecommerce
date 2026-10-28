@@ -47,4 +47,10 @@ public interface StatsMapper {
      * （CASE WHEN 分别聚合损耗量/入库量 + NULLIF 防除零算损耗率）
      */
     List<com.fresh.dto.ProductLossVO> productLossByMerchant(@Param("merchantId") Long merchantId);
+
+    /**
+     * 转化率漏斗原始计数（P1-3）：user_behavior 按 VIEW/CART/ORDER 去重人数。
+     * 比率由服务层计算（含样本量口径披露），SQL 只出原始分母。
+     */
+    com.fresh.dto.ConversionFunnelVO conversionFunnel(@Param("days") int days);
 }

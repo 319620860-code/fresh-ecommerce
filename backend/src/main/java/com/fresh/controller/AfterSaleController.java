@@ -35,7 +35,7 @@ import java.util.UUID;
 public class AfterSaleController {
 
     private static final long MAX_SIZE = 5L * 1024 * 1024;
-    private static final Set<String> ALLOWED = Set.of("image/jpeg", "image/jpg", "image/png", "image/webp");
+    private static final Set<String> ALLOWED = Set.of("image/jpeg", "image/jpg", "image/png", "image/webp", "application/pdf");
 
     @Autowired
     private AfterSaleService afterSaleService;
@@ -60,14 +60,16 @@ public class AfterSaleController {
             case "image/jpeg", "image/jpg" -> ".jpg";
             case "image/png" -> ".png";
             case "image/webp" -> ".webp";
+            case "application/pdf" -> ".pdf";
             default -> null;
         };
         if (ext == null) {
-            return Result.error("仅支持 JPG / PNG / WebP 格式的凭证图片");
+            return Result.error("仅支持 JPG / PNG / WebP / PDF 格式的凭证图片");
         }
         try {
             byte[] bytes = file.getBytes();
-            if (!isRealImage(bytes, ext)) {
+            // PDF 为文档，原样保存不做图片像素校验；图片需校验真实内容
+            if (!".pdf".equals(ext) && !isRealImage(bytes, ext)) {
                 return Result.error("无法识别图片内容，请更换图片");
             }
             Path dir = Paths.get(uploadDir, "evidence").toAbsolutePath().normalize();

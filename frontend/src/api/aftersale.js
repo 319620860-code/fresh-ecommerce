@@ -2,7 +2,7 @@ import service from './request'
 
 /**
  * 上传售后凭证图片（D1，需登录）。
- * @param {File|Blob} file 凭证图片（JPG/PNG/WebP，≤5MB）
+ * @param {File|Blob} file 凭证图片或 PDF（JPG/PNG/WebP/PDF，≤5MB）
  * @returns {Promise<string>} 访问路径，如 /evidence/e_ab12cd34ef56.jpg
  */
 export async function uploadEvidence(file) {

@@ -5,6 +5,7 @@ const U = require('../lib/util');
 const D = require('../lib/domain');
 const { biz, unauth } = require('../lib/core');
 const imgsize = require('../lib/imgsize');
+const removebg = require('../lib/removebg');
 const fs = require('fs');
 const path = require('path');
 
@@ -82,7 +83,11 @@ module.exports = function register(app) {
   function sampleOnce() {
     const cold = db.state.products.filter((p) => p.coldChainRequired === 1);
     const now = U.fmt(Date.now());
-    for (const p of cold) db.state.temperatureRecords.push(zoneSample(p, now));
+    let samples = 0;
+    for (const p of cold) {
+      db.state.temperatureRecords.push(zoneSample(p, now));
+      samples++;
+    }
     // 在途采样：已发货冷链订单按订单/运单绑定温度记录（对齐后端 sampleInTransit）
     const inTransit = db.state.orders
       .filter((o) => o.status === 'SHIPPED' && o.deliveryType === 'COLD_CHAIN')
@@ -92,10 +97,13 @@ module.exports = function register(app) {
       const pids = db.state.orderItems.filter((i) => i.orderId === o.id).map((i) => i.productId);
       for (const pid of pids) {
         const p = cold.find((x) => x.id === pid);
-        if (p) db.state.temperatureRecords.push(zoneSample(p, now, o.id, o.waybillNo));
+        if (p) {
+          db.state.temperatureRecords.push(zoneSample(p, now, o.id, o.waybillNo));
+          samples++;
+        }
       }
     }
-    if (!cold.length) return;
+    if (!cold.length) return 0;
     // 每商品仅保留最近 50 条常规采样；WARN（超温）记录永不裁剪，保证发货拦截持续生效
     const byProduct = new Map();
     for (const r of db.state.temperatureRecords) {
@@ -109,11 +117,18 @@ module.exports = function register(app) {
     }
     if (drop.size) db.state.temperatureRecords = db.state.temperatureRecords.filter((r) => !drop.has(r));
     db.save();
+    return samples;
   }
   // 启动即采一次：新实例首屏就能看到在途温度，不必等满一个周期
   sampleOnce();
   const sampler = setInterval(sampleOnce, 60000);
   sampler.unref(); // 测试进程可正常退出
+
+  // 对齐后端 AdminConsoleController#sampleColdChain：手动触发一轮采样（演示 / 回归可确定性复跑）
+  app.post('/api/admin/cold-chain/sample', (ctx) => {
+    ctx.requireRole('ADMIN');
+    ctx.ok(sampleOnce());
+  });
 
   /* ---------- 供应商资质巡检（对齐后端 SupplierQualificationTask）：状态重算 + 过期/临期站内信 ---------- */
   const QUAL_EXPIRING_DAYS = 30;
@@ -148,6 +163,93 @@ module.exports = function register(app) {
   const qualScan = setInterval(scanSupplierQualification, 300000); // 演示环境 5 分钟一轮（后端为 6 小时）
   qualScan.unref();
 
+  // 对齐后端 AdminConsoleController#scanSupplierQualification：手动触发一轮资质巡检
+  app.post('/api/admin/supplier-qualification/scan', (ctx) => {
+    ctx.requireRole('ADMIN');
+    const { expired, expiring } = scanSupplierQualification();
+    ctx.ok(expired + expiring);
+  });
+
+  /* ---------- 库存预警巡检（对齐后端 StockScanTask）：低库存 + 7 天内临期，同类仅保留一条待处理 ---------- */
+  const STOCK_EXPIRING_DAYS = parseInt(process.env.STOCK_ALERT_EXPIRING_DAYS || '7', 10);
+  const STOCK_SCAN_INTERVAL_MS = parseInt(process.env.STOCK_SCAN_INTERVAL_MS || '300000', 10);
+  const hasPendingAlert = (productId, alertType) => db.state.stockAlerts.some(
+    (a) => a.productId === productId && a.alertType === alertType && a.status === 'PENDING');
+
+  function scanStockAlerts() {
+    const todayStart = U.startOfDayOffset();
+    let lowCreated = 0;
+    let expiringCreated = 0;
+    for (const p of db.state.products) {
+      if (p.status !== 1) continue;
+      const stock = p.stock || 0;
+      const threshold = !p.alertThreshold || p.alertThreshold < 1 ? 10 : p.alertThreshold;
+      const pushAlert = (alertType, alertThreshold, remark) => db.state.stockAlerts.push({
+        id: db.nextId('stockAlerts'), productId: p.id, alertType, alertThreshold, currentStock: stock,
+        remark, status: 'PENDING', handledBy: null, handledAt: null, createdAt: U.fmt(Date.now())
+      });
+      if (stock <= threshold && !hasPendingAlert(p.id, 'LOW_STOCK')) {
+        pushAlert('LOW_STOCK', threshold, '库存低于预警阈值');
+        lowCreated++;
+      }
+      // 已过期商品不进临期预警（与后端 StockScanTask 的 !expiry.isBefore(today) 口径一致）
+      if (p.expiryDate && !hasPendingAlert(p.id, 'EXPIRING')) {
+        const daysLeft = Math.ceil((new Date(`${p.expiryDate}T00:00:00+08:00`).getTime() - todayStart) / U.DAY);
+        if (daysLeft >= 0 && daysLeft <= STOCK_EXPIRING_DAYS) {
+          pushAlert('EXPIRING', 0, daysLeft <= 0 ? '今日到期' : `距到期 ${daysLeft} 天`);
+          expiringCreated++;
+        }
+      }
+    }
+    if (lowCreated || expiringCreated) db.save();
+    return { lowCreated, expiringCreated };
+  }
+  scanStockAlerts(); // 启动即扫一轮，与后端 @Scheduled fixedDelay 首轮立即执行一致
+  const stockScan = setInterval(scanStockAlerts, STOCK_SCAN_INTERVAL_MS); // 与后端 stock.alert.scan-interval-ms 默认值一致
+  stockScan.unref();
+
+  /* ---------- 到期批次自动报废（对齐后端 ExpiryWriteOffTask）：已入库、已过期且仍有余量的批次 ---------- */
+  function writeOffExpiredBatches() {
+    const today = U.fmtDate(new Date());
+    const nowStr = U.fmt(Date.now());
+    let written = 0;
+    for (const x of db.state.purchases) {
+      if (x.status !== 'STOCKED' || !x.expiresAt) continue;
+      const remaining = x.quantity - U.toInt(x.returnedQty, 0) - U.toInt(x.writtenOffQty, 0);
+      if (remaining <= 0) continue;
+      if (String(x.expiresAt).slice(0, 10) >= today) continue; // 严格早于今天才算过期
+      const p = D.P(x.productId);
+      if (!p) continue;
+      // 与后端同口径：进行中的预售商品库存为预约占位，不参与自动报废
+      if (db.state.presales.some((s) => s.productId === p.id && s.status === 1 && String(s.endTime) > nowStr)) continue;
+      // 库存漂移保护：最多扣到 0，与后端 min(batchQty, stock) 一致
+      const deduct = Math.min(remaining, p.stock || 0);
+      if (deduct > 0) {
+        D.pushStockLog(p, -deduct, 'EXPIRE', null,
+          `批次到期自动报废：批次 ${x.batchNo || x.purchaseNo}，到期日 ${String(x.expiresAt).slice(0, 10)}`, null);
+      }
+      x.writtenOffQty = U.toInt(x.writtenOffQty, 0) + remaining;
+      x.writtenOffAt = nowStr;
+      // 商品级到期日随批次刷新（对齐后端 refreshProductExpiry）：取剩余在库批次的最早到期日，无则置空
+      const batches = db.state.purchases.filter((y) => y.productId === p.id && y.status === 'STOCKED'
+        && y.quantity - U.toInt(y.returnedQty, 0) - U.toInt(y.writtenOffQty, 0) > 0);
+      const expiries = batches.filter((y) => y.expiresAt).map((y) => String(y.expiresAt).slice(0, 10)).sort();
+      p.expiryDate = expiries.length ? expiries[0] : null;
+      written++;
+    }
+    if (written) {
+      db.save();
+      scanStockAlerts(); // 报废后库存下降，立即复查低库存/临期预警（对齐后端 scanProduct）
+    }
+    return written;
+  }
+
+  // 对齐后端 AdminConsoleController#scanExpiryWriteOff：手动触发一轮到期报废
+  app.post('/api/admin/expiry-writeoff/scan', (ctx) => {
+    ctx.requireRole('ADMIN');
+    ctx.ok(writeOffExpiredBatches());
+  });
+
   /* ================= 库存预警 ================= */
   app.get('/api/stock-alerts', (ctx) => {
     const products = scopedProducts(ctx);
@@ -168,7 +270,8 @@ module.exports = function register(app) {
         status: a.status, statusText: a.status === 'PENDING' ? '待处理' : a.status === 'HANDLED' ? '已处理' : '已忽略',
         avgDaily: avg, daysToStockout, forecastDemand,
         stockoutHint: a.alertType === 'LOW_STOCK' && daysToStockout < 999 ? `⚠ 预计约 ${Math.ceil(daysToStockout)} 天后缺货` : null,
-        createdAt: a.createdAt
+        // 持久化过的历史数据里 createdAt 可能是毫秒数，统一成与真实后端一致的日期串
+        createdAt: typeof a.createdAt === 'number' ? U.fmt(a.createdAt) : a.createdAt
       };
     });
     ctx.ok(page);
@@ -248,24 +351,47 @@ module.exports = function register(app) {
     ctx.ok(computeRestockAdvice(p, products));
   });
 
+  /* 建议单价回退链：该商品最近一张带单价的采购单 → 商品成本价（都没有则 null，前端可手填） */
+  const lastPurchasePrice = (pid) => {
+    const last = db.state.purchases
+      .filter((x) => x.productId === pid && x.unitPrice != null)
+      .sort((x, y) => y.id - x.id)[0];
+    return last ? last.unitPrice : null;
+  };
+
   /* 智能补货建议列表（以销定采联动）：仅返回 RESTOCK 决策，附推荐供应商与建议单价 */
   app.get('/api/stock-alerts/restock-suggestions', (ctx) => {
     const m = ctx.requireMerchant();
+    const today = U.fmtDate(new Date());
     const products = db.state.products.filter((x) => x.merchantId === m.id);
+    // 供应商合作次数统计（自动推荐排序用）
+    const useCount = {};
+    for (const x of db.state.purchases) {
+      if (x.supplierId) useCount[x.supplierId] = (useCount[x.supplierId] || 0) + 1;
+    }
     const suggestions = [];
     for (const p of products) {
       if (p.status !== 1) continue;
       const a = computeRestockAdvice(p, products);
       if (a.decision !== 'RESTOCK' || !(a.suggestQty > 0)) continue;
-      // 供应商沿用：该商品最近一张有供应商的采购单
+      // 供应商推荐：沿用该商品最近一张采购单的可用供应商；无历史/资质过期时
+      // 自动推荐「本店历史合作次数最多且资质有效」的供应商，开箱即可一键生成（仍可手动改选）
       const last = db.state.purchases
         .filter((x) => x.productId === p.id && x.supplierId)
         .sort((x, y) => y.id - x.id)[0];
+      const lastSupplier = last ? db.state.suppliers.find((s) => s.id === last.supplierId) : null;
+      let sup = lastSupplier && !D.hasExpiredQualification(lastSupplier, today) ? lastSupplier : null;
+      if (!sup) {
+        const cands = db.state.suppliers
+          .filter((s2) => s2.merchantId === m.id && !D.hasExpiredQualification(s2, today))
+          .sort((x, y) => (useCount[y.id] || 0) - (useCount[x.id] || 0) || x.id - y.id);
+        sup = cands[0] || null;
+      }
       suggestions.push({
         ...a,
-        unitPrice: p.costPrice != null ? p.costPrice : null,
-        supplierId: last ? last.supplierId : null,
-        supplierName: last ? last.supplier : '待选供应商'
+        unitPrice: lastPurchasePrice(p.id) != null ? lastPurchasePrice(p.id) : (p.costPrice != null ? p.costPrice : null),
+        supplierId: sup ? sup.id : null,
+        supplierName: sup ? sup.name : '待选供应商'
       });
     }
     suggestions.sort((x, y) => (x.daysToStockout || 999) - (y.daysToStockout || 999));
@@ -275,6 +401,7 @@ module.exports = function register(app) {
   /* 按补货建议一键生成采购单（以销定采联动闭环） */
   app.post('/api/stock-alerts/restock-purchase', (ctx) => {
     const m = ctx.requireMerchant();
+    const today = U.fmtDate(new Date());
     const products = db.state.products.filter((x) => x.merchantId === m.id);
     const p = products.find((x) => x.id === Number(ctx.body.productId));
     if (!p) throw biz('商品不存在或无权访问');
@@ -282,17 +409,51 @@ module.exports = function register(app) {
     let qty = U.toInt(ctx.body.quantity, 0);
     if (qty < 1) qty = advice.suggestQty > 0 ? advice.suggestQty : Math.max(1, (p.alertThreshold || 10) - (p.stock || 0));
     if (qty > 99999) throw biz('采购数量过大，请人工核对后再下单');
-    const last = db.state.purchases
-      .filter((x) => x.productId === p.id && x.supplierId)
-      .sort((x, y) => y.id - x.id)[0];
-    const supplierId = last ? last.supplierId : null;
-    const supplierName = last ? last.supplier : '待选供应商';
+    // 供应商：前端可显式指定（必选）；未指定时沿用最近采购记录，但不回填资质已过期的供应商
+    let supplierId = ctx.body.supplierId == null || ctx.body.supplierId === ''
+      ? null : Number(ctx.body.supplierId);
+    let supplierName = null;
+    if (supplierId != null) {
+      if (!Number.isFinite(supplierId) || supplierId <= 0) throw biz('供应商参数非法');
+      const sp = db.state.suppliers.find((s) => s.id === supplierId && s.merchantId === m.id);
+      if (!sp) throw biz('供应商不存在或不属于本店');
+      if (D.hasExpiredQualification(sp, today)) {
+        throw biz(`供应商「${sp.name}」资质已过期，无法生成采购单；请先在供应商档案更新营业执照/食品经营许可证有效期`);
+      }
+      supplierName = sp.name;
+    } else {
+      // 未显式指定：沿用最近采购记录，无历史/资质过期时自动推荐合作最多的合格供应商
+      const last = db.state.purchases
+        .filter((x) => x.productId === p.id && x.supplierId)
+        .sort((x, y) => y.id - x.id)[0];
+      const lastSupplier = last ? db.state.suppliers.find((s) => s.id === last.supplierId) : null;
+      let sup = lastSupplier && !D.hasExpiredQualification(lastSupplier, today) ? lastSupplier : null;
+      if (!sup) {
+        const useCount = {};
+        for (const x of db.state.purchases) {
+          if (x.supplierId) useCount[x.supplierId] = (useCount[x.supplierId] || 0) + 1;
+        }
+        const cands = db.state.suppliers
+          .filter((s2) => s2.merchantId === m.id && !D.hasExpiredQualification(s2, today))
+          .sort((x, y) => (useCount[y.id] || 0) - (useCount[x.id] || 0) || x.id - y.id);
+        sup = cands[0] || null;
+      }
+      if (sup) {
+        supplierId = sup.id;
+        supplierName = sup.name;
+      }
+    }
     const remark = `智能补货建议生成：${advice.decisionText}；${String(advice.reason || '').slice(0, 180)}`;
+    // 单价：显式指定优先（手填）→ 最近采购单价 → 成本价；超上限拦截
+    let unitPrice = ctx.body.unitPrice != null && Number(ctx.body.unitPrice) > 0 ? Number(ctx.body.unitPrice) : null;
+    if (unitPrice == null) unitPrice = lastPurchasePrice(p.id);
+    if (unitPrice == null) unitPrice = p.costPrice != null ? p.costPrice : null;
+    if (unitPrice != null && unitPrice > 99999) throw biz('采购单价过大，请人工核对后再下单');
     const now = U.fmt(Date.now());
     const purchase = {
       id: db.nextId('purchases'), purchaseNo: `CG${Date.now()}${U.randCode(4)}`,
       merchantId: m.id, productId: p.id, quantity: qty,
-      supplierId, supplier: supplierName, unitPrice: p.costPrice != null ? p.costPrice : null,
+      supplierId, supplier: supplierName, unitPrice,
       batchNo: null, producedAt: null, expiresAt: null,
       status: 'PENDING', remark, createdAt: now, stockedAt: null
     };
@@ -335,6 +496,53 @@ module.exports = function register(app) {
       fs.unlinkSync(target);
       throw biz(`图片尺寸 ${dim.width}×${dim.height}，短边不能小于 600px`);
     }
+    ctx.ok(`/products/${name}`);
+  });
+
+  /* ================= 质检报告上传（图片 / PDF 原样存储，不裁剪成 1:1） ================= */
+  app.post('/api/upload/report', (ctx) => {
+    ctx.requireRole('MERCHANT', 'ADMIN');
+    const file = ctx.files && ctx.files.file;
+    if (!file) throw biz('请选择要上传的质检报告');
+    const size = file.data.length;
+    if (size > 5 * 1024 * 1024) throw biz('质检报告不能超过 5MB');
+    const magic = file.data.subarray(0, 12);
+    let ext = null;
+    if (magic[0] === 0xff && magic[1] === 0xd8 && magic[2] === 0xff) ext = 'jpg';
+    else if (magic[0] === 0x89 && magic[1] === 0x50 && magic[2] === 0x4e && magic[3] === 0x47) ext = 'png';
+    else if (magic.toString('ascii', 0, 4) === 'RIFF' && magic.toString('ascii', 8, 12) === 'WEBP') ext = 'webp';
+    else if (magic.toString('ascii', 0, 4) === '%PDF') ext = 'pdf';
+    if (!ext) throw biz('仅支持 JPG / PNG / WebP / PDF 格式的质检报告');
+    const name = `p_${U.randHex(16)}.${ext}`;
+    const dir = path.join(__dirname, '..', 'uploads', 'products');
+    fs.mkdirSync(dir, { recursive: true });
+    const target = path.join(dir, name);
+    fs.writeFileSync(target, file.data);
+    ctx.ok(`/products/${name}`);
+  });
+
+  /* ================= AI 抠图（对齐后端 RemoveBgController）：返回透明底 PNG ================= */
+  app.post('/api/upload/remove-bg', (ctx) => {
+    ctx.requireRole('MERCHANT', 'ADMIN');
+    const file = ctx.files && ctx.files.file;
+    if (!file) throw biz('请选择要抠图的图片');
+    if (file.data.length > 5 * 1024 * 1024) throw biz('图片大小不能超过 5MB');
+    const magic = file.data.subarray(0, 12);
+    const png = removebg.isPng(file.data);
+    const jpg = magic[0] === 0xff && magic[1] === 0xd8 && magic[2] === 0xff;
+    const webp = magic.toString('ascii', 0, 4) === 'RIFF' && magic.toString('ascii', 8, 12) === 'WEBP';
+    if (!png && !jpg && !webp) throw biz('仅支持 JPG / PNG / WebP 格式的图片');
+    if (!png) throw biz('演示镜像的 AI 抠图暂仅支持 PNG（零依赖像素解码）；JPG / WebP 请使用 Java 后端完整版');
+    let out;
+    try {
+      out = removebg.toPngBuffer(file.data);
+    } catch (e) {
+      throw biz('图片解析失败，请更换 PNG 图片');
+    }
+    const name = `rb_${U.randHex(16)}.png`;
+    const dir = path.join(__dirname, '..', 'uploads', 'products');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, name), out);
     ctx.ok(`/products/${name}`);
   });
 

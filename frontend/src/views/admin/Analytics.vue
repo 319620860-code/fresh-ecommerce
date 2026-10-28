@@ -1,13 +1,5 @@
 <template>
   <div class="admin-analytics">
-    <el-alert
-      type="info"
-      :closable="false"
-      show-icon
-      title="本页数据全部来自多表关联查询（INNER JOIN / LEFT JOIN + GROUP BY 聚合 + CASE WHEN + 子查询），SQL 见 StatsMapper.xml"
-      style="margin-bottom: 14px"
-    />
-
     <!-- 页签分层：销售分析（图表 + TOP10）/ 经营排行（三张榜单），避免五块内容纵向堆叠整页下拉 -->
     <el-tabs v-model="anTab" class="an-tabs">
       <el-tab-pane label="销售分析" name="sales">
@@ -32,7 +24,6 @@
             <template #header>
               <div class="rp-head">
                 <span>复购率对比（近 {{ repurchase.windowDays }} 天，会员 vs 普通用户）</span>
-                <span class="rp-sub">口径：人均月均复购次数 =（订单数 − 1）/ 人数 / 月数，首单不计复购</span>
               </div>
             </template>
             <div class="rp-compare">
@@ -44,6 +35,10 @@
                   会员 <b>{{ repurchase.memberMonthlyRepurchase }}</b> 次/月
                   <span class="rp-people">（{{ repurchase.memberUsers }} 人）</span>
                 </div>
+                <div class="rp-rate" v-if="repurchase.memberUsers">
+                  复购率 <b>{{ repurchase.memberRepurchaseRate }}%</b>
+                  <span class="rp-people">（{{ repurchase.memberRepeatBuyers }}/{{ repurchase.memberUsers }} 人）</span>
+                </div>
               </div>
               <div class="rp-cell">
                 <div class="rp-bar-wrap">
@@ -53,6 +48,10 @@
                   普通 <b>{{ repurchase.normalMonthlyRepurchase }}</b> 次/月
                   <span class="rp-people">（{{ repurchase.normalUsers }} 人）</span>
                 </div>
+                <div class="rp-rate" v-if="repurchase.normalUsers">
+                  复购率 <b>{{ repurchase.normalRepurchaseRate }}%</b>
+                  <span class="rp-people">（{{ repurchase.normalRepeatBuyers }}/{{ repurchase.normalUsers }} 人）</span>
+                </div>
               </div>
               <div class="rp-ratio" v-if="repurchase.ratio">
                 会员复购 ≈ 普通用户的 <b>{{ repurchase.ratio }}</b> 倍
@@ -60,8 +59,28 @@
             </div>
           </el-card>
 
+          <!-- P1-3 全站转化率漏斗（访问→加购→下单）：运营决策从看 GMV 升级到看漏斗 -->
+          <el-card v-if="convFunnel" shadow="never" class="rp-compare-card">
+            <template #header>
+              <div class="rp-head">
+                <span>转化率漏斗（访问 → 加购 → 下单）</span>
+              </div>
+            </template>
+            <div class="conv-funnel">
+              <div v-for="(s, i) in convSteps" :key="s.label" class="conv-step">
+                <div class="conv-num"><b>{{ s.value }}</b><span> 人</span></div>
+                <div class="conv-label">{{ s.label }}</div>
+                <div class="conv-rate">
+                  <template v-if="s.rate != null">{{ s.rate }}%</template>
+                  <template v-else-if="i > 0">样本不足</template>
+                  <template v-else>&nbsp;</template>
+                </div>
+              </div>
+            </div>
+          </el-card>
+
           <!-- 商品销量排行（五表关联）：吃掉剩余高度，表内滚动 -->
-          <el-card shadow="never" class="an-grow-card" header="商品销量排行 TOP10（order_item ⋈ order ⋈ product ⋈ category ⋈ merchant）">
+          <el-card shadow="never" class="an-grow-card" header="商品销量排行 TOP10">
             <div class="table-grow">
               <el-table :data="data.productRank" size="small" border stripe max-height="100%">
                 <el-table-column type="index" label="#" width="55" align="center" />
@@ -109,7 +128,7 @@
             </el-col>
             <!-- 用户消费排行 -->
             <el-col :span="12">
-              <el-card shadow="never" header="用户消费排行（user ⋈ order）">
+              <el-card shadow="never" header="用户消费排行">
                 <el-table :data="data.userRank" size="small" border stripe max-height="220">
                   <el-table-column type="index" label="#" width="50" align="center" />
                   <el-table-column label="用户" min-width="140">
@@ -209,10 +228,13 @@
 <script setup>
 import { ref, reactive, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { initBrandChart } from '@/utils/echartsTheme'
-import { adminAnalytics, adminRepurchaseCompare } from '@/api/admin'
+import { adminAnalytics, adminRepurchaseCompare, adminConversionFunnel } from '@/api/admin'
 import { adminRecommendFunnel } from '@/api/growth'
 import { STATUS } from '@/utils/brandPalette'
 import { WHITE } from '@/utils/brandPalette'
+
+const escHtml = (s) =>
+  String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 
 const data = reactive({
   productRank: [],
@@ -283,7 +305,8 @@ function renderPie() {
   pieChart.setOption({
     tooltip: {
       trigger: 'item',
-      formatter: (p) => `${p.name}<br/>销售额：¥${Number(p.value).toFixed(2)}（${p.percent}%）`
+      // p.name 来自品类名，进入 HTML tooltip 前必须转义，避免被注入标签
+      formatter: (p) => `${escHtml(p.name)}<br/>销售额：¥${Number(p.value).toFixed(2)}（${p.percent}%）`
     },
     legend: { bottom: 0, icon: 'circle' },
     series: [
@@ -344,6 +367,28 @@ function onResize() {
 /* ---- 复购率对比（会员 vs 普通，复购留存抓手显性化 6c） ---- */
 const repurchase = ref(null)
 
+/* ---- P1-3 全站转化率漏斗（访问→加购→下单，含样本量披露） ---- */
+const convFunnel = ref(null)
+
+async function loadConvFunnel() {
+  try {
+    const res = await adminConversionFunnel(30)
+    convFunnel.value = res.data || null
+  } catch (e) {
+    convFunnel.value = null
+  }
+}
+
+const convSteps = computed(() => {
+  const f = convFunnel.value
+  if (!f) return []
+  return [
+    { label: '访问', value: f.viewUsers, rate: null },
+    { label: '加购', value: f.cartUsers, rate: f.viewToCartRate },
+    { label: '下单', value: f.orderUsers, rate: f.viewToOrderRate }
+  ]
+})
+
 async function loadRepurchase() {
   try {
     const res = await adminRepurchaseCompare(90)
@@ -366,6 +411,7 @@ onMounted(async () => {
   await load()
   loadFunnel()
   loadRepurchase()
+  loadConvFunnel()
   window.addEventListener('resize', onResize)
 })
 
@@ -381,6 +427,37 @@ onBeforeUnmount(() => {
 .rp-compare-card {
   margin-bottom: 14px;
 }
+/* P1-3 转化率漏斗 */
+.conv-funnel {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+}
+.conv-step {
+  flex: 1;
+  text-align: center;
+  padding: 8px 0;
+  border-right: 1px dashed var(--brand-border, #e4e7ed);
+}
+.conv-step:last-child {
+  border-right: none;
+}
+.conv-num b {
+  font-size: 22px;
+}
+.conv-num span {
+  color: var(--text-secondary, #909399);
+  font-size: 12px;
+}
+.conv-label {
+  margin-top: 2px;
+  font-size: 13px;
+}
+.conv-rate {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--brand-primary, #16a34a);
+}
 .rp-head {
   display: flex;
   align-items: baseline;
@@ -388,9 +465,14 @@ onBeforeUnmount(() => {
   gap: 12px;
   flex-wrap: wrap;
 }
-.rp-sub {
+.rp-rate {
+  margin-top: 4px;
   font-size: 12px;
-  color: var(--text-3);
+  color: var(--text-2);
+}
+.rp-rate b {
+  color: var(--brand-green);
+  font-size: 14px;
 }
 .rp-compare {
   display: flex;

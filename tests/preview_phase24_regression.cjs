@@ -7,10 +7,10 @@
  *   node tests/preview_phase24_regression.cjs http://127.0.0.1:3121
  *
  * 覆盖：运单号回填、订单维度温度接口与归属校验、在途采样绑定、
- * 供应商资质状态口径、信用代码校验、过期资质入库拦截与更新后放行、站内信幂等、
+ * 供应商资质状态口径、信用代码校验、过期资质在建单口与入库口的双向拦截及补证后放行、站内信幂等、
  * 批次库存（FEFO）视图的到期日排序与临期样本。
  */
-const BASE = process.argv[2] || 'http://127.0.0.1:3121';
+const BASE = process.argv[2] || process.env.BASE || 'http://127.0.0.1:3121';
 const ZONE_RANGE = { COLD: [0, 4], FROZEN: [-22, -15], NORMAL: [0, 25], AMBIENT: [0, 30] };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -124,32 +124,49 @@ const fmtDate = (offsetDays) => {
       { name: target.name, creditCode: '123' });
     check('信用代码格式校验', bad.code !== 200 && /18 位/.test(bad.message || ''), bad.message);
 
-    group('过期资质入库拦截与恢复');
+    group('过期资质采购拦截与恢复');
     const prod = ((await req('GET', '/api/merchant/products?page=1&size=1', 'shop')).data || {}).records;
     const productId = prod && prod[0] && prod[0].id;
     if (!productId) check('取到本店商品', false);
     else {
+      // 建单口在建单时就拦过期资质（PurchaseServiceImpl.java:186 · 镜像 merchant.js:1537，
+      // 注释明确「避免生成必然卡在入库的采购单」），所以这里断言的是「建单被拦 + 存量待入库单入库被拦」，
+      // 再补证放行。旧版把过期供应商当正常样本去建单，10-26 起前提失效。
+      if (expiredSup) {
+        const blockedCreate = await req('POST', '/api/merchant/purchases', 'shop',
+          { productId, quantity: 1, unitPrice: 1, supplierId: expiredSup.id, remark: '资质回归用例' });
+        check('过期供应商建单被拦',
+          blockedCreate.code !== 200 && /资质已过期/.test(blockedCreate.message || ''), blockedCreate.message);
+
+        const pend = ((await req('GET', '/api/merchant/purchases?status=PENDING&size=50', 'shop')).data || {}).records || [];
+        const stale = pend.find((x) => x.supplierId === expiredSup.id);
+        if (stale) {
+          const blocked = await req('POST', `/api/merchant/purchases/${stale.id}/receive`, 'shop');
+          check('过期供应商入库被拦截',
+            blocked.code !== 200 && /资质已过期/.test(blocked.message || ''), blocked.message);
+        } else {
+          check('跳过入库拦截用例（过期供应商名下已无待入库单）', true);
+        }
+      } else {
+        check('跳过建单/入库拦截用例（种子无过期资质样本）', true);
+      }
+
+      const renewed = await req('PUT', `/api/merchant/suppliers/${target.id}`, 'shop', {
+        name: target.name, contact: target.contact, phone: target.phone,
+        creditCode: target.creditCode || '91510100MA6CDE1234',
+        licenseNo: target.licenseNo || '510100120260A0001',
+        foodLicenseNo: target.foodLicenseNo || 'JY1510100000001',
+        licenseExpiry: fmtDate(400), foodLicenseExpiry: fmtDate(300)
+      });
+      check('更新资质后状态转 VERIFIED',
+        renewed.data && renewed.data.qualificationStatus === 'VERIFIED',
+        renewed.data && renewed.data.qualificationStatus);
+
       const created = await req('POST', '/api/merchant/purchases', 'shop',
         { productId, quantity: 1, unitPrice: 1, supplierId: target.id, remark: '资质回归用例' });
       const pid = created.data && created.data.id;
-      check('建单成功', !!pid, created.message);
+      check('补证后建单放行', !!pid, created.message);
       if (pid) {
-        if (expiredSup) {
-          const blocked = await req('POST', `/api/merchant/purchases/${pid}/receive`, 'shop');
-          check('过期供应商入库被拦截', blocked.code !== 200 && /资质已过期/.test(blocked.message || ''), blocked.message);
-        } else {
-          check('跳过拦截用例（无过期样本）', true);
-        }
-        const renewed = await req('PUT', `/api/merchant/suppliers/${target.id}`, 'shop', {
-          name: target.name, contact: target.contact, phone: target.phone,
-          creditCode: target.creditCode || '91510100MA6CDE1234',
-          licenseNo: target.licenseNo || '510100120260A0001',
-          foodLicenseNo: target.foodLicenseNo || 'JY1510100000001',
-          licenseExpiry: fmtDate(400), foodLicenseExpiry: fmtDate(300)
-        });
-        check('更新资质后状态转 VERIFIED',
-          renewed.data && renewed.data.qualificationStatus === 'VERIFIED',
-          renewed.data && renewed.data.qualificationStatus);
         const ok = await req('POST', `/api/merchant/purchases/${pid}/receive`, 'shop');
         check('资质恢复后入库放行', ok.code === 200, ok.message);
       }

@@ -20,7 +20,7 @@ export function restockSuggestions() {
   return request.get('/stock-alerts/restock-suggestions')
 }
 
-/** 按补货建议一键生成采购单（数量缺省取建议量，供应商/单价自动落地） */
-export function restockPurchase(productId, quantity) {
-  return request.post('/stock-alerts/restock-purchase', { productId, quantity })
+/** 按补货建议一键生成采购单（数量缺省取建议量；供应商缺省自动推荐；单价缺省按最近采购价/成本价） */
+export function restockPurchase(productId, quantity, supplierId, unitPrice) {
+  return request.post('/stock-alerts/restock-purchase', { productId, quantity, supplierId, unitPrice })
 }

@@ -19,7 +19,7 @@ const MAX_CLICKS_PER_PAGE = 10;
 const CLICK_SEL = 'button, a[href], .el-menu-item, .el-tabs__item, .el-radio-button, .el-switch';
 const VISIBILITY_FN = `(el) => !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length)`;
 
-let PASS = 0, FAIL = 0, WARN = 0;
+let PASS = 0, FAIL = 0, WARN = 0, CLICKED_TOTAL = 0;
 const failures = [];
 
 function ok(name, cond, extra = '') {
@@ -28,9 +28,10 @@ function ok(name, cond, extra = '') {
 }
 function warn(name, extra = '') { WARN++; console.log(`  \u26A0 ${name}${extra ? '  — ' + extra : ''}`); }
 
-/* 含这些词的按钮会产生业务写入或杀会话，跳过点击只断言可见 */
+/* 含这些词的按钮会产生业务写入或杀会话，跳过点击只断言可见。
+   比对前必须去掉空白：登录页按钮文案在源码里就带空格（Login.vue「登 录」/「注 册」），
+   原样 includes 匹配不上，一旦某页掉回登录页，遍历就会把「登 录」当普通按钮连点。 */
 const DANGEROUS = ['退出', '注销', '提交', '支付', '删除', '保存', '确认订单', '确认收货', '确认', '结算', '下单', '立即购买', '申请', '红冲', '开具', '审核', '通过', '拒绝', '发货', '评价', '清空', '领取', '抢购', '兑换', '修改', '重置', '取消', '登录', '注册', '关注', '收藏', '回复', '评分'];
-const isDangerous = (text) => DANGEROUS.some((w) => (text || '').includes(w));
 
 const ROUTES = {
   user: ['/home', '/profile', '/products', '/promotion', '/cart', '/orders', '/invoices'],
@@ -68,43 +69,41 @@ process.on('unhandledRejection', (e) => {
   console.error('未捕获 rejection:', String(e).slice(0, 120));
 });
 
-/** 收集当前页可点元素（去重、过滤危险与隐藏） */
-async function collectClickables(page) {
-  return page.evaluate(({ CLICK_SEL, VISIBILITY_FN }) => {
+/**
+ * 原子化「挑下一个未点过的控件并立刻点击」
+ * 旧实现分两步：先按 DOM 序号收集清单，再按同一序号重取元素点击。只要中间页面重排
+ * （筛选页签切换、表格刷新、弹窗开合），序号就指向另一个元素——实测 /admin/finance
+ * 收集时 idx=14 是页签「已驳回」，点击时同一序号已是「已红冲」，于是把业务写操作
+ * 当成普通按钮点了出去。危险词清单里的控件（退出登录、红冲等）也会经这条路径被点中，
+ * 10-28 一次 admin 遍历在 dashboard 之后 6 页全部落到登录页（会话丢失）即此类点击所致，
+ * 具体是哪个控件未留取证，改为原子化后不再复现。
+ * 现在挑选、危险词复核、点击在同一次 page.evaluate 内完成，不存在过期句柄；
+ * 已点过的按 key 去重，页面重排后仍能继续覆盖新出现的控件。
+ */
+async function clickNextUnvisited(page, visitedKeys) {
+  return page.evaluate(({ CLICK_SEL, VISIBILITY_FN, visitedKeys, DANGEROUS }) => {
     const vis = new Function('return ' + VISIBILITY_FN)();
     const els = Array.from(document.querySelectorAll(CLICK_SEL)).filter((el) => !el.disabled && vis(el));
-    const seen = new Set(); const out = [];
+    const seen = new Set();
+    const visited = new Set(visitedKeys);
     for (const el of els) {
       const text = (el.innerText || el.textContent || '').trim().slice(0, 24);
-      const key = el.tagName + '|' + text + '|' + (el.className || '').toString().slice(0, 40);
-      if (seen.has(key) || !text) continue;
+      if (!text) continue;
+      const key = el.tagName + '|' + text;
+      if (seen.has(key)) continue;
       seen.add(key);
-      out.push({ text, idx: out.length });
+      const flat = text.replace(/\s+/g, '');
+      if (DANGEROUS.some((w) => flat.includes(w))) continue;
+      if (visited.has(key)) continue;
+      el.click();
+      return { text, key };
     }
-    return out.slice(0, 24);
-  }, { CLICK_SEL, VISIBILITY_FN });
+    return null;
+  }, { CLICK_SEL, VISIBILITY_FN, visitedKeys, DANGEROUS });
 }
 
-/** 按收集序号点击（与 collectClickables 同序） */
-async function clickByIndex(page, idx) {
-  return page.evaluate(({ CLICK_SEL, VISIBILITY_FN, idx }) => {
-    const vis = new Function('return ' + VISIBILITY_FN)();
-    const els = Array.from(document.querySelectorAll(CLICK_SEL)).filter((el) => !el.disabled && vis(el));
-    const seen = new Set(); const list = [];
-    for (const el of els) {
-      const text = (el.innerText || el.textContent || '').trim().slice(0, 24);
-      const key = el.tagName + '|' + text + '|' + (el.className || '').toString().slice(0, 40);
-      if (seen.has(key) || !text) continue;
-      seen.add(key); list.push(el);
-    }
-    const el = list[idx];
-    if (!el) return 'gone';
-    el.click();
-    return 'clicked';
-  }, { CLICK_SEL, VISIBILITY_FN, idx });
-}
-
-/** 遍历单页：白屏/报错断言 + 元素点击（context 已登录，直接开 page） */
+/** 遍历单页：白屏/报错断言 + 元素点击（context 已登录，直接开 page）
+    返回 'ok' 或 'auth-lost'（登录态丢失，页面其实是登录页，不能算通过） */
 async function traversePage(browser, context, url, label) {
   const page = await context.newPage();
   let pageErrors = [];
@@ -112,26 +111,37 @@ async function traversePage(browser, context, url, label) {
   try {
     await page.goto(BASE + url, { waitUntil: 'load', timeout: 15000 });
     await page.waitForTimeout(1400);
+    /* 路由守卫把未授权请求重定向到 /login，此时页面有 100+ 字表单，
+       只比 bodyLen 会把「掉回登录页」判成无白屏（曾经 admin 6 页全是登录页却全绿） */
+    const landedUrl = page.url();
+    if (url !== '/login' && landedUrl.includes('/login')) {
+      ok(`${label} 保持登录态`, false, `被重定向到 ${landedUrl.replace(BASE, '')}`);
+      return 'auth-lost';
+    }
     const bodyLen = await page.evaluate(() => (document.body.innerText || '').trim().length);
     ok(`${label} 打开无白屏`, bodyLen > 10, `${bodyLen} 字`);
     ok(`${label} 无 JS 报错`, pageErrors.length === 0, pageErrors[0] || '');
 
-    const clickables = await collectClickables(page);
+    const visited = [];
     let clicked = 0;
     let clickErr = null;
-    for (const c of clickables) {
-      if (clicked >= MAX_CLICKS_PER_PAGE) break;
-      if (isDangerous(c.text)) continue;
+    while (clicked < MAX_CLICKS_PER_PAGE) {
+      const c = await clickNextUnvisited(page, visited);
+      if (!c) break;
+      visited.push(c.key);
       pageErrors = [];
       const urlBefore = page.url();
-      const r = await clickByIndex(page, c.idx);
-      if (r !== 'clicked') continue;
       clicked++;
+      CLICKED_TOTAL++;
       await page.waitForTimeout(700);
       const dialogOpen = await page.evaluate(() => !!document.querySelector('.el-dialog,.el-drawer,.el-message-box'));
       if (dialogOpen) await page.keyboard.press('Escape').catch(() => {});
       await page.waitForTimeout(250);
       if (pageErrors.length > 0) { ok(`${label} 点击「${c.text}」无报错`, false, pageErrors[0]); clickErr = clickErr || pageErrors[0]; continue; }
+      if (page.url().includes('/login') && !urlBefore.includes('/login')) {
+        ok(`${label} 点击「${c.text}」后掉出登录态`, false, page.url().replace(BASE, ''));
+        return 'auth-lost';
+      }
       if (page.url() !== urlBefore) { /* 跳转：合法 */ }
       else {
         const reacted = await page.evaluate(() => !!document.querySelector('.el-message,.el-dialog,.el-drawer,.el-message-box'));
@@ -143,8 +153,10 @@ async function traversePage(browser, context, url, label) {
       }
     }
     if (clicked > 0) ok(`${label} 点击 ${clicked} 个控件均无 JS 报错`, !clickErr);
+    return 'ok';
   } catch (e) {
     ok(`${label} 遍历异常`, false, String(e).slice(0, 100));
+    return 'ok';
   } finally {
     await page.close().catch(() => {});
   }
@@ -166,7 +178,13 @@ async function traverseRole(br, role, routes) {
   let i = 0;
   while (i < routes.length) {
     try {
-      await traversePage(br.get(), context, routes[i], `[${role}] ${routes[i]}`);
+      const result = await traversePage(br.get(), context, routes[i], `[${role}] ${routes[i]}`);
+      if (result === 'auth-lost') {
+        // 已记 FAIL；重建登录态后只重跑一次，避免同一页反复掉线导致死循环
+        console.log(`  \u21BB [${role}] ${routes[i]} 登录态丢失，重新登录后继续下一页`);
+        await context.close().catch(() => {});
+        context = await makeContext();
+      }
       i++;
     } catch (e) {
       if (/TargetClosed|Browser has been closed|Session closed/i.test(String(e))) {
@@ -267,7 +285,7 @@ async function traverseRole(br, role, routes) {
 
   await br.close();
   console.log('\n==========================================');
-  console.log(`  交互遍历结果: ${PASS} 通过 / ${FAIL} 失败 / ${WARN} 提示`);
+  console.log(`  交互遍历结果: ${PASS} 通过 / ${FAIL} 失败 / ${WARN} 提示 / 实际点击 ${CLICKED_TOTAL} 个控件`);
   console.log('==========================================');
   if (FAIL) { console.log('FAIL: ' + failures.join(' | ')); process.exit(1); }
 })().catch((e) => { console.error('脚本异常:', e); process.exit(1); });

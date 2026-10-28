@@ -145,7 +145,17 @@ public class ReviewServiceImpl implements ReviewService {
     }
 
     @Override
-    public ReviewVO getByOrderItem(Long orderItemId) {
+    public ReviewVO getByOrderItem(Long userId, Long orderItemId) {
+        // 对象级鉴权：明细必须属于当前用户，否则按「未评价」返回 null。
+        // 该接口给订单详情页回填「我的评价」，不对外；缺了这一步就能按 orderItemId 遍历他人评价。
+        OrderItem item = orderItemMapper.selectById(orderItemId);
+        if (item == null) {
+            return null;
+        }
+        Order order = orderMapper.selectById(item.getOrderId());
+        if (order == null || userId == null || !userId.equals(order.getUserId())) {
+            return null;
+        }
         Review review = reviewMapper.selectOne(new LambdaQueryWrapper<Review>()
                 .eq(Review::getOrderItemId, orderItemId).last("limit 1"));
         if (review == null) {

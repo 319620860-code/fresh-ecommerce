@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.fresh.common.BizException;
 import com.fresh.common.PaymentConfirmHandler;
 import com.fresh.dto.PaymentVO;
+import com.fresh.dto.ColdChainIssueVO;
 import com.fresh.entity.Order;
 import com.fresh.entity.OrderItem;
 import com.fresh.entity.Payment;
@@ -16,6 +17,8 @@ import com.fresh.mapper.PaymentMapper;
 import com.fresh.mapper.ProductMapper;
 import com.fresh.mapper.SalesDailyMapper;
 import com.fresh.service.OrderService;
+import com.fresh.service.ColdChainService;
+import com.fresh.service.NotificationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -47,6 +50,8 @@ public class PaymentConfirmProcessor implements PaymentConfirmHandler {
     private final ProductMapper productMapper;
     private final SalesDailyMapper salesDailyMapper;
     private final OrderService orderService;
+    private final ColdChainService coldChainService;
+    private final NotificationService notificationService;
     /** 用于「商品失效取消订单」的独立事务（REQUIRES_NEW），见 {@link #cancelInvalidOrder} */
     private final PlatformTransactionManager transactionManager;
 
@@ -118,6 +123,17 @@ public class PaymentConfirmProcessor implements PaymentConfirmHandler {
 
         // 3. 订单置为已支付（markPaid 内部为 CAS 幂等，已取消/已支付不会重复处理）
         orderService.markPaid(order.getId());
+
+        // 支付后温控复查：异常时立刻告知「暂缓发货 + 可无责退款」，而不是等商家点发货才暴露
+        ColdChainIssueVO coldHold = coldChainService.findBreach(
+                items.stream().map(OrderItem::getProductId).toList());
+        if (coldHold != null) {
+            notificationService.create(order.getUserId(), "ORDER", "温控异常，暂缓发货",
+                    "订单 " + order.getOrderNo() + " 因温控异常暂缓发货（「" + coldHold.getProductName()
+                            + "」当前 " + coldHold.getTemp() + "℃，合规 " + coldHold.getZoneMin() + "~"
+                            + coldHold.getZoneMax() + "℃），商家正在复检；超时可无责取消退款。",
+                    "COLDHOLD:" + order.getOrderNo(), "/order/" + order.getOrderNo());
+        }
 
         payment.setStatus("SUCCESS");
         payment.setTransactionId(transactionId);

@@ -49,16 +49,18 @@ public class RemoveBgController {
         if (file.getSize() > MAX_SIZE) {
             return Result.error("图片大小不能超过 5MB");
         }
-        String contentType = file.getContentType();
-        if (contentType == null
-                || !(contentType.equals("image/jpeg")
-                || contentType.equals("image/jpg")
-                || contentType.equals("image/png")
-                || contentType.equals("image/webp"))) {
+        byte[] input;
+        try {
+            input = file.getBytes();
+        } catch (IOException e) {
+            return Result.error("图片读取失败，请重试");
+        }
+        // 以文件头魔数为准：部分客户端（curl / 移动端）把 PNG 声明成 application/octet-stream，
+        // 仅信 Content-Type 会把合法图片误拒；判定口径与镜像 remove-bg 保持一致。
+        if (sniffImageType(input) == null) {
             return Result.error("仅支持 JPG / PNG / WebP 格式的图片");
         }
         try {
-            byte[] input = file.getBytes();
             byte[] matted = BackgroundRemover.removeBackground(input);
 
             Path dir = Paths.get(uploadDir, "products").toAbsolutePath().normalize();
@@ -71,5 +73,21 @@ public class RemoveBgController {
             // 主因：WebP 标准 ImageIO 不解码 / 文件损坏；与 FileUploadController 的降级口径一致
             return Result.error("图片解析失败，请更换 JPG / PNG 格式的图片");
         }
+    }
+
+    /** 按文件头识别 JPG / PNG / WebP；未知返回 null（与镜像 remove-bg 的魔数判定同口径）。 */
+    private static String sniffImageType(byte[] b) {
+        if (b.length >= 8 && (b[0] & 0xFF) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G'
+                && b[4] == 0x0D && b[5] == 0x0A && b[6] == 0x1A && b[7] == 0x0A) {
+            return "image/png";
+        }
+        if (b.length >= 3 && (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xD8 && (b[2] & 0xFF) == 0xFF) {
+            return "image/jpeg";
+        }
+        if (b.length >= 12 && b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F'
+                && b[8] == 'W' && b[9] == 'E' && b[10] == 'B' && b[11] == 'P') {
+            return "image/webp";
+        }
+        return null;
     }
 }

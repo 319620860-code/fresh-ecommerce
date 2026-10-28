@@ -1,0 +1,39 @@
+{
+  "tier": "L2",
+  "started_at": "2026-10-28T21:16:23",
+  "finished_at": "2026-10-28T21:17:28",
+  "duration_sec": 64.8,
+  "base": "http://127.0.0.1:8088",
+  "throttle_seconds": null,
+  "suites": [
+    {
+      "name": "p1_lifecycle_e2e",
+      "path": "tests/p1_lifecycle_e2e.py",
+      "kind": "python",
+      "exit_code": 0,
+      "pass_count": 52,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 61.9,
+      "log": "p1_lifecycle_e2e.log"
+    },
+    {
+      "name": "rider_capacity_e2e",
+      "path": "tests/rider_capacity_e2e.py",
+      "kind": "python",
+      "exit_code": 0,
+      "pass_count": 47,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 2.9,
+      "log": "rider_capacity_e2e.log"
+    }
+  ],
+  "total_pass": 99,
+  "total_fail": 0,
+  "failed_suites": [],
+  "verdict": "PASS",
+  "report_dir": "docs\\test-report\\runs\\20261028-211623-L2"
+}

@@ -162,6 +162,12 @@ const uniq = () => `${Date.now()}${Math.floor(Math.random() * 1000)}`;
     });
     const pid = created.json?.data?.id;
     ok(created.json?.code === 200 && created.json?.data?.status === 'PENDING', '创建待入库采购单', `id=${pid}`);
+    const upd = await api('PUT', `/api/merchant/purchases/${pid}`, {
+      token: shopToken,
+      body: { supplierId: null, unitPrice: 6 }
+    });
+    ok(upd.json?.code === 200 && upd.json?.data?.supplierId === null && upd.json?.data?.unitPrice === 6,
+      'PUT /merchant/purchases/{id} 修改待入库单供应商/单价');
     const receive = await api('POST', `/api/merchant/purchases/${pid}/receive`, { token: shopToken });
     ok(receive.json?.code === 200 && receive.json?.data?.status === 'STOCKED', 'POST /merchant/purchases/{id}/receive 收货入库');
     const list = await api('GET', '/api/merchant/purchases?page=1&size=50', { token: shopToken });

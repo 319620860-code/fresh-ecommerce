@@ -139,4 +139,16 @@
         ORDER BY t.lossQty DESC, lossRate DESC
     </select>
 
+    <!-- ⑧ 转化率漏斗（P1-3 访问→加购→下单）：user_behavior 去重人数
+         口径：VIEW=访问、CART=加购、ORDER=提交订单（含未支付，下单行为在下单事务内埋点）
+         比率在服务层计算（样本量披露），这里只出原始分母 -->
+    <select id="conversionFunnel" resultType="com.fresh.dto.ConversionFunnelVO">
+        SELECT COUNT(DISTINCT CASE WHEN b.behavior_type = 'VIEW'  THEN b.user_id END) AS viewUsers,
+               COUNT(DISTINCT CASE WHEN b.behavior_type = 'CART'  THEN b.user_id END) AS cartUsers,
+               COUNT(DISTINCT CASE WHEN b.behavior_type = 'ORDER' THEN b.user_id END) AS orderUsers,
+               COUNT(DISTINCT b.user_id)                                              AS userCount
+        FROM user_behavior b
+        WHERE b.created_at &gt;= DATE_SUB(NOW(), INTERVAL #{days} DAY)
+    </select>
+
 </mapper>

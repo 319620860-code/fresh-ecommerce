@@ -54,4 +54,7 @@ public class MemberInfoVO {
 
     /** 会员 vs 普通用户复购对比（近 90 天，与平台统计同口径） */
     private RepurchaseCompareVO repurchaseCompare;
+
+    /** 我的近 90 天复购次数与平台会员均值（样本不足时前端只展示个人次数） */
+    private MyRepurchaseVO myRepurchase;
 }

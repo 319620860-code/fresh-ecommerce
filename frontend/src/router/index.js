@@ -248,6 +248,18 @@ const routes = [
         meta: { role: 'ADMIN', title: '库存预警' }
       },
       {
+        path: 'image-audit',
+        name: 'AdminImageAudit',
+        component: () => import('@/views/admin/ImageAudit.vue'),
+        meta: { role: 'ADMIN', title: '图片巡检' }
+      },
+      {
+        path: 'interventions',
+        name: 'AdminInterventions',
+        component: () => import('@/views/admin/Interventions.vue'),
+        meta: { role: 'ADMIN', title: '介入工单' }
+      },
+      {
         path: 'analytics',
         name: 'AdminAnalytics',
         component: () => import('@/views/admin/Analytics.vue'),

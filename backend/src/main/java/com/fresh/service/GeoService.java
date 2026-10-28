@@ -1,11 +1,7 @@
 package com.fresh.service;
 
-import com.fresh.entity.Rider;
-
-import java.util.List;
-
 /**
- * 地理服务（论文「不足与展望」4.4：履约地理围栏 + 骑手调度引擎）。
+ * 地理服务（论文「不足与展望」4.4：履约地理围栏 + 简化 ETA）。
  */
 public interface GeoService {
 
@@ -17,7 +13,4 @@ public interface GeoService {
 
     /** 预计送达时长（分钟）：直线距离 / 配送速度 + 固定拣货打包缓冲 */
     int etaMinutes(double distanceKm, boolean halfHour);
-
-    /** 就近匹配：从空闲骑手池中挑选离目标点最近者（贪心）；无空闲则返回 null */
-    Rider nearestRider(List<Rider> idleRiders, double lat, double lng);
 }

@@ -45,6 +45,25 @@
       </div>
     </el-card>
 
+    <!-- 准确率回测：把「一个 MAPE 数字」展开成逐日曲线，供判断预测是否在退化 -->
+    <el-card v-if="backtest" shadow="never" class="bt-card">
+      <template #header>
+        <div class="card-head">
+          <span>预测准确率回测（滚动原点 · 最近 {{ backtest.days }} 天）</span>
+          <span class="bt-summary">
+            回测平均 MAPE <b>{{ backtest.avgMape }}%</b>
+            <span class="bt-vs">单点留出 {{ backtest.holdoutMape }}%</span>
+          </span>
+        </div>
+      </template>
+      <div ref="btChartRef" class="bt-chart"></div>
+      <div class="hint">
+        每个目标日取最近 {{ backtest.origins }} 个预测原点、1~{{ horizon }} 步的预测求平均（共
+        {{ backtest.samples }} 个样本），比「一次留出」更抗单日波动；实际销量为 0 的日子 MAPE
+        无定义，图上以断点表示。被回测模型为 <b>{{ backtest.model }}</b>。
+      </div>
+    </el-card>
+
     <!-- 三张分析表收进页签：默认只看一张，避免纵向堆叠整页下拉；页签区吃掉剩余高度，表内滚动 -->
     <el-tabs v-model="fcTab" class="fc-tabs">
       <el-tab-pane name="adjust">
@@ -155,13 +174,17 @@ import { computed, ref, reactive, onMounted, nextTick, onBeforeUnmount } from 'v
 import { initBrandChart } from '@/utils/echartsTheme'
 import { salesForecast } from '@/api/salesForecast'
 import { isImageRef } from '@/utils/productImage'
-import { STATUS, ALPHA } from '@/utils/brandPalette'
+import { STATUS, ALPHA, CHART_FORECAST, CHART_HISTORY } from '@/utils/brandPalette'
 
 const horizon = ref(7)
 // 分析表页签：外生因子 / 候选模型 / 补货建议，默认展示外生因子
 const fcTab = ref('adjust')
 const chartRef = ref(null)
 let chart = null
+// 准确率回测图（滚动原点逐日 MAPE）
+const btChartRef = ref(null)
+let btChart = null
+const backtest = ref(null)
 
 const metrics = reactive({
   model: '',
@@ -211,8 +234,60 @@ async function load() {
   adjustFactors.value = d.adjustFactors || []
   adjustNotes.value = d.adjustNotes || []
   weatherEnabled.value = !!d.weatherEnabled
+  backtest.value = d.backtest || null
   await nextTick()
   renderChart(d)
+  renderBacktest()
+}
+
+function renderBacktest() {
+  const bt = backtest.value
+  if (!bt) {
+    // 历史不足时该卡片整体不渲染，实例留着会指向已被移除的 DOM
+    if (btChart) {
+      btChart.dispose()
+      btChart = null
+    }
+    return
+  }
+  if (!btChartRef.value) return
+  if (!btChart) btChart = initBrandChart(btChartRef.value)
+  btChart.setOption(
+    {
+      tooltip: { trigger: 'axis', valueFormatter: (v) => (v == null ? '无定义' : `${v}%`) },
+      legend: { data: ['逐日 MAPE', '7 日滚动平均'] },
+      grid: { left: 56, right: 104, top: 40, bottom: 30 },
+      xAxis: { type: 'category', data: bt.dates, boundaryGap: true },
+      yAxis: { type: 'value', name: 'MAPE(%)' },
+      series: [
+        {
+          name: '逐日 MAPE',
+          type: 'bar',
+          data: bt.mape,
+          barMaxWidth: 18,
+          itemStyle: { color: CHART_FORECAST }
+        },
+        {
+          name: '7 日滚动平均',
+          type: 'line',
+          data: bt.mapeMovingAverage,
+          smooth: false,
+          symbol: 'circle',
+          symbolSize: 5,
+          itemStyle: { color: CHART_HISTORY },
+          lineStyle: { width: 2.5 },
+          markLine: {
+            silent: true,
+            symbol: 'none',
+            data: [{ yAxis: bt.holdoutMape }],
+            lineStyle: { type: 'dashed', color: STATUS.danger },
+            label: { formatter: `单点留出 ${bt.holdoutMape}%`, color: STATUS.danger, fontSize: 11 }
+          }
+        }
+      ]
+    },
+    true
+  )
 }
 
 function renderChart(d) {
@@ -284,6 +359,7 @@ function renderChart(d) {
 
 function onResize() {
   chart && chart.resize()
+  btChart && btChart.resize()
 }
 
 onMounted(() => {
@@ -293,6 +369,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('resize', onResize)
   chart && chart.dispose()
+  btChart && btChart.dispose()
 })
 </script>
 
@@ -348,6 +425,26 @@ onBeforeUnmount(() => {
 .forecast-chart {
   width: 100%;
   height: 260px;
+}
+.bt-card {
+  flex: none;
+  margin-top: 16px;
+}
+.bt-chart {
+  width: 100%;
+  height: 200px;
+}
+.bt-summary {
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+}
+.bt-summary b {
+  color: var(--brand-green);
+  font-size: var(--fs-lg);
+}
+.bt-vs {
+  margin-left: 8px;
+  color: var(--text-4);
 }
 .card-head {
   display: flex;

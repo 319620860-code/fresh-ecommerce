@@ -8,13 +8,20 @@
           <el-radio-button value="">全部</el-radio-button>
         </el-radio-group>
         <div class="toolbar-right">
-          <span class="hint">全平台低库存预警（每 5 分钟自动扫描）；「预计断货」按近 14 天日均销量预测</span>
+          <span class="hint">全平台库存预警：库存低于阈值、或商品临近到期（7 天内）自动出现（每 5 分钟扫描）；「预计断货」按近 14 天日均销量预测</span>
           <el-button :disabled="rows.length === 0" @click="doExport">导出 CSV</el-button>
         </div>
       </div>
 
       <el-table :data="rows" v-loading="loading" border stripe>
-        <el-table-column label="商品" min-width="240">
+        <el-table-column label="类型" width="78" align="center">
+          <template #default="{ row }">
+            <el-tag :type="row.alertType === 'EXPIRING' ? 'danger' : 'warning'" size="small" effect="plain">
+              {{ row.alertTypeText || '低库存' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="商品" min-width="210">
           <template #default="{ row }">
             <div class="prod">
               <LazyImg :src="row.productImage" class="prod-img" alt="" />
@@ -22,35 +29,38 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="当前库存" width="110" align="center">
+        <el-table-column label="当前库存" width="100" align="center">
           <template #default="{ row }">
             <span class="stock-low">{{ row.currentStock }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="预警阈值" width="110" align="center">
+        <el-table-column label="预警阈值" width="100" align="center">
           <template #default="{ row }">
-            <span class="threshold">≤ {{ row.alertThreshold }}</span>
+            <span v-if="row.alertType === 'EXPIRING'" class="threshold">{{ row.remark || '-' }}</span>
+            <span v-else class="threshold">≤ {{ row.alertThreshold }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="日均销量" width="100" align="center">
+        <el-table-column label="日均销量" width="90" align="center">
           <template #default="{ row }">
             <span>{{ row.avgDaily != null ? row.avgDaily : '-' }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="预计断货" min-width="190">
+        <el-table-column label="预计断货" min-width="160">
           <template #default="{ row }">
             <span :class="{ danger: row.daysToStockout != null && row.daysToStockout < 7 }">
               {{ row.stockoutHint || '-' }}
             </span>
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="100">
+        <el-table-column label="状态" width="90">
           <template #default="{ row }">
             <el-tag :type="statusType(row.status)">{{ row.statusText || row.status }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="createdAt" label="预警时间" min-width="180" />
-        <el-table-column label="操作" width="110" align="center" fixed="right">
+        <el-table-column label="预警时间" min-width="165">
+          <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
+        </el-table-column>
+        <el-table-column label="操作" width="96" align="center" fixed="right">
           <template #default="{ row }">
             <el-button v-if="row.status === 'PENDING'" link type="primary" @click="onHandle(row)">
               处理
@@ -77,6 +87,7 @@ import { ref, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { stockAlertPage, handleStockAlert } from '@/api/stockAlert'
 import { exportCsv } from '@/utils/exportCsv'
+import { formatTime } from '@/utils/formatTime'
 import LazyImg from '@/components/LazyImg.vue'
 
 const rows = ref([])
@@ -122,6 +133,7 @@ function doExport() {
   const n = exportCsv(
     '库存预警',
     [
+      { prop: (r) => r.alertTypeText || '低库存', label: '类型' },
       { prop: 'productName', label: '商品' },
       { prop: 'currentStock', label: '当前库存' },
       { prop: 'alertThreshold', label: '预警阈值' },
@@ -129,7 +141,7 @@ function doExport() {
       { prop: 'daysToStockout', label: '预计可售天数' },
       { prop: 'stockoutHint', label: '断货提示' },
       { prop: (r) => r.statusText || r.status, label: '状态' },
-      { prop: 'createdAt', label: '预警时间' }
+      { prop: 'createdAt', label: '预警时间', format: formatTime }
     ],
     rows.value
   )

@@ -11,7 +11,11 @@
 """
 import urllib.request, urllib.error, urllib.parse, json, sys, os, subprocess, time, datetime
 
-BASE = os.environ.get("BASE_URL", "http://127.0.0.1:8081")
+BASE = os.environ.get("BASE") or os.environ.get("BASE_URL") or "http://127.0.0.1:8081"
+# 库名跟着 run_all 下发的 MYSQL 命令串走（旧别名 MYSQL_DB 优先）：写死 fresh_ecommerce 时，
+# BASE 指向隔离后端而 db() 仍去读主库，断言全空、报成业务失败（2026-10-28 实测）。
+DB = (os.environ.get("MYSQL_DB")
+      or (os.environ["MYSQL"].split()[-1] if os.environ.get("MYSQL") else "fresh_ecommerce"))
 PW = "123456"
 STAMP = datetime.datetime.now().strftime("%m%d%H%M%S")
 
@@ -37,7 +41,7 @@ def req(method, path, body=None, token=None):
 
 
 def db(sql):
-    p = subprocess.run(["mysql", "-uroot", "-p123456", "fresh_ecommerce", "-N", "-B", "-e", sql],
+    p = subprocess.run(["mysql", "-uroot", "-p123456", DB, "-N", "-B", "-e", sql],
                        capture_output=True, text=True)
     if p.returncode != 0:
         raise RuntimeError("mysql failed: %s" % p.stderr)
@@ -57,6 +61,28 @@ def check(name, cond, detail=""):
     print("[%s] %s%s" % ("PASS" if cond else "FAIL", name, (" :: " + str(detail)) if detail else ""))
 
 
+# 本套件自建的夹具（商品/供应商）必须在结束时删除：
+# B1e 校验的是全库不变式 SUM(product_batch.available_qty)=product.stock，
+# 遗留夹具会把下一轮 B1e 直接顶红，也会在商家端商品列表里堆垃圾行。
+FIXTURE_PRODUCTS = []
+FIXTURE_SUPPLIERS = []
+
+
+def purge_fixtures():
+    if not FIXTURE_PRODUCTS and not FIXTURE_SUPPLIERS:
+        return
+    ids = ",".join(str(i) for i in FIXTURE_PRODUCTS)
+    if ids:
+        db("DELETE FROM stock_log WHERE product_id IN (%s);" % ids)
+        db("DELETE FROM product_batch WHERE product_id IN (%s);" % ids)
+        db("DELETE FROM purchase_order WHERE product_id IN (%s);" % ids)
+        db("DELETE FROM product WHERE id IN (%s);" % ids)
+    sup = ",".join(str(i) for i in FIXTURE_SUPPLIERS)
+    if sup:
+        db("DELETE FROM supplier WHERE id IN (%s);" % sup)
+    print("[CLEANUP] 夹具已回收：商品 %d 个、供应商 %d 家" % (len(FIXTURE_PRODUCTS), len(FIXTURE_SUPPLIERS)))
+
+
 def iso(days):
     return (datetime.datetime.now() + datetime.timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S")
 
@@ -70,6 +96,7 @@ def new_product(shop, name, expiry=None):
     pid = (d.get("data") or {}).get("id")
     if d.get("code") != 200 or not pid:
         raise RuntimeError("create product failed: %s" % d)
+    FIXTURE_PRODUCTS.append(pid)
     req("PUT", "/api/merchant/products/%s/status?status=1" % pid, None, shop)
     return pid
 
@@ -97,6 +124,7 @@ def main():
     check("B0 创建供应商", d.get("code") == 200 and supplier_id, d.get("message"))
     if not supplier_id:
         return
+    FIXTURE_SUPPLIERS.append(supplier_id)
 
     # ---------- B1 采购入库 → 批次与商品到期日 ----------
     pid = new_product(shop, "FEFO测试商品-" + STAMP)
@@ -118,6 +146,12 @@ def main():
     drift = db("SELECT COUNT(*) FROM (SELECT p.id FROM product p JOIN product_batch b ON b.product_id=p.id "
                "GROUP BY p.id, p.stock HAVING p.stock <> SUM(b.available_qty)) t;")
     check("B1e 批次合计=商品库存（无漂移）", drift == "0", "drift_products=%s" % drift)
+    # B1f 孤儿批次：B1e 用 JOIN 只看"有批次的商品"，商品行被删掉而批次行残留时
+    # 两边都不红，但全库 SUM(available_qty) 会永远大于 SUM(stock)，
+    # 库存报表与损耗口径就此对不上（历史上一次中途中断的跑批就留下过一条残留）。
+    orphan = db("SELECT COUNT(*) FROM product_batch b LEFT JOIN product p ON p.id=b.product_id "
+                "WHERE p.id IS NULL;")
+    check("B1f 无孤儿批次（商品行已不存在的批次）", orphan == "0", "orphan_batches=%s" % orphan)
 
     # ---------- B2 下单 FEFO 分配 ----------
     st, d = req("POST", "/api/cart", {"productId": pid, "quantity": 6}, user)
@@ -135,6 +169,14 @@ def main():
     addr_id = addrs[0]["id"]
     st, d = req("POST", "/api/orders", {"addressId": addr_id,
                                         "cartItemIds": [mine[0]["id"]], "remark": "batch-e2e"}, user)
+    # 频控保护（默认 10 秒 1 单）：紧随其它套件运行时同一账号可能刚下过单，
+    # 撞上频控就等窗口后重试，避免把环境时序当成业务失败
+    for _ in range(3):
+        if d.get("code") == 200 or "下单过于频繁" not in str(d.get("message")):
+            break
+        time.sleep(10.5)
+        st, d = req("POST", "/api/orders", {"addressId": addr_id,
+                                            "cartItemIds": [mine[0]["id"]], "remark": "batch-e2e"}, user)
     order = d.get("data") or {}
     oid, ono = order.get("id"), order.get("orderNo")
     check("B2b 创建订单（6 件）", d.get("code") == 200 and oid and ono, "resp=%s" % d)
@@ -195,12 +237,20 @@ def main():
           "log=%s" % log)
     pexp = db("SELECT IFNULL(DATE_FORMAT(expiry_date,'%%Y-%%m-%%d'),'NULL') FROM product WHERE id=%d;" % epid)
     check("B4c 无可用批次后商品到期日置空", pexp == "NULL", "product_exp=%s" % pexp)
-
-    # ---------- 汇总 ----------
-    ok = sum(1 for _, c, _ in results if c)
-    print("\n===== %d/%d PASS =====" % (ok, len(results)))
-    sys.exit(0 if ok == len(results) else 1)
+    # B4d 商家「批次库存」剩余量随报废归零（采购行本身不能继续显示有货）
+    st, d = req("GET", "/api/merchant/purchases/batches", None, shop)
+    row = next((x for x in (d.get("data") or []) if x.get("id") == epo_id), None)
+    check("B4d 批次库存剩余量随报废归零",
+          st == 200 and row is not None and row.get("remaining") == 0,
+          "http=%s row=%s" % (st, row))
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    finally:
+        purge_fixtures()
+    # 提前 return 的路径（如建单失败）也必须以非 0 退出，否则失败会被当成通过
+    ok = sum(1 for _, c, _ in results if c)
+    print("\n===== %d/%d PASS =====" % (ok, len(results)))
+    sys.exit(0 if ok == len(results) else 1)

@@ -50,9 +50,14 @@ public class SupplierServiceImpl implements SupplierService {
     @Override
     public List<Supplier> list(Long userId) {
         Long merchantId = resolveMerchantId(userId);
-        return supplierMapper.selectList(new LambdaQueryWrapper<Supplier>()
+        List<Supplier> list = supplierMapper.selectList(new LambdaQueryWrapper<Supplier>()
                 .eq(Supplier::getMerchantId, merchantId)
                 .orderByDesc(Supplier::getCreatedAt));
+        // 资质状态按读取时刻重算：库里的快照依赖每日任务刷新，
+        // 当天过期尚未跑到任务时会把过期供应商显示成「已核验」，前端也会据此放行选择。
+        LocalDate today = LocalDate.now();
+        list.forEach(s -> s.setQualificationStatus(SupplierQualification.statusOf(s, today)));
+        return list;
     }
 
     @Override
@@ -64,7 +69,10 @@ public class SupplierServiceImpl implements SupplierService {
         if (keyword != null && !keyword.isBlank()) {
             w.and(q -> q.like(Supplier::getName, keyword).or().like(Supplier::getContact, keyword));
         }
-        return supplierMapper.selectPage(new Page<>(pageNo, size), w);
+        Page<Supplier> result = supplierMapper.selectPage(new Page<>(pageNo, size), w);
+        LocalDate today = LocalDate.now();
+        result.getRecords().forEach(s -> s.setQualificationStatus(SupplierQualification.statusOf(s, today)));
+        return result;
     }
 
     @Override

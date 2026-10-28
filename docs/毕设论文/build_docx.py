@@ -15,7 +15,10 @@ from docx.shared import Cm, Pt, RGBColor
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 MD = os.path.join(BASE, "论文正文.md")
-OUT_DOCX = os.path.join(BASE, "基于Web的生鲜电商平台设计与实现-毕业论文.docx")
+OUT_DOCX = os.environ.get(
+    "THESIS_DOCX",
+    os.path.join(BASE, "基于Web的生鲜电商平台设计与实现-毕业论文-精简版-去附录.docx"),
+)
 FIGS = os.path.join(BASE, "figs")
 
 SONG, HEI, EN = "宋体", "黑体", "Times New Roman"
@@ -130,16 +133,22 @@ def add_code(doc, code):
 
 
 def add_figure(doc, caption):
-    m = re.match(r"图\s*(\d-\d+)\s*(.*)", caption)
+    m = re.match(r"图\s*(\d+-\d+|[A-Z]-\d+)\s*(.*)", caption)
     if m:
-        path = os.path.join(FIGS, "fig%s.png" % m.group(1))
-        if os.path.exists(path):
+        path = None
+        for ext in (".png", ".jpg", ".jpeg"):
+            cand = os.path.join(FIGS, "fig%s%s" % (m.group(1), ext))
+            if os.path.exists(cand):
+                path = cand
+                break
+        if path:
+            width = Cm(11) if m.group(1)[0].isalpha() else Cm(14.5)
             p = doc.add_paragraph()
             p.alignment = WD_ALIGN_PARAGRAPH.CENTER
             p.paragraph_format.space_before = Pt(6)
             p.paragraph_format.space_after = Pt(0)
-            p.add_run().add_picture(path, width=Cm(14.5))
-    p = para(doc, caption, font=HEI, size=10.5, align=WD_ALIGN_PARAGRAPH.CENTER,
+            p.add_run().add_picture(path, width=width)
+    p = para(doc, caption, font=SONG, size=10.5, align=WD_ALIGN_PARAGRAPH.CENTER,
          indent=False, space_after=10)
     set_exact_line(p, 20)
 
@@ -267,13 +276,13 @@ para(doc, "Design and Implementation of an Intelligent Fresh E-Commerce Platform
      indent=False, line=1.5, space_after=36)
 
 cover_rows = [
-    ("姓　　名", "李浩东"),
-    ("学　　号", "2022081096"),
+    ("姓　　名", "叶峻城"),
+    ("学　　号", "2022081115"),
     ("学　　院", "软件工程学院"),
     ("专　　业", "软件工程"),
     ("研究方向", "应用软件设计开发"),
-    ("指导教师", "刘孙俊　副教授"),
-    ("论文提交日期", "2026 年 5 月"),
+    ("指导教师", "王邦平　副教授"),
+    ("论文提交日期", "2027 年 5 月"),
 ]
 ct = doc.add_table(rows=len(cover_rows), cols=2)
 ct.alignment = WD_TABLE_ALIGNMENT.CENTER
@@ -293,9 +302,9 @@ para(doc, "成都信息工程大学", font=SONG, size=16, bold=False,
      align=WD_ALIGN_PARAGRAPH.CENTER, indent=False, space_before=12)
 para(doc, "学士学位论文原创性声明", font=SONG, size=16, bold=False,
      align=WD_ALIGN_PARAGRAPH.CENTER, indent=False, space_after=18)
-para(doc, "本人郑重声明：所呈交的学位论文《基于SpringBoot+Vue的智能生鲜电商平台设计与实现》，是本人在指导教师刘孙俊指导下，进行研究工作所取得的成果。除文中已经注明引用的内容外，本学位论文的研究成果不包含任何他人创作的、已公开发表或者没有公开发表的作品的内容。对本论文所涉及的研究工作做出贡献的其他个人和集体，均已在文中以明确方式标明。本学位论文原创性声明的法律责任由本人承担。", line=1.5)
-para(doc, "论文作者签名：＿＿＿＿＿＿　　2026 年 5 月 26 日", indent=False, space_before=12)
-para(doc, "指导教师签名：＿＿＿＿＿＿　　2026 年 5 月 26 日", indent=False)
+para(doc, "本人郑重声明：所呈交的学位论文《基于SpringBoot+Vue的智能生鲜电商平台设计与实现》，是本人在指导教师王邦平指导下，进行研究工作所取得的成果。除文中已经注明引用的内容外，本学位论文的研究成果不包含任何他人创作的、已公开发表或者没有公开发表的作品的内容。对本论文所涉及的研究工作做出贡献的其他个人和集体，均已在文中以明确方式标明。本学位论文原创性声明的法律责任由本人承担。", line=1.5)
+para(doc, "论文作者签名：＿＿＿＿＿＿　　2027 年 5 月 26 日", indent=False, space_before=12)
+para(doc, "指导教师签名：＿＿＿＿＿＿　　2027 年 5 月 26 日", indent=False)
 doc.add_page_break()
 para(doc, "成都信息工程大学", font=SONG, size=16, bold=False,
      align=WD_ALIGN_PARAGRAPH.CENTER, indent=False, space_before=12)
@@ -303,7 +312,7 @@ para(doc, "学士学位论文版权使用授权书", font=SONG, size=16, bold=Fa
      align=WD_ALIGN_PARAGRAPH.CENTER, indent=False, space_after=18)
 para(doc, "本人完全了解成都信息工程大学关于收集、保存、使用学位论文的规定，同意如下各项内容：按照学校要求提交学位论文的印刷本和电子版本；学校有权保存学位论文的印刷本和电子版，并采用影印、缩印、扫描、数字化或其他手段保存论文；学校有权提供目录检索以及提供本学位论文全文或者部分的阅览服务；学校有权按有关规定向国家有关部门或者机构送交论文的复印件和电子版；学校可以复制、赠送和交换本学位论文；学校可以公布本论文的全部或部分内容。（保密学位论文在解密后遵守此规定）", line=1.5)
 para(doc, "除非另有科研合同和其他法律文书的制约，本论文的科研成果属于成都信息工程大学。", line=1.5)
-para(doc, "论文作者签名：＿＿＿＿＿＿　　2026 年 5 月 26 日", indent=False, space_before=12)
+para(doc, "论文作者签名：＿＿＿＿＿＿　　2027 年 5 月 26 日", indent=False, space_before=12)
 para(doc, "本学位论文密级属于＿＿＿＿级，保密期限为＿＿＿＿年，解密后适用本授权书。", indent=False)
 doc.add_page_break()
 
@@ -348,7 +357,7 @@ setup_section(sec3, header_text="成都信息工程大学学士学位论文",
 body = text[text.index("# 第一章"):]
 lines = body.split("\n")
 i = 0
-fig_pat = re.compile(r"^图\s*\d-\d+")
+fig_pat = re.compile(r"^图\s*(\d+-\d+|[A-Z]-\d+)")
 tab_pat = re.compile(r"^表\s*\d-\d+")
 in_table = False
 table_buf = []
@@ -410,7 +419,7 @@ while i < len(lines):
             add_figure(doc, stripped)
         elif tab_pat.match(stripped):
             flush_table()
-            p = para(doc, stripped, font=HEI, size=10.5,
+            p = para(doc, stripped, font=SONG, size=10.5,
                  align=WD_ALIGN_PARAGRAPH.CENTER, indent=False,
                  space_before=10, space_after=4)
             set_exact_line(p, 20)
