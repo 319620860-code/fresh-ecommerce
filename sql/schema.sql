@@ -39,6 +39,8 @@ CREATE TABLE `user` (
   `points` bigint NOT NULL DEFAULT '0' COMMENT '积分余额',
   `growth` int NOT NULL DEFAULT '0' COMMENT '会员成长值',
   `member_level_id` bigint NOT NULL DEFAULT '1' COMMENT '会员等级 member_level.id',
+  `paid_level_id` bigint DEFAULT NULL COMMENT '卡密激活的付费会员等级 member_level.id（NULL=非付费会员）',
+  `member_expire_at` datetime DEFAULT NULL COMMENT '付费会员到期时间；生效判断= paid_level_id 非空 AND member_expire_at > NOW()',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_username` (`username`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户表';
@@ -1001,3 +1003,46 @@ CREATE TABLE IF NOT EXISTS `payment_notify_event` (
   UNIQUE KEY `uk_notify_id` (`notify_id`),
   KEY `idx_out_trade_no` (`out_trade_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='支付宝异步通知幂等事件';
+
+-- ---------- 31. 卡密（会员激活码）：批次定义权益，单码一码一用 ----------
+-- 结构与 sql/migration_d15_card_key.sql 一致；过期为派生态（按 expire_at 判读，不落库改写）
+DROP TABLE IF EXISTS `card_key`;
+CREATE TABLE `card_key` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `code` varchar(40) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '卡密码（大写、短横线分组），唯一',
+  `batch_id` bigint NOT NULL COMMENT '所属批次 card_key_batch.id',
+  `status` varchar(12) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'UNUSED' COMMENT 'UNUSED-未兑换 USED-已兑换 REVOKED-已作废（过期不落库，按 expire_at 派生）',
+  `user_id` bigint DEFAULT NULL COMMENT '兑换人 user.id',
+  `redeemed_at` datetime DEFAULT NULL COMMENT '兑换时间',
+  `redeem_ip` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '兑换来源 IP（审计用）',
+  `expire_at` datetime DEFAULT NULL COMMENT '单码到期时间（建码时继承批次 end_at）',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_card_key_code` (`code`),
+  KEY `idx_card_key_batch_status` (`batch_id`,`status`),
+  KEY `idx_card_key_user` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='卡密单码（一码一用）';
+
+DROP TABLE IF EXISTS `card_key_batch`;
+CREATE TABLE `card_key_batch` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `batch_no` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '批次号，业务唯一键',
+  `name` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '批次名称，如 年卡激活码',
+  `benefit_type` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '权益类型：MEMBER-付费会员 POINTS-积分 COUPON-优惠券',
+  `member_level_id` bigint DEFAULT NULL COMMENT 'MEMBER：激活的会员等级 member_level.id',
+  `duration_days` int DEFAULT NULL COMMENT 'MEMBER：有效天数',
+  `points` int DEFAULT NULL COMMENT 'POINTS：发放积分数',
+  `coupon_template_id` bigint DEFAULT NULL COMMENT 'COUPON：券模板 coupon_template.id',
+  `code_prefix` varchar(8) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '码前缀，如 VIP/PTS/CPN',
+  `quantity` int NOT NULL COMMENT '本批次生成的码数量',
+  `start_at` datetime DEFAULT NULL COMMENT '兑换开始时间（NULL=立即生效）',
+  `end_at` datetime DEFAULT NULL COMMENT '兑换截止时间（NULL=不限）',
+  `remark` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '渠道/用途备注',
+  `status` tinyint NOT NULL DEFAULT '1' COMMENT '1-启用 0-停用（停用后整批不可兑换）',
+  `created_by` bigint DEFAULT NULL COMMENT '创建人 user.id',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_card_batch_no` (`batch_no`),
+  KEY `idx_card_batch_status` (`status`,`end_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='卡密批次';

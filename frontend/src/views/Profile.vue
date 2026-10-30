@@ -472,7 +472,7 @@
             <div v-for="r in cardKeyList" :key="r.id" class="cardkey-row">
               <span class="cardkey-code">{{ r.code }}</span>
               <span class="cardkey-batch">{{ r.batchName || '卡密' }}</span>
-              <span class="cardkey-time">{{ r.redeemedAt }}</span>
+              <span class="cardkey-time">{{ String(r.redeemedAt || '').replace('T', ' ').slice(0, 19) }}</span>
             </div>
           </div>
         </div>
