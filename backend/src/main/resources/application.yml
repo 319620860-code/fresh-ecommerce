@@ -20,7 +20,10 @@ info.app.version: 1.0.0
 # 数据库配置（与原有 supermarket 库完全独立）
 spring.datasource.url: ${DB_URL:jdbc:mysql://localhost:3306/fresh_ecommerce?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true}
 spring.datasource.username: ${DB_USERNAME:root}
-spring.datasource.password: ${DB_PASSWORD:123456}
+# P1 F-3（2026-10-30 安全整改）：口令不再内置默认值（原缺省 123456 属弱口令隐患）。
+# 缺失 DB_PASSWORD 时启动即失败（同 JWT_SECRET 策略）；本地一键启动由 start.bat/start.sh 注入本地默认，
+# 演示打包由 packaging/demo.bat 读 config.txt 注入；生产必须用强口令环境变量覆盖。
+spring.datasource.password: ${DB_PASSWORD}
 spring.datasource.driver-class-name: com.mysql.cj.jdbc.Driver
 
 # Hikari 连接池容错：连库失败不立即杀死应用，留出排错时间

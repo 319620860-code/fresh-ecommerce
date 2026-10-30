@@ -14,15 +14,17 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>3.2.2</version>
+        <!-- F-2 整改（2026-10-30）：3.2.2 → 3.5.16。3.5.x 官方支持 JDK 17-25（本机 JDK 25 不动），
+             连带 Tomcat 升新修复 CVE-2024-50379 / CVE-2025-24813 等文件写入类漏洞。 -->
+        <version>3.5.16</version>
         <relativePath/>
     </parent>
 
     <properties>
-        <!-- 本机 JDK 25 运行；字节码目标 21，Spring Boot 3.2 / ASM 才能正常扫描组件 -->
+        <!-- 本机 JDK 25 运行；字节码目标 21（Spring Boot 3.5.x 官方支持 JDK 17-25，21 字节码保持兼容） -->
         <java.version>21</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <mybatis-plus.version>3.5.8</mybatis-plus.version>
+        <mybatis-plus.version>3.5.17</mybatis-plus.version>
         <jjwt.version>0.11.5</jjwt.version>
         <!-- JDK 23+ 需 Lombok 1.18.40+ 且建议配合 -proc:full -->
         <lombok.version>1.18.42</lombok.version>
@@ -70,10 +72,17 @@
             <artifactId>spring-security-crypto</artifactId>
         </dependency>
         <!-- 定时任务统一使用 Spring 自带的 @Scheduled（无需引入 Quartz） -->
-        <!-- MyBatis-Plus 3.5.8（Spring Boot 3 专用 starter） -->
+        <!-- MyBatis-Plus 3.5.17（Spring Boot 3 专用 starter）。
+             ⚠️ 3.5.9+ 起 jsqlparser 拆分为独立依赖，分页插件（PaginationInnerInterceptor）
+             必须配套引入下方 mybatis-plus-jsqlparser，否则分页静默失效（官方安装文档明确要求）。 -->
         <dependency>
             <groupId>com.baomidou</groupId>
             <artifactId>mybatis-plus-spring-boot3-starter</artifactId>
+            <version>${mybatis-plus.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.baomidou</groupId>
+            <artifactId>mybatis-plus-jsqlparser</artifactId>
             <version>${mybatis-plus.version}</version>
         </dependency>
         <!-- JWT（jjwt 0.11.5：api/impl/jackson 三件套） -->

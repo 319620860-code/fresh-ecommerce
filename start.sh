@@ -17,6 +17,11 @@ fi
 echo "  提示：首次请导入建库脚本：mysql -uroot -p < sql/schema.sql"
 
 echo "[2/3] 启动后端（端口 8081）..."
+# F-3 安全整改（2026-10-30）：application.yml 已移除 DB_PASSWORD 默认值（缺失即启动失败），
+# 本地开发在此注入默认口令；生产环境必须用强口令环境变量覆盖。
+[ -n "$DB_PASSWORD" ] || export DB_PASSWORD=123456
+# 同步注入 JWT_SECRET（yml 无默认值，缺失即启动失败）：本地随机生成，重启即轮换；生产必须用强随机密钥。
+[ -n "$JWT_SECRET" ] || export JWT_SECRET="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 BACKEND_DIR="$(pwd)/backend"
 if [ -f "$BACKEND_DIR/target/fresh-ecommerce-backend-0.0.1-SNAPSHOT.jar" ]; then
   ( cd "$BACKEND_DIR" && java -jar target/fresh-ecommerce-backend-0.0.1-SNAPSHOT.jar ) &
