@@ -319,3 +319,8 @@ export function merchantSetFulfillmentMode(id, mode) {
 export function merchantDropshipOrders() {
   return request.get('/merchant/fulfillment/dropship-orders')
 }
+
+/** 损耗顾问简报：临期风险聚合（在险货值 / 预计回收 / 优先动作） */
+export function merchantLossBrief() {
+  return request.get('/merchant/loss-advisor/brief', { silent: true })
+}

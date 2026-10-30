@@ -5,6 +5,7 @@ const jwt = require('../lib/jwt');
 const U = require('../lib/util');
 const D = require('../lib/domain');
 const pwd = require('../lib/password');
+const IV = require('../lib/invite');
 const { biz } = require('../lib/core');
 
 const CAPTCHA_CHARS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -69,11 +70,13 @@ function validPhone(phone) {
 module.exports = function register(app) {
   /* 注册 */
   app.post('/api/auth/register', (ctx) => {
-    const { username, password, nickname, phone, role, shopName } = ctx.body;
+    const { username, password, nickname, phone, role, shopName, inviteCode } = ctx.body;
     if (!username || !/^[a-zA-Z0-9_\u4e00-\u9fa5]{4,20}$/.test(username)) throw biz('用户名须为 4-20 位字母、数字、下划线或中文');
     if (!password || password.length < 6 || password.length > 20) throw biz('密码长度须为 6-20 位');
     if (phone && !validPhone(phone)) throw biz('手机号格式不正确');
     if (db.state.users.some((u) => u.username === username)) throw biz('用户名已存在');
+    // 邀请码先校验（非法直接拒绝注册），注册成功后绑定并双向发积分
+    const inviterId = inviteCode && String(inviteCode).trim() ? IV.resolveInviter(inviteCode) : null;
     const r = role === 'MERCHANT' ? 'MERCHANT' : 'USER';
     const id = db.nextId('users');
     const user = {
@@ -93,6 +96,7 @@ module.exports = function register(app) {
         createdAt: Date.now(), updatedAt: Date.now()
       });
     }
+    if (inviterId) IV.bind(inviterId, id, inviteCode);
     db.save();
     ctx.ok(id);
   });

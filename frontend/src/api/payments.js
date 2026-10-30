@@ -14,3 +14,13 @@ export function paymentConfirm(payNo) {
 export function paymentGet(payNo) {
   return request.get(`/payments/${payNo}`)
 }
+
+/** 支付方式列表 + 当前偏好 */
+export function paymentChannels() {
+  return request.get('/payments/channels')
+}
+
+/** 更新支付方式偏好（只能选已开通渠道） */
+export function paymentPreferenceSet(data) {
+  return request.post('/payments/preference', data)
+}

@@ -7,8 +7,10 @@ import com.fresh.dto.CouponTemplateVO;
 import com.fresh.dto.UserCouponVO;
 import com.fresh.entity.CouponTemplate;
 import com.fresh.entity.User;
+import com.fresh.entity.Order;
 import com.fresh.entity.UserCoupon;
 import com.fresh.mapper.CouponTemplateMapper;
+import com.fresh.mapper.OrderMapper;
 import com.fresh.mapper.UserCouponMapper;
 import com.fresh.mapper.UserMapper;
 import com.fresh.service.CouponService;
@@ -37,6 +39,8 @@ public class CouponServiceImpl implements CouponService {
     private UserCouponMapper userCouponMapper;
     @Autowired
     private UserMapper userMapper;
+    @Autowired
+    private OrderMapper orderMapper;
 
     /** 领取频控：用户级「最近一次领取时间戳」，间隔 < 800ms 视为刷接口，拒绝 */
     private static final ConcurrentHashMap<Long, Long> LAST_CLAIM_AT = new ConcurrentHashMap<>();
@@ -201,15 +205,12 @@ public class CouponServiceImpl implements CouponService {
     @Override
     @Transactional
     public void claim(Long userId, Long templateId) {
-        // 1. 频控：同一用户 800ms 内只能领取一次，防脚本刷接口。
-        // 只在发券成功后写窗口：已抢光/限领/等级不足等校验失败不应占用窗口，
-        // 否则用户点错一次就被无谓锁定（与下单频控同一口径）。
-        long throttleStart = System.currentTimeMillis();
-        Long prev = LAST_CLAIM_AT.get(userId);
-        if (prev != null && throttleStart - prev < 800) {
-            throw new BizException("操作过于频繁，请稍后再试");
-        }
+        claim(userId, templateId, null);
+    }
 
+    @Override
+    @Transactional
+    public void claim(Long userId, Long templateId, String deviceId) {
         // 锁定模板行后再做「限领/总量」校验与发券：并发领取按模板串行，
         // 否则 8 个并发请求会同时读到 mine=0 各发一张（第十一轮红队实证：perLimit=1 被击穿成 5 张）。
         CouponTemplate tpl = couponTemplateMapper.selectByIdForUpdate(templateId);
@@ -229,6 +230,31 @@ public class CouponServiceImpl implements CouponService {
                 throw new BizException("该券为会员专属，您的会员等级暂不可领取");
             }
         }
+        // 2.5 新人券风控：仅限首单前领取；同一设备只能领一次（防批量注册领券套利）
+        if (tpl.getTemplateCode() != null && tpl.getTemplateCode().startsWith("NEW")) {
+            Long paidCount = orderMapper.selectCount(new LambdaQueryWrapper<Order>()
+                    .eq(Order::getUserId, userId).isNotNull(Order::getPayTime));
+            if (paidCount != null && paidCount > 0) {
+                throw new BizException("新人券仅限首单前领取");
+            }
+            String dev = deviceId == null ? "" : deviceId.trim();
+            if (!dev.isEmpty()) {
+                java.util.List<Long> newTplIds = new java.util.ArrayList<>();
+                for (com.fresh.entity.CouponTemplate t : couponTemplateMapper.selectList(null)) {
+                    if (t.getTemplateCode() != null && t.getTemplateCode().startsWith("NEW")) {
+                        newTplIds.add(t.getId());
+                    }
+                }
+                if (!newTplIds.isEmpty()) {
+                    Long devClaimed = userCouponMapper.selectCount(new LambdaQueryWrapper<com.fresh.entity.UserCoupon>()
+                            .eq(com.fresh.entity.UserCoupon::getDeviceId, dev)
+                            .in(com.fresh.entity.UserCoupon::getTemplateId, newTplIds));
+                    if (devClaimed != null && devClaimed > 0) {
+                        throw new BizException("该设备已领取过新人券");
+                    }
+                }
+            }
+        }
         // 3. 库存：不限量或仍有库存
         int claimed = tpl.getClaimedCount() == null ? 0 : tpl.getClaimedCount();
         if (tpl.getTotalCount() != null && tpl.getTotalCount() > 0 && claimed >= tpl.getTotalCount()) {
@@ -241,8 +267,17 @@ public class CouponServiceImpl implements CouponService {
         if (mine >= perLimit) {
             throw new BizException("该券每人限领 " + perLimit + " 张");
         }
+        // 4.5 频控：同一用户 800ms 内只能领取一次，防脚本刷接口。
+        // 放在「限领」之后：已领满的重复点击应得到限领语义，而不是被频控模糊；
+        // 只在发券成功后写窗口，失败的请求不占窗口（与镜像同序）。
+        long throttleStart = System.currentTimeMillis();
+        Long prev = LAST_CLAIM_AT.get(userId);
+        if (prev != null && throttleStart - prev < 800) {
+            throw new BizException("操作过于频繁，请稍后再试");
+        }
         // 5. 发券
         UserCoupon uc = new UserCoupon();
+        uc.setDeviceId(deviceId == null || deviceId.trim().isEmpty() ? null : deviceId.trim());
         uc.setUserId(userId);
         uc.setTemplateId(tpl.getId());
         uc.setCouponCode("C" + tpl.getId() + "-" + userId + "-" + System.nanoTime() % 100000);

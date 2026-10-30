@@ -71,7 +71,7 @@ const TABLES = [
   'stockLogs', 'stockAlerts', 'temperatureRecords', 'suppliers', 'purchases',
   'invoices', 'withdrawals', 'settlements', 'riders', 'deliveryZones',
   'memberLevels', 'salesDaily', 'pointsLogs', 'slaAlerts', 'aftersaleTickets', 'platformTickets',
-  'captchas', 'smsCodes'
+  'captchas', 'smsCodes', 'blindBoxes', 'blindBoxItems', 'greenLedger', 'inviteRecords'
 ];
 
 function emptyState() {
@@ -248,9 +248,59 @@ syncSeq();
   console.log('[store] 已补种 SLA 补偿券模板 SLA_TIMEOUT_COMP（¥5 无门槛）');
 })();
 
+/**
+ * 积分流水判存补行：老状态里用户有积分余额但没有流水（积分页会空空如也）。
+ * 给「有余额、无流水」的 USER 补一条「历史积分结转」，幂等按 bizNo 判存；不重建整表。
+ */
+(function ensurePointsLedgerRows() {
+  if (!Array.isArray(state.users) || !Array.isArray(state.pointsLogs)) return;
+  let added = 0;
+  for (const u of state.users) {
+    if (u.role !== 'USER' || !(u.points > 0)) continue;
+    if (state.pointsLogs.some((l) => l.userId === u.id)) continue;
+    state.pointsLogs.push({
+      id: nextId('pointsLogs'), userId: u.id, type: 'EARN', points: u.points,
+      bizNo: `MIGRATE_POINTS:${u.id}`, remark: '历史积分结转（演示）',
+      expireAt: null, createdAt: U.fmt(U.daysAgo(60))
+    });
+    added += 1;
+  }
+  if (added) {
+    try { flush(); } catch (e) { /* 保存失败不阻断启动 */ }
+    console.log(`[store] 已为 ${added} 名用户补种历史积分流水`);
+  }
+})();
+
+/** 惜食盲盒：老状态判存补行（演示两份：临期蔬菜盒 / 鲜果盒），不重建整表 */
+(function ensureBlindBoxes() {
+  if (!Array.isArray(state.blindBoxes) || !Array.isArray(state.blindBoxItems)) return;
+  if (state.blindBoxes.length) return;
+  const shop = state.merchants.find((m) => (m.shopName || '').includes('优选')) || state.merchants[0];
+  if (!shop) return;
+  const r2 = (x) => Math.round(x * 100) / 100;
+  const mk = (title, description, pairs, price, stock) => {
+    const items = pairs.map(([pid, q]) => {
+      const pr = state.products.find((x) => x.id === pid);
+      return { productId: pid, productName: pr ? pr.name : '商品' + pid, price: pr ? pr.price : 0, quantity: q };
+    });
+    const originalTotal = r2(items.reduce((s, i) => s + i.price * i.quantity, 0));
+    const first = state.products.find((x) => x.id === pairs[0][0]);
+    const box = {
+      id: nextId('blindBoxes'), merchantId: shop.id, title, description, price,
+      originalTotal, stock, coverImage: first ? first.mainImage : null, status: 1,
+      createdAt: U.fmt(U.daysAgo(1)), updatedAt: U.fmt(Date.now())
+    };
+    state.blindBoxes.push(box);
+    items.forEach((i) => state.blindBoxItems.push(Object.assign({ id: nextId('blindBoxItems'), boxId: box.id }, i)));
+  };
+  mk('临期蔬菜惜食盒', '当日分拣的临期蔬菜蛋品组合（随机 2-3 样），性价比高，卖完即止', [[12, 1], [13, 1], [7, 1]], 29.9, 10);
+  mk('鲜果惜食盒', '颜值稍逊但风味不打折的临期水果组合（随机 2 样）', [[3, 1], [4, 1]], 39.9, 6);
+  try { flush(); } catch (e) { /* 保存失败不阻断启动 */ }
+  console.log('[store] 已补种 2 个惜食盲盒（演示）');
+})();
+
 let saveTimer = null;
-function save() {
-  if (!PERSIST) return;
+function save() {  if (!PERSIST) return;
   if (saveTimer) return;
   saveTimer = setTimeout(() => {
     saveTimer = null;

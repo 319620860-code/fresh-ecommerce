@@ -1,0 +1,41 @@
+{
+  "steps": [
+    {
+      "name": "API 登录",
+      "ok": true
+    },
+    {
+      "name": "订单页出现退款进度卡片",
+      "ok": true,
+      "detail": "FDEMO0004RFAP"
+    },
+    {
+      "name": "个人中心出现「积分明细」入口",
+      "ok": true
+    },
+    {
+      "name": "积分明细弹窗展示流水",
+      "ok": true,
+      "detail": "rows=1"
+    },
+    {
+      "name": "个人中心出现「支付方式」入口",
+      "ok": true
+    },
+    {
+      "name": "支付方式弹窗展示渠道",
+      "ok": true,
+      "detail": "rows=4"
+    },
+    {
+      "name": "保存后弹窗关闭",
+      "ok": true
+    },
+    {
+      "name": "无前端控制台错误",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "consoleErrors": []
+}

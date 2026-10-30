@@ -12,11 +12,15 @@ import com.fresh.entity.TemperatureRecord;
 import com.fresh.service.ColdChainService;
 import com.fresh.service.LogisticsService;
 import com.fresh.service.OrderService;
+import com.fresh.service.RefundProgressService;
+import com.fresh.service.StorageReminderService;
+import com.fresh.service.StorageAdviceService;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 订单接口（需登录）。
@@ -33,6 +37,15 @@ public class OrderController {
 
     @Autowired
     private ColdChainService coldChainService;
+
+    @Autowired
+    private StorageAdviceService storageAdviceService;
+
+    @Autowired
+    private RefundProgressService refundProgressService;
+
+    @Autowired
+    private StorageReminderService storageReminderService;
 
     /**
      * 创建订单：
@@ -58,6 +71,24 @@ public class OrderController {
     @GetMapping("/{orderNo}")
     public Result<OrderVO> detail(@PathVariable String orderNo) {
         return Result.success(orderService.detailByOrderNo(currentUserId(), orderNo));
+    }
+
+    /** 保鲜与食用建议：按商品保质期/温层排出「先吃顺序」（只读，订单本人） */
+    @GetMapping("/{orderNo}/storage-advice")
+    public Result<Map<String, Object>> storageAdvice(@PathVariable String orderNo) {
+        return Result.success(storageAdviceService.adviceForUser(currentUserId(), orderNo));
+    }
+
+    /** 保鲜提醒（订单本人，幂等）：把先吃建议 + 菜谱推荐推送为站内信 */
+    @PostMapping("/{orderNo}/storage-reminder")
+    public Result<Map<String, Object>> storageReminder(@PathVariable String orderNo) {
+        return Result.success(storageReminderService.remind(currentUserId(), orderNo));
+    }
+
+    /** 退款进度时间线（订单本人）：申请 → 商家审核 → 退款到账（+ 平台介入） */
+    @GetMapping("/{orderNo}/refund/progress")
+    public Result<Map<String, Object>> refundProgress(@PathVariable String orderNo) {
+        return Result.success(refundProgressService.progressForUser(currentUserId(), orderNo));
     }
 
     /**

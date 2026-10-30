@@ -1,1 +1,0 @@
-import{r}from"./index-Bms73jR9.js";function e(){return r.get("/cart")}function n(t){return r.post("/cart",t)}function o(t,a){return r.put(`/cart/${t}`,a)}function u(t){return r.delete(`/cart/${t}`)}export{o as a,u as b,n as c,e as d};

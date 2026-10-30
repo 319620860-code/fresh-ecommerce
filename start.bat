@@ -32,10 +32,10 @@ echo   首次建库提示: mysql -uroot -p123456 ^< sql/schema.sql
 REM 2)
 echo.
 echo [2/3] 启动后端（端口 8081）...
-REM F-3 安全整改（2026-10-30）：application.yml 已移除 DB_PASSWORD 默认值（缺失即启动失败），
-REM 本地开发在此注入默认口令；生产环境必须用强口令环境变量覆盖。
+REM F-3 2026-10-30application.yml  DB_PASSWORD
+REM ---
 if not defined DB_PASSWORD set "DB_PASSWORD=123456"
-REM 同步注入 JWT_SECRET（yml 无默认值，缺失即启动失败）：本地随机生成，重启即轮换；生产必须用强随机密钥。
+REM JWT_SECRETyml
 if not defined JWT_SECRET set "JWT_SECRET=%RANDOM%%RANDOM%%RANDOM%%RANDOM%%RANDOM%%RANDOM%%RANDOM%%RANDOM%"
 set "BACKEND_DIR=%~dp0backend"
 if exist "%BACKEND_DIR%\target\fresh-ecommerce-backend-0.0.1-SNAPSHOT.jar" (

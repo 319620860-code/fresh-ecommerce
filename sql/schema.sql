@@ -622,9 +622,11 @@ CREATE TABLE `user_coupon` (
   `expire_at` datetime NOT NULL COMMENT '过期时间',
   `used_at` datetime DEFAULT NULL COMMENT '使用时间',
   `order_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '核销订单号',
+  `device_id` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '领取设备指纹（新人券同设备限领）',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_code` (`coupon_code`),
+  KEY `idx_uc_device` (`device_id`),
   KEY `idx_user_status` (`user_id`,`status`),
   KEY `idx_template` (`template_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户券包表';
@@ -643,6 +645,7 @@ CREATE TABLE `points_ledger` (
   `expire_at` datetime DEFAULT NULL COMMENT '积分到期时间（仅 EARN 流水，NULL=永久有效）',
   `expired` tinyint NOT NULL DEFAULT '0' COMMENT '是否已过期核销：1-是 0-否（幂等闸门）',
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_points_bizno` (`biz_no`),
   KEY `idx_user` (`user_id`),
   KEY `idx_biz` (`biz_no`),
   KEY `idx_created` (`created_at`),
@@ -924,3 +927,62 @@ CREATE TABLE `platform_ticket` (
   KEY `idx_order_status` (`order_id`,`status`),
   KEY `idx_status_created` (`status`,`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='平台介入工单（用户申诉 → 平台判退/责令商家/驳回）';
+
+-- D8 惜食盲盒：临期商品打包低价出售（损耗治理用户侧新形态）
+CREATE TABLE IF NOT EXISTS `blind_box` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `merchant_id` BIGINT NOT NULL,
+  `title` VARCHAR(60) NOT NULL,
+  `description` VARCHAR(200) DEFAULT NULL,
+  `price` DECIMAL(10,2) NOT NULL,
+  `original_total` DECIMAL(10,2) NOT NULL,
+  `stock` INT NOT NULL DEFAULT 0,
+  `cover_image` VARCHAR(255) DEFAULT NULL,
+  `status` TINYINT NOT NULL DEFAULT 1 COMMENT '1 在售 0 下架',
+  `created_at` DATETIME DEFAULT NULL,
+  `updated_at` DATETIME DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_bb_merchant` (`merchant_id`),
+  KEY `idx_bb_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='惜食盲盒';
+
+CREATE TABLE IF NOT EXISTS `blind_box_item` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `box_id` BIGINT NOT NULL,
+  `product_id` BIGINT NOT NULL,
+  `product_name` VARCHAR(100) NOT NULL,
+  `price` DECIMAL(10,2) NOT NULL,
+  `quantity` INT NOT NULL DEFAULT 1,
+  PRIMARY KEY (`id`),
+  KEY `idx_bbi_box` (`box_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='惜食盲盒内含商品';
+
+-- D9 绿色账本：惜食（临期折扣成交）减碳记录与绿积分发放（主创新损耗治理的量化账本）
+CREATE TABLE IF NOT EXISTS `green_ledger` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `user_id` BIGINT NOT NULL,
+  `order_id` BIGINT NOT NULL,
+  `order_no` VARCHAR(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `merchant_id` BIGINT DEFAULT NULL,
+  `items_count` INT NOT NULL DEFAULT 0,
+  `weight_kg` DECIMAL(10,3) NOT NULL DEFAULT 0,
+  `co2_kg` DECIMAL(10,3) NOT NULL DEFAULT 0,
+  `points` INT NOT NULL DEFAULT 0,
+  `created_at` DATETIME DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_green_order` (`order_no`),
+  KEY `idx_green_user` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='绿色账本：临期成交减碳记录';
+
+-- D10 邀请有礼：邀请关系与双向积分奖励（市场拉新）
+CREATE TABLE IF NOT EXISTS `invite_record` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `inviter_id` BIGINT NOT NULL,
+  `invitee_id` BIGINT NOT NULL,
+  `code` VARCHAR(16) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `rewarded` TINYINT NOT NULL DEFAULT 1 COMMENT '奖励是否已发放：0 待首单 1 已发/历史',
+  `created_at` DATETIME DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_invite_invitee` (`invitee_id`),
+  KEY `idx_invite_inviter` (`inviter_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='邀请关系（一个被邀请人仅绑定一次）';

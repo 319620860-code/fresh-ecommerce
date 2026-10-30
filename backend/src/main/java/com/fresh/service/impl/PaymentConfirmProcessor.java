@@ -18,6 +18,8 @@ import com.fresh.mapper.ProductMapper;
 import com.fresh.mapper.SalesDailyMapper;
 import com.fresh.service.OrderService;
 import com.fresh.service.ColdChainService;
+import com.fresh.service.GreenService;
+import com.fresh.service.InviteService;
 import com.fresh.service.NotificationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
@@ -52,6 +54,8 @@ public class PaymentConfirmProcessor implements PaymentConfirmHandler {
     private final OrderService orderService;
     private final ColdChainService coldChainService;
     private final NotificationService notificationService;
+    private final GreenService greenService;
+    private final InviteService inviteService;
     /** 用于「商品失效取消订单」的独立事务（REQUIRES_NEW），见 {@link #cancelInvalidOrder} */
     private final PlatformTransactionManager transactionManager;
 
@@ -123,6 +127,12 @@ public class PaymentConfirmProcessor implements PaymentConfirmHandler {
 
         // 3. 订单置为已支付（markPaid 内部为 CAS 幂等，已取消/已支付不会重复处理）
         orderService.markPaid(order.getId());
+
+        // 3.5 绿色账本：临期折扣成交的减碳记录与绿积分（订单号幂等，异常不影响支付）
+        greenService.awardForOrder(order, items);
+
+        // 3.6 邀请奖励：好友首单支付后发放双向积分（幂等）
+        inviteService.rewardOnFirstPaid(order.getUserId());
 
         // 支付后温控复查：异常时立刻告知「暂缓发货 + 可无责退款」，而不是等商家点发货才暴露
         ColdChainIssueVO coldHold = coldChainService.findBreach(

@@ -50,6 +50,38 @@
           </el-col>
         </el-row>
 
+        <!-- 损耗顾问简报：临期风险聚合，直连损耗治理闭环 -->
+        <el-row :gutter="16" class="dash-row">
+          <el-col :span="24">
+            <el-card shadow="never" header="损耗顾问简报">
+              <div v-if="lossBrief.summary" class="loss-summary">{{ lossBrief.summary }}</div>
+              <div v-if="lossBrief.totals" class="loss-totals">
+                <span>风险商品 <b>{{ lossBrief.totals.riskProducts }}</b> 件</span>
+                <span>在险货值 <b>¥{{ formatMoney(lossBrief.totals.valueAtRisk) }}</b></span>
+                <span>预计回收 <b class="good">¥{{ formatMoney(lossBrief.totals.expectedRecovery) }}</b></span>
+                <span>残留风险 <b class="warn">¥{{ formatMoney(lossBrief.totals.expectedLossWithPlan) }}</b></span>
+              </div>
+              <div v-if="lossBrief.tips && lossBrief.tips.length" class="loss-tips">
+                <div v-for="(t, i) in lossBrief.tips" :key="i">· {{ t }}</div>
+              </div>
+              <div v-if="lossBrief.actions && lossBrief.actions.length" class="loss-actions">
+                <el-tag
+                  v-for="a in lossBrief.actions"
+                  :key="a.productId"
+                  size="small"
+                  effect="plain"
+                  round
+                  >{{ a.productName }}（{{ a.daysToExpiry }} 天 · 建议
+                  {{ Math.round(a.suggestRate * 100) / 10 }} 折）</el-tag
+                >
+              </div>
+              <el-button text type="primary" @click="$router.push('/merchant/dynamic-pricing')"
+                >去动态定价采纳 ›</el-button
+              >
+            </el-card>
+          </el-col>
+        </el-row>
+
         <el-row :gutter="16" class="dash-row">
           <!-- 履约 SLA（近 30 天）：按时率 / 迟到 / 在途超时 / 冷链按时率 -->
           <el-col :span="12">
@@ -305,7 +337,8 @@ import {
   merchantSlaPendingCount,
   deliverySettings,
   updateDeliverySettings,
-  riderCapacity
+  riderCapacity,
+  merchantLossBrief
 } from '@/api/merchant'
 import { STATUS } from '@/utils/brandPalette'
 
@@ -611,6 +644,21 @@ async function saveHalfHour() {
   }
 }
 
+const lossBrief = reactive({ summary: '', totals: null, tips: [], actions: [] })
+
+async function loadLossBrief() {
+  try {
+    const res = await merchantLossBrief()
+    const d = res.data || {}
+    lossBrief.summary = d.summary || ''
+    lossBrief.totals = d.totals || null
+    lossBrief.tips = d.tips || []
+    lossBrief.actions = d.actions || []
+  } catch (e) {
+    lossBrief.summary = ''
+  }
+}
+
 onMounted(async () => {
   // 六个数据源互不依赖：任一组失败不得中断其余加载（原先顺序 await，概览失败会连带
   // 丢掉 SLA / 图片巡检 / 配送设置 / 运力几组数据）
@@ -620,7 +668,8 @@ onMounted(async () => {
     loadSlaPending(),
     loadImageAudit(),
     loadHalfHour(),
-    loadCapacity()
+    loadCapacity(),
+    loadLossBrief()
   ])
   // 销售趋势图表懒加载：切到「销售趋势」页签时再初始化
 })
@@ -1010,5 +1059,42 @@ onBeforeUnmount(() => {
 }
 .todo-item.is-empty .todo-go {
   color: var(--text-4);
+}
+
+/* 损耗顾问简报 */
+.loss-summary {
+  font-size: 13px;
+  line-height: 1.7;
+  margin-bottom: 10px;
+}
+.loss-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  font-size: 13px;
+  color: var(--text-2);
+  margin-bottom: 8px;
+}
+.loss-totals b {
+  color: var(--text-1);
+  font-size: 15px;
+}
+.loss-totals b.good {
+  color: var(--brand-accent);
+}
+.loss-totals b.warn {
+  color: var(--brand-price);
+}
+.loss-tips {
+  font-size: 12px;
+  color: var(--text-2);
+  line-height: 1.8;
+  margin-bottom: 8px;
+}
+.loss-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 6px;
 }
 </style>

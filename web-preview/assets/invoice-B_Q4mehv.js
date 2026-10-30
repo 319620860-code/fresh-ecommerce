@@ -1,0 +1,1 @@
+import{r as e}from"./index-Dp4GWZ0k.js";function r(i){return e.post("/invoices",i)}function o(){return e.get("/invoices/my")}function t(i){return e.get(`/invoices/order/${i}`)}export{r as a,o as b,t as i};

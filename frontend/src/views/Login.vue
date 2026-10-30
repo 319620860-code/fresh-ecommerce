@@ -156,6 +156,14 @@
                   clearable
                 />
               </el-form-item>
+              <el-form-item v-if="registerForm.role === 'USER'" prop="inviteCode">
+                <el-input
+                  v-model="registerForm.inviteCode"
+                  placeholder="邀请码（选填，好友首单后双方各得积分）"
+                  maxlength="16"
+                  clearable
+                />
+              </el-form-item>
               <el-form-item prop="password">
                 <el-input
                   v-model="registerForm.password"
@@ -252,6 +260,7 @@ const registerForm = reactive({
   phone: '',
   role: 'USER',
   shopName: '',
+  inviteCode: '',
   password: '',
   confirmPassword: ''
 })

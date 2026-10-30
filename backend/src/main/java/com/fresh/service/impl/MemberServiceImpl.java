@@ -26,9 +26,13 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
 /**
  * 会员与积分服务实现。
@@ -96,6 +100,193 @@ public class MemberServiceImpl implements MemberService {
             // 统计异常不影响会员卡主流程
         }
         return vo;
+    }
+
+    @Override
+    public Map<String, Object> pointsLedger(Long userId, int page, int size) {
+        int p = Math.max(1, page);
+        int s = Math.min(50, Math.max(1, size));
+        Page<PointsLedger> result = pointsLedgerMapper.selectPage(new Page<>(p, s),
+                new LambdaQueryWrapper<PointsLedger>()
+                        .eq(PointsLedger::getUserId, userId)
+                        .orderByDesc(PointsLedger::getCreatedAt)
+                        .orderByDesc(PointsLedger::getId));
+        List<Map<String, Object>> records = new ArrayList<>();
+        for (PointsLedger l : result.getRecords()) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", l.getId());
+            row.put("changeType", l.getChangeType());
+            row.put("changeTypeText", ledgerTypeText(l.getChangeType()));
+            row.put("points", l.getPoints());
+            row.put("balance", l.getBalance());
+            row.put("remark", l.getRemark());
+            row.put("expireAt", l.getExpireAt() == null ? null : l.getExpireAt().toString());
+            row.put("expired", l.getExpired());
+            row.put("createdAt", l.getCreatedAt() == null ? null : l.getCreatedAt().toString());
+            records.add(row);
+        }
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("records", records);
+        data.put("total", result.getTotal());
+        data.put("page", p);
+        data.put("size", s);
+        return data;
+    }
+
+    private static final int CHECKIN_POINTS = 5;
+
+    @Override
+    public Map<String, Object> checkinStatus(Long userId) {
+        User u = userMapper.selectById(userId);
+        if (u == null) {
+            throw new BizException("用户不存在");
+        }
+        LocalDate today = LocalDate.now();
+        String todayBiz = "CHECKIN:" + userId + ":" + today;
+        boolean checkedToday = pointsLedgerMapper.selectCount(new LambdaQueryWrapper<PointsLedger>()
+                .eq(PointsLedger::getUserId, userId)
+                .eq(PointsLedger::getBizNo, todayBiz)) > 0;
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("checkedToday", checkedToday);
+        data.put("streak", streakOf(userId, today));
+        data.put("points", u.getPoints() == null ? 0 : u.getPoints());
+        data.put("todayPoints", CHECKIN_POINTS);
+        return data;
+    }
+
+    @Override
+    @Transactional
+    public Map<String, Object> checkin(Long userId) {
+        User u = userMapper.selectById(userId);
+        if (u == null) {
+            throw new BizException("用户不存在");
+        }
+        LocalDate today = LocalDate.now();
+        String bizNo = "CHECKIN:" + userId + ":" + today;
+        if (pointsLedgerMapper.selectCount(new LambdaQueryWrapper<PointsLedger>()
+                .eq(PointsLedger::getUserId, userId).eq(PointsLedger::getBizNo, bizNo)) > 0) {
+            throw new BizException("今天已经签过到了，明天再来");
+        }
+        userMapper.update(null, new LambdaUpdateWrapper<User>()
+                .eq(User::getId, userId)
+                .setSql("points = COALESCE(points,0) + " + CHECKIN_POINTS));
+        User after = userMapper.selectById(userId);
+        int streak = streakOf(userId, today) + 1;
+
+        PointsLedger ledger = new PointsLedger();
+        ledger.setUserId(userId);
+        ledger.setChangeType("EARN");
+        ledger.setPoints(CHECKIN_POINTS);
+        ledger.setBalance((int) (long) after.getPoints());
+        ledger.setBizNo(bizNo);
+        ledger.setRemark("每日签到（连签 " + streak + " 天）");
+        ledger.setExpired(0);
+        ledger.setExpireAt(LocalDateTime.now().plusDays(pointsExpireDays > 0 ? pointsExpireDays : 365));
+        try {
+            pointsLedgerMapper.insert(ledger);
+        } catch (org.springframework.dao.DuplicateKeyException e) {
+            // 并发双领兜底：唯一键（biz_no）命中 → 事务回滚积分增量，按「已签到」返回
+            throw new BizException("今天已经签过到了，明天再来");
+        }
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("checkedToday", true);
+        data.put("awarded", CHECKIN_POINTS);
+        data.put("streak", streak);
+        data.put("points", after.getPoints());
+        return data;
+    }
+
+    /** 连签天数：从「今天（已签）」或「昨天」起向前连续计数 */
+    private int streakOf(Long userId, LocalDate today) {
+        String todayBiz = "CHECKIN:" + userId + ":" + today;
+        boolean checkedToday = pointsLedgerMapper.selectCount(new LambdaQueryWrapper<PointsLedger>()
+                .eq(PointsLedger::getUserId, userId).eq(PointsLedger::getBizNo, todayBiz)) > 0;
+        LocalDate cursor = checkedToday ? today : today.minusDays(1);
+        int streak = 0;
+        while (streak < 3650) {
+            String biz = "CHECKIN:" + userId + ":" + cursor;
+            if (pointsLedgerMapper.selectCount(new LambdaQueryWrapper<PointsLedger>()
+                    .eq(PointsLedger::getUserId, userId).eq(PointsLedger::getBizNo, biz)) == 0) {
+                break;
+            }
+            streak += 1;
+            cursor = cursor.minusDays(1);
+        }
+        return streak;
+    }
+
+    @Override
+    public Map<String, Object> memberCard(Long userId) {
+        User u = userMapper.selectById(userId);
+        if (u == null) {
+            throw new BizException("用户不存在");
+        }
+        Long levelId = u.getMemberLevelId() == null ? 1L : u.getMemberLevelId();
+        MemberLevel level = memberLevelMapper.selectById(levelId);
+        if (level == null) {
+            level = memberLevelMapper.selectOne(new LambdaQueryWrapper<MemberLevel>()
+                    .eq(MemberLevel::getLevel, 1).last("limit 1"));
+        }
+        String memberNo = luhnNumber(69L * 100000000L + (userId % 100000000L), 11);
+        LocalDate since = u.getCreatedAt() == null ? LocalDate.now() : u.getCreatedAt().toLocalDate();
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("memberNo", memberNo);
+        data.put("barcode", memberNo);
+        data.put("levelName", level == null ? "普通会员" : level.getName());
+        data.put("discountRate", level == null || level.getDiscountRate() == null ? BigDecimal.ONE : level.getDiscountRate());
+        data.put("pointsRate", level == null || level.getPointsRate() == null ? BigDecimal.ONE : level.getPointsRate());
+        data.put("growth", u.getGrowth() == null ? 0 : u.getGrowth());
+        data.put("points", u.getPoints() == null ? 0 : u.getPoints());
+        data.put("memberSince", since.toString());
+        data.put("validUntil", since.plusYears(1).toString());
+        data.put("status", "ACTIVE");
+        data.put("statusText", "会籍有效");
+        return data;
+    }
+
+    /** 按 Luhn 算法给数字串补校验位（右侧起隔位翻倍），返回总长 digits 位 */
+    private static String luhnNumber(long prefix, int digits) {
+        String base = String.valueOf(prefix);
+        if (base.length() > digits - 1) {
+            base = base.substring(base.length() - (digits - 1));
+        }
+        while (base.length() < digits - 1) {
+            base = "0" + base;
+        }
+        int sum = 0;
+        boolean dbl = true;
+        for (int i = base.length() - 1; i >= 0; i--) {
+            int d = base.charAt(i) - '0';
+            if (dbl) {
+                d *= 2;
+                if (d > 9) {
+                    d -= 9;
+                }
+            }
+            sum += d;
+            dbl = !dbl;
+        }
+        int check = (10 - sum % 10) % 10;
+        return base + check;
+    }
+
+    private static String ledgerTypeText(String type) {
+        if (type == null) {
+            return "积分变动";
+        }
+        switch (type) {
+            case "EARN":
+                return "消费得积分";
+            case "SPEND":
+                return "积分抵扣";
+            case "REFUND":
+                return "退款退还积分";
+            case "EXPIRE":
+                return "积分过期";
+            default:
+                return "积分变动";
+        }
     }
 
     /** 会员日规则：每周三（复购留存抓手 6b） */

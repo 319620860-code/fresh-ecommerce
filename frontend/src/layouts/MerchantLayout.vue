@@ -42,6 +42,7 @@
           <el-menu-item index="/merchant/promo">店铺宣传页</el-menu-item>
           <el-menu-item index="/merchant/activity-recommend">活动推荐</el-menu-item>
           <el-menu-item index="/merchant/activity-mine">我的活动</el-menu-item>
+          <el-menu-item index="/merchant/blind-boxes">惜食盲盒</el-menu-item>
           <el-menu-item index="/merchant/reviews">评价管理</el-menu-item>
         </el-sub-menu>
         <el-sub-menu index="g-intel">
@@ -203,7 +204,7 @@ const menuRef = ref(null)
 const GROUP_PREFIXES = {
   'g-goods': ['/merchant/products', '/merchant/purchases', '/merchant/suppliers'],
   'g-order': ['/merchant/orders', '/merchant/cold-chain', '/merchant/stock-alerts', '/merchant/stock-logs'],
-  'g-marketing': ['/merchant/marketing-templates', '/merchant/activity-recommend', '/merchant/activity-mine', '/merchant/reviews'],
+  'g-marketing': ['/merchant/marketing-templates', '/merchant/activity-recommend', '/merchant/activity-mine', '/merchant/blind-boxes', '/merchant/reviews'],
   'g-intel': ['/merchant/sales-forecast', '/merchant/dynamic-pricing']
 }
 const activeGroup = computed(() => {

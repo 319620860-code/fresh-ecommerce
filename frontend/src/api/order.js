@@ -15,6 +15,21 @@ export function orderDetail(orderNo) {
   return request.get(`/orders/${orderNo}`)
 }
 
+/** 保鲜与食用建议（订单本人，只读）：按保质期/温层排先吃顺序 */
+export function orderStorageAdvice(orderNo) {
+  return request.get(`/orders/${orderNo}/storage-advice`)
+}
+
+/** 保鲜提醒（订单本人，幂等）：先吃建议 + 菜谱推荐推送为站内信 */
+export function orderStorageReminder(orderNo) {
+  return request.post(`/orders/${orderNo}/storage-reminder`)
+}
+
+/** 退款进度时间线（订单本人） */
+export function orderRefundProgress(orderNo) {
+  return request.get(`/orders/${orderNo}/refund/progress`)
+}
+
 /** 配送地图数据（门店坐标+半径、收货地址、骑手；坐标缺失项为 null） */
 export function orderDispatchMap(orderNo) {
   return request.get(`/orders/${orderNo}/dispatch-map`)

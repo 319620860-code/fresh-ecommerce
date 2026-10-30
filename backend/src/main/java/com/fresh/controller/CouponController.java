@@ -33,7 +33,7 @@ public class CouponController {
     /** 领取优惠券（含防刷频控） */
     @PostMapping("/claim")
     public Result<Void> claim(@RequestBody @Valid ClaimForm form) {
-        couponService.claim(currentUserId(), form.getTemplateId());
+        couponService.claim(currentUserId(), form.getTemplateId(), form.getDeviceId());
         return Result.success();
     }
 
@@ -55,5 +55,9 @@ public class CouponController {
     public static class ClaimForm {
         @NotNull(message = "优惠券不能为空")
         private Long templateId;
+
+        /** 领取设备指纹（前端生成，选填；新人券按设备维度限领） */
+        @jakarta.validation.constraints.Size(max = 64, message = "设备标识过长")
+        private String deviceId;
     }
 }

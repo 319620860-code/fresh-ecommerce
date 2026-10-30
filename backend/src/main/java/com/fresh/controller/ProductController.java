@@ -7,6 +7,7 @@ import com.fresh.dto.ProductDetailVO;
 import com.fresh.dto.ProductPageQuery;
 import com.fresh.dto.ProductVO;
 import com.fresh.dto.TemperaturePointVO;
+import com.fresh.service.ProductCompareService;
 import com.fresh.service.ProductService;
 import com.fresh.service.SearchSynonyms;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 商品接口（列表/详情/热销公开访问；后续购物车、下单等需登录接口另行保护）。
@@ -28,6 +30,21 @@ public class ProductController {
 
     @Autowired
     private ProductService productService;
+
+    @Autowired
+    private ProductCompareService productCompareService;
+
+    /** 扫码购：按条码取商品概要（公开） */
+    @GetMapping("/scan")
+    public Result<Map<String, Object>> scan(@RequestParam String code) {
+        return Result.success(productService.scan(code));
+    }
+
+    /** 商品参数对比（2-4 件，公开）：按列返回商品、按行返回参数并标记差异 */
+    @GetMapping("/compare")
+    public Result<Map<String, Object>> compare(@RequestParam String ids) {
+        return Result.success(productCompareService.compare(ids));
+    }
 
     /**
      * 分页查询商品。

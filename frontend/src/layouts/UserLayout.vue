@@ -24,6 +24,9 @@
           <el-menu-item index="/products">
             <el-icon><Goods /></el-icon><span>全部商品</span>
           </el-menu-item>
+          <el-menu-item index="/blind-box">
+            <el-icon><Box /></el-icon><span>惜食盲盒</span>
+          </el-menu-item>
           <el-menu-item index="/cart">
             <el-icon><ShoppingTrolley /></el-icon><span>购物车</span>
           </el-menu-item>
@@ -255,6 +258,7 @@ const footerCols = [
       { label: '限时秒杀', to: '/promotion?type=seckill' },
       { label: '产地预售', to: '/promotion?type=presale' },
       { label: '全部商品', to: '/products' },
+      { label: '惜食盲盒', to: '/blind-box' },
       { label: '我的订单', to: '/orders' }
     ]
   },
@@ -476,31 +480,21 @@ async function handleCommand(command) {
   color: #fff;
 }
 
-/* D6 大字版 header 修复：
-   index.css 的 html.large-font 对 body 与 .el-button/.el-input__inner 同时 zoom，
-   header 里的按钮在 body 缩放之上再叠一层，渲染尺寸超出布局盒 →
-   「搜索」按钮压住大字切换与通知铃铛、输入框被挤成只剩图标（走查 1440 视口实测）。
-   header 内部统一回退为字阶缩放（zoom:1），并按窄屏同等策略压缩间距。 */
-html.large-font .header-search :deep(.el-button),
-html.large-font .header-search :deep(.el-input__inner),
+/* D6 大字版 header 策略（2026-10-30 定稿）：
+   header 整体保持与标准版完全一致的渲染尺寸——
+   大字模式下 index.css 对 body zoom 1.25，这里用 zoom 0.8（=1/1.25）反向补偿，
+   字阶、间距、布局随之逐像素归位：搜索框、菜单、用户区与标准版行为完全一致，
+   大字放大只作用于 header 以下的正文内容。
+   注意：index.css 还对 .el-button/.el-input__inner 直接 zoom 1.25，
+   不归一会叠在补偿之上（1.25×0.8×1.25=1.25）复现「搜索按钮压住大字切换」的
+   旧破版（走查 1440/1280 视口实测过），故 header 内一律置 1。 */
+html.large-font .layout-header {
+  zoom: 0.8;
+}
+html.large-font .layout-header :deep(.el-button),
+html.large-font .layout-header :deep(.el-input__inner),
 html.large-font .font-toggle {
   zoom: 1;
-}
-html.large-font .header-menu :deep(.el-menu-item) {
-  padding: 0 7px;
-}
-html.large-font .header-menu :deep(.el-menu-item .el-icon) {
-  display: none;
-}
-html.large-font .header-search {
-  margin-left: 10px;
-}
-html.large-font .search-input {
-  width: 110px;
-}
-html.large-font .header-right {
-  margin-left: 12px;
-  padding-left: 12px;
 }
 
 .nickname {

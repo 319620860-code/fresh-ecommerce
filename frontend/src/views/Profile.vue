@@ -89,6 +89,17 @@
             <span>积分倍率</span>
           </div>
         </div>
+        <div class="mc-actions">
+          <el-button size="small" round type="primary" :disabled="checkinState.checkedToday" @click="doCheckin">
+            {{ checkinState.checkedToday ? `已签到 · 连签 ${checkinState.streak} 天` : '每日签到 +5 积分' }}
+          </el-button>
+          <el-button size="small" round @click="openCard">会员卡</el-button>
+          <el-button size="small" round @click="openPoints">积分明细</el-button>
+          <el-button size="small" round @click="openPaySettings">支付方式</el-button>
+          <el-button size="small" round @click="$router.push('/scan')">扫码购</el-button>
+          <el-button size="small" round @click="openGreen">绿色账本</el-button>
+          <el-button size="small" round @click="openInvite">邀请有礼</el-button>
+        </div>
         <i class="mc-ring mc-ring-1" aria-hidden="true" />
         <i class="mc-ring mc-ring-2" aria-hidden="true" />
       </section>
@@ -339,6 +350,146 @@
           <el-button type="primary" :loading="binding" @click="onBindPhone">确认绑定</el-button>
         </template>
       </el-dialog>
+
+      <!-- 电子会员卡（门店核销码） -->
+      <el-dialog v-model="cardVisible" title="电子会员卡" width="420px">
+        <div v-loading="cardLoading" class="mcard">
+          <div class="mcard-top">
+            <span class="mcard-brand">鲜达生鲜 · 会员卡</span>
+            <el-tag size="small" effect="dark" round>{{ cardInfo?.levelName || '会员' }}</el-tag>
+          </div>
+          <div class="mcard-no">{{ cardInfo?.memberNo }}</div>
+          <div class="mcard-barcode" aria-label="会员条码">
+            <span
+              v-for="(w, i) in barcodeBars"
+              :key="i"
+              class="mcard-bar"
+              :class="{ thin: w <= 1 }"
+              :style="{ width: w + 'px' }"
+            ></span>
+          </div>
+          <div class="mcard-barcode-num">{{ cardInfo?.memberNo }}</div>
+          <div class="mcard-meta">
+            会籍有效期至 {{ cardInfo?.validUntil }} · {{ cardInfo?.statusText || '' }}
+          </div>
+          <div class="mcard-benefits">
+            会员价 {{ cardRateLabel }} · 积分 {{ cardInfo?.pointsRate || 1 }} 倍 · 当前积分
+            {{ cardInfo?.points ?? 0 }}
+          </div>
+        </div>
+        <template #footer><el-button @click="cardVisible = false">关闭</el-button></template>
+      </el-dialog>
+
+      <!-- 邀请有礼（拉新裂变） -->
+      <el-dialog v-model="inviteVisible" title="邀请有礼" width="460px">
+        <div v-loading="inviteLoading" class="invite-body">
+          <div class="invite-code-box">
+            <span class="invite-code">{{ inviteData?.code || '——' }}</span>
+            <el-button size="small" round @click="copyInviteCode">复制邀请码</el-button>
+          </div>
+          <div class="invite-reward">{{ inviteData?.rewardText }}</div>
+          <div class="invite-stats">
+            <div class="green-stat"><b>{{ inviteData?.invitedCount ?? 0 }}</b><span>已邀请好友</span></div>
+            <div class="green-stat"><b>{{ inviteData?.pointsEarned ?? 0 }}</b><span>累计获得积分</span></div>
+          </div>
+          <div class="invite-tips">
+            · 好友注册时填写邀请码，完成首单支付后奖励到账<br />
+            · 每位好友仅可绑定一次，双方各得 {{ inviteData?.rewardPoints ?? 50 }} 积分
+          </div>
+        </div>
+        <template #footer><el-button @click="inviteVisible = false">关闭</el-button></template>
+      </el-dialog>
+
+      <!-- 绿色账本（惜食减碳贡献） -->
+      <el-dialog v-model="greenVisible" title="绿色账本" width="540px">
+        <div v-loading="greenLoading">
+          <div v-if="greenData" class="green-totals">
+            <div class="green-stat"><b>{{ greenData.totals.itemsCount }}</b><span>件临期好物</span></div>
+            <div class="green-stat"><b>{{ greenData.totals.weightKg }}kg</b><span>减少浪费</span></div>
+            <div class="green-stat"><b>{{ greenData.totals.co2Kg }}kg</b><span>估算减碳</span></div>
+            <div class="green-stat"><b>{{ greenData.totals.points }}</b><span>绿色积分</span></div>
+          </div>
+          <div class="green-caliber">{{ greenData?.caliber }}</div>
+          <div v-if="!greenData?.records?.length" class="points-empty">还没有惜食记录：购买临期折扣商品即可累计减碳贡献</div>
+          <div v-for="g in greenData?.records || []" :key="g.orderNo" class="green-row">
+            <div class="green-main">
+              <span class="green-order">订单 {{ g.orderNo }}</span>
+              <span class="green-meta">{{ g.itemsCount }} 件 · 约 {{ g.weightKg }}kg · 减碳 {{ g.co2Kg }}kg</span>
+            </div>
+            <div class="green-right">
+              <span class="points-delta plus">+{{ g.points }}</span>
+              <span class="points-time">{{ g.createdAt }}</span>
+            </div>
+          </div>
+          <div class="green-link">
+            <el-button text type="primary" @click="$router.push('/blind-box')">去惜食盲盒看看 ›</el-button>
+          </div>
+        </div>
+        <template #footer><el-button @click="greenVisible = false">关闭</el-button></template>
+      </el-dialog>
+
+      <!-- 积分明细（流水按时间倒序，余额逐笔回显） -->
+      <el-dialog v-model="pointsVisible" title="积分明细" width="520px">
+        <div class="points-head">当前积分 <b>{{ memberData?.points ?? 0 }}</b></div>
+        <div v-loading="pointsLoading" class="points-list">
+          <div v-if="!pointsRecords.length && !pointsLoading" class="points-empty">暂无积分流水</div>
+          <div v-for="p in pointsRecords" :key="p.id" class="points-row">
+            <div class="points-main">
+              <span class="points-type">{{ p.changeTypeText }}</span>
+              <span class="points-remark">{{ p.remark }}</span>
+            </div>
+            <div class="points-right">
+              <span :class="['points-delta', p.points >= 0 ? 'plus' : 'minus']"
+                >{{ p.points >= 0 ? '+' : '' }}{{ p.points }}</span
+              >
+              <span class="points-balance">余额 {{ p.balance }}</span>
+              <span class="points-time">{{ p.createdAt }}</span>
+            </div>
+          </div>
+        </div>
+        <el-pagination
+          v-if="pointsTotal > pointsSize"
+          layout="prev, pager, next"
+          :total="pointsTotal"
+          :page-size="pointsSize"
+          :current-page="pointsPage"
+          class="points-pager"
+          @current-change="loadPoints"
+        />
+      </el-dialog>
+
+      <!-- 支付方式（演示口径：偏好存进程内，重启重置） -->
+      <el-dialog v-model="payVisible" title="支付方式" width="480px">
+        <div v-loading="payLoading">
+          <div
+            v-for="c in payChannels"
+            :key="c.code"
+            class="pay-row"
+            :class="{ disabled: !c.enabled, active: payForm.channel === c.code }"
+            @click="c.enabled && (payForm.channel = c.code)"
+          >
+            <div class="pay-info">
+              <div class="pay-name">
+                {{ c.name }}
+                <el-tag v-if="!c.enabled" size="small" type="info" effect="plain" round>未开通</el-tag>
+              </div>
+              <div class="pay-desc">{{ c.desc }}</div>
+            </div>
+            <span class="pay-check">{{ payForm.channel === c.code ? '✓' : '' }}</span>
+          </div>
+          <div class="pay-autopay">
+            <span>免密支付（演示）</span>
+            <el-switch v-model="payForm.autoPay" />
+          </div>
+          <div class="pay-note">
+            偏好仅保存在演示进程内，重启后恢复默认；实际下单走演示支付通道。
+          </div>
+        </div>
+        <template #footer>
+          <el-button @click="payVisible = false">取消</el-button>
+          <el-button type="primary" :loading="paySaving" @click="savePayPref">保存</el-button>
+        </template>
+      </el-dialog>
     </template>
   </div>
 </template>
@@ -359,6 +510,10 @@ import {
 } from '@/api/address'
 import { smsSend, smsChange, bindPhone, deactivateAccount } from '@/api/auth'
 import { memberInfo } from '@/api/member'
+import { memberPointsLedger, memberCheckin, memberCheckinStatus, memberCard } from '@/api/member'
+import { memberGreen } from '@/api/green'
+import { memberInvite } from '@/api/invite'
+import { paymentChannels, paymentPreferenceSet } from '@/api/payments'
 import { couponClaimable, couponClaim, myCoupons } from '@/api/coupon'
 
 const router = useRouter()
@@ -379,6 +534,171 @@ const roleTagType = computed(() => {
 
 // ===== 会员中心 =====
 const memberData = ref(null)
+
+// 积分明细
+const pointsVisible = ref(false)
+const pointsRecords = ref([])
+const pointsLoading = ref(false)
+const pointsPage = ref(1)
+const pointsSize = 8
+const pointsTotal = ref(0)
+
+async function loadPoints(page = 1) {
+  pointsPage.value = page
+  pointsLoading.value = true
+  try {
+    const res = await memberPointsLedger({ page, size: pointsSize })
+    const data = res.data || {}
+    pointsRecords.value = data.records || []
+    pointsTotal.value = data.total || 0
+  } catch (e) {
+    pointsRecords.value = []
+    pointsTotal.value = 0
+  } finally {
+    pointsLoading.value = false
+  }
+}
+function openPoints() {
+  pointsVisible.value = true
+  loadPoints(1)
+}
+
+// 每日签到
+const checkinState = reactive({ checkedToday: false, streak: 0, points: 0 })
+
+async function loadCheckin() {
+  try {
+    const res = await memberCheckinStatus()
+    const d = res.data || {}
+    checkinState.checkedToday = !!d.checkedToday
+    checkinState.streak = d.streak || 0
+  } catch (e) {
+    // 静默
+  }
+}
+async function doCheckin() {
+  try {
+    const res = await memberCheckin()
+    const d = res.data || {}
+    checkinState.checkedToday = true
+    checkinState.streak = d.streak || 1
+    ElMessage.success(`签到成功：+${d.awarded || 5} 积分（连签 ${checkinState.streak} 天）`)
+    if (memberData.value) memberData.value.points = d.points
+  } catch (e) {
+    // 请求层已提示
+  }
+}
+
+// 邀请有礼
+const inviteVisible = ref(false)
+const inviteLoading = ref(false)
+const inviteData = ref(null)
+async function openInvite() {
+  inviteVisible.value = true
+  inviteLoading.value = true
+  try {
+    const res = await memberInvite()
+    inviteData.value = res.data || null
+  } catch (e) {
+    inviteData.value = null
+  } finally {
+    inviteLoading.value = false
+  }
+}
+async function copyInviteCode() {
+  const code = inviteData.value?.code
+  if (!code) return
+  try {
+    await navigator.clipboard.writeText(code)
+    ElMessage.success('邀请码已复制')
+  } catch (e) {
+    ElMessage.info(`邀请码：${code}`)
+  }
+}
+
+// 绿色账本
+const greenVisible = ref(false)
+const greenLoading = ref(false)
+const greenData = ref(null)
+async function openGreen() {
+  greenVisible.value = true
+  greenLoading.value = true
+  try {
+    const res = await memberGreen()
+    greenData.value = res.data || null
+  } catch (e) {
+    greenData.value = null
+  } finally {
+    greenLoading.value = false
+  }
+}
+
+// 电子会员卡
+const cardVisible = ref(false)
+const cardLoading = ref(false)
+const cardInfo = ref(null)
+const cardRateLabel = computed(() => {
+  const r = Number(cardInfo.value?.discountRate || 1)
+  return r >= 1 ? '无折扣' : (r * 10).toFixed(1).replace(/\.0$/, '') + ' 折'
+})
+const barcodeBars = computed(() => {
+  const no = String(cardInfo.value?.memberNo || '')
+  const bars = []
+  for (let i = 0; i < no.length; i++) {
+    const d = Number(no[i]) || 0
+    bars.push(1 + (d % 3))
+    bars.push(1)
+  }
+  return bars
+})
+async function openCard() {
+  cardVisible.value = true
+  cardLoading.value = true
+  try {
+    const res = await memberCard()
+    cardInfo.value = res.data || null
+  } catch (e) {
+    cardInfo.value = null
+  } finally {
+    cardLoading.value = false
+  }
+}
+
+// 支付方式（演示口径：偏好存进程内）
+const payVisible = ref(false)
+const payLoading = ref(false)
+const paySaving = ref(false)
+const payChannels = ref([])
+const payForm = reactive({ channel: 'MOCK', autoPay: false })
+
+async function openPaySettings() {
+  payVisible.value = true
+  payLoading.value = true
+  try {
+    const res = await paymentChannels()
+    const data = res.data || {}
+    payChannels.value = data.channels || []
+    const pref = data.preference || {}
+    payForm.channel = pref.channel || 'MOCK'
+    payForm.autoPay = !!pref.autoPay
+  } catch (e) {
+    payChannels.value = []
+  } finally {
+    payLoading.value = false
+  }
+}
+async function savePayPref() {
+  paySaving.value = true
+  try {
+    await paymentPreferenceSet({ channel: payForm.channel, autoPay: payForm.autoPay })
+    ElMessage.success('支付方式已保存')
+    payVisible.value = false
+  } catch (e) {
+    // 错误已由请求层提示
+  } finally {
+    paySaving.value = false
+  }
+}
 const memberRateLabel = computed(() => {
   const r = Number(memberData.value?.discountRate || 1)
   if (r >= 1) return ''
@@ -634,6 +954,7 @@ onMounted(() => {
   if (userStore.isLoggedIn) {
     loadAddresses()
     loadMember()
+    loadCheckin()
     loadCoupons()
     handleAddressIntent()
   }
@@ -1447,5 +1768,284 @@ async function onDeactivate() {
     min-height: 32px;
     padding: 8px 12px;
   }
+}
+
+/* 会员卡操作：积分明细 / 支付方式 */
+.mc-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+/* 邀请有礼 */
+.invite-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.invite-code-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--surface-2, #f5f7fa);
+  border-radius: 10px;
+  padding: 14px 16px;
+}
+.invite-code {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 4px;
+  color: var(--brand-accent);
+}
+.invite-reward {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.invite-stats {
+  display: flex;
+  gap: 28px;
+}
+.invite-tips {
+  font-size: 12px;
+  color: var(--text-3);
+  line-height: 1.8;
+}
+
+/* 绿色账本 */
+.green-totals {
+  display: flex;
+  gap: 18px;
+  margin-bottom: 8px;
+}
+.green-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.green-stat b {
+  font-size: 18px;
+  color: var(--brand-accent);
+}
+.green-stat span {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.green-caliber {
+  font-size: 12px;
+  color: var(--text-3);
+  line-height: 1.6;
+  margin-bottom: 10px;
+}
+.green-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px dashed var(--border-1);
+  font-size: 12px;
+}
+.green-row:last-of-type {
+  border-bottom: none;
+}
+.green-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.green-order {
+  font-weight: 500;
+  color: var(--text-1);
+  font-size: 13px;
+}
+.green-meta {
+  color: var(--text-2);
+}
+.green-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+.green-link {
+  margin-top: 6px;
+}
+
+/* 电子会员卡 */
+.mcard {
+  background: linear-gradient(135deg, #0e7a4d, #12915b 55%, #1aa76a);
+  color: #fff;
+  border-radius: 14px;
+  padding: 18px;
+}
+.mcard-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.mcard-brand {
+  font-size: 14px;
+  letter-spacing: 1px;
+  opacity: 0.95;
+}
+.mcard-no {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  margin: 16px 0 10px;
+}
+.mcard-barcode {
+  background: #fff;
+  border-radius: 6px;
+  padding: 8px 10px;
+  display: flex;
+  align-items: stretch;
+  gap: 1px;
+  height: 56px;
+}
+.mcard-bar {
+  display: inline-block;
+  background: #111;
+  height: 100%;
+}
+.mcard-barcode-num {
+  text-align: center;
+  font-size: 13px;
+  letter-spacing: 4px;
+  margin-top: 6px;
+  opacity: 0.95;
+}
+.mcard-meta {
+  font-size: 12px;
+  opacity: 0.85;
+  margin-top: 8px;
+}
+.mcard-benefits {
+  font-size: 12px;
+  opacity: 0.9;
+  margin-top: 4px;
+}
+
+/* 积分明细 */
+.points-head {
+  font-size: 13px;
+  color: var(--text-2);
+  margin-bottom: 10px;
+}
+.points-list {
+  max-height: 340px;
+  overflow-y: auto;
+}
+.points-empty {
+  text-align: center;
+  color: var(--text-3);
+  font-size: 13px;
+  padding: 24px 0;
+}
+.points-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px dashed var(--border-1);
+}
+.points-row:last-child {
+  border-bottom: none;
+}
+.points-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.points-type {
+  font-size: 13px;
+  font-weight: 500;
+}
+.points-remark {
+  font-size: 12px;
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.points-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.points-delta {
+  font-size: 14px;
+  font-weight: 600;
+}
+.points-delta.plus {
+  color: var(--brand-accent);
+}
+.points-delta.minus {
+  color: var(--brand-price);
+}
+.points-balance,
+.points-time {
+  font-size: 11px;
+  color: var(--text-3);
+}
+.points-pager {
+  margin-top: 10px;
+  justify-content: flex-end;
+}
+
+/* 支付方式 */
+.pay-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px;
+  border: 1px solid var(--border-1);
+  border-radius: 10px;
+  margin-bottom: 10px;
+  cursor: pointer;
+  transition: border-color var(--transition-fast);
+}
+.pay-row.active {
+  border-color: var(--brand-accent);
+  background: var(--surface-2, #f6fbf7);
+}
+.pay-row.disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.pay-name {
+  font-size: 14px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pay-desc {
+  font-size: 12px;
+  color: var(--text-2);
+  margin-top: 2px;
+}
+.pay-check {
+  color: var(--brand-accent);
+  font-weight: 700;
+  font-size: 16px;
+  width: 18px;
+  text-align: center;
+}
+.pay-autopay {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 2px;
+  font-size: 13px;
+}
+.pay-note {
+  font-size: 12px;
+  color: var(--text-3);
+  line-height: 1.6;
 }
 </style>

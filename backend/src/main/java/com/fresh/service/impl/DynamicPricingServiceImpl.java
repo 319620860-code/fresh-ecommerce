@@ -160,7 +160,8 @@ public class DynamicPricingServiceImpl implements DynamicPricingService {
         d.setDiscountRate(r);
         d.setDiscountPrice(p.getPrice().multiply(r).setScale(2, RoundingMode.HALF_UP));
         d.setReason("DYNAMIC");
-        d.setStartTime(LocalDateTime.now());
+        // 立即生效：回退 2 秒，避免「采纳后同秒下单」因 SQL 严格小于被判定为未生效
+        d.setStartTime(LocalDateTime.now().minusSeconds(2));
         LocalDateTime end = LocalDateTime.now().plusDays(7);
         if (p.getExpiryDate() != null) {
             LocalDateTime exp = p.getExpiryDate().atTime(23, 59, 59);

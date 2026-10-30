@@ -20,6 +20,9 @@ public interface ProductService {
     /** 商品详情（含商家、分类、生效折扣、相关推荐） */
     ProductDetailVO detail(Long id);
 
+    /** 扫码购：解析商品条码（69+8 位商品号+Luhn 校验位）→ 商品概要 */
+    java.util.Map<String, Object> scan(String code);
+
     /** 热销榜 */
     List<ProductVO> hotList(int limit);
 

@@ -7,6 +7,10 @@ const U = require('../lib/util');
 const D = require('../lib/domain');
 const RC = require('../lib/rider-capacity');
 const R = require('../lib/refund');
+const SA = require('../lib/storage-advice');
+const RCP = require('../lib/recipes');
+const GR = require('../lib/green');
+const IVN = require('../lib/invite');
 const { biz } = require('../lib/core');
 
 const parseTime = (s) => new Date(String(s).replace(' ', 'T') + '+08:00').getTime();
@@ -26,6 +30,22 @@ function inBusinessHours(m) {
   if (!m || !m.businessStart || !m.businessEnd) return false;
   const nowClock = U.fmtClock(Date.now());
   return nowClock >= m.businessStart && nowClock <= m.businessEnd;
+}
+
+function refundStatusText(status) {
+  if (status === 'APPLIED') return '等待商家审核';
+  if (status === 'APPROVED') return '审核通过，退款处理中';
+  if (status === 'REFUNDED') return '退款已完成';
+  if (status === 'REJECTED') return '商家已驳回';
+  return status;
+}
+
+function ticketStatusText(status) {
+  if (status === 'PENDING') return '平台已受理，等待处理';
+  if (status === 'PROCESSING') return '平台处理中';
+  if (status === 'RESOLVED_REFUND') return '平台已判定退款';
+  if (status === 'REJECTED') return '平台未支持本次申请';
+  return status || '处理中';
 }
 
 /**
@@ -71,7 +91,12 @@ function expireOrders() {
  * 取消订单的资产回退——单一实现收敛到退款内核（T15/T18/T20 同源：本函数与
  * lib/refund.js:restoreAssets 曾各写一份，路由版漏掉发货门控与已退数量过滤）。
  */
-const restoreOrderAssets = (order, stockRemark = '取消订单回补库存') => R.restoreAssets(order, stockRemark);
+const restoreOrderAssets = (order, stockRemark = '取消订单回补库存') => {
+  R.restoreAssets(order, stockRemark);
+  // 盲盒份数回补与绿账本回收均已收敛到 lib/refund.js / lib/green.js 的单一实现：
+  // 取消/超时走本包装器→R.restoreAssets；FULL 退款走 lib 内部回退→同一 restoreAssets，不再在此重复。
+  GR.revokeForOrder(order);
+};
 
 /** 订单确认收货 → 商家结算入账 */
 function settleOrder(order) {
@@ -314,6 +339,105 @@ module.exports = function register(app) {
     const o = db.state.orders.find((x) => x.orderNo === ctx.params.orderNo && x.userId === u.id);
     if (!o) throw biz('订单不存在');
     ctx.ok(D.orderVO(o));
+  });
+
+  /* ---------- 保鲜与食用建议（订单本人，只读） ---------- */
+  app.get('/api/orders/:orderNo/storage-advice', (ctx) => {
+    const u = ctx.requireUser();
+    const o = db.state.orders.find((x) => x.orderNo === ctx.params.orderNo && x.userId === u.id);
+    if (!o) throw biz('订单不存在');
+    ctx.ok(SA.adviceForOrder(o));
+  });
+
+  /* ---------- 保鲜提醒（订单本人，幂等站内信；联动菜谱推荐） ---------- */
+  app.post('/api/orders/:orderNo/storage-reminder', (ctx) => {
+    const u = ctx.requireUser();
+    const o = db.state.orders.find((x) => x.orderNo === ctx.params.orderNo && x.userId === u.id);
+    if (!o) throw biz('订单不存在');
+    const advice = SA.adviceForOrder(o);
+    const first = advice.items[0];
+    let recipeName = null;
+    try {
+      const rec = RCP.recommend(u, o.orderNo, null, 1);
+      if (rec.recipes.length) recipeName = rec.recipes[0].name;
+    } catch (e) {
+      // 菜谱推荐失败不影响提醒本身
+    }
+    const title = `保鲜提醒：建议优先食用「${first.productName}」`;
+    let content = `订单 ${o.orderNo} 中「${first.productName}」保质期最短（${first.shelfLifeDays} 天），建议优先食用。`;
+    if (recipeName) content += `试试「${recipeName}」，缺的食材可直接加购。`;
+    content += '完整先吃顺序见订单详情页「保鲜与食用建议」。';
+    const bizNo = `STORAGE_REMINDER:${o.orderNo}`;
+    const existed = db.state.notifications.find((n) => n.bizNo === bizNo && n.userId === u.id);
+    if (!existed) D.pushNotification(u.id, 'ORDER', title, content, `/order/${o.orderNo}`, bizNo);
+    ctx.ok({
+      created: !existed, duplicate: !!existed, title, content,
+      productName: first.productName, recipeName
+    });
+  });
+
+  /* ---------- 退款进度时间线（与 Java RefundProgressService 逐字对齐） ---------- */
+  app.get('/api/orders/:orderNo/refund/progress', (ctx) => {
+    const u = ctx.requireUser();
+    const o = db.state.orders.find((x) => x.orderNo === ctx.params.orderNo && x.userId === u.id);
+    if (!o) throw biz('订单不存在');
+    const refund = db.state.refunds
+      .filter((r) => r.orderId === o.id)
+      .sort((a, b) => b.id - a.id)[0];
+    if (!refund) {
+      ctx.ok({ orderNo: o.orderNo, hasRefund: false, status: 'NONE', statusText: '无退款申请', timeline: [] });
+      return;
+    }
+    const timeline = [];
+    timeline.push({
+      key: 'APPLY', title: '提交退款申请', time: refund.applyTime || refund.createdAt || null,
+      detail: `${
+        refund.kind === 'FULL' ? '整单退款' : '部分退款'
+      } ¥${Number(refund.amount || 0).toFixed(2)}${
+        refund.reason ? '，原因：' + refund.reason : ''
+      }`,
+      state: 'DONE'
+    });
+    const status = refund.status || 'APPLIED';
+    if (status === 'APPLIED') {
+      timeline.push({ key: 'AUDIT', title: '商家审核', time: null, detail: '等待商家审核，通常 24 小时内处理', state: 'PENDING' });
+      timeline.push({ key: 'REFUND', title: '退款到账', time: null, detail: '审核通过后原路退回', state: 'PENDING' });
+    } else if (status === 'REJECTED') {
+      timeline.push({
+        key: 'AUDIT', title: '商家审核', time: refund.auditTime || null,
+        detail: '驳回：' + (refund.auditRemark || '商家未填写原因'), state: 'REJECTED'
+      });
+      const ticket = db.state.platformTickets
+        .filter((t) => t.orderId === o.id && t.userId === u.id)
+        .sort((a, b) => b.id - a.id)[0];
+      if (ticket) {
+        const tState = ticket.status === 'RESOLVED_REFUND' ? 'DONE'
+          : ticket.status === 'REJECTED' ? 'REJECTED'
+          : ticket.status === 'PROCESSING' ? 'PENDING' : 'DONE';
+        timeline.push({
+          key: 'PLATFORM', title: '平台介入', time: ticket.handledAt || ticket.createdAt || null,
+          detail: `工单 ${ticket.ticketNo}：${ticket.handleRemark || ticketStatusText(ticket.status)}`,
+          state: tState
+        });
+      } else {
+        timeline.push({ key: 'REFUND', title: '退款到账', time: null, detail: '如对商家审核结果有异议，可申请平台介入', state: 'PENDING' });
+      }
+    } else {
+      timeline.push({
+        key: 'AUDIT', title: '商家审核', time: refund.auditTime || null,
+        detail: refund.auditRemark ? '审核通过：' + refund.auditRemark : '审核通过', state: 'DONE'
+      });
+      const refunded = status === 'REFUNDED';
+      timeline.push({
+        key: 'REFUND', title: '退款到账', time: refund.refundTime || null,
+        detail: refunded ? '退款已完成，原路退回' : '退款处理中',
+        state: refunded ? 'DONE' : 'PENDING'
+      });
+    }
+    ctx.ok({
+      orderNo: o.orderNo, hasRefund: true, refundNo: refund.refundNo, kind: refund.kind,
+      amount: refund.amount, status, statusText: refundStatusText(status), timeline
+    });
   });
 
   /* ---------- 配送地图 ---------- */
@@ -730,6 +854,10 @@ module.exports = function register(app) {
       addTrace(o, '拣货中', '半小时达订单自动进入拣货', null, cold);
       addTrace(o, '已打包', '商品已完成分拣打包', null, o.deliveryType === 'COLD_CHAIN' ? 3.2 : null);
     }
+    // 绿色账本：临期折扣成交的减碳记录与绿积分（订单号幂等）
+    GR.awardForOrder(o);
+    // 邀请奖励：好友首单支付后发放双向积分（幂等）
+    IVN.rewardOnFirstPaid(o.userId);
     db.save();
     ctx.ok(paymentVO(pay));
   });
@@ -741,6 +869,37 @@ module.exports = function register(app) {
     const o = db.state.orders.find((x) => x.id === pay.orderId);
     if (!o || o.userId !== u.id) throw biz('无权查看该支付单');
     ctx.ok(paymentVO(pay));
+  });
+
+  /* ---------- 支付方式管理（演示口径：偏好存进程内存，重启重置，不落库） ---------- */
+  const PAY_PREFS = new Map();
+  const PAY_CHANNELS = [
+    { code: 'MOCK', name: '演示支付', desc: '本地模拟通道：下单后直接确认支付', enabled: true },
+    { code: 'WECHAT', name: '微信支付', desc: '需商户号与支付证书，演示环境未开通', enabled: false },
+    { code: 'ALIPAY', name: '支付宝', desc: '需应用签约，演示环境未开通', enabled: false },
+    { code: 'UNIONPAY', name: '云闪付', desc: '需银联商户资质，演示环境未开通', enabled: false }
+  ];
+  const prefOf = (uid) => PAY_PREFS.get(uid) || { channel: 'MOCK', autoPay: false };
+
+  app.get('/api/payments/channels', (ctx) => {
+    const u = ctx.requireUser();
+    ctx.ok({ channels: PAY_CHANNELS, preference: prefOf(u.id) });
+  });
+
+  app.get('/api/payments/preference', (ctx) => {
+    const u = ctx.requireUser();
+    ctx.ok(prefOf(u.id));
+  });
+
+  app.post('/api/payments/preference', (ctx) => {
+    const u = ctx.requireUser();
+    const body = ctx.body || {};
+    if (!body.channel) throw biz('请选择支付方式');
+    const ch = PAY_CHANNELS.find((c) => c.code === body.channel);
+    if (!ch || !ch.enabled) throw biz('该支付方式未开通，请选择已开通的渠道');
+    const pref = { channel: body.channel, autoPay: body.autoPay === true };
+    PAY_PREFS.set(u.id, pref);
+    ctx.ok(pref);
   });
 
   /* ---------- 优惠试算 ---------- */

@@ -9,6 +9,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { App, Ctx, HttpError, isPublic } = require('./lib/core');
+const RL = require('./lib/rate-limit');
 
 const PORT = parseInt(process.env.PORT || '3000', 10);
 const ROOT = __dirname;
@@ -24,6 +25,8 @@ require('./routes/merchant')(app);
 require('./routes/admin')(app);
 require('./routes/ops')(app);
 require('./routes/growth')(app);
+require('./routes/ai')(app);
+require('./routes/blind-box')(app);
 require('./routes/system')(app);
 
 const MIME = {
@@ -266,6 +269,12 @@ const server = http.createServer(async (req, res) => {
       // HEAD 与 GET 同语义（RFC 9110）：健康检查/预检普遍用 HEAD，Java 侧 Spring 也自动支持；
       // 按原方法匹配会让 HEAD /api/** 全部 404，与 GET 的可达性不一致。Node 对 HEAD 自动丢弃响应体。
       const method = req.method === 'HEAD' ? 'GET' : req.method;
+      // 枚举限流：扫码/参数对比等公开枚举端点按 IP+路径 60 次/分钟（超出 429）
+      if (method === 'GET' && RL.hit(req, pathname)) {
+        sendJson(res, 429, { code: 429, message: '请求过于频繁，请稍后再试', data: null });
+        finish(429);
+        return;
+      }
       const matched = app.match(method, pathname);
       if (!matched) {
         sendJson(res, 404, { code: 404, message: `接口不存在：${req.method} ${pathname}`, data: null });

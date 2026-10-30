@@ -1134,8 +1134,7 @@ module.exports = function register(app) {
   });
 
   /* ================= 智能定价 ================= */
-  app.get('/api/merchant/pricing/suggestions', (ctx) => {
-    const m = ctx.requireMerchant();
+  function pricingSuggestionsOf(m) {
     const products = merchantProducts(m).filter((p) => p.status === 1);
     const avgAll = products.length
       ? U.round2(products.reduce((s, p) => s + avgDailyOf(p), 0) / products.length) : 0;
@@ -1153,7 +1152,56 @@ module.exports = function register(app) {
       };
     });
     list.sort((a, b) => URGENCY_ORDER[a.urgency] - URGENCY_ORDER[b.urgency] || a.daysToStockout - b.daysToStockout);
-    ctx.ok(list);
+    return list;
+  }
+
+  app.get('/api/merchant/pricing/suggestions', (ctx) => {
+    const m = ctx.requireMerchant();
+    ctx.ok(pricingSuggestionsOf(m));
+  });
+
+  /* ---------- 损耗顾问简报（与 Java LossAdvisorService 逐字对齐） ---------- */
+  app.get('/api/merchant/loss-advisor/brief', (ctx) => {
+    const m = ctx.requireMerchant();
+    const all = pricingSuggestionsOf(m);
+    const risk = all.filter((v) => v.urgency !== 'NONE');
+    const discountZh = (rate) => (rate == null ? '维持原价'
+      : (Number(rate) * 10).toFixed(1).replace(/\.0$/, '') + ' 折');
+    let valueAtRisk = 0;
+    let expectedRecovery = 0;
+    let stockAtRisk = 0;
+    const actions = [];
+    for (const v of risk) {
+      const stock = v.stock || 0;
+      stockAtRisk += stock;
+      valueAtRisk += Number(v.price || 0) * stock;
+      const avg = Number(v.avgDaily || 0);
+      const dte = Math.max(1, v.daysToExpiry);
+      const sellable = avg > 0 ? Math.min(stock, Math.ceil(avg * dte)) : 0;
+      expectedRecovery += Number(v.suggestPrice || 0) * sellable;
+      if (actions.length < 5) {
+        actions.push({
+          productId: v.productId, productName: v.productName, daysToExpiry: v.daysToExpiry,
+          stock, suggestRate: v.suggestRate, suggestPrice: U.round2(v.suggestPrice),
+          urgency: v.urgency, reason: v.reason
+        });
+      }
+    }
+    const vat = U.round2(valueAtRisk);
+    const rec = U.round2(Math.min(expectedRecovery, vat));
+    const residual = U.round2(Math.max(0, vat - rec));
+    const summary = risk.length === 0
+      ? '今日暂无临期动销风险商品，保持当前定价节奏即可。'
+      : `今日 ${risk.length} 件商品存在动销风险：在险货值 ¥${vat.toFixed(2)}，按建议折扣预计可回收 ¥${rec.toFixed(2)}，仍有 ¥${residual.toFixed(2)} 存在损耗风险；优先处理「${risk[0].productName}」。`;
+    const tips = [];
+    if (risk.length) {
+      const first = risk[0];
+      tips.push(`今日优先：「${first.productName}」剩 ${first.daysToExpiry} 天到期，建议 ${discountZh(first.suggestRate)}（¥${U.round2(first.suggestPrice).toFixed(2)}）`);
+      const zeroSale = risk.filter((v) => Number(v.avgDaily || 0) <= 0).length;
+      if (zeroSale > 0) tips.push(`${zeroSale} 件商品近 14 天无动销：单靠折扣难以回收，可考虑组合装/菜谱推荐导流`);
+      tips.push('采纳建议后可在「动态定价」页追踪折扣生效与销量回升，形成损耗治理闭环');
+    }
+    ctx.ok({ summary, totals: { riskProducts: risk.length, stockAtRisk, valueAtRisk: vat, expectedRecovery: rec, expectedLossWithPlan: residual }, actions, tips });
   });
 
   app.post('/api/merchant/pricing/apply', (ctx) => {
@@ -1161,8 +1209,9 @@ module.exports = function register(app) {
     const p = D.P(ctx.q('productId'));
     if (!p || p.merchantId !== m.id) throw biz('无权操作该商品');
     const rate = U.clamp(Number(ctx.q('rate') || 1), 0.50, 1.00);
-    const expireMs = Math.min(Date.now() + 7 * U.DAY,
-      p.expiryDate ? parseTime(p.expiryDate) + U.DAY - 1 : Infinity);
+    // 折扣窗口上限 = 商品到期日 23:59:59（expiryDate 是纯日期，不能用只认「日期 时间」的 parseTime，否则 NaN → 折扣永不生效）
+    const expiryEndMs = p.expiryDate ? new Date(p.expiryDate + 'T23:59:59+08:00').getTime() : NaN;
+    const expireMs = Math.min(Date.now() + 7 * U.DAY, Number.isFinite(expiryEndMs) ? expiryEndMs : Infinity);
     p.dynamicRate = U.round2(rate);
     p.dynamicPrice = U.round2(p.price * rate);
     p.dynamicExpireAt = U.fmt(expireMs);

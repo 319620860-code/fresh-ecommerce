@@ -1,0 +1,55 @@
+{
+  "steps": [
+    {
+      "name": "商品页出现「加入对比」按钮",
+      "ok": true
+    },
+    {
+      "name": "浮条显示已选 1 件",
+      "ok": true
+    },
+    {
+      "name": "不足 2 件时「去对比」禁用",
+      "ok": true
+    },
+    {
+      "name": "浮条显示已选 2 件",
+      "ok": true,
+      "detail": "已选 2 件商品 去对比 清空"
+    },
+    {
+      "name": "跳转到对比页",
+      "ok": true,
+      "detail": "http://127.0.0.1:3197/compare?ids=1,3"
+    },
+    {
+      "name": "对比矩阵渲染",
+      "ok": true
+    },
+    {
+      "name": "两列商品",
+      "ok": true,
+      "detail": "cols=2"
+    },
+    {
+      "name": "存在差异高亮行",
+      "ok": true,
+      "detail": "diffRows=11"
+    },
+    {
+      "name": "参数行包含价格/产地/保质期",
+      "ok": true,
+      "detail": "价格 差异|原价 差异|产地 差异|分类 差异|保质期 差异"
+    },
+    {
+      "name": "移出后提示少于 2 件",
+      "ok": true
+    },
+    {
+      "name": "无前端控制台错误",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "consoleErrors": []
+}

@@ -4,6 +4,7 @@ import com.fresh.dto.MemberInfoVO;
 import com.fresh.entity.Order;
 
 import java.math.BigDecimal;
+import java.util.Map;
 
 /**
  * 会员与积分服务。
@@ -12,6 +13,18 @@ public interface MemberService {
 
     /** 会员中心信息：等级 / 折扣率 / 积分 / 成长值 / 升级进度 */
     MemberInfoVO getMemberInfo(Long userId);
+
+    /** 积分流水（按时间倒序分页）：changeType EARN/SPEND/REFUND/EXPIRE */
+    Map<String, Object> pointsLedger(Long userId, int page, int size);
+
+    /** 每日签到状态：今天是否已签、当前连签天数、我的积分 */
+    Map<String, Object> checkinStatus(Long userId);
+
+    /** 每日签到（+5 积分，按天幂等）：返回本次奖励、连签天数与最新积分 */
+    Map<String, Object> checkin(Long userId);
+
+    /** 电子会员卡：会员号（Luhn 校验位）+ 条码数字 + 等级权益 + 会籍有效期 */
+    Map<String, Object> memberCard(Long userId);
 
     /**
      * 复购率对比（复购留存抓手 6c）：会员 vs 普通用户的人均月均复购次数。

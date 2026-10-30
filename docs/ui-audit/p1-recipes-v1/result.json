@@ -1,0 +1,46 @@
+{
+  "steps": [
+    {
+      "name": "API 登录",
+      "ok": true
+    },
+    {
+      "name": "取到带商品的订单",
+      "ok": true,
+      "detail": "F20261030094309H2UVFX"
+    },
+    {
+      "name": "订单页出现「菜谱灵感」卡片",
+      "ok": true
+    },
+    {
+      "name": "菜谱卡片渲染",
+      "ok": true,
+      "detail": "recipes=1"
+    },
+    {
+      "name": "缺料可加购标签存在",
+      "ok": true
+    },
+    {
+      "name": "点击缺料触发加购提示",
+      "ok": true,
+      "detail": "已加购：散养土鸡蛋"
+    },
+    {
+      "name": "AI 建议含「今晚吃什么」",
+      "ok": true
+    },
+    {
+      "name": "AI 返回菜谱推荐",
+      "ok": true,
+      "detail": "推荐两道菜：①番茄炒蛋（10 分钟，简单，用到了「散养土鸡蛋」）；②菠菜蛋花汤（10 分钟，简单，用到了「散养土鸡蛋」）"
+    },
+    {
+      "name": "无前端控制台错误",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "consoleErrors": []
+}

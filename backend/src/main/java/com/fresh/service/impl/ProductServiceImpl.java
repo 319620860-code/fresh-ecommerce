@@ -318,6 +318,58 @@ public class ProductServiceImpl implements ProductService {
         return vo;
     }
 
+    @Override
+    public java.util.Map<String, Object> scan(String code) {
+        String c = code == null ? "" : code.trim();
+        // 条码规则：69 + 8 位商品号 + Luhn 校验位（与镜像同源）
+        if (c.length() != 11 || !c.startsWith("69") || !c.chars().allMatch(Character::isDigit) || !luhnValid(c)) {
+            throw new BizException("条码无效，请扫描商品包装上的条码");
+        }
+        long productId;
+        try {
+            productId = Long.parseLong(c.substring(2, 10));
+        } catch (NumberFormatException e) {
+            throw new BizException("条码无效，请扫描商品包装上的条码");
+        }
+        Product product = productMapper.selectById(productId);
+        if (product == null) {
+            throw new BizException("未找到该商品，可能不在本店销售");
+        }
+        if (!Integer.valueOf(1).equals(product.getStatus())) {
+            throw new BizException("该商品已下架");
+        }
+        java.util.Map<String, Object> data = new java.util.LinkedHashMap<>();
+        data.put("id", product.getId());
+        data.put("name", product.getName());
+        data.put("mainImage", product.getMainImage());
+        data.put("price", product.getPrice());
+        data.put("originalPrice", product.getOriginalPrice());
+        data.put("unit", product.getUnit());
+        data.put("stock", product.getStock());
+        data.put("originPlace", product.getOriginPlace());
+        data.put("shelfLifeDays", product.getShelfLifeDays());
+        data.put("barcode", c);
+        return data;
+    }
+
+    /** Luhn 校验（右侧起隔位翻倍） */
+    private static boolean luhnValid(String digits) {
+        int sum = 0;
+        boolean dbl = false;
+        for (int i = digits.length() - 1; i >= 0; i--) {
+            int d = digits.charAt(i) - '0';
+            if (dbl) {
+                d *= 2;
+                if (d > 9) {
+                    d -= 9;
+                }
+            }
+            sum += d;
+            dbl = !dbl;
+        }
+        return sum % 10 == 0;
+    }
+
     /** 详情装配（纯读无副作用，供缓存装载） */
     private ProductDetailVO loadDetail(Long id) {
         Product product = productMapper.selectById(id);

@@ -7,10 +7,25 @@ const { biz } = require('../lib/core');
 
 const parseTime = (s) => new Date(String(s).replace(' ', 'T') + '+08:00').getTime();
 
+/** 领取频控（与 Java CouponServiceImpl 同口径）：用户级 800ms 窗口，只在发券成功后写入 */
+const LAST_CLAIM_AT = new Map();
+
+function ledgerTypeText(type) {
+  if (type === 'EARN') return '消费得积分';
+  if (type === 'USE' || type === 'SPEND') return '积分抵扣';
+  if (type === 'REFUND') return '退款退还积分';
+  if (type === 'EXPIRE') return '积分过期';
+  return '积分变动';
+}
+
 /* ===== 会员日 / 复购指标：计算下沉到 lib，与真实后端同口径 ===== */
 const MD = require('../lib/member-day');
 const R = require('../lib/refund');
 const MM = require('../lib/member-metrics');
+const RC = require('../lib/recipes');
+const BC = require('../lib/barcode');
+const GRN = require('../lib/green');
+const IV2 = require('../lib/invite');
 
 /**
  * 收货地址坐标范围校验，与后端 AddressForm 的 @DecimalMin/@DecimalMax 同口径。
@@ -217,9 +232,119 @@ module.exports = function register(app) {
     });
   });
 
-  /* ---------- 通知 ---------- */
-  app.get('/api/notifications', (ctx) => {
+  /* ---------- 积分流水（按时间倒序分页；镜像内部 USE 统一对外映射为 SPEND） ---------- */
+  app.get('/api/member/points/ledger', (ctx) => {
     const u = ctx.requireUser();
+    const page = Math.max(1, U.toInt(ctx.q('page', 1), 1));
+    const size = Math.min(50, Math.max(1, U.toInt(ctx.q('size', 10), 10)));
+    const rows = db.state.pointsLogs
+      .filter((l) => l.userId === u.id)
+      .sort((a, b) => parseTime(b.createdAt) - parseTime(a.createdAt) || b.id - a.id);
+    // 余额锚定当前积分，按时间倒序反推每笔交易后的余额（与 Java 存储的 balance 同口径）
+    let bal = u.points || 0;
+    const records = rows.map((l) => {
+      const row = {
+        id: l.id,
+        changeType: l.type === 'USE' ? 'SPEND' : l.type,
+        changeTypeText: ledgerTypeText(l.type),
+        points: l.points,
+        balance: bal,
+        remark: l.remark,
+        expireAt: l.expireAt || null,
+        expired: l.expired || 0,
+        createdAt: l.createdAt
+      };
+      bal -= l.points || 0;
+      return row;
+    });
+    const total = records.length;
+    const start = (page - 1) * size;
+    ctx.ok({ records: records.slice(start, start + size), total, page, size });
+  });
+
+  /* ---------- 每日签到（+5 积分，按天幂等；与 Java MemberServiceImpl 对齐） ---------- */
+  const CHECKIN_POINTS = 5;
+  const checkinBizNo = (uid, d) => `CHECKIN:${uid}:${d}`;
+  const dateStr = (d) => U.fmt(d).slice(0, 10);
+  const shiftDays = (ms, n) => ms + n * 24 * 3600e3;
+
+  function streakOf(uid, todayStr, checkedToday) {
+    let cursor = checkedToday ? Date.parse(todayStr + 'T00:00:00+08:00') : Date.parse(todayStr + 'T00:00:00+08:00') - 24 * 3600e3;
+    let streak = 0;
+    while (streak < 3650) {
+      const biz = checkinBizNo(uid, dateStr(cursor));
+      if (!db.state.pointsLogs.some((l) => l.userId === uid && l.bizNo === biz)) break;
+      streak += 1;
+      cursor = shiftDays(cursor, -1);
+    }
+    return streak;
+  }
+
+  app.get('/api/member/checkin', (ctx) => {
+    const u = ctx.requireUser();
+    const todayStr = dateStr(Date.now());
+    const checkedToday = db.state.pointsLogs.some((l) => l.userId === u.id && l.bizNo === checkinBizNo(u.id, todayStr));
+    ctx.ok({ checkedToday, streak: streakOf(u.id, todayStr, checkedToday), points: u.points || 0, todayPoints: CHECKIN_POINTS });
+  });
+
+  app.post('/api/member/checkin', (ctx) => {
+    const u = ctx.requireUser();
+    const todayStr = dateStr(Date.now());
+    const bizNo = checkinBizNo(u.id, todayStr);
+    if (db.state.pointsLogs.some((l) => l.userId === u.id && l.bizNo === bizNo)) {
+      throw biz('今天已经签过到了，明天再来');
+    }
+    const streak = streakOf(u.id, todayStr, false) + 1;
+    u.points = (u.points || 0) + CHECKIN_POINTS;
+    db.state.pointsLogs.push({
+      id: db.nextId('pointsLogs'), userId: u.id, type: 'EARN', points: CHECKIN_POINTS,
+      bizNo, remark: `每日签到（连签 ${streak} 天）`,
+      expireAt: U.fmt(U.daysAfter(365)), createdAt: U.fmt(Date.now())
+    });
+    db.save();
+    ctx.ok({ checkedToday: true, awarded: CHECKIN_POINTS, streak, points: u.points });
+  });
+
+  /* ---------- 电子会员卡（会员号 + 条码；与 Java memberCard 对齐） ---------- */
+  app.get('/api/member/card', (ctx) => {
+    const u = ctx.requireUser();
+    const cur = D.memberLevel(u);
+    const memberNo = BC.makeCode(u.id);
+    const since = dateStr(u.createdAt || Date.now());
+    const sinceDate = new Date(since + 'T00:00:00+08:00');
+    sinceDate.setFullYear(sinceDate.getFullYear() + 1);
+    ctx.ok({
+      memberNo, barcode: memberNo, levelName: cur.name,
+      discountRate: cur.discountRate, pointsRate: cur.pointsRate,
+      growth: Math.round(u.growth || 0), points: u.points || 0,
+      memberSince: since, validUntil: dateStr(sinceDate.getTime()),
+      status: 'ACTIVE', statusText: '会籍有效'
+    });
+  });
+
+  /* ---------- 菜谱推荐（按订单食材/指定商品匹配；缺料可加购） ---------- */
+  app.get('/api/recipes/recommend', (ctx) => {
+    const u = ctx.requireUser();
+    const orderNo = ctx.q('orderNo');
+    const productId = ctx.q('productId');
+    const limit = U.toInt(ctx.q('limit', 3), 3);
+    ctx.ok(RC.recommend(u, orderNo, productId ? Number(productId) : null, limit));
+  });
+
+  /* ---------- 绿色账本（惜食减碳贡献，与 Java GreenService.summary 对齐） ---------- */
+  app.get('/api/member/green', (ctx) => {
+    const u = ctx.requireUser();
+    ctx.ok(GRN.summary(u.id));
+  });
+
+  /* ---------- 邀请有礼（与 Java InviteService.my 对齐） ---------- */
+  app.get('/api/invite/my', (ctx) => {
+    const u = ctx.requireUser();
+    ctx.ok(IV2.my(u.id));
+  });
+
+  /* ---------- 通知 ---------- */
+  app.get('/api/notifications', (ctx) => {    const u = ctx.requireUser();
     let list = db.state.notifications.filter((n) => n.userId === u.id);
     if (ctx.qBool('unreadOnly')) list = list.filter((n) => n.readFlag === 0);
     if (ctx.q('type')) list = list.filter((n) => n.type === ctx.q('type'));
@@ -292,14 +417,33 @@ module.exports = function register(app) {
     }
     const mine = db.state.userCoupons.filter((c) => c.userId === u.id && c.templateId === t.id).length;
     if (mine >= t.perLimit) throw biz(`每人限领 ${t.perLimit} 张，您已领取`);
+    // 频控：同一用户 800ms 内只能领取一次（放在限领之后，重复点击返回限领语义）；
+    // 仅在成功后写窗口，失败请求不占窗口（与 Java 同序）
+    const nowMs = Date.now();
+    const prevClaim = LAST_CLAIM_AT.get(u.id);
+    if (prevClaim && nowMs - prevClaim < 800) {
+      throw biz('操作过于频繁，请稍后再试');
+    }
+    // 新人券风控：仅限首单前领取；同一设备只能领一次（与 Java CouponServiceImpl 对齐）
+    const deviceId = String((ctx.body || {}).deviceId || '').trim();
+    if (String(t.templateCode || '').startsWith('NEW')) {
+      const paid = db.state.orders.some((o) => o.userId === u.id && o.payTime);
+      if (paid) throw biz('新人券仅限首单前领取');
+      if (deviceId) {
+        const newTplIds = db.state.couponTemplates.filter((x) => String(x.templateCode || '').startsWith('NEW')).map((x) => x.id);
+        const devClaimed = db.state.userCoupons.some((c) => c.deviceId === deviceId && newTplIds.includes(c.templateId));
+        if (devClaimed) throw biz('该设备已领取过新人券');
+      }
+    }
     t.claimedCount += 1;
     const uc = {
       id: db.nextId('userCoupons'), userId: u.id, templateId: t.id,
       couponCode: `C${t.id}-${u.id}-${Date.now() % 100000}`, status: 'UNUSED',
       claimedAt: U.fmt(now), expireAt: U.fmt(now + (t.validDays || 30) * U.DAY),
-      usedAt: null, orderNo: null
+      usedAt: null, orderNo: null, deviceId: deviceId || null
     };
     db.state.userCoupons.push(uc);
+    LAST_CLAIM_AT.set(u.id, nowMs);
     db.save();
     ctx.ok(null);
   });

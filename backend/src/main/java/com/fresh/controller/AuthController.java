@@ -30,6 +30,9 @@ public class AuthController {
     private UserService userService;
 
     @Autowired
+    private com.fresh.service.InviteService inviteService;
+
+    @Autowired
     private com.fresh.service.SmsService smsService;
 
     @Autowired
@@ -96,9 +99,17 @@ public class AuthController {
     /** 注册（支持消费者 / 商家入驻；商家入驻自动创建待审核店铺档案） */
     @PostMapping("/register")
     public Result<Long> register(@RequestBody @Valid RegisterForm form) {
+        // 邀请码先校验（非法邀请码直接拒绝注册），注册成功后绑定并发双向积分
+        Long inviterId = null;
+        if (form.getInviteCode() != null && !form.getInviteCode().trim().isEmpty()) {
+            inviterId = inviteService.resolveInviter(form.getInviteCode());
+        }
         Long userId = userService.register(
                 form.getUsername(), form.getPassword(), form.getNickname(), form.getPhone(),
                 form.getRole(), form.getShopName());
+        if (inviterId != null) {
+            inviteService.bind(inviterId, userId, form.getInviteCode());
+        }
         return Result.success(userId);
     }
 
@@ -551,6 +562,10 @@ public class AuthController {
 
         /** 商家入驻时填写的店铺名称（role=MERCHANT 时建议填写） */
         private String shopName;
+
+        /** 邀请码（选填，消费者邀请新用户时填写，双方各得积分） */
+        @Size(max = 16, message = "邀请码过长")
+        private String inviteCode;
     }
 
     @Data

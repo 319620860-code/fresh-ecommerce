@@ -2,6 +2,7 @@
 /** 商品目录：分类 / 商品列表详情 / 热销 / 智能推荐 / 搜索建议 / 运费配置 / 配送区域 */
 const db = require('../lib/store');
 const U = require('../lib/util');
+const BC = require('../lib/barcode');
 const D = require('../lib/domain');
 const { biz } = require('../lib/core');
 
@@ -82,6 +83,80 @@ module.exports = function register(app) {
     const page = U.page(list, ctx.q('page', 1), ctx.q('size', 12));
     page.records = page.records.map((p) => D.productVO(p));
     ctx.ok(page);
+  });
+
+  /* 扫码购：解析商品条码 → 商品概要（与 Java ProductServiceImpl.scan 对齐） */
+  app.get('/api/products/scan', (ctx) => {
+    const c = String(ctx.q('code') || '').trim();
+    if (c.length !== 11 || !c.startsWith('69') || !/^\d+$/.test(c) || !BC.luhnValid(c)) {
+      throw biz('条码无效，请扫描商品包装上的条码');
+    }
+    const id = Number(c.slice(2, 10));
+    const p = db.state.products.find((x) => x.id === id);
+    if (!p) throw biz('未找到该商品，可能不在本店销售');
+    if (p.status !== 1) throw biz('该商品已下架');
+    ctx.ok({
+      id: p.id, name: p.name, mainImage: p.mainImage, price: p.price, originalPrice: p.originalPrice,
+      unit: p.unit, stock: p.stock, originPlace: p.originPlace, shelfLifeDays: p.shelfLifeDays, barcode: c
+    });
+  });
+
+  /* 商品参数对比（2-4 件，公开）：与 Java ProductCompareService 逐字对齐 */
+  app.get('/api/products/compare', (ctx) => {
+    const raw = String(ctx.q('ids') || '').trim();
+    if (!raw) throw biz('请选择 2-4 件商品进行对比');
+    const ids = [];
+    for (const part of raw.split(',')) {
+      const s = part.trim();
+      if (!s) continue;
+      if (!/^\d+$/.test(s)) throw biz('商品参数不合法');
+      const id = Number(s);
+      if (id > 0 && !ids.includes(id)) ids.push(id);
+    }
+    if (ids.length < 2 || ids.length > 4) throw biz('请选择 2-4 件商品进行对比');
+    const products = ids.map((id) => {
+      const p = db.state.products.find((x) => x.id === id);
+      if (!p) throw biz('商品不存在');
+      return p;
+    });
+    const money = (v) => `¥${Number(v == null ? 0 : v).toFixed(2)}`;
+    const dash = (s) => (s == null || String(s).trim() === '' ? '—' : s);
+    const levelText = (lv) => (lv === 'FROZEN' ? '冷冻' : lv === 'COLD' ? '冰鲜' : '生鲜');
+    const columns = products.map((p) => {
+      const cat = p.categoryId != null ? db.state.categories.find((c) => c.id === p.categoryId) : null;
+      const m = p.merchantId != null ? db.state.merchants.find((x) => x.id === p.merchantId) : null;
+      return {
+        id: p.id,
+        name: p.name,
+        mainImage: p.mainImage,
+        onSale: p.status === 1,
+        price: money(p.price),
+        originalPrice: p.originalPrice == null ? '—' : money(p.originalPrice),
+        originPlace: dash(p.originPlace),
+        categoryName: cat ? cat.name : '—',
+        shelfLife: p.shelfLifeDays > 0 ? `${p.shelfLifeDays} 天` : '—',
+        levelText: levelText(p.freshnessLevel),
+        spec: p.specWeight > 0 ? `${p.specWeight}g` : '—',
+        unit: dash(p.unit),
+        coldChain: p.coldChainRequired === 1 ? '是' : '否',
+        servingTag: !p.servingTag ? '—' : (p.servingTag === 'SMALL' ? '一人份小包装' : '家庭装'),
+        sales: `${p.sales || 0} 件`,
+        stock: `${p.stock || 0} 件`,
+        merchantName: m ? m.shopName : '—'
+      };
+    });
+    const row = (key, label) => {
+      const values = columns.map((c) => String(c[key]));
+      return { key, label, values, diff: new Set(values).size > 1 };
+    };
+    const rows = [
+      row('price', '价格'), row('originalPrice', '原价'), row('originPlace', '产地'),
+      row('categoryName', '分类'), row('shelfLife', '保质期'), row('levelText', '温层'),
+      row('spec', '规格'), row('unit', '计价单位'), row('coldChain', '冷链配送'),
+      row('servingTag', '适吃场景'), row('sales', '销量'), row('stock', '库存'),
+      row('merchantName', '所属商家')
+    ];
+    ctx.ok({ products: columns, rows });
   });
 
   /* 商品详情 */

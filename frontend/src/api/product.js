@@ -41,6 +41,16 @@ export function productDetail(id) {
   return request.get(`/products/${id}`)
 }
 
+/** 扫码购：按条码取商品概要（公开） */
+export function productScan(code) {
+  return request.get('/products/scan', { params: { code } })
+}
+
+/** 商品参数对比（2-4 件，公开）：{products, rows[{key,label,values,diff}]} */
+export function productCompare(ids) {
+  return request.get('/products/compare', { params: { ids: ids.join(',') } })
+}
+
 /** 热销榜（60s 缓存） */
 export function productHot(limit = 8) {
   return cached('hot:' + limit, TTL.hot, () => request.get('/products/hot', { params: { limit } }))

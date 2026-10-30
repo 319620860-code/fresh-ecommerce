@@ -54,8 +54,15 @@ public class WebMvcConfig implements WebMvcConfigurer {
     @Value("${upload.dir:./uploads}")
     private String uploadDir;
 
+    @Autowired
+    private EnumerationRateLimitInterceptor enumerationRateLimitInterceptor;
+
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
+        // 枚举限流：先于鉴权执行（公开端点也要限流）
+        registry.addInterceptor(enumerationRateLimitInterceptor)
+                .addPathPatterns("/api/products/scan", "/api/products/compare")
+                .order(0);
         registry.addInterceptor(jwtInterceptor)
                 .addPathPatterns("/api/**")
                 .excludePathPatterns(
@@ -78,6 +85,8 @@ public class WebMvcConfig implements WebMvcConfigurer {
                         "/api/seckills/{id}",   // 秒杀活动详情（公开；抢购 /kill 仍需登录）
                         "/api/presales",        // 预售活动列表（公开）
                         "/api/presales/{id}",   // 预售活动详情（公开；预约 /reserve 仍需登录）
+                        "/api/blind-boxes",      // 惜食盲盒列表（公开）
+                        "/api/blind-boxes/{id}", // 惜食盲盒详情（公开；购买 /order 仍需登录）
                         "/api/reviews/product/**", // 商品评价（公开）
                         "/api/config/**",          // 公开配置（满额免邮门槛等，无需登录）
                         "/api/public/promo-shops", // 品牌馆过审店铺（公开只读）

@@ -36,14 +36,20 @@ public class NotificationServiceImpl implements NotificationService {
     @Override
     @Transactional
     public void create(Long userId, String type, String title, String content, String bizNo, String link) {
+        createOnce(userId, type, title, content, bizNo, link);
+    }
+
+    @Override
+    @Transactional
+    public boolean createOnce(Long userId, String type, String title, String content, String bizNo, String link) {
         if (userId == null) {
-            return;
+            return false;
         }
         if (bizNo != null) {
             Long existed = notificationMapper.selectCount(new LambdaQueryWrapper<Notification>()
                     .eq(Notification::getBizNo, bizNo));
             if (existed != null && existed > 0) {
-                return;
+                return false;
             }
         }
         Notification n = new Notification();
@@ -56,8 +62,10 @@ public class NotificationServiceImpl implements NotificationService {
         n.setLink(link);
         try {
             notificationMapper.insert(n);
+            return true;
         } catch (DuplicateKeyException ignored) {
             // 并发下唯一键兜底
+            return false;
         }
     }
 

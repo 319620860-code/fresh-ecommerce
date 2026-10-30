@@ -183,6 +183,7 @@ const PUBLIC_PATTERNS = [
   'GET /api/config/freight', 'GET /api/delivery-zones',
   'GET /api/seckills', 'GET /api/seckills/:id',
   'GET /api/presales', 'GET /api/presales/:id',
+  'GET /api/blind-boxes', 'GET /api/blind-boxes/:id',
   'POST /api/behaviors',           // 后端语义：未登录静默忽略
   'GET /api/public/promo-qr',      // 宣传页页尾二维码图片（公开分享页使用，商家在后台上传）
   'GET /api/public/promo-img',     // 宣传页自定义图片（首屏主视觉 / 品类格，商家在后台上传）

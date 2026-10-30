@@ -16,6 +16,9 @@ public interface CouponService {
     /** 领取优惠券（防刷：限领张数 + 频控） */
     void claim(Long userId, Long templateId);
 
+    /** 领取优惠券（带设备指纹）：新人券校验「首单前 + 同设备限领一次」 */
+    void claim(Long userId, Long templateId, String deviceId);
+
     /** 我的券包（可按状态过滤；status 为空返回全部） */
     List<UserCouponVO> myCoupons(Long userId, String status);
 

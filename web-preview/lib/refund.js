@@ -5,6 +5,7 @@
  */
 const db = require('./store');
 const U = require('./util');
+const GR = require('./green');
 const D = require('./domain');
 const RC = require('./rider-capacity');
 const { biz } = require('./core');
@@ -125,6 +126,20 @@ function restoreAssets(order, stockRemark = '取消订单回补库存') {
   // 不判断支付单状态：本函数在 FULL 分支里被调用时支付单已置 REFUNDED，门控必然落空；
   // 扣回量以该单 EARN 流水为上限（未支付即取消的单没有 EARN，天然不扣）。
   revokeEarnedPoints(order, earnOf(order), '全额退款扣回赠送积分');
+  // 惜食盲盒：整单回退时回补 1 份（幂等标记；此前写在路由包装器里，FULL 退款走 lib 内部回退覆盖不到）
+  if (!order._boxStockRestored) {
+    const remark = order.remark || '';
+    const tag = '[BLIND_BOX:';
+    const bs = remark.indexOf(tag);
+    const be = bs < 0 ? -1 : remark.indexOf(']', bs);
+    if (be > bs) {
+      const box = db.state.blindBoxes.find((x) => x.id === Number(remark.slice(bs + tag.length, be)));
+      if (box) {
+        box.stock = (box.stock || 0) + 1;
+        order._boxStockRestored = 1;
+      }
+    }
+  }
   // 秒杀/预售名额：删除参与记录 + 回滚活动已售数（否则整单退款后名额被永久占用）
   for (const s of db.state.seckillOrders.filter((x) => x.orderId === order.id)) {
     const sk = db.state.seckills.find((x) => x.id === s.activityId);
@@ -209,6 +224,8 @@ function executeApprovedRefund(order, refund, remark, opts = {}) {
       pay.refundTime = now;
     }
     restoreAssets(order);
+    // 绿账本：整单退款回收绿积分与减碳记录（与路由取消路径共用实现）
+    GR.revokeForOrder(order);
     reverseSettlementOnRefund(order, refund.amount, refund.refundNo);
     order.status = 'CANCELLED';
     order.refundStatus = 'REFUNDED';

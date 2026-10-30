@@ -170,6 +170,14 @@
               <el-button type="primary" plain size="large" round @click="onAddCart">加入购物车</el-button>
               <el-button size="large" round class="buy-btn" @click="onBuyNow">立即购买</el-button>
             </template>
+            <el-button size="large" round class="ai-btn" @click="openAi">问问 AI</el-button>
+            <el-button
+              size="large"
+              round
+              class="ai-btn"
+              :type="inCompare ? 'success' : 'default'"
+              @click="toggleCompare"
+              >{{ inCompare ? '已加入对比' : '加入对比' }}</el-button>
           </div>
         </div>
       </div>
@@ -388,6 +396,46 @@
     <el-empty v-else-if="!loading" description="商品不存在或已下架">
       <el-button type="primary" @click="$router.push('/products')">去逛逛</el-button>
     </el-empty>
+
+    <!-- AI 助手：带商品上下文的站内问答（对标盒马 AIAsk 的入口参数设计） -->
+    <el-dialog v-model="aiVisible" title="AI 助手" width="520px" append-to-body>
+      <div v-if="product" class="ai-context">正在咨询：「{{ product.name }}」</div>
+      <div class="ai-chat">
+        <div v-for="(m, i) in aiMessages" :key="i" :class="['ai-msg', m.role]">
+          <div class="ai-bubble">{{ m.text }}</div>
+        </div>
+      </div>
+      <div class="ai-ask-row">
+        <el-input
+          v-model="aiQuestion"
+          placeholder="例如：这个怎么保存？多久能送到？"
+          maxlength="200"
+          show-word-limit
+          @keyup.enter="onAiAsk"
+        />
+        <el-button type="primary" :loading="aiLoading" @click="onAiAsk">发送</el-button>
+      </div>
+      <div v-if="aiSuggestions.length" class="ai-suggestions">
+        <el-tag
+          v-for="s in aiSuggestions"
+          :key="s"
+          size="small"
+          class="ai-sug"
+          @click="askSuggestion(s)"
+          >{{ s }}</el-tag
+        >
+      </div>
+      <template #footer><el-button @click="aiVisible = false">关闭</el-button></template>
+    </el-dialog>
+
+    <!-- 对比浮条：已选商品跨页保留，随时去对比 -->
+    <div v-if="compareIds.length" class="compare-bar">
+      <span class="cb-text">已选 {{ compareIds.length }} 件商品</span>
+      <el-button size="small" type="primary" :disabled="compareIds.length < 2" @click="goCompare"
+        >去对比</el-button
+      >
+      <el-button size="small" text @click="clearCompareIds">清空</el-button>
+    </div>
   </div>
 </template>
 
@@ -399,6 +447,8 @@ import { productDetail, productRecommend, productColdChain } from '@/api/product
 import { presaleList } from '@/api/presale'
 import { cartAdd } from '@/api/cart'
 import { recordBehavior } from '@/api/behavior'
+import { aiAsk } from '@/api/ai'
+import { getCompareIds, addCompare, removeCompare, clearCompare } from '@/utils/compare'
 import { productReviews } from '@/api/review'
 import { useUserStore } from '@/stores/user'
 import { formatTime } from '@/utils/formatTime'
@@ -416,6 +466,100 @@ const userStore = useUserStore()
 function track(type, source) {
   if (!userStore.isLoggedIn || !product.value?.id) return
   recordBehavior({ productId: product.value.id, type, source }).catch(() => {})
+}
+
+// ==================== AI 助手（带商品上下文的站内问答） ====================
+const aiVisible = ref(false)
+const aiQuestion = ref('')
+const aiLoading = ref(false)
+const aiMessages = ref([])
+const aiSuggestions = ref([])
+const aiSessionId = ref(newSessionId())
+const aiQuestionSeq = ref(0)
+
+function newSessionId() {
+  try {
+    if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID()
+  } catch (e) {
+    // 非安全上下文兜底
+  }
+  return `s-${Date.now()}-${Math.random().toString(16).slice(2, 10)}`
+}
+
+function openAi() {
+  if (!aiMessages.value.length) {
+    aiMessages.value = [
+      { role: 'ai', text: '你好，我是鲜达 AI 助手：可以问我这件商品的保鲜方法、配送时效、优惠活动或售后规则。' }
+    ]
+    aiSuggestions.value = ['这个怎么保存？', '多久能送到？', '有优惠吗？', '今晚吃什么？']
+  }
+  aiVisible.value = true
+}
+
+async function onAiAsk() {
+  const q = aiQuestion.value.trim()
+  if (!q) {
+    ElMessage.warning('请先输入你的问题')
+    return
+  }
+  if (!userStore.isLoggedIn) {
+    ElMessage.warning('登录后才能使用 AI 助手')
+    return
+  }
+  aiMessages.value.push({ role: 'user', text: q })
+  aiQuestion.value = ''
+  aiLoading.value = true
+  try {
+    const res = await aiAsk({
+      question: q,
+      entry: 'product_detail',
+      productId: product.value?.id,
+      sessionId: aiSessionId.value,
+      questionId: `q-${++aiQuestionSeq.value}`
+    })
+    const data = res.data || {}
+    aiMessages.value.push({ role: 'ai', text: data.answer || '暂时没有找到答案，请换个问法试试。' })
+    aiSuggestions.value = data.suggestions || []
+  } catch (e) {
+    aiMessages.value.push({ role: 'ai', text: e?.message || 'AI 助手开小差了，请稍后再试。' })
+  } finally {
+    aiLoading.value = false
+  }
+}
+
+function askSuggestion(s) {
+  aiQuestion.value = s
+  onAiAsk()
+}
+
+// ==================== 商品对比（localStorage 跨页保留，最多 4 件） ====================
+const compareIds = ref(getCompareIds())
+const inCompare = computed(() => !!product.value && compareIds.value.includes(product.value.id))
+
+function toggleCompare() {
+  if (!product.value) return
+  if (inCompare.value) {
+    compareIds.value = removeCompare(product.value.id)
+    ElMessage.info('已移出对比')
+    return
+  }
+  const r = addCompare(product.value.id)
+  compareIds.value = r.ids
+  if (r.full) {
+    ElMessage.warning('最多同时对比 4 件商品')
+  } else if (r.added) {
+    ElMessage.success(`已加入对比（${r.ids.length}/4）`)
+  }
+}
+function goCompare() {
+  if (compareIds.value.length < 2) {
+    ElMessage.warning('至少选择 2 件商品才能对比')
+    return
+  }
+  router.push({ name: 'Compare', query: { ids: compareIds.value.join(',') } })
+}
+function clearCompareIds() {
+  compareIds.value = clearCompare()
 }
 
 const product = ref(null)
@@ -952,6 +1096,79 @@ onMounted(async () => {
   background: linear-gradient(120deg, var(--amber-mid), var(--red-400));
   transform: translateY(-1px);
   box-shadow: var(--shadow-danger-hover);
+}
+
+/* AI 助手：辅助入口，弱于购买主按钮 */
+.ai-btn {
+  border-style: dashed;
+}
+.ai-context {
+  font-size: 13px;
+  color: var(--text-2);
+  margin-bottom: 10px;
+}
+.ai-chat {
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 4px 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ai-msg {
+  display: flex;
+}
+.ai-msg.user {
+  justify-content: flex-end;
+}
+.ai-bubble {
+  max-width: 82%;
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.6;
+  background: var(--surface-2, #f5f7fa);
+  color: var(--text-1);
+  white-space: pre-wrap;
+}
+.ai-msg.user .ai-bubble {
+  background: var(--brand-accent);
+  color: var(--text-invert);
+}
+.ai-ask-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.ai-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.ai-sug {
+  cursor: pointer;
+}
+
+/* 对比浮条 */
+.compare-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--surface-0, #fff);
+  border: 1px solid var(--border-1);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  border-radius: 999px;
+  padding: 8px 18px;
+}
+.cb-text {
+  font-size: 13px;
+  color: var(--text-1);
 }
 
 .desc-card {

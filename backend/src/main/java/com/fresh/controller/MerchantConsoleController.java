@@ -22,6 +22,7 @@ import com.fresh.dto.SlaOverviewVO;
 import com.fresh.service.DynamicPricingService;
 import com.fresh.service.FulfillmentSlaService;
 import com.fresh.service.ImageAuditService;
+import com.fresh.service.LossAdvisorService;
 import com.fresh.service.MerchantConsoleService;
 import com.fresh.service.NotificationService;
 import com.fresh.service.RiderCapacityService;
@@ -222,6 +223,16 @@ public class MerchantConsoleController {
     }
 
     /** 经营概览 */
+    @Autowired
+    private LossAdvisorService lossAdvisorService;
+
+    /** 损耗顾问简报：临期风险聚合（在险货值 / 预计回收 / 优先动作） */
+    @RequireRole("MERCHANT")
+    @GetMapping("/loss-advisor/brief")
+    public Result<java.util.Map<String, Object>> lossBrief() {
+        return Result.success(lossAdvisorService.brief(UserContext.getUserId()));
+    }
+
     @GetMapping("/overview")
     public Result<BusinessOverviewVO> overview() {
         return Result.success(merchantConsoleService.overview(UserContext.getUserId()));

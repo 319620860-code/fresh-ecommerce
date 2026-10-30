@@ -90,6 +90,24 @@ const routes = [
         meta: { title: '订单详情' }
       },
       {
+        path: 'compare',
+        name: 'Compare',
+        component: () => import('@/views/Compare.vue'),
+        meta: { title: '参数对比' }
+      },
+      {
+        path: 'scan',
+        name: 'Scan',
+        component: () => import('@/views/Scan.vue'),
+        meta: { title: '扫码购' }
+      },
+      {
+        path: 'blind-box',
+        name: 'BlindBox',
+        component: () => import('@/views/BlindBox.vue'),
+        meta: { title: '惜食盲盒' }
+      },
+      {
         path: 'invoices',
         name: 'InvoiceList',
         component: () => import('@/views/InvoiceList.vue'),
@@ -188,6 +206,12 @@ const routes = [
         name: 'MerchantActivityMine',
         component: () => import('@/views/merchant/ActivityMine.vue'),
         meta: { role: 'MERCHANT', title: '我的活动' }
+      },
+      {
+        path: 'blind-boxes',
+        name: 'MerchantBlindBoxes',
+        component: () => import('@/views/merchant/BlindBoxManage.vue'),
+        meta: { title: '惜食盲盒' }
       },
       {
         path: 'reviews',

@@ -40,6 +40,8 @@ public class UserCoupon {
 
     /** 核销订单号 */
     private String orderNo;
+    /** 领取设备指纹（新人券设备维度限领） */
+    private String deviceId;
 
     private LocalDateTime createdAt;
 }

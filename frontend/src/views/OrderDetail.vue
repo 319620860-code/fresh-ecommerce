@@ -639,8 +639,126 @@
         </div>
       </el-card>
 
-      <!-- D1：售后记录 -->
-      <el-card v-if="afterSaleTickets.length" class="section custom-card">
+      <!-- 保鲜与食用建议：按保质期/温层排出先吃顺序（对标盒马 AI 冰箱场景） -->
+      <el-card
+        v-if="storageAdvice && storageAdvice.items && storageAdvice.items.length"
+        class="section custom-card"
+      >
+        <template #header>
+          <div class="trace-header">
+            <span>保鲜与食用建议</span>
+            <el-tag size="small" type="success" effect="plain" round>先吃顺序</el-tag>
+            <el-button
+              size="small"
+              round
+              class="storage-remind-btn"
+              :loading="reminding"
+              @click="sendStorageReminder"
+              >提醒我</el-button
+            >
+          </div>
+        </template>
+        <div class="storage-summary">{{ storageAdvice.summary }}</div>
+        <div v-for="it in storageAdvice.items" :key="it.productId" class="storage-row">
+          <span class="storage-order">第 {{ it.eatOrder }} 吃</span>
+          <span class="storage-name">{{ it.productName }}</span>
+          <el-tag size="small" effect="plain">{{
+            it.freshnessLevel === 'FROZEN' ? '冷冻' : it.freshnessLevel === 'COLD' ? '冰鲜' : '生鲜'
+          }}</el-tag>
+          <span class="storage-life">保质期 {{ it.shelfLifeDays }} 天</span>
+          <span class="storage-tip">{{ it.storageTip }}</span>
+        </div>
+      </el-card>
+
+      <!-- 退款进度：申请 → 商家审核 → 退款到账（驳回时展示平台介入节点） -->
+      <el-card v-if="refundProgress && refundProgress.hasRefund" class="section custom-card">
+        <template #header>
+          <div class="trace-header">
+            <span>退款进度</span>
+            <el-tag
+              size="small"
+              :type="
+                refundProgress.status === 'REJECTED'
+                  ? 'danger'
+                  : refundProgress.status === 'REFUNDED'
+                    ? 'success'
+                    : 'warning'
+              "
+              effect="plain"
+              round
+              >{{ refundProgress.statusText }}</el-tag
+            >
+          </div>
+        </template>
+        <div class="refund-meta">
+          退款单 {{ refundProgress.refundNo }} ·
+          {{ refundProgress.kind === 'FULL' ? '整单退款' : '部分退款' }} ¥{{
+            format(refundProgress.amount)
+          }}
+        </div>
+        <div class="refund-timeline">
+          <div
+            v-for="n in refundProgress.timeline"
+            :key="n.key"
+            class="refund-node"
+            :class="'is-' + n.state.toLowerCase()"
+          >
+            <span class="refund-dot"></span>
+            <div class="refund-body">
+              <div class="refund-title">
+                {{ n.title }}
+                <span v-if="n.time" class="refund-time">{{ n.time }}</span>
+              </div>
+              <div class="refund-detail">{{ n.detail }}</div>
+            </div>
+          </div>
+        </div>
+      </el-card>
+
+      <!-- 菜谱灵感：按本单食材匹配，缺料一键加购（对标叮咚「菜谱 × 食材」） -->
+      <el-card
+        v-if="recipeData && recipeData.recipes && recipeData.recipes.length"
+        class="section custom-card"
+      >
+        <template #header>
+          <div class="trace-header">
+            <span>菜谱灵感</span>
+            <el-tag size="small" effect="plain" round>按本单食材匹配</el-tag>
+          </div>
+        </template>
+        <div class="recipe-grid">
+          <div v-for="r in recipeData.recipes" :key="r.id" class="recipe-card">
+            <div class="recipe-head">
+              <span class="recipe-emoji">{{ r.emoji }}</span>
+              <span class="recipe-name">{{ r.name }}</span>
+            </div>
+            <div class="recipe-meta">
+              <el-tag size="small" effect="plain" round>{{ r.scene }}</el-tag>
+              <span class="recipe-time">{{ r.timeMinutes }} 分钟 · {{ r.difficulty }}</span>
+            </div>
+            <div v-if="r.matched && r.matched.length" class="recipe-line">
+              用到：<span v-for="m in r.matched" :key="m" class="chip">{{ m }}</span>
+            </div>
+            <div v-if="r.missing && r.missing.length" class="recipe-line">
+              缺：
+              <span
+                v-for="m in r.missing"
+                :key="m.name"
+                class="chip missing"
+                :class="{ buyable: m.productId }"
+                @click="m.productId && addMissingIngredient(m)"
+              >
+                {{ m.name }}<template v-if="m.productId"> + 加购</template>
+              </span>
+            </div>
+            <ol class="recipe-steps">
+              <li v-for="(s, i) in r.steps" :key="i">{{ s }}</li>
+            </ol>
+          </div>
+        </div>
+      </el-card>
+
+      <!-- D1：售后记录 -->      <el-card v-if="afterSaleTickets.length" class="section custom-card">
         <template #header><span>售后记录</span></template>
         <div v-for="t in afterSaleTickets" :key="t.id" class="aftersale-row">
           <div class="as-title">
@@ -773,6 +891,10 @@ import { Clock, Van, Select, SuccessFilled, Location, Timer, Plus } from '@eleme
 import { orderDetail, orderReceive, orderRefundApply, orderCancel } from '@/api/order'
 import { orderTraces } from '@/api/order'
 import { orderColdChain } from '@/api/order'
+import { orderStorageAdvice, orderStorageReminder } from '@/api/order'
+import { orderRefundProgress } from '@/api/order'
+import { recipeRecommend } from '@/api/recipe'
+import { cartAdd } from '@/api/cart'
 import { invoiceApply, invoiceOfOrder } from '@/api/invoice'
 import { reviewByOrderItem } from '@/api/review'
 import { uploadEvidence, aftersaleApply, aftersaleMy } from '@/api/aftersale'
@@ -797,6 +919,15 @@ const traces = ref([])
 
 // 冷链在途温度记录（订单/运单绑定）
 const coldChainRecords = ref([])
+
+// 保鲜与食用建议（只读，订单本人）
+const storageAdvice = ref(null)
+
+// 退款进度时间线（只读，订单本人）
+const refundProgress = ref(null)
+
+// 菜谱灵感（按本单食材匹配）
+const recipeData = ref(null)
 
 // ==================== 配送进度可视化地图（纯矢量轨迹，无第三方瓦片） ====================
 /** 从收货地址中取城市（如「四川省成都市武侯区…」→「成都市」；兼容直辖市/无省前缀） */
@@ -881,6 +1012,61 @@ async function loadColdChain() {
     coldChainRecords.value = res.data || []
   } catch (e) {
     coldChainRecords.value = []
+  }
+}
+async function loadStorageAdvice() {
+  if (!order.value || order.value.status === 'CANCELLED') {
+    storageAdvice.value = null
+    return
+  }
+  try {
+    const res = await orderStorageAdvice(order.value.orderNo)
+    storageAdvice.value = res.data || null
+  } catch (e) {
+    storageAdvice.value = null
+  }
+}
+async function loadRefundProgress() {
+  if (!order.value) return
+  try {
+    const res = await orderRefundProgress(order.value.orderNo)
+    refundProgress.value = res.data || null
+  } catch (e) {
+    refundProgress.value = null
+  }
+}
+async function loadRecipes() {
+  if (!order.value || order.value.status === 'CANCELLED' || !order.value.items?.length) {
+    recipeData.value = null
+    return
+  }
+  try {
+    const res = await recipeRecommend({ orderNo: order.value.orderNo, limit: 3 })
+    recipeData.value = res.data || null
+  } catch (e) {
+    recipeData.value = null
+  }
+}
+const reminding = ref(false)
+async function sendStorageReminder() {
+  if (!order.value) return
+  reminding.value = true
+  try {
+    const res = await orderStorageReminder(order.value.orderNo)
+    const d = res.data || {}
+    ElMessage.success(d.created ? '已发送保鲜提醒，可在右上角站内信查看' : '已提醒过啦，可在站内信查看')
+  } catch (e) {
+    // 请求层已提示
+  } finally {
+    reminding.value = false
+  }
+}
+async function addMissingIngredient(m) {
+  try {
+    await cartAdd({ productId: m.productId, quantity: 1 })
+    ElMessage.success(`已加购：${m.name}`)
+  } catch (e) {
+    // 错误已由请求层提示
   }
 }
 
@@ -1352,6 +1538,9 @@ async function load() {
     order.value = res.data
     await loadTraces()
     await loadColdChain()
+    await loadStorageAdvice()
+    await loadRefundProgress()
+    await loadRecipes()
     await loadAfterSaleTickets()
     await loadPlatformTickets()
     // 已评价状态批量探测（可评价订单才有意义）
@@ -1769,6 +1958,168 @@ watch(
 .invoice-amount {
   font-weight: 500;
   color: var(--brand-price);
+}
+
+.storage-remind-btn {
+  margin-left: auto;
+}
+.storage-summary {
+  font-size: 13px;
+  color: var(--text-2);
+  margin-bottom: 10px;
+  line-height: 1.6;
+}
+.storage-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px dashed var(--border-1);
+  font-size: 13px;
+}
+.storage-row:last-child {
+  border-bottom: none;
+}
+.storage-order {
+  flex-shrink: 0;
+  font-weight: 600;
+  color: var(--brand-price);
+}
+.storage-name {
+  font-weight: 500;
+  min-width: 140px;
+}
+.storage-life {
+  color: var(--text-2);
+  flex-shrink: 0;
+}
+.storage-tip {
+  color: var(--text-2);
+  flex: 1 1 240px;
+}
+
+.refund-meta {
+  font-size: 13px;
+  color: var(--text-2);
+  margin-bottom: 10px;
+}
+.refund-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.refund-node {
+  display: flex;
+  gap: 10px;
+  position: relative;
+  padding-bottom: 14px;
+}
+.refund-node:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 16px;
+  bottom: 0;
+  width: 1px;
+  background: var(--border-1);
+}
+.refund-dot {
+  flex-shrink: 0;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  margin-top: 4px;
+  background: var(--border-1);
+}
+.refund-node.is-done .refund-dot {
+  background: var(--brand-accent);
+}
+.refund-node.is-pending .refund-dot {
+  background: var(--amber-mid, #f0b429);
+}
+.refund-node.is-rejected .refund-dot {
+  background: var(--brand-price);
+}
+.refund-title {
+  font-size: 13px;
+  font-weight: 500;
+}
+.refund-time {
+  font-size: 12px;
+  color: var(--text-3);
+  margin-left: 8px;
+  font-weight: 400;
+}
+.refund-detail {
+  font-size: 12px;
+  color: var(--text-2);
+  margin-top: 2px;
+}
+
+.recipe-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px;
+}
+.recipe-card {
+  border: 1px solid var(--border-1);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.recipe-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.recipe-emoji {
+  font-size: 22px;
+}
+.recipe-name {
+  font-size: 15px;
+  font-weight: 600;
+}
+.recipe-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+}
+.recipe-time {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.recipe-line {
+  font-size: 12px;
+  color: var(--text-2);
+  margin-bottom: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.chip {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--surface-2, #f0f7f2);
+  color: var(--text-1);
+  font-size: 12px;
+}
+.chip.missing {
+  background: #fff7e8;
+}
+.chip.missing.buyable {
+  cursor: pointer;
+  color: var(--brand-price);
+  border: 1px dashed var(--brand-price);
+}
+.recipe-steps {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: var(--text-2);
+  line-height: 1.7;
 }
 
 .goods-row {
