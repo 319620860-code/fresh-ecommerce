@@ -6,6 +6,7 @@ const U = require('../lib/util');
 const D = require('../lib/domain');
 const pwd = require('../lib/password');
 const IV = require('../lib/invite');
+const CLOUD = require('../lib/cloud-otp');
 const { biz } = require('../lib/core');
 
 const CAPTCHA_CHARS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -48,17 +49,76 @@ function rejectPrivilegedSms(phone) {
   }
 }
 
-function consumeSmsCode(phone, scene, code) {
+function verifyCaptcha(key, code) {
+  const idx = db.state.captchas.findIndex((c) => c.key === key);
+  if (idx < 0) return false;
+  const rec = db.state.captchas[idx];
+  db.state.captchas.splice(idx, 1);
+  db.save();
+  if (!rec || rec.expireAt < Date.now()) return false;
+  return String(rec.code).toLowerCase() === String(code || '').toLowerCase();
+}
+
+const SMS_WINDOW_MS = Number(process.env.SMS_RATELIMIT_WINDOW_SECONDS || 30) * 1000;
+const SMS_DAILY_MAX = Number(process.env.SMS_RATELIMIT_DAILY_MAX || 20);
+const smsLastSent = new Map();
+const smsDaily = new Map();
+
+/** 真实短信模式下的手机号频控（与 Java SmsRateLimiter 同口径）；mock 模式不启用 */
+function acquireSmsQuota(phone) {
+  if (!CLOUD.enabled()) return null;
+  const now = Date.now();
+  const prev = smsLastSent.get(phone);
+  if (prev != null && now - prev < SMS_WINDOW_MS) {
+    const wait = Math.max(1, Math.ceil((SMS_WINDOW_MS - (now - prev)) / 1000));
+    return `发送过于频繁，请 ${wait} 秒后再试`;
+  }
+  const day = Math.floor(now / (24 * 3600 * 1000));
+  const bucket = smsDaily.get(phone) || { day, count: 0 };
+  if (bucket.day !== day) {
+    bucket.day = day;
+    bucket.count = 0;
+  }
+  if (bucket.count >= SMS_DAILY_MAX) {
+    return '该手机号今日验证码发送次数已达上限，请明天再试';
+  }
+  bucket.count += 1;
+  smsDaily.set(phone, bucket);
+  smsLastSent.set(phone, now);
+  return null;
+}
+
+/**
+ * 校验并（可选）消耗验证码：mock 用本地码；cloud 调云端校验并缓存已验结果，
+ * 供「多账号同号 → confirm」两步流程复用，避免一次性云端验码被重复调用。
+ */
+async function consumeSmsCode(phone, scene, code, opts = {}) {
+  const consume = opts.consume !== false;
   const idx = db.state.smsCodes.findIndex((r) => r.phone === phone && r.scene === scene);
   const rec = db.state.smsCodes[idx];
   if (!rec || rec.expireAt < Date.now()) throw biz('验证码错误或已过期');
+  if (rec.verificationId) {
+    if (!rec.verifiedAt) {
+      const ok = await CLOUD.verify(rec.verificationId, code);
+      if (!ok) {
+        rec.wrong += 1;
+        if (rec.wrong >= 5) db.state.smsCodes.splice(idx, 1);
+        db.save();
+        throw biz('验证码错误或已过期');
+      }
+      rec.verifiedAt = Date.now();
+    }
+    if (consume) db.state.smsCodes.splice(idx, 1);
+    db.save();
+    return rec;
+  }
   if (rec.code !== String(code || '')) {
     rec.wrong += 1;
     if (rec.wrong >= 5) db.state.smsCodes.splice(idx, 1);
     db.save();
     throw biz('验证码错误或已过期');
   }
-  db.state.smsCodes.splice(idx, 1);
+  if (consume) db.state.smsCodes.splice(idx, 1);
   db.save();
   return rec;
 }
@@ -139,8 +199,18 @@ module.exports = function register(app) {
     ctx.ok({ key, image: captchaSvg(code) });
   });
 
-  /* 发送短信验证码（演示模式直接回显） */
-  app.post('/api/auth/sms/send', (ctx) => {
+  /* 短信通道策略（前端据此决定是否展示图形码；不含任何凭证） */
+  app.get('/api/auth/sms/config', (ctx) => {
+    const provider = CLOUD.enabled() ? 'cloud' : 'mock';
+    ctx.ok({
+      provider,
+      mock: provider === 'mock',
+      captchaRequired: provider !== 'mock'
+    });
+  });
+
+  /* 发送短信验证码（mock 回显；cloud 走真实 OTP，不下发验证码） */
+  app.post('/api/auth/sms/send', async (ctx) => {
     const { phone, scene, userId } = ctx.body;
     if (!SMS_SCENES.includes(scene)) throw biz('不支持的验证码场景');
     let target = phone;
@@ -157,7 +227,32 @@ module.exports = function register(app) {
     if (scene === 'RESET' && !db.state.users.some((x) => x.phone === target && x.status === 1)) {
       throw biz('该手机号未注册');
     }
-    if (scene === 'LOGIN' || scene === 'RESET') rejectPrivilegedSms(target);
+    if (!CLOUD.enabled() && (scene === 'LOGIN' || scene === 'RESET')) rejectPrivilegedSms(target);
+    if (CLOUD.enabled()) {
+      // 真实短信：公共场景强制图形码 + 手机号频控，防撞库/短信轰炸
+      if (scene === 'LOGIN' || scene === 'RESET') {
+        if (!verifyCaptcha(ctx.body.captchaKey, ctx.body.captchaCode)) {
+          throw biz('图形验证码错误，请重新输入');
+        }
+      }
+      const reject = acquireSmsQuota(target);
+      if (reject) throw biz(reject);
+      let sent;
+      try {
+        sent = await CLOUD.send(target);
+      } catch (e) {
+        console.warn('[sms] cloud send failed:', e.message);
+        throw biz('短信发送失败，请稍后重试');
+      }
+      db.state.smsCodes = db.state.smsCodes.filter((r) => !(r.phone === target && r.scene === scene));
+      db.state.smsCodes.push({
+        phone: target, scene, verificationId: sent.verificationId, verifiedAt: null,
+        wrong: 0, expireAt: Date.now() + (sent.expiresIn || 300) * 1000
+      });
+      db.save();
+      ctx.ok({ mock: false, expireSeconds: sent.expiresIn || 300, phone: U.maskPhone(target) });
+      return;
+    }
     const code = U.randDigits(6);
     db.state.smsCodes = db.state.smsCodes.filter((r) => !(r.phone === target && r.scene === scene));
     db.state.smsCodes.push({ phone: target, scene, code, wrong: 0, expireAt: Date.now() + 5 * 60e3 });
@@ -166,14 +261,14 @@ module.exports = function register(app) {
   });
 
   /* 验证码登录 */
-  app.post('/api/auth/sms/login', (ctx) => {
+  app.post('/api/auth/sms/login', async (ctx) => {
     const { phone, code } = ctx.body;
     if (!validPhone(phone)) throw biz('手机号格式不正确');
     const users = db.state.users.filter((u) => u.phone === phone && u.status === 1);
-    if (users.length) rejectPrivilegedSms(phone);
+    if (users.length && !CLOUD.enabled()) rejectPrivilegedSms(phone);
     if (!users.length) {
       // 未注册手机号：自动注册
-      consumeSmsCode(phone, 'LOGIN', code);
+      await consumeSmsCode(phone, 'LOGIN', code);
       const id = db.nextId('users');
       const username = `sms_${phone}`;
       const user = {
@@ -187,53 +282,57 @@ module.exports = function register(app) {
       return;
     }
     if (users.length > 1) {
-      // 多账号同号：不消费验证码，转 confirm
-      const rec = db.state.smsCodes.find((r) => r.phone === phone && r.scene === 'LOGIN');
-      if (!rec || rec.expireAt < Date.now() || rec.code !== String(code || '')) throw biz('验证码错误或已过期');
+      // 多账号同号：先校验但不消费（云端验码结果会缓存），转到 confirm 再消费
+      await consumeSmsCode(phone, 'LOGIN', code, { consume: false });
       ctx.ok({
         needSelect: true,
         candidates: users.map((u) => ({ id: u.id, username: u.username, nickname: u.nickname, role: u.role }))
       });
       return;
     }
-    consumeSmsCode(phone, 'LOGIN', code);
+    await consumeSmsCode(phone, 'LOGIN', code);
     replyWithToken(ctx, users[0]);
   });
 
   /* 多账号确认登录 */
-  app.post('/api/auth/sms/login/confirm', (ctx) => {
+  app.post('/api/auth/sms/login/confirm', async (ctx) => {
     const { phone, code, userId } = ctx.body;
-    consumeSmsCode(phone, 'LOGIN', code);
+    await consumeSmsCode(phone, 'LOGIN', code);
     const u = db.state.users.find((x) => x.id === Number(userId));
     if (!u || u.phone !== phone) throw biz('账号与手机号不匹配');
-    rejectPrivilegedSms(phone);
+    if (!CLOUD.enabled()) rejectPrivilegedSms(phone);
     replyWithToken(ctx, u);
   });
 
   /* 验证码找回密码 */
-  app.post('/api/auth/sms/reset', (ctx) => {
+  app.post('/api/auth/sms/reset', async (ctx) => {
     const { phone, code, newPassword } = ctx.body;
     if (!newPassword || newPassword.length < 6 || newPassword.length > 20) throw biz('新密码长度须为 6-20 位');
     const users = db.state.users.filter((u) => u.phone === phone && u.status === 1);
     if (!users.length) throw biz('该手机号未注册');
-    rejectPrivilegedSms(phone);
+    if (!CLOUD.enabled()) rejectPrivilegedSms(phone);
     if (users.length > 1) {
-      const rec = db.state.smsCodes.find((r) => r.phone === phone && r.scene === 'RESET');
-      if (!rec || rec.expireAt < Date.now() || rec.code !== String(code || '')) throw biz('验证码错误或已过期');
+      await consumeSmsCode(phone, 'RESET', code, { consume: false });
       ctx.ok({ needSelect: true, candidates: users.map((u) => ({ id: u.id, username: u.username, nickname: u.nickname, role: u.role })) });
       return;
     }
-    consumeSmsCode(phone, 'RESET', code);
+    await consumeSmsCode(phone, 'RESET', code);
+    if (pwd.isHashed(users[0].password) && pwd.verifyPassword(newPassword, users[0].password)) {
+      throw biz('新密码不能与旧密码相同');
+    }
+    if (!pwd.isHashed(users[0].password) && users[0].password === newPassword) {
+      throw biz('新密码不能与旧密码相同');
+    }
     users[0].password = pwd.hashPassword(newPassword);
     users[0].revokedAt = Date.now();
     db.save();
     ctx.ok({ reset: true });
   });
 
-  app.post('/api/auth/sms/reset/confirm', (ctx) => {
+  app.post('/api/auth/sms/reset/confirm', async (ctx) => {
     const { phone, code, userId, newPassword } = ctx.body;
     if (!newPassword || newPassword.length < 6 || newPassword.length > 20) throw biz('新密码长度须为 6-20 位');
-    consumeSmsCode(phone, 'RESET', code);
+    await consumeSmsCode(phone, 'RESET', code);
     let u;
     if (userId) {
       u = db.state.users.find((x) => x.id === Number(userId));
@@ -243,7 +342,13 @@ module.exports = function register(app) {
       if (list.length !== 1) throw biz('账号与手机号不匹配');
       u = list[0];
     }
-    rejectPrivilegedSms(phone);
+    if (!CLOUD.enabled()) rejectPrivilegedSms(phone);
+    if (pwd.isHashed(u.password) && pwd.verifyPassword(newPassword, u.password)) {
+      throw biz('新密码不能与旧密码相同');
+    }
+    if (!pwd.isHashed(u.password) && u.password === newPassword) {
+      throw biz('新密码不能与旧密码相同');
+    }
     u.password = pwd.hashPassword(newPassword);
     u.revokedAt = Date.now();
     db.save();
@@ -251,12 +356,12 @@ module.exports = function register(app) {
   });
 
   /* 修改密码（需登录） */
-  app.post('/api/auth/sms/change', (ctx) => {
+  app.post('/api/auth/sms/change', async (ctx) => {
     const u = ctx.requireUser();
     const { code, newPassword } = ctx.body;
     if (!newPassword || newPassword.length < 6 || newPassword.length > 20) throw biz('新密码长度须为 6-20 位');
     if (!u.phone) throw biz('当前账号未绑定手机号');
-    consumeSmsCode(u.phone, 'CHANGE', code);
+    await consumeSmsCode(u.phone, 'CHANGE', code);
     if (pwd.isHashed(u.password) && pwd.verifyPassword(newPassword, u.password)) throw biz('新密码不能与旧密码相同');
     if (!pwd.isHashed(u.password) && u.password === newPassword) throw biz('新密码不能与旧密码相同');
     u.password = pwd.hashPassword(newPassword);
@@ -266,13 +371,13 @@ module.exports = function register(app) {
   });
 
   /* 绑定 / 换绑手机号 */
-  app.post('/api/auth/phone/bind', (ctx) => {
+  app.post('/api/auth/phone/bind', async (ctx) => {
     const u = ctx.requireUser();
     const { phone, code } = ctx.body;
     if (!validPhone(phone)) throw biz('手机号格式不正确');
     if (phone === u.phone) throw biz('新手机号不能与当前绑定手机号相同');
     if (db.state.users.some((x) => x.phone === phone && x.id !== u.id && x.status === 1)) throw biz('该手机号已被其他账号绑定');
-    consumeSmsCode(phone, 'BIND', code);
+    await consumeSmsCode(phone, 'BIND', code);
     const oldPhone = u.phone;
     u.phone = phone;
     // 自动生成的用户名跟随新手机号，避免「登录用户名」显示过期号码并误导登录凭证
@@ -284,7 +389,7 @@ module.exports = function register(app) {
   });
 
   /* 注销账号 */
-  app.post('/api/auth/deactivate', (ctx) => {
+  app.post('/api/auth/deactivate', async (ctx) => {
     const u = ctx.requireUser();
     const { password } = ctx.body;
     // 凭证二选一：登录密码，或「登录密码」卡片发出的 CHANGE 短信验证码——
@@ -292,7 +397,7 @@ module.exports = function register(app) {
     const byPwd = !!password && pwd.verifyPassword(password, u.password);
     let bySms = false;
     if (!byPwd && password && u.phone) {
-      try { consumeSmsCode(u.phone, 'CHANGE', password); bySms = true; } catch (e) { bySms = false; }
+      try { await consumeSmsCode(u.phone, 'CHANGE', password); bySms = true; } catch (e) { bySms = false; }
     }
     if (!byPwd && !bySms) throw biz('密码或短信验证码不正确，无法注销账号');
     const active = db.state.orders.some((o) => o.userId === u.id && ['CREATED', 'PAID', 'SHIPPED', 'DELIVERED'].includes(o.status));

@@ -37,6 +37,11 @@ public class MinimalSmtpClient {
         /** 读取一条完整 SMTP 响应（多行 "250-..." 会续读到 "250 ..." 为止）。 */
         String readResponse() throws IOException;
 
+        /** 将明文连接升级为 TLS（STARTTLS，587 常用）；默认实现不支持升级。 */
+        default Transport startTls(String host) throws IOException {
+            throw new IOException("当前传输不支持 STARTTLS");
+        }
+
         @Override
         void close() throws IOException;
     }
@@ -58,6 +63,17 @@ public class MinimalSmtpClient {
         }
     }
 
+    /** 明文传输工厂（配合 STARTTLS 使用，端口通常为 587）。 */
+    public static class PlainTransportFactory implements TransportFactory {
+        @Override
+        public Transport open(String host, int port, int connectTimeoutMs) throws IOException {
+            Socket socket = new Socket();
+            socket.connect(new InetSocketAddress(host, port), connectTimeoutMs);
+            socket.setSoTimeout(Math.max(connectTimeoutMs, 10_000));
+            return new SocketTransport(socket);
+        }
+    }
+
     /** 基于 Socket 的传输实现。 */
     public static class SocketTransport implements Transport {
         private final Socket socket;
@@ -68,6 +84,15 @@ public class MinimalSmtpClient {
             this.socket = socket;
             this.reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
             this.writer = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8));
+        }
+
+        @Override
+        public Transport startTls(String host) throws IOException {
+            SSLSocket ssl = (SSLSocket) ((SSLSocketFactory) SSLSocketFactory.getDefault())
+                    .createSocket(socket, host, socket.getPort(), true);
+            ssl.setUseClientMode(true);
+            ssl.startHandshake();
+            return new SocketTransport(ssl);
         }
 
         @Override
@@ -99,13 +124,25 @@ public class MinimalSmtpClient {
     private final String from;
     private final int connectTimeoutMs;
     private final TransportFactory factory;
+    private final boolean startTls;
 
     public MinimalSmtpClient(String host, int port, String username, String password, String from) {
-        this(host, port, username, password, from, 10_000, new SslTransportFactory());
+        this(host, port, username, password, from, 10_000, new SslTransportFactory(), false);
+    }
+
+    public MinimalSmtpClient(String host, int port, String username, String password, String from,
+                             boolean startTls) {
+        this(host, port, username, password, from, 10_000,
+                startTls ? new PlainTransportFactory() : new SslTransportFactory(), startTls);
     }
 
     public MinimalSmtpClient(String host, int port, String username, String password, String from,
                              int connectTimeoutMs, TransportFactory factory) {
+        this(host, port, username, password, from, connectTimeoutMs, factory, false);
+    }
+
+    public MinimalSmtpClient(String host, int port, String username, String password, String from,
+                             int connectTimeoutMs, TransportFactory factory, boolean startTls) {
         this.host = host;
         this.port = port;
         this.username = username;
@@ -113,6 +150,7 @@ public class MinimalSmtpClient {
         this.from = from;
         this.connectTimeoutMs = connectTimeoutMs;
         this.factory = factory;
+        this.startTls = startTls;
     }
 
     /**
@@ -121,11 +159,20 @@ public class MinimalSmtpClient {
      * @throws IOException 网络或 SMTP 协议错误（含服务端拒绝原因）
      */
     public void send(String to, String subject, String content) throws IOException {
-        try (Transport t = factory.open(host, port, connectTimeoutMs)) {
+        Transport t = factory.open(host, port, connectTimeoutMs);
+        try {
             expect(t.readResponse(), 220, "连接");
 
             t.send("EHLO " + localHostname());
             expect(t.readResponse(), 250, "EHLO");
+
+            if (startTls) {
+                t.send("STARTTLS");
+                expect(t.readResponse(), 220, "STARTTLS");
+                t = t.startTls(host);
+                t.send("EHLO " + localHostname());
+                expect(t.readResponse(), 250, "EHLO(TLS)");
+            }
 
             t.send("AUTH LOGIN");
             expect(t.readResponse(), 334, "AUTH LOGIN");
@@ -146,14 +193,17 @@ public class MinimalSmtpClient {
 
             t.send("QUIT");
             // QUIT 的 221 响应不强制校验：邮件已入服务端队列
+        } finally {
+            t.close();
         }
     }
 
     /** 组装完整报文（头 + 空行 + base64 正文 + 结束点）。 */
     static String buildMessage(String from, String to, String subject, String content) {
         String encodedSubject = "=?UTF-8?B?" + base64(subject) + "?=";
+        String encodedFromName = "=?UTF-8?B?" + base64("鲜达生鲜") + "?=";
         String encodedBody = Base64.getMimeEncoder().encodeToString(content.getBytes(StandardCharsets.UTF_8));
-        return "From: 鲜达生鲜 <" + from + ">\r\n"
+        return "From: " + encodedFromName + " <" + from + ">\r\n"
                 + "To: <" + to + ">\r\n"
                 + "Subject: " + encodedSubject + "\r\n"
                 + "Date: " + new java.util.Date().toInstant().toString() + "\r\n"

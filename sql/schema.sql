@@ -986,3 +986,18 @@ CREATE TABLE IF NOT EXISTS `invite_record` (
   UNIQUE KEY `uk_invite_invitee` (`invitee_id`),
   KEY `idx_invite_inviter` (`inviter_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='邀请关系（一个被邀请人仅绑定一次）';
+
+-- D14 支付宝异步通知幂等事件
+CREATE TABLE IF NOT EXISTS `payment_notify_event` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `notify_id` VARCHAR(128) NOT NULL COMMENT '支付宝通知唯一 id',
+  `trade_no` VARCHAR(64) DEFAULT NULL COMMENT '支付宝交易号',
+  `out_trade_no` VARCHAR(64) NOT NULL COMMENT '商户订单号（payment.pay_no）',
+  `trade_status` VARCHAR(32) DEFAULT NULL,
+  `app_id` VARCHAR(64) DEFAULT NULL,
+  `raw_params` TEXT COMMENT '脱敏参数 JSON（不含 sign）',
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_notify_id` (`notify_id`),
+  KEY `idx_out_trade_no` (`out_trade_no`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='支付宝异步通知幂等事件';

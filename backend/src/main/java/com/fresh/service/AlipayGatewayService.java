@@ -1,0 +1,348 @@
+package com.fresh.service;
+
+import com.alipay.api.AlipayApiException;
+import com.alipay.api.AlipayClient;
+import com.alipay.api.AlipayConfig;
+import com.alipay.api.DefaultAlipayClient;
+import com.alipay.api.domain.AlipayTradeCloseModel;
+import com.alipay.api.domain.AlipayTradeFastpayRefundQueryModel;
+import com.alipay.api.domain.AlipayTradePagePayModel;
+import com.alipay.api.domain.AlipayTradeQueryModel;
+import com.alipay.api.domain.AlipayTradeRefundModel;
+import com.alipay.api.internal.util.AlipaySignature;
+import com.alipay.api.request.AlipayTradeCloseRequest;
+import com.alipay.api.request.AlipayTradeFastpayRefundQueryRequest;
+import com.alipay.api.request.AlipayTradePagePayRequest;
+import com.alipay.api.request.AlipayTradeQueryRequest;
+import com.alipay.api.request.AlipayTradeRefundRequest;
+import com.alipay.api.response.AlipayTradeCloseResponse;
+import com.alipay.api.response.AlipayTradeFastpayRefundQueryResponse;
+import com.alipay.api.response.AlipayTradePagePayResponse;
+import com.alipay.api.response.AlipayTradeQueryResponse;
+import com.alipay.api.response.AlipayTradeRefundResponse;
+import com.fresh.common.BizException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.Map;
+
+/**
+ * 支付宝开放平台网关（AI 网页应用收款）。
+ *
+ * <p>只从环境变量读取应用配置；未配置齐全时 {@link #enabled()} 为 false，支付宝通道在
+ * 支付方式列表中保持「未开通」，不会出现 Mock 或固定成功旁路。私钥/支付宝公钥不写日志。</p>
+ */
+@Service
+public class AlipayGatewayService {
+
+    private static final Logger log = LoggerFactory.getLogger(AlipayGatewayService.class);
+    private static final String CHARSET = "UTF-8";
+    private static final String SIGN_TYPE = "RSA2";
+
+    @Value("${alipay.app-id:}")
+    private String appId;
+    @Value("${alipay.private-key:}")
+    private String privateKey;
+    @Value("${alipay.alipay-public-key:}")
+    private String alipayPublicKey;
+    @Value("${alipay.private-key-path:}")
+    private String privateKeyPath;
+    @Value("${alipay.alipay-public-key-path:}")
+    private String alipayPublicKeyPath;
+    @Value("${alipay.gateway:https://openapi-sandbox.dl.alipaydev.com/gateway.do}")
+    private String gateway;
+    @Value("${alipay.notify-url:}")
+    private String notifyUrl;
+    @Value("${alipay.return-url:}")
+    private String returnUrl;
+    @Value("${alipay.seller-id:}")
+    private String sellerId;
+    @Value("${alipay.seller-email:}")
+    private String sellerEmail;
+    @Value("${server.port:8081}")
+    private int serverPort;
+
+    private volatile AlipayClient client;
+
+    public boolean enabled() {
+        return StringUtils.hasText(appId) && StringUtils.hasText(resolvedPrivateKey())
+                && StringUtils.hasText(resolvedAlipayPublicKey());
+    }
+
+    /** 私钥优先取环境变量；否则从受保护文件读取（文件不随仓库提交）。 */
+    private String resolvedPrivateKey() {
+        if (StringUtils.hasText(privateKey)) {
+            return privateKey.trim();
+        }
+        return readKeyFile(privateKeyPath);
+    }
+
+    private String resolvedAlipayPublicKey() {
+        if (StringUtils.hasText(alipayPublicKey)) {
+            return alipayPublicKey.trim();
+        }
+        return readKeyFile(alipayPublicKeyPath);
+    }
+
+    private static String readKeyFile(String path) {
+        if (!StringUtils.hasText(path)) {
+            return "";
+        }
+        try {
+            return java.nio.file.Files.readString(java.nio.file.Path.of(path.trim())).trim();
+        } catch (Exception e) {
+            log.warn("支付宝密钥文件读取失败 path={}: {}", path, e.getMessage());
+            return "";
+        }
+    }
+
+    public String appId() {
+        return appId;
+    }
+
+    public String notifyUrl() {
+        return notifyUrl;
+    }
+
+    /** 本地默认指向当前服务端真实回跳路由；公网部署应显式配置 ALIPAY_RETURN_URL。 */
+    public String returnUrl() {
+        if (StringUtils.hasText(returnUrl)) {
+            return returnUrl;
+        }
+        return "http://127.0.0.1:" + serverPort + "/api/payments/alipay/return";
+    }
+
+    public boolean sellerConfigured() {
+        return StringUtils.hasText(sellerId) || StringUtils.hasText(sellerEmail);
+    }
+
+    public boolean sellerMatches(String notifySellerId, String notifySellerEmail) {
+        if (StringUtils.hasText(sellerId) && sellerId.equals(notifySellerId)) {
+            return true;
+        }
+        return StringUtils.hasText(sellerEmail) && sellerEmail.equals(notifySellerEmail);
+    }
+
+    public String pagePay(String outTradeNo, BigDecimal amount, String subject) {
+        requireConfigured();
+        try {
+            AlipayTradePagePayRequest request = new AlipayTradePagePayRequest();
+            if (StringUtils.hasText(notifyUrl)) {
+                request.setNotifyUrl(notifyUrl);
+            }
+            request.setReturnUrl(returnUrl());
+            AlipayTradePagePayModel model = new AlipayTradePagePayModel();
+            model.setOutTradeNo(outTradeNo);
+            model.setTotalAmount(money(amount));
+            model.setSubject(subject);
+            model.setProductCode("FAST_INSTANT_TRADE_PAY");
+            request.setBizModel(model);
+            AlipayTradePagePayResponse response = client().pageExecute(request, "POST");
+            if (!response.isSuccess() || !StringUtils.hasText(response.getBody())) {
+                throw new BizException("支付宝下单失败：" + safeMsg(response.getSubCode(), response.getSubMsg()));
+            }
+            return browserSafeForm(response.getBody());
+        } catch (BizException e) {
+            throw e;
+        } catch (AlipayApiException e) {
+            log.warn("支付宝 page.pay 调用异常: {}", e.getMessage());
+            throw new BizException("支付宝下单失败，请稍后重试");
+        }
+    }
+
+    /**
+     * SDK 生成的 action 用裸 & 拼接查询参数，浏览器会把 &notify_url 解析成 ¬ify_url，
+     * 导致 notify_url 丢失、return_url 被污染；交给浏览器前先把 action 内的裸 & 转义。
+     */
+    static String browserSafeForm(String html) {
+        if (html == null) {
+            return null;
+        }
+        int start = html.indexOf("action=\"");
+        if (start < 0) {
+            return html;
+        }
+        int valueStart = start + "action=\"".length();
+        int end = html.indexOf('"', valueStart);
+        if (end < 0) {
+            return html;
+        }
+        String action = html.substring(valueStart, end);
+        String escaped = action.replaceAll("&(?!(?:amp|lt|gt|quot|apos|#\\d+|#x[0-9a-fA-F]+);)", "&amp;");
+        return html.substring(0, valueStart) + escaped + html.substring(end);
+    }
+
+    public QueryResult query(String outTradeNo) {
+        requireConfigured();
+        try {
+            AlipayTradeQueryRequest request = new AlipayTradeQueryRequest();
+            AlipayTradeQueryModel model = new AlipayTradeQueryModel();
+            model.setOutTradeNo(outTradeNo);
+            request.setBizModel(model);
+            AlipayTradeQueryResponse response = client().execute(request);
+            if (!response.isSuccess()) {
+                return new QueryResult(null, null, null, response.getSubCode(), response.getSubMsg());
+            }
+            return new QueryResult(response.getTradeStatus(), response.getTradeNo(),
+                    decimal(response.getTotalAmount()), null, null);
+        } catch (Exception e) {
+            log.warn("支付宝交易查询异常 outTradeNo={}: {}", outTradeNo, e.getMessage());
+            return new QueryResult(null, null, null, "QUERY_ERROR", e.getMessage());
+        }
+    }
+
+    public RefundResult refund(String outTradeNo, BigDecimal amount, String outRequestNo, String reason) {
+        requireConfigured();
+        try {
+            AlipayTradeRefundRequest request = new AlipayTradeRefundRequest();
+            AlipayTradeRefundModel model = new AlipayTradeRefundModel();
+            model.setOutTradeNo(outTradeNo);
+            model.setRefundAmount(money(amount));
+            model.setOutRequestNo(outRequestNo);
+            if (StringUtils.hasText(reason)) {
+                model.setRefundReason(reason.length() > 80 ? reason.substring(0, 80) : reason);
+            }
+            request.setBizModel(model);
+            AlipayTradeRefundResponse response = client().execute(request);
+            return new RefundResult(response.isSuccess(), response.getFundChange(),
+                    decimal(response.getRefundFee()), response.getTradeNo(),
+                    response.getSubCode(), response.getSubMsg());
+        } catch (Exception e) {
+            log.warn("支付宝退款调用异常 outTradeNo={} outRequestNo={}: {}", outTradeNo, outRequestNo, e.getMessage());
+            return new RefundResult(false, null, null, null, "REFUND_ERROR", e.getMessage());
+        }
+    }
+
+    public RefundQueryResult refundQuery(String outTradeNo, String outRequestNo) {
+        requireConfigured();
+        try {
+            AlipayTradeFastpayRefundQueryRequest request = new AlipayTradeFastpayRefundQueryRequest();
+            AlipayTradeFastpayRefundQueryModel model = new AlipayTradeFastpayRefundQueryModel();
+            model.setOutTradeNo(outTradeNo);
+            model.setOutRequestNo(outRequestNo);
+            request.setBizModel(model);
+            AlipayTradeFastpayRefundQueryResponse response = client().execute(request);
+            return new RefundQueryResult(response.isSuccess(), response.getRefundStatus(),
+                    decimal(response.getRefundAmount()), response.getSubCode(), response.getSubMsg());
+        } catch (Exception e) {
+            log.warn("支付宝退款查询异常 outTradeNo={} outRequestNo={}: {}", outTradeNo, outRequestNo, e.getMessage());
+            return new RefundQueryResult(false, null, null, "REFUND_QUERY_ERROR", e.getMessage());
+        }
+    }
+
+    public boolean close(String outTradeNo) {
+        requireConfigured();
+        try {
+            AlipayTradeCloseRequest request = new AlipayTradeCloseRequest();
+            AlipayTradeCloseModel model = new AlipayTradeCloseModel();
+            model.setOutTradeNo(outTradeNo);
+            request.setBizModel(model);
+            AlipayTradeCloseResponse response = client().execute(request);
+            if (!response.isSuccess()) {
+                log.warn("支付宝关单未成功 outTradeNo={} subCode={} subMsg={}", outTradeNo,
+                        response.getSubCode(), response.getSubMsg());
+            }
+            return response.isSuccess();
+        } catch (Exception e) {
+            log.warn("支付宝关单异常 outTradeNo={}: {}", outTradeNo, e.getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * 验证支付宝异步通知/同步回跳签名。验签前不得删改参数；
+     * 参数中的 sign/sign_type 由 SDK 排除。
+     */
+    public boolean verify(Map<String, String> params) {
+        if (!enabled() || params == null || params.isEmpty()) {
+            return false;
+        }
+        try {
+            String signType = params.getOrDefault("sign_type", SIGN_TYPE);
+            return AlipaySignature.rsaCheckV1(params, resolvedAlipayPublicKey(), CHARSET, signType);
+        } catch (Exception e) {
+            log.warn("支付宝验签异常: {}", e.getMessage());
+            return false;
+        }
+    }
+
+    private AlipayClient client() {
+        AlipayClient local = client;
+        if (local == null) {
+            synchronized (this) {
+                local = client;
+                if (local == null) {
+                    AlipayConfig config = new AlipayConfig();
+                    config.setServerUrl(gateway);
+                    config.setAppId(appId);
+                    config.setPrivateKey(resolvedPrivateKey());
+                    config.setFormat("json");
+                    config.setAlipayPublicKey(resolvedAlipayPublicKey());
+                    config.setCharset(CHARSET);
+                    config.setSignType(SIGN_TYPE);
+                    try {
+                        local = new DefaultAlipayClient(config);
+                    } catch (AlipayApiException e) {
+                        log.warn("支付宝客户端初始化失败: {}", e.getMessage());
+                        throw new BizException("支付宝客户端初始化失败，请检查应用配置");
+                    }
+                    client = local;
+                }
+            }
+        }
+        return local;
+    }
+
+    private void requireConfigured() {
+        if (!enabled()) {
+            throw new BizException("支付宝支付尚未配置（缺少 ALIPAY_APP_ID / 私钥 / 支付宝公钥）");
+        }
+    }
+
+    private static String money(BigDecimal amount) {
+        if (amount == null || amount.signum() <= 0) {
+            throw new BizException("支付金额异常");
+        }
+        return amount.setScale(2, RoundingMode.HALF_UP).toPlainString();
+    }
+
+    private static BigDecimal decimal(String raw) {
+        if (!StringUtils.hasText(raw)) {
+            return null;
+        }
+        try {
+            return new BigDecimal(raw);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static String safeMsg(String subCode, String subMsg) {
+        String code = StringUtils.hasText(subCode) ? subCode : "unknown";
+        String msg = StringUtils.hasText(subMsg) ? subMsg : "未知错误";
+        return code + " - " + msg;
+    }
+
+    public record QueryResult(String tradeStatus, String tradeNo, BigDecimal totalAmount,
+                              String subCode, String subMsg) {
+        public boolean paid() {
+            return "TRADE_SUCCESS".equals(tradeStatus) || "TRADE_FINISHED".equals(tradeStatus);
+        }
+    }
+
+    public record RefundResult(boolean success, String fundChange, BigDecimal refundFee, String tradeNo,
+                               String subCode, String subMsg) {
+    }
+
+    public record RefundQueryResult(boolean success, String refundStatus, BigDecimal refundAmount,
+                                    String subCode, String subMsg) {
+        public boolean refundSucceeded() {
+            return "REFUND_SUCCESS".equals(refundStatus);
+        }
+    }
+}

@@ -61,19 +61,22 @@ public class WebMvcConfig implements WebMvcConfigurer {
     public void addInterceptors(InterceptorRegistry registry) {
         // 枚举限流：先于鉴权执行（公开端点也要限流）
         registry.addInterceptor(enumerationRateLimitInterceptor)
-                .addPathPatterns("/api/products/scan", "/api/products/compare")
+                .addPathPatterns("/api/products/scan", "/api/products/compare", "/api/geo/geocode")
                 .order(0);
         registry.addInterceptor(jwtInterceptor)
                 .addPathPatterns("/api/**")
                 .excludePathPatterns(
                         "/api/auth/login",      // 登录（无 token 可访问）
                         "/api/auth/register",   // 注册（无 token 可访问）
+                        "/api/auth/sms/config",         // 短信通道策略（前端决定是否展示图形码）
                         "/api/auth/sms/send",           // 发送验证码（无 token）
                         "/api/auth/sms/login",          // 验证码登录（无 token）
                         "/api/auth/sms/login/confirm",  // 验证码登录确认（无 token）
                         "/api/auth/sms/reset",          // 验证码找回密码（无 token）
                         "/api/auth/sms/reset/confirm",  // 验证码找回确认（无 token）
                         "/api/auth/captcha",            // 图形验证码（登录前公开获取）
+                        "/api/payments/alipay/notify",  // 支付宝异步通知（支付宝服务器 POST，验签鉴权）
+                        "/api/payments/alipay/return",  // 支付宝同步回跳结果页（GET，验签+查询）
                         "/api/categories",      // 分类树（公开浏览）
                         "/api/categories/**",
                         "/api/products",        // 商品列表（公开浏览）
@@ -102,9 +105,10 @@ public class WebMvcConfig implements WebMvcConfigurer {
                 .addPathPatterns("/api/**")
                 .excludePathPatterns(
                         "/api/auth/login", "/api/auth/register",
-                        "/api/auth/sms/send", "/api/auth/sms/login", "/api/auth/sms/login/confirm",
+                        "/api/auth/sms/config", "/api/auth/sms/send", "/api/auth/sms/login", "/api/auth/sms/login/confirm",
                         "/api/auth/sms/reset", "/api/auth/sms/reset/confirm",
                         "/api/auth/captcha",
+                        "/api/payments/alipay/notify", "/api/payments/alipay/return",
                         "/api/public/promo-shops", // 公开只读，无用户角色概念
                         "/api/public/promo-qr",    // 公开图片，无用户角色概念
                         "/api/public/promo-img",   // 公开图片，无用户角色概念

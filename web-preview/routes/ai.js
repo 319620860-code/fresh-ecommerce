@@ -8,7 +8,21 @@ const db = require('../lib/store');
 const U = require('../lib/util');
 const SA = require('../lib/storage-advice');
 const RC = require('../lib/recipes');
+const D = require('../lib/domain');
+const LLM = require('../lib/llm');
 const { biz } = require('../lib/core');
+
+const LLM_SYSTEM_PROMPT =
+  '你是生鲜电商「鲜达生鲜」的客服导购助手。只回答与生鲜购买、保鲜储存、配送、售后、优惠、菜谱相关的问题；' +
+  '使用简体中文，回答不超过 120 字，语气友好、直接可执行。' +
+  '以「平台标准口径」为事实依据，不要编造订单状态、物流位置或未提供的优惠。' +
+  '用户在问某种食材怎么保存、怎么吃、多久能到等生鲜问题时，必须直接给出具体建议，' +
+  '禁止以“只能协助生鲜购物”等理由拒答；即使问题中的食材与当前商品不同，也按用户所问回答。' +
+  '与生鲜购物完全无关的问题，再礼貌说明你只能协助生鲜相关事项。';
+
+function isRefusal(answer) {
+  return ['只能协助生鲜', '咨询专门的', '无法回答', '抱歉，您问的是'].some((k) => answer.includes(k));
+}
 
 const ANSWER_REFUND = '生鲜订单签收前可直接取消，取消即全额退回；已签收或已完成订单可在收货后 7 天内申请售后退款。商家审核不通过时可申请平台介入，平台核实后直接退款。';
 const ANSWER_DELIVERY = '本平台支持半小时达与次日达两种配送；配送范围按收货地址所在城市匹配配送区域，满额免运费（以结算页为准）；冷链商品全程温控，一旦超温会暂缓发货并站内信通知。';
@@ -102,8 +116,32 @@ function answerFromOrder(userId, orderNo) {
   }
 }
 
+/** 组装不含隐私的业务上下文交给大模型；未配置/失败/限流返回 null，保留规则回答 */
+async function askLlm(u, q, intent, productId, orderNo, ruleAnswer) {
+  if (!LLM.enabled()) return null;
+  let prompt = `平台标准口径：${ruleAnswer}\n意图：${intent}\n`;
+  if (productId != null) {
+    const p = db.state.products.find((x) => x.id === productId);
+    if (p) {
+      prompt += `商品：${p.name}，现价 ¥${Number(p.price).toFixed(2)}，产地 ${p.originPlace}，` +
+        `保质期 ${shelfLife(p)} 天，${levelText(levelOf(p))}\n`;
+    }
+  }
+  if (orderNo && String(orderNo).trim()) {
+    const o = db.state.orders.find((x) => x.orderNo === String(orderNo).trim() && x.userId === u.id);
+    if (o) {
+      const names = db.state.orderItems.filter((i) => i.orderId === o.id).slice(0, 3)
+        .map((i) => i.productName).filter(Boolean);
+      prompt += `订单：${o.orderNo}，当前状态：${D.STATUS_TEXT[o.status] || o.status}` +
+        (names.length ? `，商品：${names.join('、')}` : '') + '\n';
+    }
+  }
+  prompt += `用户问题：${q}`;
+  return LLM.answer(u.id, LLM_SYSTEM_PROMPT, prompt);
+}
+
 module.exports = function register(app) {
-  app.post('/api/ai/ask', (ctx) => {
+  app.post('/api/ai/ask', async (ctx) => {
     const u = ctx.requireUser();
     const b = ctx.body || {};
     if (typeof b.question === 'string' && b.question.length > 200) throw biz('问题最多 200 字');
@@ -156,6 +194,14 @@ module.exports = function register(app) {
       suggestions.push('叶菜能放几天？', '多久能送到？', '怎么申请退款？');
     }
 
+    // 真实大模型作答（以规则回答为依据）；失败/超时/超频保留规则回答
+    let source = 'rule';
+    const llmAnswer = await askLlm(u, q, intent, productId, b.orderNo, answer);
+    if (llmAnswer && !isRefusal(llmAnswer)) {
+      answer = llmAnswer;
+      source = 'llm';
+    }
+
     const sessionId = b.sessionId && String(b.sessionId).trim()
       ? String(b.sessionId).trim() : crypto.randomUUID();
     const questionId = b.questionId && String(b.questionId).trim()
@@ -171,6 +217,7 @@ module.exports = function register(app) {
         productId,
         orderNo: b.orderNo && String(b.orderNo).trim() ? String(b.orderNo).trim() : null
       },
+      source,
       answeredAt: U.fmt(Date.now())
     });
   });

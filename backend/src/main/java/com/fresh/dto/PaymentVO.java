@@ -33,6 +33,9 @@ public class PaymentVO {
     /** 模拟渠道二维码链接 */
     private String codeUrl;
 
+    /** 支付宝网页支付表单 HTML（前端渲染并提交，不是 URL） */
+    private String paymentHtml;
+
     private LocalDateTime createdAt;
 
     private LocalDateTime paidAt;

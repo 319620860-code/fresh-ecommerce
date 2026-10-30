@@ -141,6 +141,12 @@
             <artifactId>junit-platform-launcher</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- 支付宝开放平台 Java SDK（AI 网页应用收款：page.pay/查询/退款/退款查询/关单/验签） -->
+        <dependency>
+            <groupId>com.alipay.sdk</groupId>
+            <artifactId>alipay-sdk-java</artifactId>
+            <version>4.40.272.ALL</version>
+        </dependency>
     </dependencies>
 
     <build>

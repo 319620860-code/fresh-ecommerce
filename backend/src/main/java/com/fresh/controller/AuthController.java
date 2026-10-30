@@ -211,6 +211,17 @@ public class AuthController {
     }
 
     /** 发送验证码（演示模式直接返回验证码，生产只发短信） */
+    /** 短信通道策略（前端据此决定是否展示图形码；不暴露任何凭证） */
+    @GetMapping("/sms/config")
+    public Result<Map<String, Object>> smsConfig() {
+        boolean mock = "mock".equals(smsProvider);
+        Map<String, Object> data = new HashMap<>();
+        data.put("provider", smsProvider);
+        data.put("mock", mock);
+        data.put("captchaRequired", !mock);
+        return Result.success(data);
+    }
+
     @PostMapping("/sms/send")
     public Result<Map<String, Object>> smsSend(@RequestBody @Valid SmsSendForm form) {
         // 找回密码场景强绑定：若传入 userId，则验证码发往该账号「绑定手机号」，而非调用方随意填写的手机号，

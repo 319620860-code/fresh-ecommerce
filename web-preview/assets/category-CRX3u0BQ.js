@@ -1,1 +1,0 @@
-import{r as o}from"./index-DlEIjJCi.js";let n=null,r=0,t=null;const l=60*1e3;function i(){const a=Date.now();return n&&a-r<l?Promise.resolve({code:200,data:n}):t||(t=o.get("/categories").then(e=>(e&&e.code===200&&e.data&&(n=e.data,r=Date.now()),e)).finally(()=>{t=null}),t)}export{i as c};

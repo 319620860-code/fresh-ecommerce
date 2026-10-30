@@ -3,6 +3,7 @@
 const db = require('../lib/store');
 const U = require('../lib/util');
 const D = require('../lib/domain');
+const AM = require('../lib/amap');
 const { biz } = require('../lib/core');
 
 const parseTime = (s) => new Date(String(s).replace(' ', 'T') + '+08:00').getTime();
@@ -55,13 +56,21 @@ module.exports = function register(app) {
     ctx.ok(list.map((a) => ({ ...a })));
   });
 
-  app.post('/api/addresses', (ctx) => {
+  app.post('/api/addresses', async (ctx) => {
     const u = ctx.requireUser();
     const { receiver, phone, province, city, district, detail, inColdZone, isDefault } = ctx.body;
     if (!receiver) throw biz('请填写收货人');
     if (!phone) throw biz('请填写联系电话');
     if (!detail) throw biz('请填写详细地址');
     const geo = checkGeo(ctx.body);
+    // 未带坐标时用高德地理编码补齐（失败不阻断，保持原有可手动填经纬度的路径）
+    if (geo.latitude == null || geo.longitude == null) {
+      const point = await AM.geocode([province, city, district, detail].filter(Boolean).join('').trim());
+      if (point) {
+        geo.latitude = point.latitude;
+        geo.longitude = point.longitude;
+      }
+    }
     const first = !db.state.addresses.some((a) => a.userId === u.id);
     const makeDefault = first || U.toBool(isDefault);
     if (makeDefault) {
@@ -79,7 +88,7 @@ module.exports = function register(app) {
     ctx.ok(addr.id);
   });
 
-  app.put('/api/addresses/:id', (ctx) => {
+  app.put('/api/addresses/:id', async (ctx) => {
     const u = ctx.requireUser();
     const a = db.state.addresses.find((x) => x.id === Number(ctx.params.id) && x.userId === u.id);
     if (!a) throw biz('地址不存在');
@@ -94,6 +103,13 @@ module.exports = function register(app) {
     // 坐标传了才改：不带经纬度的编辑请求不能把已有坐标清空（清空后该地址不再参与就近派单/半径校验）
     if (geo.latitude !== undefined) a.latitude = geo.latitude;
     if (geo.longitude !== undefined) a.longitude = geo.longitude;
+    if (a.latitude == null || a.longitude == null) {
+      const point = await AM.geocode([a.province, a.city, a.district, a.detail].filter(Boolean).join('').trim());
+      if (point) {
+        a.latitude = point.latitude;
+        a.longitude = point.longitude;
+      }
+    }
     if (inColdZone !== undefined) a.inColdZone = U.toBool(inColdZone) ? 1 : 0;
     if (isDefault !== undefined) {
       if (!U.toBool(isDefault) && a.isDefault === 1) {

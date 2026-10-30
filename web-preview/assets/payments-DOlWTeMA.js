@@ -1,1 +1,0 @@
-import{r as n}from"./index-wpTK-ak_.js";function r(e){return n.post("/payments/create",{orderId:e})}function a(e){return n.post(`/payments/${e}/confirm`)}function p(){return n.get("/payments/channels")}function s(e){return n.post("/payments/preference",e)}export{s as a,a as b,r as c,p};

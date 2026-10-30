@@ -26,6 +26,7 @@ require('./routes/admin')(app);
 require('./routes/ops')(app);
 require('./routes/growth')(app);
 require('./routes/ai')(app);
+require('./routes/geo')(app);
 require('./routes/blind-box')(app);
 require('./routes/system')(app);
 

@@ -20,6 +20,26 @@ public class PublicConfigController {
     @Value("${order.free.freight.threshold:0}")
     private BigDecimal freeFreightThreshold;
 
+    /** 高德 JS API Key（浏览器端公钥，通过环境变量 AMAP_JS_KEY 注入；未配置则前端回退矢量图） */
+    @Value("${amap.js.key:}")
+    private String amapJsKey;
+
+    /** 高德 JS API 安全密钥（2021 后新建 Key 必填，环境变量 AMAP_JS_SECURITY） */
+    @Value("${amap.js.security:}")
+    private String amapJsSecurity;
+
+    /** 高德地图配置：enabled=false 时前端使用内置矢量轨迹图 */
+    @GetMapping("/amap")
+    public Result<Map<String, Object>> amap() {
+        boolean enabled = amapJsKey != null && !amapJsKey.trim().isEmpty();
+        Map<String, Object> data = new java.util.LinkedHashMap<>();
+        data.put("enabled", enabled);
+        data.put("key", enabled ? amapJsKey.trim() : null);
+        data.put("securityCode", enabled && amapJsSecurity != null && !amapJsSecurity.trim().isEmpty()
+                ? amapJsSecurity.trim() : null);
+        return Result.success(data);
+    }
+
     /** 满额免运费门槛（元）；<=0 表示不启用 */
     @GetMapping("/freight")
     public Result<Map<String, Object>> freight() {

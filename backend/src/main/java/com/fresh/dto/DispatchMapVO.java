@@ -3,12 +3,13 @@ package com.fresh.dto;
 import lombok.Data;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 /**
  * 配送地图数据（论文「不足与展望」4.4：地理围栏 + 骑手调度的可视化）。
  *
- * <p>订单详情页用 Leaflet + OpenStreetMap 渲染：门店（含配送半径圈）、收货地址、
- * 调度骑手位置与门店→地址直线。坐标缺失的项为 null，前端按需降级隐藏。</p>
+ * <p>订单详情页优先用高德 JS API 渲染：门店（含配送半径圈）、收货地址、调度骑手，
+ * 以及高德 Web 服务返回的真实驾车路径；无 Key 或调用失败时前端回退矢量轨迹图。</p>
  */
 @Data
 public class DispatchMapVO {
@@ -27,6 +28,21 @@ public class DispatchMapVO {
 
     /** 调度骑手 */
     private RiderPoint rider;
+
+    /** 高德驾车路径（未配置 Web 服务 Key 或调用失败时为 null） */
+    private RouteInfo route;
+
+    @Data
+    public static class RouteInfo {
+        /** 驾车路径里程（km），与直线距离区分 */
+        private BigDecimal distanceKm;
+        /** 驾车用时（分钟，含实时路况） */
+        private Integer durationMinutes;
+        /** 数据来源：amap */
+        private String source;
+        /** 路径点 [lng, lat]，前端用于绘制真实路线 */
+        private List<double[]> polyline;
+    }
 
     @Data
     public static class MerchantPoint {

@@ -173,6 +173,7 @@ class App {
 /* ---------------- 公开路径白名单（与后端 JwtInterceptor 一致） ---------------- */
 const PUBLIC_PATTERNS = [
   'POST /api/auth/register', 'POST /api/auth/login', 'GET /api/auth/captcha',
+  'GET /api/auth/sms/config',
   'POST /api/auth/sms/send', 'POST /api/auth/sms/login', 'POST /api/auth/sms/login/confirm',
   'POST /api/auth/sms/reset', 'POST /api/auth/sms/reset/confirm',
   'GET /api/categories',
@@ -180,7 +181,7 @@ const PUBLIC_PATTERNS = [
   'GET /api/products/:id', 'GET /api/products/search-suggest',
   'GET /api/products/:id/cold-chain',
   'GET /api/reviews/product/:productId',
-  'GET /api/config/freight', 'GET /api/delivery-zones',
+  'GET /api/config/freight', 'GET /api/config/amap', 'GET /api/delivery-zones',
   'GET /api/seckills', 'GET /api/seckills/:id',
   'GET /api/presales', 'GET /api/presales/:id',
   'GET /api/blind-boxes', 'GET /api/blind-boxes/:id',

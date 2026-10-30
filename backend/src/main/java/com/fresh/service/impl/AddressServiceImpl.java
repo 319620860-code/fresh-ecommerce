@@ -6,11 +6,14 @@ import com.fresh.common.BizException;
 import com.fresh.entity.Address;
 import com.fresh.mapper.AddressMapper;
 import com.fresh.service.AddressService;
+import com.fresh.service.AmapWebService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
 
 @Service
@@ -18,6 +21,9 @@ public class AddressServiceImpl implements AddressService {
 
     @Autowired
     private AddressMapper addressMapper;
+
+    @Autowired
+    private AmapWebService amapWebService;
 
     @Override
     public List<Address> listByUser(Long userId) {
@@ -45,6 +51,7 @@ public class AddressServiceImpl implements AddressService {
         address.setIsDefault(first || Integer.valueOf(1).equals(form.getIsDefault()) ? 1 : 0);
         address.setLatitude(form.getLatitude());
         address.setLongitude(form.getLongitude());
+        fillMissingGeo(address);
         addressMapper.insert(address);
         if (Integer.valueOf(1).equals(address.getIsDefault())) {
             clearOtherDefault(userId, address.getId());
@@ -74,6 +81,7 @@ public class AddressServiceImpl implements AddressService {
         if (form.getLongitude() != null) {
             exist.setLongitude(form.getLongitude());
         }
+        fillMissingGeo(exist);
         addressMapper.updateById(exist);
         if (Integer.valueOf(1).equals(form.getIsDefault())) {
             exist.setIsDefault(1);
@@ -120,6 +128,34 @@ public class AddressServiceImpl implements AddressService {
                 .eq(Address::getUserId, userId)
                 .ne(Address::getId, keepId)
                 .set(Address::getIsDefault, 0));
+    }
+
+    /**
+     * 地址未带坐标时用高德地理编码补齐；失败静默跳过（不阻断地址保存），
+     * 后续仍可手动填经纬度或由前端“自动定位”重试。
+     */
+    private void fillMissingGeo(Address address) {
+        if (address.getLatitude() != null && address.getLongitude() != null) {
+            return;
+        }
+        String text = new StringBuilder()
+                .append(nullToEmpty(address.getProvince()))
+                .append(nullToEmpty(address.getCity()))
+                .append(nullToEmpty(address.getDistrict()))
+                .append(nullToEmpty(address.getDetail()))
+                .toString();
+        if (!StringUtils.hasText(text)) {
+            return;
+        }
+        AmapWebService.GeoPoint point = amapWebService.geocode(text);
+        if (point != null) {
+            address.setLatitude(BigDecimal.valueOf(point.latitude()).setScale(6, RoundingMode.HALF_UP));
+            address.setLongitude(BigDecimal.valueOf(point.longitude()).setScale(6, RoundingMode.HALF_UP));
+        }
+    }
+
+    private static String nullToEmpty(String value) {
+        return value == null ? "" : value.trim();
     }
 
     private void validate(Address form) {

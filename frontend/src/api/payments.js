@@ -1,8 +1,8 @@
 import request from './request'
 
 /** 创建支付单（返回模拟二维码 codeUrl） */
-export function paymentCreate(orderId) {
-  return request.post('/payments/create', { orderId })
+export function paymentCreate(orderId, channel) {
+  return request.post('/payments/create', { orderId, channel })
 }
 
 /** 模拟支付成功确认 */

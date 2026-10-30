@@ -8,14 +8,20 @@ import com.fresh.entity.Order;
 import com.fresh.entity.Payment;
 import com.fresh.mapper.OrderMapper;
 import com.fresh.mapper.PaymentMapper;
+import com.fresh.service.AlipayGatewayService;
 import com.fresh.service.OrderService;
 import com.fresh.service.PaymentService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 @Service
 public class PaymentServiceImpl implements PaymentService {
+
+    private static final Logger log = LoggerFactory.getLogger(PaymentServiceImpl.class);
 
     @Autowired
     private PaymentMapper paymentMapper;
@@ -25,10 +31,18 @@ public class PaymentServiceImpl implements PaymentService {
     private OrderService orderService;
     @Autowired
     private PaymentEventPublisher paymentEventPublisher;
+    @Autowired
+    private AlipayGatewayService alipayGatewayService;
 
     @Override
     @Transactional
     public PaymentVO create(Long userId, Long orderId) {
+        return create(userId, orderId, null);
+    }
+
+    @Override
+    @Transactional
+    public PaymentVO create(Long userId, Long orderId, String channel) {
         Order order = orderMapper.selectById(orderId);
         if (order == null || !order.getUserId().equals(userId)) {
             throw new BizException("订单不存在");
@@ -36,21 +50,45 @@ public class PaymentServiceImpl implements PaymentService {
         if (!"CREATED".equals(order.getStatus())) {
             throw new BizException("订单当前状态不可支付");
         }
-        // 复用已有的待支付单，避免重复支付单
+        boolean wantAlipay = "ALIPAY".equalsIgnoreCase(channel);
+        if (wantAlipay && !alipayGatewayService.enabled()) {
+            throw new BizException("支付宝支付尚未开通，请选择演示支付或联系管理员配置");
+        }
+
+        // 复用已有的待支付单；若用户切换为支付宝，而旧单是本地 MOCK，则作废旧模拟单后新建支付宝单
         Payment exist = paymentMapper.selectOne(new LambdaQueryWrapper<Payment>()
                 .eq(Payment::getOrderId, orderId)
                 .eq(Payment::getStatus, "PENDING")
                 .last("limit 1"));
         if (exist != null) {
-            return PaymentConfirmProcessor.toVO(exist, order.getOrderNo());
+            boolean existAlipay = "ALIPAY".equals(exist.getChannel());
+            if (!wantAlipay || existAlipay) {
+                return PaymentConfirmProcessor.toVO(exist, order.getOrderNo());
+            }
+            paymentMapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<Payment>()
+                    .eq(Payment::getId, exist.getId())
+                    .eq(Payment::getStatus, "PENDING")
+                    .set(Payment::getStatus, "FAILED"));
         }
 
         Payment payment = new Payment();
         payment.setPayNo(PaymentConfirmProcessor.generatePayNo());
         payment.setOrderId(order.getId());
-        payment.setChannel("MOCK");
+        payment.setUserId(userId);
         payment.setAmount(order.getPayAmount());
         payment.setStatus("PENDING");
+        if (wantAlipay) {
+            payment.setChannel("ALIPAY");
+            payment.setMock(0);
+            paymentMapper.insert(payment);
+            String html = alipayGatewayService.pagePay(payment.getPayNo(), payment.getAmount(),
+                    "鲜达生鲜订单 " + order.getOrderNo());
+            PaymentVO vo = PaymentConfirmProcessor.toVO(payment, order.getOrderNo());
+            vo.setPaymentHtml(html);
+            return vo;
+        }
+
+        payment.setChannel("MOCK");
         payment.setMock(1);
         payment.setCodeUrl("mockpay://pay/" + payment.getPayNo());
         paymentMapper.insert(payment);
@@ -59,6 +97,11 @@ public class PaymentServiceImpl implements PaymentService {
 
     @Override
     public PaymentVO confirmMock(Long userId, String payNo) {
+        Payment payment = paymentMapper.selectOne(new LambdaQueryWrapper<Payment>()
+                .eq(Payment::getPayNo, payNo).last("limit 1"));
+        if (payment != null && "ALIPAY".equals(payment.getChannel())) {
+            throw new BizException("支付宝订单请完成支付宝收银台支付，平台将按异步通知/查询结果确认");
+        }
         // 路由到支付事件发布器：默认本地同步处理（行为与改造前一致）；
         // 若 payment.mq.enabled=true，则由 RocketMQ 消费者异步以消费幂等方式处理。
         paymentEventPublisher.publishConfirmed(userId, payNo);
@@ -77,6 +120,24 @@ public class PaymentServiceImpl implements PaymentService {
         Order order = orderMapper.selectById(payment.getOrderId());
         if (order == null || !order.getUserId().equals(userId)) {
             throw new BizException("支付单不存在");
+        }
+        // 支付宝待支付单：主动查询补偿（异步通知尚未到达/本地无公网 notify_url 时）
+        if ("ALIPAY".equals(payment.getChannel()) && "PENDING".equals(payment.getStatus())
+                && alipayGatewayService.enabled()) {
+            AlipayGatewayService.QueryResult query = alipayGatewayService.query(payment.getPayNo());
+            if (query.paid()) {
+                paymentMapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<Payment>()
+                        .eq(Payment::getId, payment.getId())
+                        .eq(Payment::getStatus, "PENDING")
+                        .set(Payment::getTransactionId,
+                                StringUtils.hasText(query.tradeNo()) ? query.tradeNo() : payment.getTransactionId()));
+                try {
+                    paymentEventPublisher.publishConfirmed(userId, payment.getPayNo());
+                } catch (BizException e) {
+                    log.warn("支付宝查询已支付但本地确认失败 payNo={}: {}", payment.getPayNo(), e.getMessage());
+                }
+                payment = paymentMapper.selectById(payment.getId());
+            }
         }
         return PaymentConfirmProcessor.toVO(payment, order.getOrderNo());
     }

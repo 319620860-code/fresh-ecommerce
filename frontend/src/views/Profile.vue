@@ -318,8 +318,16 @@
               <el-input v-model="addressForm.latitude" placeholder="纬度，如 30.6586" clearable />
               <el-input v-model="addressForm.longitude" placeholder="经度，如 104.0650" clearable />
             </div>
+            <el-button
+              link
+              type="primary"
+              :loading="geocoding"
+              style="padding: 0; margin-top: 6px"
+              @click="onAutoLocate"
+              >根据地址自动定位</el-button
+            >
             <p class="addr-geo-hint">
-              选填。填写后该地址按直线距离就近派单并校验商家配送半径；留空则不参与派单。
+              选填。可点「根据地址自动定位」由高德解析经纬度；填写后按距离就近派单并校验配送半径。
             </p>
           </el-form-item>
         </el-form>
@@ -509,6 +517,7 @@ import {
   addressSetDefault
 } from '@/api/address'
 import { smsSend, smsChange, bindPhone, deactivateAccount } from '@/api/auth'
+import { geoGeocode } from '@/api/geo'
 import { memberInfo } from '@/api/member'
 import { memberPointsLedger, memberCheckin, memberCheckinStatus, memberCard } from '@/api/member'
 import { memberGreen } from '@/api/green'
@@ -800,6 +809,7 @@ const addresses = ref([])
 const addressLoading = ref(false)
 const addressDialogVisible = ref(false)
 const savingAddress = ref(false)
+const geocoding = ref(false)
 const editingAddressId = ref(null)
 const addressFormRef = ref(null)
 const addressForm = reactive({
@@ -822,6 +832,29 @@ const addressRules = {
 
 function fullAddress(addr) {
   return [addr.province, addr.city, addr.district, addr.detail].filter(Boolean).join(' ')
+}
+
+async function onAutoLocate() {
+  const text = fullAddress(addressForm).trim()
+  if (!text) {
+    ElMessage.warning('请先填写省市区和详细地址')
+    return
+  }
+  geocoding.value = true
+  try {
+    const res = await geoGeocode(text)
+    const d = res.data || {}
+    if (d.latitude == null || d.longitude == null) throw new Error('未返回坐标')
+    addressForm.latitude = String(d.latitude)
+    addressForm.longitude = String(d.longitude)
+    ElMessage.success(`已定位：${d.formattedAddress || text}`)
+  } catch (e) {
+    ElMessage.warning(
+      e?.response?.data?.message || e?.message || '定位失败，请手动填写经纬度'
+    )
+  } finally {
+    geocoding.value = false
+  }
 }
 
 async function loadAddresses() {

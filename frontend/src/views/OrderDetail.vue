@@ -221,6 +221,7 @@
           :eta-caption="etaCaption"
           :eta-text="trackEta"
           :progress="trackProgress"
+          :dispatch="dispatchInfo"
         />
       </el-card>
 
@@ -245,6 +246,14 @@
           <div class="dispatch-head">
             <span>智能配送调度</span>
             <el-tag size="small" type="success" effect="plain" round>地理围栏 · 就近骑手</el-tag>
+            <el-tag
+              v-if="dispatchInfo && dispatchInfo.route"
+              size="small"
+              type="primary"
+              effect="plain"
+              round
+              >高德路径规划</el-tag
+            >
           </div>
         </template>
         <div class="dispatch-grid">
@@ -267,6 +276,24 @@
             <div class="d-body">
               <div class="d-value">{{ order.riderName }}</div>
               <div class="d-label">配送骑手（就近调度）</div>
+            </div>
+          </div>
+          <div class="dispatch-item" v-if="dispatchInfo && dispatchInfo.route">
+            <el-icon class="d-icon" :size="26"><Guide /></el-icon>
+            <div class="d-body">
+              <div class="d-value num">
+                {{ dispatchInfo.route.distanceKm }}<small> km</small>
+              </div>
+              <div class="d-label">高德驾车里程</div>
+            </div>
+          </div>
+          <div class="dispatch-item" v-if="dispatchInfo && dispatchInfo.route">
+            <el-icon class="d-icon" :size="26"><Timer /></el-icon>
+            <div class="d-body">
+              <div class="d-value num">
+                {{ dispatchInfo.route.durationMinutes }}<small> 分钟</small>
+              </div>
+              <div class="d-label">驾车用时（实时路况）</div>
             </div>
           </div>
         </div>
@@ -887,12 +914,12 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Clock, Van, Select, SuccessFilled, Location, Timer, Plus } from '@element-plus/icons-vue'
+import { Clock, Van, Select, SuccessFilled, Location, Timer, Plus, Guide } from '@element-plus/icons-vue'
 import { orderDetail, orderReceive, orderRefundApply, orderCancel } from '@/api/order'
 import { orderTraces } from '@/api/order'
 import { orderColdChain } from '@/api/order'
 import { orderStorageAdvice, orderStorageReminder } from '@/api/order'
-import { orderRefundProgress } from '@/api/order'
+import { orderRefundProgress, orderDispatchMap } from '@/api/order'
 import { recipeRecommend } from '@/api/recipe'
 import { cartAdd } from '@/api/cart'
 import { invoiceApply, invoiceOfOrder } from '@/api/invoice'
@@ -925,6 +952,9 @@ const storageAdvice = ref(null)
 
 // 退款进度时间线（只读，订单本人）
 const refundProgress = ref(null)
+
+// 配送地图数据（门店/收货地址/骑手坐标；缺坐标时地图组件回退矢量轨迹）
+const dispatchInfo = ref(null)
 
 // 菜谱灵感（按本单食材匹配）
 const recipeData = ref(null)
@@ -1024,6 +1054,15 @@ async function loadStorageAdvice() {
     storageAdvice.value = res.data || null
   } catch (e) {
     storageAdvice.value = null
+  }
+}
+async function loadDispatchMap() {
+  if (!order.value) return
+  try {
+    const res = await orderDispatchMap(order.value.orderNo)
+    dispatchInfo.value = res.data || null
+  } catch (e) {
+    dispatchInfo.value = null
   }
 }
 async function loadRefundProgress() {
@@ -1539,6 +1578,7 @@ async function load() {
     await loadTraces()
     await loadColdChain()
     await loadStorageAdvice()
+    await loadDispatchMap()
     await loadRefundProgress()
     await loadRecipes()
     await loadAfterSaleTickets()

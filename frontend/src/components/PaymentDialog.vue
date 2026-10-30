@@ -10,31 +10,50 @@
     <div class="pay-dialog" v-loading="creating">
       <!-- 待支付 -->
       <template v-if="payment && payment.status === 'PENDING'">
+        <div class="pay-channel" v-if="enabledChannels.length > 1">
+          <span>支付方式</span>
+          <el-radio-group v-model="selectedChannel" size="small" @change="changeChannel">
+            <el-radio-button v-for="c in enabledChannels" :key="c.code" :label="c.code">
+              {{ c.name }}
+            </el-radio-button>
+          </el-radio-group>
+        </div>
         <div class="pay-amount">
           <span>支付金额</span>
           <span class="amount">¥{{ format(payment.amount) }}</span>
         </div>
-        <div class="qr-box">
-          <div class="qr-frame">
-            <img v-if="qrDataUrl" :src="qrDataUrl" class="qr-img" alt="支付二维码" />
-            <div v-else class="mock-qr-inner">
-              <el-icon :size="44"><Wallet /></el-icon>
-              <span>模拟收银台</span>
-            </div>
+        <template v-if="payment.channel === 'ALIPAY'">
+          <div class="alipay-box">
+            <p class="alipay-title">支付宝网页支付</p>
+            <p class="alipay-hint">
+              正在跳转支付宝收银台；如未自动打开，请点击下方按钮。支付完成后请返回订单页查看结果。
+            </p>
+            <el-button type="primary" size="large" @click="reopenAlipay">打开支付宝收银台</el-button>
           </div>
-          <p class="qr-tip">请使用微信 / 支付宝扫码支付</p>
-        </div>
-        <div class="pay-countdown" v-if="remainSeconds > 0">
-          支付剩余时间：<span class="countdown">{{ formatCountdown(remainSeconds) }}</span>
-          ，超时订单将自动取消
-        </div>
-        <el-button
-          type="success"
-          size="large"
-          class="pay-btn"
-          :loading="confirming"
-          @click="onConfirmPay"
-        >模拟支付成功</el-button>
+        </template>
+        <template v-else>
+          <div class="qr-box">
+            <div class="qr-frame">
+              <img v-if="qrDataUrl" :src="qrDataUrl" class="qr-img" alt="支付二维码" />
+              <div v-else class="mock-qr-inner">
+                <el-icon :size="44"><Wallet /></el-icon>
+                <span>模拟收银台</span>
+              </div>
+            </div>
+            <p class="qr-tip">请使用微信 / 支付宝扫码支付</p>
+          </div>
+          <div class="pay-countdown" v-if="remainSeconds > 0">
+            支付剩余时间：<span class="countdown">{{ formatCountdown(remainSeconds) }}</span>
+            ，超时订单将自动取消
+          </div>
+          <el-button
+            type="success"
+            size="large"
+            class="pay-btn"
+            :loading="confirming"
+            @click="onConfirmPay"
+          >模拟支付成功</el-button>
+        </template>
       </template>
 
       <!-- 支付成功 -->
@@ -56,11 +75,11 @@
 </template>
 
 <script setup>
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import QRCode from 'qrcode'
-import { paymentCreate, paymentConfirm } from '@/api/payments'
+import { paymentCreate, paymentConfirm, paymentChannels } from '@/api/payments'
 import { QR_DARK, QR_LIGHT } from '@/utils/brandPalette'
 
 const props = defineProps({
@@ -77,7 +96,42 @@ const creating = ref(false)
 const confirming = ref(false)
 const remainSeconds = ref(0)
 const qrDataUrl = ref('')
+const channels = ref([])
+const selectedChannel = ref('MOCK')
+const alipayHtml = ref('')
 let timer = null
+
+const enabledChannels = computed(() => channels.value.filter((c) => c.enabled))
+
+function submitAlipayForm(html) {
+  if (!html) return
+  // 只接受支付宝官方网关的表单；用 DOM 导入后手动 submit，避免 innerHTML 执行脚本
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  const form = doc.querySelector('form')
+  const action = form?.getAttribute('action') || ''
+  // 沙箱网关是 openapi-sandbox.dl.alipaydev.com，允许网关前的可选子域
+  if (!/^https:\/\/openapi(?:-sandbox)?(?:\.[a-z0-9-]+)*\.(?:alipay|alipaydev)\.com\//i.test(action)) return
+  const clone = document.importNode(form, true)
+  clone.style.display = 'none'
+  document.body.appendChild(clone)
+  clone.submit()
+}
+
+async function loadChannels() {
+  try {
+    const res = await paymentChannels()
+    const data = res.data || {}
+    channels.value = data.channels || []
+    const pref = data.preference?.channel
+    const usable = enabledChannels.value.some((c) => c.code === pref)
+    if (usable) selectedChannel.value = pref
+    if (!enabledChannels.value.some((c) => c.code === selectedChannel.value)) {
+      selectedChannel.value = enabledChannels.value[0]?.code || 'MOCK'
+    }
+  } catch (e) {
+    channels.value = []
+  }
+}
 
 const format = (v) => (v == null ? '0.00' : Number(v).toFixed(2))
 
@@ -109,17 +163,41 @@ async function createPayment() {
   if (!props.order?.id) return
   creating.value = true
   try {
-    const res = await paymentCreate(props.order.id)
-    payment.value = res.data
+    const res = await paymentCreate(props.order.id, selectedChannel.value)
+    const data = res.data || {}
+    payment.value = data
+    selectedChannel.value = data.channel || selectedChannel.value
     remainSeconds.value = props.order.remainSeconds || 0
-    // 二维码内容：优先用后端返回的支付链接（codeUrl），缺失时用订单号构造模拟收银台链接
-    await renderQr(payment.value.codeUrl || `mockpay://cashier?payNo=${payment.value.payNo || ''}&amount=${payment.value.amount ?? ''}`)
-    startCountdown()
+    alipayHtml.value = data.paymentHtml || ''
+    if (data.channel === 'ALIPAY') {
+      if (alipayHtml.value) submitAlipayForm(alipayHtml.value)
+    } else {
+      // 二维码内容：优先用后端返回的支付链接（codeUrl），缺失时用订单号构造模拟收银台链接
+      await renderQr(data.codeUrl || `mockpay://cashier?payNo=${data.payNo || ''}&amount=${data.amount ?? ''}`)
+      startCountdown()
+    }
   } catch (e) {
     payment.value = null
   } finally {
     creating.value = false
   }
+}
+
+async function changeChannel(code) {
+  if (!code || creating.value) return
+  selectedChannel.value = code
+  payment.value = null
+  alipayHtml.value = ''
+  qrDataUrl.value = ''
+  await createPayment()
+}
+
+function reopenAlipay() {
+  if (!alipayHtml.value) {
+    ElMessage.warning('支付宝支付表单未就绪，请关闭后重试')
+    return
+  }
+  submitAlipayForm(alipayHtml.value)
 }
 
 function startCountdown() {
@@ -179,12 +257,18 @@ function goHome() {
   router.push('/home')
 }
 
+async function openDialog() {
+  payment.value = null
+  alipayHtml.value = ''
+  await loadChannels()
+  await createPayment()
+}
+
 watch(
   () => props.modelValue,
   (val) => {
     if (val) {
-      payment.value = null
-      createPayment()
+      openDialog()
     } else {
       clearInterval(timer)
     }
@@ -192,13 +276,42 @@ watch(
 )
 
 onMounted(() => {
-  if (props.modelValue) createPayment()
+  if (props.modelValue) openDialog()
 })
 </script>
 
 <style scoped>
 .pay-dialog {
   min-height: 320px;
+}
+
+.pay-channel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+
+.alipay-box {
+  text-align: center;
+  padding: 18px 8px 8px;
+}
+
+.alipay-title {
+  margin: 0 0 6px;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.alipay-hint {
+  margin: 0 0 18px;
+  font-size: var(--fs-sm);
+  line-height: 1.7;
+  color: var(--text-2);
 }
 
 .pay-amount {

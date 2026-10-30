@@ -35,6 +35,8 @@ public class SmtpEmailService implements EmailService {
     private String username;
     @Value("${email.smtp.password:}")
     private String password;
+    @Value("${email.smtp.starttls:false}")
+    private boolean startTls;
     @Value("${email.from:}")
     private String from;
 
@@ -43,10 +45,16 @@ public class SmtpEmailService implements EmailService {
     }
 
     public SmtpEmailService(String host, int port, String username, String password, String from) {
+        this(host, port, username, password, false, from);
+    }
+
+    public SmtpEmailService(String host, int port, String username, String password,
+                            boolean startTls, String from) {
         this.host = host;
         this.port = port;
         this.username = username;
         this.password = password;
+        this.startTls = startTls;
         this.from = from;
     }
 
@@ -65,7 +73,7 @@ public class SmtpEmailService implements EmailService {
 
     /** 客户端工厂：每次发送新建（连接即用即建）；包级可见便于测试替身。 */
     MinimalSmtpClient createClient(String sender) {
-        return new MinimalSmtpClient(host, port, username, password, sender);
+        return new MinimalSmtpClient(host, port, username, password, sender, startTls);
     }
 
     private void assertConfigured(String to) {

@@ -269,6 +269,13 @@ module.exports = function register(app) {
   });
 
   /* 满额免运费配置 */
+  /* 高德地图配置（与 Java PublicConfigController /amap 对齐）：未配置 Key 时前端回退矢量图 */
+  app.get('/api/config/amap', (ctx) => {
+    const key = String(process.env.AMAP_JS_KEY || '').trim();
+    const security = String(process.env.AMAP_JS_SECURITY || '').trim();
+    ctx.ok({ enabled: !!key, key: key || null, securityCode: key && security ? security : null });
+  });
+
   app.get('/api/config/freight', (ctx) => {
     ctx.ok({ enabled: D.FREE_FREIGHT_THRESHOLD > 0, freeFreightThreshold: D.FREE_FREIGHT_THRESHOLD });
   });

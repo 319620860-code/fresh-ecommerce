@@ -20,6 +20,11 @@ export function logout() {
   return request.post('/auth/logout')
 }
 
+/** 短信通道策略（mock / cloud；真实模式需图形码） */
+export function smsConfig() {
+  return request.get('/auth/sms/config')
+}
+
 /** 发送验证码（演示模式返回 code） */
 export function smsSend(data) {
   return request.post('/auth/sms/send', data)

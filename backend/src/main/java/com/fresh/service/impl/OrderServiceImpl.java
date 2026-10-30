@@ -43,6 +43,8 @@ import com.fresh.mapper.PresaleActivityMapper;
 import com.fresh.mapper.ProductMapper;
 import com.fresh.mapper.RiderMapper;
 import com.fresh.mapper.SalesDailyMapper;
+import com.fresh.service.AlipayGatewayService;
+import com.fresh.service.AmapWebService;
 import com.fresh.service.GeoService;
 import com.fresh.service.LogisticsService;
 import com.fresh.service.MerchantFundService;
@@ -123,6 +125,15 @@ public class OrderServiceImpl implements OrderService {
 
     @Autowired
     private GeoService geoService;
+
+    @Autowired
+    private AmapWebService amapWebService;
+
+    @Autowired
+    private AlipayGatewayService alipayGatewayService;
+
+    private static final org.slf4j.Logger log =
+            org.slf4j.LoggerFactory.getLogger(OrderServiceImpl.class);
 
     @Autowired
     private RiderMapper riderMapper;
@@ -759,10 +770,26 @@ public class OrderServiceImpl implements OrderService {
             // 状态已被并发变更（已支付/已取消）：不再回补，直接告知刷新
             throw new BizException("订单状态已变更，请刷新后重试");
         }
+        Payment alipayPending = paymentMapper.selectOne(new LambdaQueryWrapper<Payment>()
+                .eq(Payment::getOrderId, order.getId())
+                .eq(Payment::getChannel, "ALIPAY")
+                .eq(Payment::getStatus, "PENDING")
+                .last("limit 1"));
         paymentMapper.update(null, new LambdaUpdateWrapper<Payment>()
                 .eq(Payment::getOrderId, order.getId())
                 .eq(Payment::getStatus, "PENDING")
                 .set(Payment::getStatus, "FAILED"));
+        if (alipayPending != null && alipayGatewayService.enabled()) {
+            // 未支付订单取消后同步关闭支付宝交易；关单失败仅记录，本地取消与库存回补不回滚
+            try {
+                boolean closed = alipayGatewayService.close(alipayPending.getPayNo());
+                if (!closed) {
+                    log.warn("支付宝关单未成功，需人工核对 payNo={}", alipayPending.getPayNo());
+                }
+            } catch (Exception e) {
+                log.warn("支付宝关单异常 payNo={}: {}", alipayPending.getPayNo(), e.getMessage());
+            }
+        }
         // 回补预占库存（下单时已扣，取消需归还）
         restoreStock(order.getId(), order.getOrderNo(), reason);
         // 退回本单占用的优惠券与抵扣积分（否则用户取消待支付订单会白丢券和积分）
@@ -1402,6 +1429,12 @@ public class OrderServiceImpl implements OrderService {
      */
     private void executeRefundCore(Order order, String refundNo, BigDecimal refundAmount,
                                    LocalDateTime now, String cancelReasonOverride) {
+        // 先定位真实渠道支付单（后续会把支付单置 REFUNDED，必须在更新前取渠道）
+        Payment alipayPaid = paymentMapper.selectOne(new LambdaQueryWrapper<Payment>()
+                .eq(Payment::getOrderId, order.getId())
+                .eq(Payment::getChannel, "ALIPAY")
+                .in(Payment::getStatus, "SUCCESS", "PARTIALLY_REFUNDED")
+                .last("limit 1"));
         // 1. 支付单置已退款（仅 SUCCESS → REFUNDED 成功才继续，保证退款只执行一次）
         // P3-1 兼容：同一订单可能先做过部分退款（支付单已是 PARTIALLY_REFUNDED），
         // 此时剩余金额的全额退款仍须能执行，故 CAS 同时接受两种前态；
@@ -1490,6 +1523,26 @@ public class OrderServiceImpl implements OrderService {
                 "订单 " + order.getOrderNo() + " 已退款 ¥" + refundAmount
                         + "，款项将原路退回支付账户。取消原因：" + cancelReason,
                 "REFUND_DONE:" + order.getOrderNo(), "/order/" + order.getOrderNo());
+
+        // 支付宝真实退款：outRequestNo 复用本地 refundNo，网络异常/重试可幂等重放
+        if (alipayPaid != null && alipayGatewayService.enabled()) {
+            AlipayGatewayService.RefundResult result = alipayGatewayService.refund(
+                    alipayPaid.getPayNo(), refundAmount, refundNo, cancelReason);
+            if (!result.success()) {
+                log.error("支付宝退款失败，本地已标记退款，需人工核对 payNo={} outRequestNo={} subCode={}",
+                        alipayPaid.getPayNo(), refundNo, result.subCode());
+            } else if (!"Y".equals(result.fundChange())) {
+                // fund_change 非 Y 时必须用退款查询确认，不能推断退款成功
+                AlipayGatewayService.RefundQueryResult query =
+                        alipayGatewayService.refundQuery(alipayPaid.getPayNo(), refundNo);
+                if (query.refundSucceeded()) {
+                    log.info("支付宝退款查询确认成功 payNo={} outRequestNo={}", alipayPaid.getPayNo(), refundNo);
+                } else {
+                    log.warn("支付宝退款受理但资金未确认变化，需人工核对 payNo={} outRequestNo={} refundStatus={}",
+                            alipayPaid.getPayNo(), refundNo, query.refundStatus());
+                }
+            }
+        }
     }
 
     /** 生成退款单号：R + 时间戳 + 8 位随机大写（申请退款与用户取消未发货共用） */
@@ -1898,6 +1951,22 @@ public class OrderServiceImpl implements OrderService {
                 rp.setLongitude(rider.getLongitude());
                 rp.setStatus(rider.getStatus());
                 vo.setRider(rp);
+            }
+        }
+
+        // 真实驾车路径（高德 Web 服务）：仅门店/收货坐标齐全时计算，失败时前端回退直线
+        if (merchant != null && merchant.getLatitude() != null && merchant.getLongitude() != null
+                && address != null && address.getLatitude() != null && address.getLongitude() != null) {
+            AmapWebService.RouteResult route = amapWebService.driving(
+                    merchant.getLongitude().doubleValue(), merchant.getLatitude().doubleValue(),
+                    address.getLongitude().doubleValue(), address.getLatitude().doubleValue());
+            if (route != null && !route.polyline().isEmpty()) {
+                DispatchMapVO.RouteInfo ri = new DispatchMapVO.RouteInfo();
+                ri.setDistanceKm(BigDecimal.valueOf(route.distanceKm()));
+                ri.setDurationMinutes(route.durationMinutes());
+                ri.setSource("amap");
+                ri.setPolyline(route.polyline());
+                vo.setRoute(ri);
             }
         }
         return vo;

@@ -36,6 +36,8 @@ import urllib.request
 BASE = os.environ.get("BASE", "http://localhost:8081")
 API = BASE + os.environ.get("API_PREFIX", "/api")
 MYSQL = os.environ.get("MYSQL", "mysql -uroot -p123456 --default-character-set=utf8 fresh_ecommerce")
+# 镜像（web-preview）是内存态，没有 MySQL 落库可查：MIRROR=1 时跳过 Java 专属的 DB 断言
+MIRROR = os.environ.get("MIRROR") == "1"
 
 PASS = FAIL = 0
 
@@ -105,8 +107,9 @@ def main():
         if isinstance(uid, int):
             created_user_ids.append(uid)
             created_phones.append(u_phone)
-            real_uid = db("SELECT id FROM user WHERE username='%s'" % u_name)
-            check("注册落库（user 表存在）", real_uid.strip() == str(uid), "db=%s" % real_uid.strip())
+            if not MIRROR:
+                real_uid = db("SELECT id FROM user WHERE username='%s'" % u_name)
+                check("注册落库（user 表存在）", real_uid.strip() == str(uid), "db=%s" % real_uid.strip())
 
         # ---------- 注册：商家入驻（自动建店铺） ----------
         m_name = "rg_shop_001"
@@ -122,8 +125,9 @@ def main():
         if isinstance(mid, int):
             created_user_ids.append(mid)
             created_phones.append(m_phone)
-            shop = db("SELECT COUNT(*) FROM merchant WHERE user_id=%s" % mid)
-            check("入驻自动创建店铺档案", shop.strip() == "1", "cnt=%s" % shop.strip())
+            if not MIRROR:
+                shop = db("SELECT COUNT(*) FROM merchant WHERE user_id=%s" % mid)
+                check("入驻自动创建店铺档案", shop.strip() == "1", "cnt=%s" % shop.strip())
 
         # ---------- 注册参数校验 ----------
         r, _ = req("POST", "/auth/register", body={
@@ -208,8 +212,9 @@ def main():
         check("自动注册·返回 registered 标记", d.get("registered") is True, "registered=%s" % d.get("registered"))
         auto_name = d.get("generatedUsername") or ""
         check("自动注册·返回生成的账号名", bool(auto_name), "name=%s" % auto_name)
-        auto_uid = db("SELECT id FROM user WHERE phone='%s' AND role='USER'" % auto_phone).strip()
-        check("自动注册·落库为消费者账号", auto_uid.isdigit(), "db_uid=%s" % auto_uid)
+        auto_uid = "" if MIRROR else db("SELECT id FROM user WHERE phone='%s' AND role='USER'" % auto_phone).strip()
+        if not MIRROR:
+            check("自动注册·落库为消费者账号", auto_uid.isdigit(), "db_uid=%s" % auto_uid)
         if auto_uid.isdigit():
             created_user_ids.append(int(auto_uid))
         # 手机号未注册也允许登录进入主流程，不再报「该手机号未注册」
@@ -222,8 +227,9 @@ def main():
         d2 = r.get("data") or {}
         check("二次登录·成功", r.get("code") == 200 and bool(d2.get("token")), "code=%s" % r.get("code"))
         check("二次登录·不再重复注册", d2.get("registered") is not True, "registered=%s" % d2.get("registered"))
-        cnt = db("SELECT COUNT(*) FROM user WHERE phone='%s'" % auto_phone).strip()
-        check("二次登录·账号仍只有 1 个", cnt == "1", "cnt=%s" % cnt)
+        if not MIRROR:
+            cnt = db("SELECT COUNT(*) FROM user WHERE phone='%s'" % auto_phone).strip()
+            check("二次登录·账号仍只有 1 个", cnt == "1", "cnt=%s" % cnt)
 
         # ============================================================
         group("认证·手机绑定与同密码拦截")

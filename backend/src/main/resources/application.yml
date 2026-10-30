@@ -58,7 +58,7 @@ sms.provider: ${SMS_PROVIDER:mock}
 # cloud-service 云端短信（sms.provider=cloud 时生效）：endpoint 与 publishableKey 来自本应用
 # cloud-service publicConfig（公开值，可入库；勿写入日志）。验证码由云端生成，服务端不见明文。
 sms.cloud.endpoint: ${SMS_CLOUD_ENDPOINT:https://fresh-ecommerce.app.workbuddy.host}
-sms.cloud.publishable-key: ${SMS_CLOUD_PUBLISHABLE_KEY:***REMOVED-CREDENTIAL***_iFEObbazYUWPXsNei7uPcy6xyfC2BYLF}
+sms.cloud.publishable-key: ${SMS_CLOUD_PUBLISHABLE_KEY:}
 sms.tencent.secret-id: ${SMS_TENCENT_SECRET_ID:}
 sms.tencent.secret-key: ${SMS_TENCENT_SECRET_KEY:}
 sms.tencent.sdk-app-id: ${SMS_TENCENT_SDK_APP_ID:}
@@ -87,15 +87,34 @@ alert.max-retry: ${ALERT_MAX_RETRY:3}
 alert.internal-token: ${ALERT_INTERNAL_TOKEN:}
 
 # ---------- 邮件通道（告警邮件兜底） ----------
-# email.provider: mock（默认，仅记日志不投递）| smtp（真实 SMTP 发送，465 隐式 SSL）
+# email.provider: mock（默认，仅记日志不投递）| smtp（真实 SMTP 发送；465 隐式 SSL 或 587 STARTTLS）
 email.provider: ${EMAIL_PROVIDER:mock}
 # 发件人显示地址（缺省取 email.smtp.username）
 email.from: ${EMAIL_FROM:}
 # smtp 模式凭证（QQ 邮箱等须使用「授权码」而非登录密码）
 email.smtp.host: ${EMAIL_SMTP_HOST:}
 email.smtp.port: ${EMAIL_SMTP_PORT:465}
+# 587 端口通常要求 STARTTLS；465 隐式 SSL 时保持 false
+email.smtp.starttls: ${EMAIL_SMTP_STARTTLS:false}
 email.smtp.username: ${EMAIL_SMTP_USERNAME:}
 email.smtp.password: ${EMAIL_SMTP_PASSWORD:}
+
+# ---------- 支付宝 AI 网页应用收款（alipay.trade.page.pay） ----------
+# 未配置齐全时支付宝通道保持「未开通」；严禁写入 Mock/固定成功旁路。
+# 沙箱默认网关；生产必须显式设置 ALIPAY_GATEWAY=https://openapi.alipay.com/gateway.do
+alipay.app-id: ${ALIPAY_APP_ID:}
+alipay.private-key: ${ALIPAY_PRIVATE_KEY:}
+alipay.alipay-public-key: ${ALIPAY_PUBLIC_KEY:}
+# 密钥也可放本机受保护文件（优先环境变量）；文件路径不随仓库提交
+alipay.private-key-path: ${ALIPAY_PRIVATE_KEY_PATH:}
+alipay.alipay-public-key-path: ${ALIPAY_ALIPAY_PUBLIC_KEY_PATH:}
+alipay.gateway: ${ALIPAY_GATEWAY:https://openapi-sandbox.dl.alipaydev.com/gateway.do}
+# 本地无公网 HTTPS notify_url 时可留空（通知代码仍实现，结果以查询兜底）
+alipay.notify-url: ${ALIPAY_NOTIFY_URL:}
+# 为空时默认 http://127.0.0.1:${server.port}/api/payments/alipay/return（当前服务端真实回跳路由）
+alipay.return-url: ${ALIPAY_RETURN_URL:}
+alipay.seller-id: ${ALIPAY_SELLER_ID:}
+alipay.seller-email: ${ALIPAY_SELLER_EMAIL:}
 
 # 日志配置
 logging.level.root: INFO

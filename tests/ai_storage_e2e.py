@@ -117,7 +117,7 @@ def run():
     # ---------- AI 问答 ----------
     d, raw = ask(user_tok, question="怎么退款")
     ok("REFUND 意图", d.get("intent") == "REFUND", str(d)[:100])
-    ok("REFUND 回答含 7 天", "7 天" in (d.get("answer") or ""))
+    ok("REFUND 回答含 7 天", "7天" in (d.get("answer") or "").replace(" ", ""))
     ok("REFUND 带建议追问", len(d.get("suggestions") or []) >= 2)
 
     d, raw = ask(user_tok, question="草莓能放几天", productId=3, entry="product_detail")

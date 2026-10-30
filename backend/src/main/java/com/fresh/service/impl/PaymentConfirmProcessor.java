@@ -100,7 +100,10 @@ public class PaymentConfirmProcessor implements PaymentConfirmHandler {
 
         // 1. 原子抢占支付单：仅当仍为 PENDING 时置成功（CAS）。
         //    防止重复点击/并发请求/重复消费两次通过校验，导致销量与销售额双累加。
-        String transactionId = "MOCK" + UUID.randomUUID().toString().replaceAll("-", "").substring(0, 16).toUpperCase();
+        // 真实渠道（支付宝）已在通知/查询时写入 trade_no；只有 MOCK 才生成模拟交易号
+        String transactionId = payment.getTransactionId() != null && !payment.getTransactionId().isBlank()
+                ? payment.getTransactionId()
+                : "MOCK" + UUID.randomUUID().toString().replaceAll("-", "").substring(0, 16).toUpperCase();
         int claimed = paymentMapper.update(null, new LambdaUpdateWrapper<Payment>()
                 .eq(Payment::getPayNo, payNo)
                 .eq(Payment::getStatus, "PENDING")

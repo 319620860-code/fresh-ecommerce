@@ -11,6 +11,7 @@ const SA = require('../lib/storage-advice');
 const RCP = require('../lib/recipes');
 const GR = require('../lib/green');
 const IVN = require('../lib/invite');
+const AM = require('../lib/amap');
 const { biz } = require('../lib/core');
 
 const parseTime = (s) => new Date(String(s).replace(' ', 'T') + '+08:00').getTime();
@@ -441,18 +442,23 @@ module.exports = function register(app) {
   });
 
   /* ---------- 配送地图 ---------- */
-  app.get('/api/orders/:orderNo/dispatch-map', (ctx) => {
+  app.get('/api/orders/:orderNo/dispatch-map', async (ctx) => {
     const u = ctx.requireUser();
     const o = db.state.orders.find((x) => x.orderNo === ctx.params.orderNo && x.userId === u.id);
     if (!o) throw biz('订单不存在');
     const m = db.state.merchants.find((x) => x.id === o.merchantId);
     const addr = db.state.addresses.find((a) => a.id === o.addressId);
     const rider = db.state.riders.find((r) => r.id === o.riderId);
+    let route = null;
+    if (m && m.latitude != null && m.longitude != null && addr && addr.latitude != null && addr.longitude != null) {
+      route = await AM.driving(m.longitude, m.latitude, addr.longitude, addr.latitude);
+    }
     ctx.ok({
       distanceKm: o.deliveryDistanceKm, etaMinutes: o.etaMinutes,
       merchant: m ? { name: m.shopName, latitude: m.latitude, longitude: m.longitude, radiusKm: m.deliveryRadiusKm } : null,
       address: addr ? { text: `${addr.province}${addr.city}${addr.district}${addr.detail}`, latitude: addr.latitude, longitude: addr.longitude } : null,
-      rider: rider ? { name: rider.name, latitude: rider.latitude, longitude: rider.longitude, status: rider.status } : null
+      rider: rider ? { name: rider.name, latitude: rider.latitude, longitude: rider.longitude, status: rider.status } : null,
+      route: route || null
     });
   });
 

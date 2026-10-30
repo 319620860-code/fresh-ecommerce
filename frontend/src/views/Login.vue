@@ -103,6 +103,21 @@
                   </el-button>
                 </div>
               </el-form-item>
+              <el-form-item v-if="smsPolicy.captchaRequired" label-width="0">
+                <div class="code-row">
+                  <el-input v-model="smsCaptcha.input" placeholder="图形验证码" maxlength="4" clearable />
+                  <img
+                    v-if="smsCaptcha.img"
+                    :src="smsCaptcha.img"
+                    class="captcha-img"
+                    alt="图形验证码"
+                    @click="refreshSmsCaptcha"
+                  />
+                  <el-button link type="primary" :loading="smsCaptchaLoading" @click="refreshSmsCaptcha"
+                    >刷新</el-button
+                  >
+                </div>
+              </el-form-item>
               <el-button type="primary" class="submit-btn" :loading="loading" @click="handleSmsLogin">
                 登 录
               </el-button>
@@ -209,6 +224,21 @@
             </el-button>
           </div>
         </el-form-item>
+        <el-form-item v-if="smsPolicy.captchaRequired" label="图形码">
+          <div class="code-row">
+            <el-input v-model="smsCaptcha.input" maxlength="4" />
+            <img
+              v-if="smsCaptcha.img"
+              :src="smsCaptcha.img"
+              class="captcha-img"
+              alt="图形验证码"
+              @click="refreshSmsCaptcha"
+            />
+            <el-button link type="primary" :loading="smsCaptchaLoading" @click="refreshSmsCaptcha"
+              >刷新</el-button
+            >
+          </div>
+        </el-form-item>
         <el-form-item label="新密码" prop="newPassword">
           <el-input v-model="resetForm.newPassword" type="password" show-password maxlength="20" />
         </el-form-item>
@@ -241,7 +271,15 @@ import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { User, Lock, Postcard, Iphone, Shop, Clock, Van, Medal } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
-import { smsSend, smsLogin, smsLoginConfirm, smsReset, smsResetConfirm, fetchCaptcha } from '@/api/auth'
+import {
+  smsSend,
+  smsLogin,
+  smsLoginConfirm,
+  smsReset,
+  smsResetConfirm,
+  fetchCaptcha,
+  smsConfig
+} from '@/api/auth'
 import BrandLogo from '@/components/BrandLogo.vue'
 
 const router = useRouter()
@@ -411,7 +449,38 @@ async function refreshCaptcha() {
     captchaLoading.value = false
   }
 }
-onMounted(refreshCaptcha)
+// ===== 短信图形码（仅真实短信通道需要）=====
+const smsPolicy = reactive({ mock: true, captchaRequired: false, provider: 'mock' })
+const smsCaptcha = reactive({ key: '', img: '', input: '' })
+const smsCaptchaLoading = ref(false)
+
+async function refreshSmsCaptcha() {
+  if (!smsPolicy.captchaRequired) return
+  smsCaptchaLoading.value = true
+  try {
+    const res = await fetchCaptcha()
+    smsCaptcha.key = res.data.key
+    smsCaptcha.img = res.data.image
+    smsCaptcha.input = ''
+  } catch (e) {
+    // 加载失败保留旧图，用户可点「刷新」重试
+  } finally {
+    smsCaptchaLoading.value = false
+  }
+}
+
+onMounted(async () => {
+  refreshCaptcha()
+  try {
+    const res = await smsConfig()
+    smsPolicy.mock = !!res.data.mock
+    smsPolicy.captchaRequired = !!res.data.captchaRequired
+    smsPolicy.provider = res.data.provider || 'mock'
+    if (smsPolicy.captchaRequired) refreshSmsCaptcha()
+  } catch (e) {
+    // 配置接口异常时按演示模式处理，不阻塞登录
+  }
+})
 
 // 支持从「商家入驻」等入口带 query 直达注册页并预选身份
 function applyEntryQuery() {
@@ -453,12 +522,24 @@ async function sendSms(scene, phone) {
     ElMessage.warning('请输入正确的 11 位手机号')
     return
   }
+  const needCaptcha = smsPolicy.captchaRequired && (scene === 'LOGIN' || scene === 'RESET')
+  if (needCaptcha && !smsCaptcha.input) {
+    ElMessage.warning('请输入图形验证码')
+    return
+  }
   try {
-    const res = await smsSend({ phone, scene })
+    const payload = { phone, scene }
+    if (needCaptcha) {
+      payload.captchaKey = smsCaptcha.key
+      payload.captchaCode = smsCaptcha.input
+    }
+    const res = await smsSend(payload)
     ElMessage.success('验证码已发送' + (res.data.code ? `（演示）：${res.data.code}` : ''))
+    if (needCaptcha) refreshSmsCaptcha()
     startCountdown()
   } catch (e) {
-    // 发送失败（含频控）：提示后可稍后重试
+    // 发送失败（含频控/图形码错误）：刷新图形码后由用户重试
+    if (needCaptcha) refreshSmsCaptcha()
   }
 }
 

@@ -16,7 +16,8 @@
     </div>
 
     <!-- 轨迹画布：纯矢量，无任何地图瓦片 / 边界数据 -->
-    <svg class="track-svg" viewBox="0 0 800 380" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <div ref="amapEl" class="amap-canvas" data-map-mode="amap" :class="{ active: amapReady }"></div>
+    <svg v-show="!amapReady" class="track-svg" data-map-mode="vector" viewBox="0 0 800 380" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
       <defs>
         <linearGradient id="truckBody" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0%" stop-color="var(--track-truck-1)" />
@@ -99,6 +100,7 @@
 
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { amapConfig } from '@/api/config'
 
 const props = defineProps({
   /** 订单状态：CREATED/PAID/SHIPPED/DELIVERED/COMPLETED/CANCELLED */
@@ -114,8 +116,145 @@ const props = defineProps({
   /** 预计送达时间 */
   etaText: { type: String, default: '--' },
   /** 进度 0~1 */
-  progress: { type: Number, default: 0 }
+  progress: { type: Number, default: 0 },
+  /** 配送坐标数据（dispatch-map）：{ merchant, address, rider, distanceKm, etaMinutes } */
+  dispatch: { type: Object, default: null }
 })
+
+// ==================== 高德地图（有 Key 用真实地图，无 Key/加载失败回退矢量图） ====================
+const amapEl = ref(null)
+const amapReady = ref(false)
+let amapMap = null
+let amapObjects = []
+
+function escHtml(v) {
+  return String(v == null ? '' : v)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;')
+}
+
+function markerChip(text, color, caption) {
+  let html = '<div style="display:flex;align-items:center;gap:4px;transform:translateY(-6px)">'
+  html += `<span style="display:inline-block;background:${color};color:#fff;border-radius:999px;`
+  html += 'padding:2px 9px;font-size:12px;line-height:18px;box-shadow:0 2px 6px rgba(0,0,0,.28)">'
+  html += `${escHtml(text)}</span>`
+  if (caption) {
+    html += `<span style="background:#fff;border:1px solid ${color};color:#333;border-radius:8px;`
+    html += 'padding:1px 6px;font-size:11px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'
+    html += `${escHtml(caption)}</span>`
+  }
+  html += '</div>'
+  return html
+}
+
+function loadAmapSdk(key, security) {
+  return new Promise((resolve, reject) => {
+    if (window.AMap) return resolve(window.AMap)
+    if (security) window._AMapSecurityConfig = { securityJsCode: security }
+    const script = document.createElement('script')
+    script.src = `https://webapi.amap.com/maps?v=2.0&key=${encodeURIComponent(key)}`
+    script.async = true
+    const timer = setTimeout(() => reject(new Error('amap sdk timeout')), 6000)
+    script.onload = () => {
+      clearTimeout(timer)
+      if (window.AMap) resolve(window.AMap)
+      else reject(new Error('amap sdk missing'))
+    }
+    script.onerror = () => {
+      clearTimeout(timer)
+      reject(new Error('amap sdk load error'))
+    }
+    document.head.appendChild(script)
+  })
+}
+
+function destroyAmap() {
+  if (amapMap) {
+    try { amapMap.destroy() } catch (e) { /* 忽略销毁异常 */ }
+  }
+  amapMap = null
+  amapObjects = []
+  amapReady.value = false
+  if (amapEl.value) amapEl.value.removeAttribute('data-route-points')
+}
+
+async function initAmap() {
+  const d = props.dispatch
+  const hasPoint = d && ((d.merchant && d.merchant.latitude) || (d.address && d.address.latitude))
+  if (!hasPoint) return
+  try {
+    const cfgRes = await amapConfig()
+    const cfg = cfgRes.data || {}
+    if (!cfg.enabled || !cfg.key) return
+    const AMap = await loadAmapSdk(cfg.key, cfg.securityCode)
+    if (!amapEl.value) return
+    destroyAmap()
+    const map = new AMap.Map(amapEl.value, { zoom: 13, viewMode: '2D', resizeEnable: true })
+    amapMap = map
+    const shop = d.merchant || null
+    const addr = d.address || null
+    const rider = d.rider || null
+    if (shop && shop.latitude && shop.longitude) {
+      amapObjects.push(new AMap.Marker({
+        position: [Number(shop.longitude), Number(shop.latitude)],
+        content: markerChip('店', '#0d8036', shop.name)
+      }))
+      if (shop.radiusKm) {
+        amapObjects.push(new AMap.Circle({
+          center: [Number(shop.longitude), Number(shop.latitude)],
+          radius: Number(shop.radiusKm) * 1000,
+          strokeColor: '#0d8036', strokeOpacity: 0.5, strokeWeight: 1,
+          fillColor: '#0d8036', fillOpacity: 0.06
+        }))
+      }
+    }
+    if (addr && addr.latitude && addr.longitude) {
+      amapObjects.push(new AMap.Marker({
+        position: [Number(addr.longitude), Number(addr.latitude)],
+        content: markerChip('收', '#e5484d', addr.text ? String(addr.text).slice(0, 24) : '收货地址')
+      }))
+    }
+    if (rider && rider.latitude && rider.longitude) {
+      amapObjects.push(new AMap.Marker({
+        position: [Number(rider.longitude), Number(rider.latitude)],
+        content: markerChip('骑', '#f59e0b', rider.name)
+      }))
+    }
+    // 高德 Web 服务返回的真实驾车路径（实线）；无路网数据时回退原来的虚线直线
+    const routePts = Array.isArray(d.route && d.route.polyline)
+      ? d.route.polyline
+          .filter((p) => Array.isArray(p) && p.length === 2)
+          .map((p) => [Number(p[0]), Number(p[1])])
+          .filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]))
+      : []
+    if (routePts.length >= 2) {
+      amapObjects.push(new AMap.Polyline({
+        path: routePts, strokeColor: '#0d8036', strokeWeight: 5, strokeOpacity: 0.9,
+        lineJoin: 'round', isOutline: true, outlineColor: '#ffffff', borderWeight: 2
+      }))
+    }
+    if (rider && rider.latitude && addr && addr.latitude) {
+      amapObjects.push(new AMap.Polyline({
+        path: [[Number(rider.longitude), Number(rider.latitude)], [Number(addr.longitude), Number(addr.latitude)]],
+        strokeColor: '#f59e0b', strokeWeight: 3, strokeOpacity: 0.9,
+        strokeDasharray: [6, 6], isOutline: true, outlineColor: '#ffffff', borderWeight: 1
+      }))
+    } else if (!routePts.length && shop && shop.latitude && addr && addr.latitude) {
+      amapObjects.push(new AMap.Polyline({
+        path: [[Number(shop.longitude), Number(shop.latitude)], [Number(addr.longitude), Number(addr.latitude)]],
+        strokeColor: '#0d8036', strokeWeight: 4, strokeOpacity: 0.85,
+        strokeDasharray: [8, 6], isOutline: true, outlineColor: '#ffffff', borderWeight: 2
+      }))
+    }
+    if (amapEl.value) amapEl.value.setAttribute('data-route-points', String(routePts.length))
+    map.add(amapObjects)
+    map.setFitView(amapObjects, false, [40, 40, 40, 40])
+    amapReady.value = true
+  } catch (e) {
+    // SDK 不可用（无网络/Key 无效）时静默回退矢量图
+    destroyAmap()
+  }
+}
 
 const routePath = ref(null)
 const pathLen = ref(0)
@@ -151,7 +290,13 @@ function placeTruck() {
 onMounted(async () => {
   await nextTick()
   placeTruck()
+  initAmap()
 })
+
+watch(
+  () => props.dispatch,
+  () => initAmap()
+)
 
 watch(
   () => [props.progress, props.status],
@@ -170,6 +315,7 @@ watch(
   --track-truck-2: #b91c1c;
   position: relative;
   width: 100%;
+  min-height: 300px;
   border-radius: 14px;
   overflow: hidden;
   background:
@@ -177,6 +323,21 @@ watch(
     radial-gradient(100% 80% at 12% 92%, rgba(15, 118, 110, 0.05), transparent 60%),
     linear-gradient(160deg, #f6faf7 0%, #eef4f0 100%);
   border: 1px solid var(--border-1, #e6ece8);
+}
+
+.amap-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  opacity: 0;
+  pointer-events: none;
+}
+.amap-canvas.active {
+  opacity: 1;
+  pointer-events: auto;
+}
+.amap-canvas :deep(.amap-marker) {
+  z-index: 3;
 }
 
 .track-svg {
@@ -396,6 +557,9 @@ watch(
 }
 
 @media (max-width: 640px) {
+  .track-map {
+    min-height: 240px;
+  }
   .track-svg {
     height: 240px;
   }

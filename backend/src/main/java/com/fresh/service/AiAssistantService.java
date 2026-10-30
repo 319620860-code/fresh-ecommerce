@@ -1,12 +1,18 @@
 package com.fresh.service;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fresh.common.BizException;
 import com.fresh.entity.Category;
+import com.fresh.entity.Order;
+import com.fresh.entity.OrderItem;
 import com.fresh.entity.Product;
 import com.fresh.mapper.CategoryMapper;
+import com.fresh.mapper.OrderItemMapper;
+import com.fresh.mapper.OrderMapper;
 import com.fresh.mapper.ProductMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -41,6 +47,20 @@ public class AiAssistantService {
     private StorageAdviceService storageAdviceService;
     @Autowired
     private RecipeService recipeService;
+    @Autowired
+    private AiLlmService aiLlmService;
+    @Autowired
+    private OrderMapper orderMapper;
+    @Autowired
+    private OrderItemMapper orderItemMapper;
+
+    private static final String LLM_SYSTEM_PROMPT =
+            "你是生鲜电商「鲜达生鲜」的客服导购助手。只回答与生鲜购买、保鲜储存、配送、售后、优惠、菜谱相关的问题；"
+            + "使用简体中文，回答不超过 120 字，语气友好、直接可执行。"
+            + "以「平台标准口径」为事实依据，不要编造订单状态、物流位置或未提供的优惠。"
+            + "用户在问某种食材怎么保存、怎么吃、多久能到等生鲜问题时，必须直接给出具体建议，"
+            + "禁止以“只能协助生鲜购物”等理由拒答；即使问题中的食材与当前商品不同，也按用户所问回答。"
+            + "与生鲜购物完全无关的问题，再礼貌说明你只能协助生鲜相关事项。";
 
     public Map<String, Object> ask(Long userId, String question, String entry, Long productId,
                                    String orderNo, String sessionId, String questionId) {
@@ -101,6 +121,14 @@ public class AiAssistantService {
             suggestions.add("怎么申请退款？");
         }
 
+        // 真实大模型润色/作答：以规则回答为事实依据，失败/超时/超频静默回退规则口径
+        String source = "rule";
+        String llmAnswer = askLlm(userId, q, intent, productId, orderNo, answer);
+        if (StringUtils.hasText(llmAnswer) && !isRefusal(llmAnswer)) {
+            answer = llmAnswer;
+            source = "llm";
+        }
+
         String sid = blank(sessionId) ? UUID.randomUUID().toString() : sessionId.trim();
         String qid = blank(questionId) ? "q-" + System.currentTimeMillis() : questionId.trim();
         Map<String, Object> context = new LinkedHashMap<>();
@@ -115,8 +143,73 @@ public class AiAssistantService {
         data.put("answer", answer);
         data.put("suggestions", suggestions);
         data.put("context", context);
+        data.put("source", source);
         data.put("answeredAt", LocalDateTime.now().format(TS));
         return data;
+    }
+
+    /**
+     * 组装不含隐私（手机号/详细地址）的业务上下文，交给大模型作答；
+     * 未配置 Key、超时、限流或异常均返回 null，由调用方保留规则回答。
+     */
+    private String askLlm(Long userId, String question, String intent, Long productId,
+                          String orderNo, String ruleAnswer) {
+        if (!aiLlmService.enabled()) {
+            return null;
+        }
+        StringBuilder prompt = new StringBuilder();
+        prompt.append("平台标准口径：").append(ruleAnswer).append('\n');
+        prompt.append("意图：").append(intent).append('\n');
+        if (productId != null) {
+            Product p = productMapper.selectById(productId);
+            if (p != null) {
+                prompt.append("商品：").append(p.getName()).append("，现价 ¥").append(p.getPrice())
+                        .append("，产地 ").append(p.getOriginPlace())
+                        .append("，保质期 ").append(shelfLife(p)).append(" 天，")
+                        .append(levelText(levelOf(p))).append('\n');
+            }
+        }
+        if (!blank(orderNo)) {
+            Order order = orderMapper.selectOne(new LambdaQueryWrapper<Order>()
+                    .eq(Order::getOrderNo, orderNo.trim())
+                    .eq(Order::getUserId, userId)
+                    .last("limit 1"));
+            if (order != null) {
+                List<OrderItem> items = orderItemMapper.selectList(new LambdaQueryWrapper<OrderItem>()
+                        .eq(OrderItem::getOrderId, order.getId()).last("limit 3"));
+                prompt.append("订单：").append(order.getOrderNo()).append("，当前状态：")
+                        .append(orderStatusText(order.getStatus()));
+                if (!items.isEmpty()) {
+                    prompt.append("，商品：").append(items.stream().map(OrderItem::getProductName)
+                            .filter(Objects::nonNull).collect(java.util.stream.Collectors.joining("、")));
+                }
+                prompt.append('\n');
+            }
+        }
+        prompt.append("用户问题：").append(question);
+        return aiLlmService.answer(userId, LLM_SYSTEM_PROMPT, prompt.toString());
+    }
+
+    /** 模型偶发“只能协助生鲜”式拒答时丢弃，保留规则口径 */
+    private static boolean isRefusal(String answer) {
+        return answer.contains("只能协助生鲜") || answer.contains("咨询专门的")
+                || answer.contains("无法回答") || answer.contains("抱歉，您问的是");
+    }
+
+    private static String orderStatusText(String status) {
+        if (status == null) {
+            return "未知";
+        }
+        return switch (status) {
+            case "CREATED" -> "待支付";
+            case "PAID" -> "已支付，商家备货中";
+            case "SHIPPED" -> "配送中";
+            case "DELIVERED" -> "已送达";
+            case "COMPLETED" -> "已完成";
+            case "CANCELLED" -> "已取消";
+            case "REFUNDED" -> "已退款";
+            default -> status;
+        };
     }
 
     /** 带订单上下文：返回订单的保鲜建议摘要；订单不存在/不属于本人时返回 null（随后走商品或通用建议） */

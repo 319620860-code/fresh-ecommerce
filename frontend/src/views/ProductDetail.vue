@@ -402,7 +402,12 @@
       <div v-if="product" class="ai-context">正在咨询：「{{ product.name }}」</div>
       <div class="ai-chat">
         <div v-for="(m, i) in aiMessages" :key="i" :class="['ai-msg', m.role]">
-          <div class="ai-bubble">{{ m.text }}</div>
+          <div class="ai-bubble">
+            <span v-if="m.role === 'ai' && m.source" class="ai-source-tag">{{
+              m.source === 'llm' ? 'AI 大模型' : '规则引擎'
+            }}</span>
+            {{ m.text }}
+          </div>
         </div>
       </div>
       <div class="ai-ask-row">
@@ -518,7 +523,11 @@ async function onAiAsk() {
       questionId: `q-${++aiQuestionSeq.value}`
     })
     const data = res.data || {}
-    aiMessages.value.push({ role: 'ai', text: data.answer || '暂时没有找到答案，请换个问法试试。' })
+    aiMessages.value.push({
+      role: 'ai',
+      text: data.answer || '暂时没有找到答案，请换个问法试试。',
+      source: data.source
+    })
     aiSuggestions.value = data.suggestions || []
   } catch (e) {
     aiMessages.value.push({ role: 'ai', text: e?.message || 'AI 助手开小差了，请稍后再试。' })
@@ -1134,6 +1143,16 @@ onMounted(async () => {
 .ai-msg.user .ai-bubble {
   background: var(--brand-accent);
   color: var(--text-invert);
+}
+.ai-source-tag {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 6px;
+  border-radius: 8px;
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--brand-green, #0d8036);
+  background: #e8f5ec;
 }
 .ai-ask-row {
   display: flex;

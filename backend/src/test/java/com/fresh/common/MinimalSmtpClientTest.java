@@ -101,7 +101,11 @@ class MinimalSmtpClientTest {
         assertEquals("MAIL FROM:<sender@qq.com>", cmds.get(4));
         assertEquals("RCPT TO:<buyer@example.com>", cmds.get(5));
         assertEquals("DATA", cmds.get(6));
-        assertTrue(cmds.get(7).startsWith("From: 鲜达生鲜 <sender@qq.com>"), "DATA 载荷应含 From 头");
+        String encodedFromName = "=?UTF-8?B?"
+                + java.util.Base64.getEncoder().encodeToString("鲜达生鲜".getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                + "?=";
+        assertTrue(cmds.get(7).startsWith("From: " + encodedFromName + " <sender@qq.com>"),
+                "DATA 载荷应含 RFC2047 编码的 From 显示名");
         assertTrue(cmds.get(7).contains("Subject: =?UTF-8?B?"), "Subject 应为 RFC2047 base64");
         assertTrue(cmds.get(7).contains("Content-Transfer-Encoding: base64"), "正文应 base64 编码");
         assertTrue(cmds.get(7).endsWith("\r\n."), "DATA 载荷应以单独一行点号结束");

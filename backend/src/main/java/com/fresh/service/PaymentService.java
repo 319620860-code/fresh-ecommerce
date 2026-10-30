@@ -10,6 +10,9 @@ public interface PaymentService {
     /** 为订单创建支付单（已存在待支付单则复用），返回支付单 + 模拟二维码链接 */
     PaymentVO create(Long userId, Long orderId);
 
+    /** 指定渠道创建支付单：ALIPAY 返回网页支付表单 HTML；MOCK 返回模拟二维码链接 */
+    PaymentVO create(Long userId, Long orderId, String channel);
+
     /** 模拟支付确认（演示链路：置支付成功、订单已支付、扣减库存销量） */
     PaymentVO confirmMock(Long userId, String payNo);
 

@@ -6,8 +6,16 @@ const D = require('../lib/domain');
 const { biz, unauth } = require('../lib/core');
 const imgsize = require('../lib/imgsize');
 const removebg = require('../lib/removebg');
+const EMAIL = require('../lib/email');
 const fs = require('fs');
 const path = require('path');
+
+function buildAlertEmail(title, content, link) {
+  const parts = [String(title || '').trim(), String(content || '').trim()];
+  if (link) parts.push('查看详情：' + link);
+  parts.push('本邮件由鲜达生鲜系统自动发送，请勿直接回复。');
+  return parts.filter(Boolean).join('\n\n');
+}
 
 const ZONES = ['COLD', 'FROZEN', 'NORMAL', 'AMBIENT'];
 const ZONE_RANGE = { COLD: [0, 4], FROZEN: [-22, -15], NORMAL: [0, 25], AMBIENT: [0, 30] };
@@ -547,7 +555,7 @@ module.exports = function register(app) {
   });
 
   /* ================= 内部告警分发（X-Alert-Token，须外部注入强令牌，缺省禁用） ================= */
-  app.post('/api/internal/alerts/dispatch', (ctx) => {
+  app.post('/api/internal/alerts/dispatch', async (ctx) => {
     // 安全约束（修复：原先硬编码默认令牌 + 公开白名单 → 匿名可伪造站内信/短信轰炸）：
     // 必须显式注入长度 ≥ 16 的 ALERT_INTERNAL_TOKEN，否则该内部通道视为未启用并直接拒绝。
     const expect = process.env.ALERT_INTERNAL_TOKEN;
@@ -565,11 +573,31 @@ module.exports = function register(app) {
       D.pushNotification(u.id, 'SYSTEM', String(title).slice(0, 100), String(content).slice(0, 1000), null, eventKey ? `ALERT:${eventKey}:${u.id}` : null);
       dispatched++;
     }
-    // 邮件通道（演示环境为 mock provider，记录日志）
+    // 邮件通道：configured SMTP 时真实发送；否则保持日志型 mock
+    let emailSent = 0;
+    const emailFailed = [];
     if (!channels || channels.includes('email')) {
-      console.log(`[alert][email-mock] ${title} -> ${targets.map((u) => u.email).join(', ') || '(无接收人)'}`);
+      if (EMAIL.enabled()) {
+        const raw = ctx.body.email ? [String(ctx.body.email)] : targets.map((u) => u.email);
+        const recipients = raw.filter((v) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(v || '')));
+        for (const to of recipients) {
+          try {
+            await EMAIL.send(to, `【鲜达生鲜】${String(title).slice(0, 100)}`,
+              buildAlertEmail(title, content, ctx.body.link));
+            emailSent++;
+          } catch (e) {
+            emailFailed.push({ to, error: String(e.message || e).slice(0, 120) });
+            console.warn('[alert][email] 发送失败', to, e.message || e);
+          }
+        }
+      } else {
+        console.log(`[alert][email-mock] ${title} -> ${targets.map((u) => u.email).join(', ') || '(无接收人)'}`);
+      }
     }
     console.log(`[alert] 已分发内部告警 ${dispatched} 条，eventKey=${eventKey || '(无)'}，操作方=${ctx.req.headers['x-forwarded-for'] || ctx.req.socket.remoteAddress || 'unknown'}`);
-    ctx.ok({ eventKey: eventKey || null, dispatched, channels: channels || ['inbox', 'email'] });
+    ctx.ok({
+      eventKey: eventKey || null, dispatched, channels: channels || ['inbox', 'email'],
+      emailSent, emailFailed
+    });
   });
 };
