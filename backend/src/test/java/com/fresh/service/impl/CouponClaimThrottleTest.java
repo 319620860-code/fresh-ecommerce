@@ -52,7 +52,7 @@ class CouponClaimThrottleTest {
 
     @Test
     void failedValidationDoesNotBurnThrottleWindow() {
-        when(couponTemplateMapper.selectById(anyLong())).thenReturn(null);
+        when(couponTemplateMapper.selectByIdForUpdate(anyLong())).thenReturn(null);
         long userId = 9_100_001L;
 
         BizException first = assertThrows(BizException.class, () -> service.claim(userId, 1L));
@@ -74,7 +74,8 @@ class CouponClaimThrottleTest {
         tpl.setClaimedCount(0);
         tpl.setPerLimit(1);
         tpl.setValidDays(30);
-        when(couponTemplateMapper.selectById(7L)).thenReturn(tpl);
+        // 生产代码已改为 selectByIdForUpdate 行锁串行领取（红队第十一轮修复），测试同步对齐
+        when(couponTemplateMapper.selectByIdForUpdate(7L)).thenReturn(tpl);
         when(userCouponMapper.selectCount(any())).thenReturn(0L);
         when(userCouponMapper.insert(any(com.fresh.entity.UserCoupon.class))).thenReturn(1);
         when(couponTemplateMapper.update(any(), any())).thenReturn(1);

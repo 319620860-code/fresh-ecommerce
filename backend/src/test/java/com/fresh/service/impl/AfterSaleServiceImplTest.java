@@ -114,6 +114,9 @@ class AfterSaleServiceImplTest {
         when(orderMapper.selectOne(any())).thenReturn(o);
         when(orderItemMapper.selectById(500L)).thenReturn(it);
         when(orderItemMapper.selectList(any())).thenReturn(List.of(it));
+        // 赔付余量（未提交功能 compensableRemaining）：桩为订单实付 60.00，
+        // 使 30.00 申请额不被封顶；申请/审核链路均会调用此方法计算可赔上限
+        when(orderService.compensableRemaining(any())).thenReturn(new BigDecimal("60.00"));
         Merchant m = new Merchant();
         m.setUserId(9L);
         when(merchantMapper.selectById(2L)).thenReturn(m);
@@ -297,6 +300,8 @@ class AfterSaleServiceImplTest {
     /** CAS 抢占与终态更新直接回写到同一个工单对象，便于断言最终状态。 */
     private void stubHandle(AfterSaleTicket t, int casRows) {
         when(ticketMapper.selectOne(any())).thenReturn(t);
+        // 商家审核链路按 compensableRemaining 封顶实赔额，桩为实付 60.00（申请额 30.00 不受影响）
+        when(orderService.compensableRemaining(any())).thenReturn(new BigDecimal("60.00"));
         when(orderMapper.selectById(100L)).thenAnswer(inv -> {
             Order o = order("DELIVERED");
             return o;

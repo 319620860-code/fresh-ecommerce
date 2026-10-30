@@ -130,6 +130,8 @@ class AfterSaleWeightDiffTest {
         when(orderItemMapper.selectById(500L)).thenReturn(it);
         when(orderItemMapper.selectList(any())).thenReturn(List.of(it));
         when(productMapper.selectById(10L)).thenReturn(p);
+        // 赔付余量（未提交功能 compensableRemaining）：桩为订单实付 60.00，30.00 申请额不被封顶
+        when(orderService.compensableRemaining(any())).thenReturn(new BigDecimal("60.00"));
         Merchant m = new Merchant();
         m.setUserId(9L);
         when(merchantMapper.selectById(2L)).thenReturn(m);
