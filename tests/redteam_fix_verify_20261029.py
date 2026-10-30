@@ -350,6 +350,100 @@ def run_java():
     st, r = http("GET", JAVA + "/products/search-suggest?keyword=%E8%8D%89%E8%8E%93")
     verdict("V7.2", ok((st, r)), "带参对照: HTTP %s code=%s" % (st, (r or {}).get("code")))
 
+    # ---------- V8 未知城市不再免运费放行 ----------
+    section("V8 配送范围：火星市地址下单普通商品(12) 应拒绝而非零运费放行")
+    st, r = create_order(JAVA, A, productId=12, quantity=1, addressId=far)
+    v8 = (not ok((st, r))) and ("配送范围" in msg((st, r)))
+    verdict("V8", v8, "HTTP %s msg=%s" % (st, msg((st, r))))
+
+    # ---------- V9 成都对照：起送价与正常下单仍工作 ----------
+    section("V9 成都对照：9.90 商品应被起送价拦截；35.80 商品应下单成功")
+    st, r = create_order(JAVA, D, productId=12, quantity=1)
+    v9a = (not ok((st, r))) and ("起送价" in msg((st, r)))
+    verdict("V9.1", v9a, "起送价拦截: HTTP %s msg=%s" % (st, msg((st, r))))
+    st, r = create_order(JAVA, E, productId=7, quantity=1)
+    v9b = ok((st, r))
+    if v9b:
+        cancel_order(JAVA, E, (r.get("data") or {}).get("orderNo"))
+    verdict("V9.2", v9b, "正常下单: HTTP %s msg=%s" % (st, msg((st, r))))
+
+    # ---------- V10 超大分页参数不再 500 ----------
+    section("V10 分页极值：page=Long.MAX 不应返回系统繁忙")
+    st, r = http("GET", JAVA + "/products?page=9223372036854775807&size=100&keyword=%E8%8B%B9%E6%9E%9C")
+    st2, r2 = http("GET", JAVA + "/products?page=9223372036854775807&size=100&sort=price_asc")
+    st3, r3 = http("GET", JAVA + "/products?page=9223372036854775807&size=9223372036854775807")
+    v10 = all((x or {}).get("code") == 200 for x in (r, r2, r3))
+    verdict("V10", v10, "keyword/sort/size 极值 code=%s/%s/%s（期望全 200）"
+            % ((r or {}).get("code"), (r2 or {}).get("code"), (r3 or {}).get("code")))
+
+    # ---------- V11 超长入参返回 400 而非 500 ----------
+    section("V11 入库前长度校验：300 字昵称注册应 400 语义")
+    st, r = http("POST", JAVA + "/auth/register", body={
+        "username": TAG + "_long", "password": "rt123456", "nickname": "超" * 300,
+        "phone": "138%08d" % (tail + 90), "role": "USER"})
+    v11 = (st == 400) or ((r or {}).get("code") == 400)
+    verdict("V11", v11, "HTTP %s code=%s msg=%s" % (st, (r or {}).get("code"), msg((st, r))))
+
+    # ---------- V12 质检报告魔数校验 ----------
+    section("V12 上传伪装文件：HTML 冒充 image/png 应拒；真 PDF 魔数应过")
+    import tempfile, os
+    html_path = os.path.join(tempfile.gettempdir(), "rtf_fake_%s.png" % RUN)
+    pdf_path = os.path.join(tempfile.gettempdir(), "rtf_real_%s.pdf" % RUN)
+    with open(html_path, "wb") as f:
+        f.write(b"<html><script>alert(1)</script></html>")
+    with open(pdf_path, "wb") as f:
+        f.write(b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n")
+
+    def curl_upload(path, mime):
+        p = subprocess.run(["curl", "-s", "-X", "POST", JAVA + "/upload/report",
+                            "-H", "Authorization: Bearer " + shop_tok,
+                            "-F", "file=@%s;type=%s" % (path, mime)],
+                           capture_output=True)
+        try:
+            return json.loads(p.stdout.decode("utf-8", "ignore"))
+        except Exception:
+            return {"raw": p.stdout.decode("utf-8", "ignore")[:200]}
+
+    fake = curl_upload(html_path, "image/png")
+    real = curl_upload(pdf_path, "application/pdf")
+    v12a = fake.get("code") != 200 and ("格式" in str(fake.get("message")))
+    v12b = real.get("code") == 200 and str(real.get("data") or "").endswith(".pdf")
+    verdict("V12.1", v12a, "伪装 PNG: code=%s msg=%s" % (fake.get("code"), fake.get("message")))
+    verdict("V12.2", v12b, "真 PDF: code=%s data=%s" % (real.get("code"), real.get("data")))
+    for p in (html_path, pdf_path):
+        try:
+            os.remove(p)
+        except Exception:
+            pass
+    if v12b:
+        try:
+            os.remove(os.path.join("uploads", "products", str(real.get("data")).split("/")[-1]))
+        except Exception:
+            pass
+
+    # ---------- V13 actuator 暴露面收敛 ----------
+    section("V13 Actuator：仅 health 可匿名访问，metrics/info 应 404")
+    import urllib.request as _u
+    def raw_resp(url):
+        try:
+            with _u.urlopen(url, timeout=10) as resp:
+                return resp.status, resp.read(400).decode("utf-8", "ignore")
+        except urllib.error.HTTPError as e:
+            return e.code, e.read(400).decode("utf-8", "ignore")
+        except Exception:
+            return 0, ""
+    s_health, b_health = raw_resp("http://localhost:8093/actuator/health")
+    s_metrics, b_metrics = raw_resp("http://localhost:8093/actuator/metrics")
+    s_info, b_info = raw_resp("http://localhost:8093/actuator/info")
+    health_ok = s_health == 200 and "\"status\"" in b_health and "UP" in b_health
+    # 未暴露的端点经全局 404 回退会返回 SPA HTML（状态码 200），按响应体裁判定：不得返回 JSON 指标数据
+    metrics_closed = not b_metrics.lstrip().startswith("{")
+    info_closed = not b_info.lstrip().startswith("{")
+    v13 = health_ok and metrics_closed and info_closed
+    brief = lambda b: b[:40].replace("\n", " ").replace("\r", "")
+    verdict("V13", v13, "health=%s(%s...) metrics=%s(%s...) info=%s(%s...)"
+            % (s_health, brief(b_health), s_metrics, brief(b_metrics), s_info, brief(b_info)))
+
     # ---------- 收尾 ----------
     section("收尾：取消未支付订单回补库存 → 清理 rtf_ 夹具")
     ids = ",".join(str(u.id) for u in users)
@@ -439,6 +533,19 @@ def run_node():
         base_body, name=TAG + "_nevil", qualityReportUrl="/products/../etc/passwd.pdf"))
     verdict("N6.2", (not ok((st, r))) and ("非法" in msg((st, r))),
             "穿越拦截: HTTP %s msg=%s" % (st, msg((st, r))))
+
+    st, r = create_order(NODE, NA, productId=12, quantity=1)
+    verdict("N7", (not ok((st, r))) and ("配送范围" in msg((st, r))),
+            "未知城市免运费放行应拒绝: HTTP %s msg=%s" % (st, msg((st, r))))
+    st, r = create_order(NODE, NB, productId=7, quantity=1)
+    good = ok((st, r))
+    if good:
+        cancel_order(NODE, NB, (r.get("data") or {}).get("orderNo"))
+    verdict("N8", good, "成都正常下单对照: HTTP %s msg=%s" % (st, msg((st, r))))
+    st, r = http("GET", NODE + "/system/diag")
+    d = (r or {}).get("data") or {}
+    verdict("N9", ("counts" not in d) and ("lastUserId" not in d) and ("persist" in d),
+            "diag 字段=%s（应无 counts/lastUserId，保留 persist）" % sorted(d.keys()))
 
 
 def main():

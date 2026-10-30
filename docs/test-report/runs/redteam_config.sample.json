@@ -1,0 +1,30 @@
+{
+  "java_url": "http://localhost:8091",
+  "node_url": "http://localhost:3164",
+  "node_enabled": true,
+  "db": "fresh_ecommerce_rt14",
+  "mysql_bin": "mysql",
+  "mysql_user": "root",
+  "mysql_pass": "123456",
+  "mysql_charset": "utf8",
+  "product_id": 7,
+  "merchant_lat": 30.5789,
+  "merchant_lng": 103.9476,
+  "coupon_template_id": 3,
+  "coupon_full": 99,
+  "coupon_cut": 15,
+  "coupon_qty": 3,
+  "no_cleanup": false,
+  "endpoints": {
+    "register": "/api/auth/register",
+    "login": "/api/auth/login",
+    "address": "/api/addresses",
+    "orders": "/api/orders",
+    "order_cancel": "/api/orders/{orderNo}/cancel",
+    "order_refund": "/api/orders/{orderNo}/refund/apply",
+    "coupon_claim": "/api/coupons/claim",
+    "coupon_my": "/api/coupons/my",
+    "payment_create": "/api/payments/create",
+    "payment_confirm": "/api/payments/{payNo}/confirm"
+  }
+}

@@ -13,7 +13,7 @@
     {
       "name": "新鲜度筛选生效",
       "ok": true,
-      "extra": "3 → 3"
+      "extra": "12 → 8"
     },
     {
       "name": "价格升序控件存在",
@@ -28,27 +28,27 @@
     {
       "name": "价格升序排序生效",
       "ok": true,
-      "extra": "39.9,48.93,89.9"
+      "extra": "9.9,19.9,29.9,35.8,39.9"
     },
     {
       "name": "目录里选到可加购的有库存非预售商品",
       "ok": true,
-      "extra": "#1 山东烟台红富士苹果 5kg 礼盒装 库存176"
+      "extra": "#7 散养土鸡蛋 30枚 库存196"
     },
     {
       "name": "加入购物车成功",
       "ok": true,
-      "extra": "已加入购物车：山东烟台红富士苹果 5kg 礼盒装 x2"
+      "extra": "已加入购物车：散养土鸡蛋 30枚 x2"
     },
     {
       "name": "立即购买进入结算页",
       "ok": true,
-      "extra": "/order/confirm?productId=1&quantity=2"
+      "extra": "/order/confirm?productId=7&quantity=2"
     },
     {
       "name": "提交订单成功",
       "ok": true,
-      "extra": "弹窗=1 url=/order/confirm?productId=1&quantity=2"
+      "extra": "弹窗=1 url=/order/confirm?productId=7&quantity=2"
     },
     {
       "name": "支付完成",
@@ -63,7 +63,7 @@
     {
       "name": "商家发货/物流推进可执行",
       "ok": true,
-      "extra": "发货按钮=1 模拟配送=3"
+      "extra": "发货按钮=1 模拟配送=5"
     },
     {
       "name": "确认收货操作可执行",

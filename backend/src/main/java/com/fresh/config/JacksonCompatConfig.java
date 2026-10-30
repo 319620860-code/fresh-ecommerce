@@ -74,6 +74,15 @@ public class JacksonCompatConfig {
                             "期望整数（或 true/false），实际收到 '%s'", raw);
                 }
             }
+            if (token == JsonToken.VALUE_NUMBER_FLOAT) {
+                // 1.5 这类小数若被静默截断成 1，用户以为下了 1.5 件、系统只记 1 件（红队 T8.0）
+                double v = p.getDoubleValue();
+                if (Double.isNaN(v) || Double.isInfinite(v) || v != Math.rint(v)) {
+                    return (Integer) ctxt.handleWeirdNumberValue(Integer.class, v,
+                            "整型入参不接受小数，实际收到 %s", p.getText());
+                }
+                return (int) v;
+            }
             return p.getIntValue();
         }
     }

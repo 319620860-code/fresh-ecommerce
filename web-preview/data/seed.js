@@ -92,7 +92,10 @@ function buildSeed() {
   // 冷链必需的商品不允许落在常温温区：否则「冷链配送」订单的在途温度会采出 17℃/常温，与拦截口径自相矛盾
   const zoneOf = (f, cold) => (tempZoneOf(f) === 'NORMAL' && Number(cold) === 1 ? 'COLD' : tempZoneOf(f));
   for (const [id, name, subtitle, categoryId, price, originalPrice, stock, unit, originPlace, shelfLifeDays, freshnessLevel, coldChainRequired, sales, mainImage, description] of productDefs) {
-    const discount = id === 4 ? { discountPrice: U.round2(79.90 * 0.7), discountRate: 0.70 } : {};
+    // 与 Java DemoDataInitializer#initDiscountReminder 同口径：云南蓝莓 7 折，折扣行有生效窗口（now+2 天）
+    const discount = id === 4
+      ? { discountPrice: U.round2(79.90 * 0.7), discountRate: 0.70, discountExpireAt: U.fmt(U.daysAfter(2)) }
+      : {};
     const tempZone = zoneOf(freshnessLevel, coldChainRequired);
     st.products.push({
       id, merchantId: 1, categoryId, name, subtitle, mainImage, images: mainImage,
@@ -190,7 +193,12 @@ function buildSeed() {
     ['FULL299_50', '满299减50 大额券', 'FULL_REDUCTION', 299, 50, null, null, 1, 2000],
     // 会员等级专属：memberLevelId 2=银卡及以上 3=金卡及以上（0/缺省=全员可领）
     ['SILVER59_12', '银卡专享 满59减12', 'FULL_REDUCTION', 59, 12, null, null, 1, 3000, 2],
-    ['GOLD29_8', '金卡专享 满29减8', 'FULL_REDUCTION', 29, 8, null, null, 1, 2000, 3]
+    ['GOLD29_8', '金卡专享 满29减8', 'FULL_REDUCTION', 29, 8, null, null, 1, 2000, 3],
+    // SLA 硬超时补偿券：与 Java migration_p0p1_ops.sql 的 SLA_TIMEOUT_COMP 同口径
+    // （¥5 无门槛 / perLimit 99 / totalCount 0=不限量 / valid 30d）。admin 的 SLA 扫描发这张券，
+    // 必须能按 templateCode 解析到真实模板行——写在券上的 templateId 若在模板池里不存在，
+    // 用户会收到「已发放补偿券」的通知却拿着一张永远用不掉的空壳券（T30）。
+    ['SLA_TIMEOUT_COMP', '履约超时补偿券', 'FULL_REDUCTION', 0, 5, null, null, 99, 0]
   ];
   for (const [templateCode, name, type, threshold, amount, discountRate, discountCap, perLimit, totalCount, memberLevelId] of couponDefs) {
     st.couponTemplates.push({
@@ -396,7 +404,7 @@ function buildSeed() {
       const net = U.round2(payAmount - commission);
       balance = U.round2(balance + net);
       merchant.fund.balance = balance;
-      merchant.fund.totalSettled = U.round2(merchant.fund.totalSettled + payAmount);
+      merchant.fund.totalSettled = U.round2(merchant.fund.totalSettled + net);
       merchant.fund.totalCommission = U.round2(merchant.fund.totalCommission + commission);
       st.settlements.push({
         id: nid('settlements'), merchantId: 1, orderNo, type: 'SETTLE', refundNo: '',
@@ -468,7 +476,7 @@ function buildSeed() {
       const net = U.round2(payAmount - commission);
       balance = U.round2(balance + net);
       merchant.fund.balance = balance;
-      merchant.fund.totalSettled = U.round2(merchant.fund.totalSettled + payAmount);
+      merchant.fund.totalSettled = U.round2(merchant.fund.totalSettled + net);
       merchant.fund.totalCommission = U.round2(merchant.fund.totalCommission + commission);
       st.settlements.push({
         id: nid('settlements'), merchantId: 1, orderNo, type: 'SETTLE', refundNo: '',

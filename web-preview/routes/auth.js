@@ -39,6 +39,14 @@ function replyWithToken(ctx, u, extra) {
   ctx.ok(Object.assign({ token, user: D.userVO(u) }, extra || {}));
 }
 
+/** 演示模式回显验证码，等价于「知道手机号即可登录/重置」；特权账号手机号来自种子且可猜，免密场景只开放给消费者 */
+function rejectPrivilegedSms(phone) {
+  const owners = db.state.users.filter((u) => u.phone === phone);
+  if (owners.some((u) => u.role === 'ADMIN' || u.role === 'MERCHANT')) {
+    throw biz('演示模式仅支持消费者账号使用短信验证码，管理员/商家请使用密码登录');
+  }
+}
+
 function consumeSmsCode(phone, scene, code) {
   const idx = db.state.smsCodes.findIndex((r) => r.phone === phone && r.scene === scene);
   const rec = db.state.smsCodes[idx];
@@ -81,6 +89,7 @@ module.exports = function register(app) {
         coldChainCertified: 0, auditStatus: 'PENDING', auditRemark: null,
         latitude: null, longitude: null, deliveryRadiusKm: 10, halfHourEnabled: 0,
         businessStart: '09:00', businessEnd: '20:00', commissionRate: 0.05,
+        fund: { balance: 0, frozenBalance: 0, totalSettled: 0, totalCommission: 0, totalWithdrawn: 0 },
         createdAt: Date.now(), updatedAt: Date.now()
       });
     }
@@ -144,6 +153,7 @@ module.exports = function register(app) {
     if (scene === 'RESET' && !db.state.users.some((x) => x.phone === target && x.status === 1)) {
       throw biz('该手机号未注册');
     }
+    if (scene === 'LOGIN' || scene === 'RESET') rejectPrivilegedSms(target);
     const code = U.randDigits(6);
     db.state.smsCodes = db.state.smsCodes.filter((r) => !(r.phone === target && r.scene === scene));
     db.state.smsCodes.push({ phone: target, scene, code, wrong: 0, expireAt: Date.now() + 5 * 60e3 });
@@ -156,6 +166,7 @@ module.exports = function register(app) {
     const { phone, code } = ctx.body;
     if (!validPhone(phone)) throw biz('手机号格式不正确');
     const users = db.state.users.filter((u) => u.phone === phone && u.status === 1);
+    if (users.length) rejectPrivilegedSms(phone);
     if (!users.length) {
       // 未注册手机号：自动注册
       consumeSmsCode(phone, 'LOGIN', code);
@@ -191,6 +202,7 @@ module.exports = function register(app) {
     consumeSmsCode(phone, 'LOGIN', code);
     const u = db.state.users.find((x) => x.id === Number(userId));
     if (!u || u.phone !== phone) throw biz('账号与手机号不匹配');
+    rejectPrivilegedSms(phone);
     replyWithToken(ctx, u);
   });
 
@@ -200,6 +212,7 @@ module.exports = function register(app) {
     if (!newPassword || newPassword.length < 6 || newPassword.length > 20) throw biz('新密码长度须为 6-20 位');
     const users = db.state.users.filter((u) => u.phone === phone && u.status === 1);
     if (!users.length) throw biz('该手机号未注册');
+    rejectPrivilegedSms(phone);
     if (users.length > 1) {
       const rec = db.state.smsCodes.find((r) => r.phone === phone && r.scene === 'RESET');
       if (!rec || rec.expireAt < Date.now() || rec.code !== String(code || '')) throw biz('验证码错误或已过期');
@@ -226,6 +239,7 @@ module.exports = function register(app) {
       if (list.length !== 1) throw biz('账号与手机号不匹配');
       u = list[0];
     }
+    rejectPrivilegedSms(phone);
     u.password = pwd.hashPassword(newPassword);
     u.revokedAt = Date.now();
     db.save();

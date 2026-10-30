@@ -185,6 +185,20 @@ public class AuthController {
 
     // ---------- 短信验证码 ----------
 
+    /** mock 通道只允许消费者账号：验证码在响应体回显，特权账号（可猜手机号）不得走免密登录/重置 */
+    private void rejectPrivilegedSms(String phone) {
+        if (phone == null || !"mock".equals(smsProvider)) {
+            return;
+        }
+        List<User> owners = userService.listByPhone(phone);
+        boolean privileged = owners.stream().anyMatch(u ->
+                "ADMIN".equals(u.getRole()) || "MERCHANT".equals(u.getRole()));
+        if (privileged) {
+            throw new com.fresh.common.BizException(
+                    "演示模式仅支持消费者账号使用短信验证码，管理员/商家请使用密码登录");
+        }
+    }
+
     /** 发送验证码（演示模式直接返回验证码，生产只发短信） */
     @PostMapping("/sms/send")
     public Result<Map<String, Object>> smsSend(@RequestBody @Valid SmsSendForm form) {
@@ -203,7 +217,12 @@ public class AuthController {
             throw new com.fresh.common.BizException("该手机号未注册");
         }
         boolean mock = "mock".equals(smsProvider);
-
+        // 演示模式回显验证码，等价于「知道手机号即可登录/重置」。特权账号手机号来自演示种子、
+        // 极易被猜到（如 admin=13800000001），因此 mock 通道的免密场景只对消费者账号开放。
+        // CHANGE/BIND 需登录态，正常放行。
+        if (mock && ("LOGIN".equals(form.getScene()) || "RESET".equals(form.getScene()))) {
+            rejectPrivilegedSms(phone);
+        }
         // ---------- 生产加固（仅真实短信模式生效；演示模式放宽以保持联调/测试顺畅） ----------
         if (!mock) {
             // P1-3 图形验证码：公共场景（未登录可达的登录/找回）强制，防机器批量撞库与短信轰炸。
@@ -240,6 +259,9 @@ public class AuthController {
             throw new com.fresh.common.BizException("验证码错误或已过期");
         }
         List<User> users = userService.listByPhone(form.getPhone());
+        if (!users.isEmpty()) {
+            rejectPrivilegedSms(form.getPhone());
+        }
         if (users.isEmpty()) {
             // 验证码登录即注册：未注册手机号校验通过后自动创建消费者账号（主流 App 通用模式）
             String username = "sms_" + form.getPhone();
@@ -289,6 +311,7 @@ public class AuthController {
         if (u == null || !form.getPhone().equals(u.getPhone())) {
             throw new com.fresh.common.BizException("账号与手机号不匹配");
         }
+        rejectPrivilegedSms(form.getPhone());
         Map<String, Object> data = new HashMap<>();
         data.put("token", userService.tokenFor(u));
         data.put("user", toVO(u));
@@ -305,6 +328,7 @@ public class AuthController {
         if (users.isEmpty()) {
             throw new com.fresh.common.BizException("该手机号未注册");
         }
+        rejectPrivilegedSms(form.getPhone());
         Map<String, Object> data = new HashMap<>();
         if (users.size() == 1) {
             smsService.consume(form.getPhone(), "RESET", form.getCode());
@@ -344,6 +368,7 @@ public class AuthController {
         if (form.getUserId() != null && !form.getUserId().equals(target.getId())) {
             throw new com.fresh.common.BizException("账号与手机号不匹配");
         }
+        rejectPrivilegedSms(form.getPhone());
         userService.resetPassword(target.getId(), form.getNewPassword());
         return Result.success(Map.of("reset", true));
     }

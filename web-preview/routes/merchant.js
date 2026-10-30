@@ -216,6 +216,11 @@ module.exports = function register(app) {
     if (!(Number(b.price) > 0)) throw biz('请填写有效的商品售价');
     if (b.originalPrice != null && !(Number(b.originalPrice) > 0)) throw biz('商品原价必须大于 0');
     if (b.stock === undefined || b.stock === null || Number(b.stock) < 0) throw biz('请填写有效的库存数量');
+    // 标重是缺重补差的计算基准：静默丢弃会让 WEIGHT 工单退化成按整件退款（红队 T13）
+    if (U.isFractionalNumber(b.specWeight)) throw biz('标重必须为整数（克）');
+    if (b.specWeight !== undefined && b.specWeight !== null && !(U.toInt(b.specWeight, -1) >= 1)) throw biz('标重必须大于 0（克）');
+    if (b.weightTolerance !== undefined && b.weightTolerance !== null && !(Number(b.weightTolerance) >= 0)) throw biz('允许偏差率不能为负');
+    if (b.servingTag !== undefined && b.servingTag !== null && !['SMALL', 'FAMILY'].includes(b.servingTag)) throw biz('份量标签只能是 SMALL / FAMILY');
     const id = db.nextId('products');
     const now = Date.now();
     const p = {
@@ -227,6 +232,9 @@ module.exports = function register(app) {
       qualityReportName: b.qualityReportName || null, price: Number(b.price),
       originalPrice: b.originalPrice != null ? Number(b.originalPrice) : null,
       stock: 0, alertThreshold: U.toInt(b.alertThreshold, 10),
+      specWeight: b.specWeight != null ? U.toInt(b.specWeight, 0) : null,
+      weightTolerance: b.weightTolerance != null ? Number(b.weightTolerance) : null,
+      servingTag: b.servingTag || null,
       unit: b.unit || null, originPlace: b.originPlace || null,
       shelfLifeDays: U.toInt(b.shelfLifeDays, 0), productionDate: b.productionDate || null,
       expiryDate: b.expiryDate || null, freshnessLevel: b.freshnessLevel || 'FRESH',
@@ -255,18 +263,25 @@ module.exports = function register(app) {
     if (b.originalPrice !== undefined && b.originalPrice !== null && !(Number(b.originalPrice) > 0)) throw biz('商品原价必须大于 0');
     if (b.stock !== undefined && b.stock !== null && !(Number(b.stock) >= 0)) throw biz('库存不能为负数');
     if (b.alertThreshold !== undefined && b.alertThreshold !== null && !(Number(b.alertThreshold) >= 0)) throw biz('库存预警阈值不能为负数');
+    // 与新建同口径：标重/偏差率/份量标签原先被编辑接口整体丢弃，商家改标重后缺重补差基准失真（T13）
+    if (U.isFractionalNumber(b.specWeight)) throw biz('标重必须为整数（克）');
+    if (b.specWeight !== undefined && b.specWeight !== null && !(U.toInt(b.specWeight, -1) >= 1)) throw biz('标重必须大于 0（克）');
+    if (b.weightTolerance !== undefined && b.weightTolerance !== null && !(Number(b.weightTolerance) >= 0)) throw biz('允许偏差率不能为负');
+    if (b.servingTag !== undefined && b.servingTag !== null && !['SMALL', 'FAMILY'].includes(b.servingTag)) throw biz('份量标签只能是 SMALL / FAMILY');
     const before = p.stock;
+    const priceBefore = p.price;
     // 图片字段须先过白名单校验，防止路径穿越
     validateImageField(b.mainImage, '商品主图');
     validateImageField(b.images, '商品图集');
     validateReportField(b.qualityReportUrl, '质检报告');
     const fields = ['name', 'subtitle', 'mainImage', 'images', 'categoryId', 'price', 'originalPrice',
       'alertThreshold', 'unit', 'originPlace', 'shelfLifeDays', 'productionDate', 'expiryDate',
-      'freshnessLevel', 'tempZone', 'description', 'qualityReportUrl', 'qualityReportName'];
+      'freshnessLevel', 'tempZone', 'description', 'qualityReportUrl', 'qualityReportName',
+      'specWeight', 'weightTolerance', 'servingTag'];
     for (const f of fields) {
       if (b[f] !== undefined && b[f] !== null) {
-        p[f] = ['price', 'originalPrice'].includes(f) ? Number(b[f])
-          : ['stock', 'alertThreshold', 'shelfLifeDays', 'categoryId'].includes(f) ? U.toInt(b[f], p[f])
+        p[f] = ['price', 'originalPrice', 'weightTolerance'].includes(f) ? Number(b[f])
+          : ['stock', 'alertThreshold', 'shelfLifeDays', 'categoryId', 'specWeight'].includes(f) ? U.toInt(b[f], p[f])
           : b[f];
       }
     }
@@ -280,6 +295,17 @@ module.exports = function register(app) {
       }
     }
     p.updatedAt = Date.now();
+    // 改价即失效折扣（T29-A，与 Java MerchantConsoleServiceImpl#updateProduct 同口径）：
+    // 折扣价是建折扣那一刻按当时售价冻结的快照，读取处无条件覆盖现价；不失效就会出现
+    // 「售价 ¥30 却按折扣快照 ¥55.93 成交」——成交价高于店里标价。
+    if (priceBefore !== p.price) {
+      p.discountPrice = null;
+      p.discountRate = null;
+      p.discountExpireAt = null;
+      p.dynamicRate = null;
+      p.dynamicPrice = null;
+      p.dynamicExpireAt = null;
+    }
     db.save();
     ctx.ok(D.merchantProductVO(p));
   });
@@ -388,21 +414,19 @@ module.exports = function register(app) {
     const { action, remark } = ctx.body || {};
     const now = U.fmt(Date.now());
     if (action === 'APPROVE') {
+      // 审核时二次封顶：申请后订单可能又退过款，实赔额不得超过剩余可赔额度（T5.5）
+      const remaining = R.remainingRefundable(order);
+      const amount = U.round2(Math.min(Number(t.applyAmount) || 0, remaining));
+      if (amount <= 0) throw biz('该订单累计退款/补偿已达实付金额，无法继续赔付');
       t.status = 'REFUNDED';
-      t.refundNo = `RF${U.fmt(Date.now()).replace(/[-: ]/g, '')}${U.randCode(4)}`;
-      t.refundDiff = t.refundDiff != null ? t.refundDiff : t.applyAmount;
+      t.refundNo = R.compensate(order, amount, `售后工单 ${t.ticketNo} 商家同意退款`, { notify: false });
+      t.refundDiff = amount;
       t.handledAt = now;
       t.handleRemark = remark ? `商家同意退款：${remark}` : '商家同意退款，已原路退回';
-      const pay = db.state.payments.find((x) => x.orderId === order.id && x.status === 'SUCCESS');
-      if (pay) {
-        pay.refundNo = t.refundNo;
-        pay.refundAmount = U.round2((pay.refundAmount || 0) + (t.applyAmount || 0));
-        pay.refundTime = now;
-      }
       db.state.notifications.push({
         id: db.nextId('notifications'), userId: order.userId, type: 'AFTER_SALE',
         title: '商家已同意你的售后申请',
-        content: `工单 ${t.ticketNo} 商家已同意退款 ¥${(t.applyAmount || 0).toFixed(2)} 原路退回${remark ? `，备注：${remark}` : ''}。`,
+        content: `工单 ${t.ticketNo} 商家已同意退款 ¥${amount.toFixed(2)} 原路退回${remark ? `，备注：${remark}` : ''}。`,
         readFlag: 0, link: `/order/${order.orderNo}`, bizNo: `AFTER_SALE_MERCHANT:${t.ticketNo}`, createdAt: now
       });
     } else if (action === 'REJECT') {
@@ -442,29 +466,22 @@ module.exports = function register(app) {
       return;
     }
     if (o.status === 'PAID' && !o.shipTime && !o.pickingStarted) {
-      const pay = db.state.payments.find((p) => p.orderId === o.id && p.status === 'SUCCESS');
+      // 与用户取消同口径：退款额按「剩余可退」封顶，先部分退款再关单不会双倍退款（T17）
+      const remaining = R.remainingRefundable(o);
+      if (remaining <= 0) throw biz('该订单已无可退金额，无需取消');
       const refundNo = `R${compact()}${U.randCode(8)}`;
-      if (pay) {
-        pay.status = 'REFUNDED';
-        pay.refundNo = refundNo;
-        pay.refundAmount = o.payAmount;
-        pay.refundTime = now;
-      }
-      R.restoreAssets(o);
-      o.status = 'CANCELLED';
-      o.cancelReason = reason;
-      o.refundStatus = 'REFUNDED';
-      o.refundNo = refundNo;
-      o.refundAmount = o.payAmount;
-      o.refundTime = now;
-      o.updatedAt = now;
-      RC.release(o.riderId);
-      db.state.refunds.push({
+      const refund = {
         id: db.nextId('refunds'), refundNo, orderId: o.id, orderNo: o.orderNo, userId: o.userId,
-        merchantId: m.id, kind: 'FULL', amount: o.payAmount, reason, status: 'REFUNDED',
-        auditRemark: '商家主动取消自动退款', applyTime: now, auditTime: now, refundTime: now, createdAt: now
-      });
-      D.pushNotification(o.userId, 'ORDER', '退款成功', `订单 ${o.orderNo} 已取消，¥${o.payAmount.toFixed(2)} 已原路退回`, `/orders?orderNo=${o.orderNo}`, `REFUND:${refundNo}`);
+        merchantId: m.id, kind: 'FULL', amount: remaining, reason, status: 'APPLIED',
+        auditRemark: null, applyTime: now, auditTime: null, refundTime: null, createdAt: now
+      };
+      db.state.refunds.push(refund);
+      o.refundNo = refundNo;
+      o.refundAmount = remaining;
+      o.refundReason = reason;
+      o.cancelReason = reason;
+      // 资金/库存/券/积分/发票红冲/运力复用退款内核（旧手写副本漏红冲与积分，T14/T15/T17 同源）
+      R.executeApprovedRefund(o, refund, '商家主动关单（缺货/无法履约），原路退款');
       db.save();
       ctx.ok(null);
       return;
@@ -570,11 +587,16 @@ module.exports = function register(app) {
   /* ================= 资金 ================= */
   app.get('/api/merchant/funds', (ctx) => {
     const m = ctx.requireMerchant();
-    const f = m.fund || { balance: 0, frozenBalance: 0, totalSettled: 0, totalCommission: 0, totalWithdrawn: 0 };
+    const f = D.fundOf(m);
+    // 累计结算/佣金按结算流水求和（对齐 Java MerchantFundServiceImpl#overview 的流水求和口径）：
+    // SETTLE 入账 +、REFUND_BACK 冲回 −，退款后自动回落；不再读 fund 上的运行计数器，
+    // 避免计数器与流水两套真值（T32 前计数器还按毛额累加，与真实后端含义不同）。
+    const rows = db.state.settlements.filter((s) => s.merchantId === m.id);
     ctx.ok({
       merchantId: m.id, shopName: m.shopName,
       balance: U.round2(f.balance || 0), frozenBalance: U.round2(f.frozenBalance || 0),
-      totalSettled: U.round2(f.totalSettled || 0), totalCommission: U.round2(f.totalCommission || 0),
+      totalSettled: U.round2(rows.reduce((s, x) => s + (x.amount || 0), 0)),
+      totalCommission: U.round2(rows.reduce((s, x) => s + (x.commission || 0), 0)),
       totalWithdrawn: U.round2(f.totalWithdrawn || 0), commissionRate: m.commissionRate || 0.05
     });
   });
@@ -599,11 +621,12 @@ module.exports = function register(app) {
     const m = ctx.requireMerchant();
     const amount = Number(ctx.body.amount);
     if (!(amount >= 0.01)) throw biz('提现金额格式不正确');
-    const balance = U.round2((m.fund.balance || 0));
+    const fund = D.fundOf(m);
+    const balance = U.round2((fund.balance || 0));
     if (amount > balance) throw biz(`可提现余额不足（当前 ¥${balance.toFixed(2)}）`);
     const now = U.fmt(Date.now());
-    m.fund.balance = U.round2(balance - amount);
-    m.fund.frozenBalance = U.round2((m.fund.frozenBalance || 0) + amount);
+    fund.balance = U.round2(balance - amount);
+    fund.frozenBalance = U.round2((fund.frozenBalance || 0) + amount);
     const w = {
       id: db.nextId('withdrawals'), withdrawalNo: `W${compact()}${U.randCode(8)}`, merchantId: m.id,
       amount: U.round2(amount), status: 'APPLIED', remark: ctx.body.remark || null, auditRemark: null,

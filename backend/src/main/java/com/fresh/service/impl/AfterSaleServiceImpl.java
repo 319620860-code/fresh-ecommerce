@@ -252,22 +252,47 @@ public class AfterSaleServiceImpl implements AfterSaleService {
             estimate = estimateRefund(order, item, quantity);
         }
 
-        // 3.5 同明细累计赔付封顶：该明细历史已退合计不得超过其实付金额，
-        //     防止同一商品反复索赔套利（与 7 日次数/金额风控互补）
-        if (item != null && estimate.signum() > 0) {
-            BigDecimal already = ticketMapper.selectList(new LambdaQueryWrapper<AfterSaleTicket>()
-                    .eq(AfterSaleTicket::getOrderItemId, item.getId())
-                    .eq(AfterSaleTicket::getStatus, "REFUNDED"))
-                    .stream()
-                    .map(t -> t.getRefundDiff() != null ? t.getRefundDiff() : BigDecimal.ZERO)
-                    .reduce(BigDecimal.ZERO, BigDecimal::add);
-            BigDecimal itemPaid = nz(item.getPrice())
-                    .multiply(BigDecimal.valueOf(item.getQuantity() == null ? 1 : item.getQuantity()));
-            BigDecimal remaining = itemPaid.subtract(already).max(BigDecimal.ZERO);
-            if (estimate.compareTo(remaining) > 0) {
-                estimate = remaining;
-                if (refundDiff != null) {
-                    refundDiff = remaining;
+        // 3.5 累计赔付封顶（明细 + 订单两层）：
+        //     在审（PENDING/REFUNDING）与已赔工单都占用额度，否则同一明细可叠多张待审工单
+        //     各自按满额获批（T5.5）；订单层再以「实付 - 已退/已补偿 - 在审工单」为硬天花板，
+        //     与 compensate 的行锁封顶互为兜底（与 7 日次数/金额风控互补）。
+        if (estimate.signum() > 0) {
+            List<AfterSaleTicket> occupied = ticketMapper.selectList(new LambdaQueryWrapper<AfterSaleTicket>()
+                    .eq(AfterSaleTicket::getOrderId, order.getId())
+                    .in(AfterSaleTicket::getStatus, "PENDING", "REFUNDING", "REFUNDED"));
+            final Long cappedItemId = item == null ? null : item.getId();
+            if (cappedItemId != null) {
+                BigDecimal already = occupied.stream()
+                        .filter(t -> Objects.equals(t.getOrderItemId(), cappedItemId))
+                        .map(AfterSaleServiceImpl::ticketOccupiedAmount)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add);
+                BigDecimal itemPaid = nz(item.getPrice())
+                        .multiply(BigDecimal.valueOf(item.getQuantity() == null ? 1 : item.getQuantity()));
+                BigDecimal remaining = itemPaid.subtract(already).max(BigDecimal.ZERO);
+                if (estimate.compareTo(remaining) > 0) {
+                    estimate = remaining;
+                    if (refundDiff != null) {
+                        refundDiff = remaining;
+                    }
+                }
+            }
+            if (estimate.signum() > 0) {
+                // 已完成赔付已体现在 payment.refund_amount 中（compensableRemaining 已扣除），
+                // 这里只额外占用「在审」工单的额度，避免重复扣减
+                BigDecimal occupiedOrder = occupied.stream()
+                        .filter(t -> "PENDING".equals(t.getStatus()) || "REFUNDING".equals(t.getStatus()))
+                        .map(AfterSaleServiceImpl::ticketOccupiedAmount)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add);
+                BigDecimal orderRemaining = orderService.compensableRemaining(order.getId())
+                        .subtract(occupiedOrder).max(BigDecimal.ZERO);
+                if (orderRemaining.signum() <= 0) {
+                    throw new BizException("该订单累计退款/补偿（含在审工单）已达实付金额，无法继续申请售后");
+                }
+                if (estimate.compareTo(orderRemaining) > 0) {
+                    estimate = orderRemaining;
+                    if (refundDiff != null) {
+                        refundDiff = orderRemaining;
+                    }
                 }
             }
         }
@@ -424,6 +449,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                         .set(AfterSaleTicket::getStatus, "REFUNDED")
                         .set(AfterSaleTicket::getAutoApproved, 1)
                         .set(AfterSaleTicket::getRefundNo, refundNo)
+                        .set(AfterSaleTicket::getRefundDiff, estimate)
                         .set(AfterSaleTicket::getHandledAt, LocalDateTime.now())
                         .set(AfterSaleTicket::getHandleRemark, okRemark));
                 notificationService.create(userId, "AFTER_SALE", notifyTitle, notifyBody,
@@ -497,12 +523,21 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         }
 
         String refundNo = null;
+        // 审核时的实际赔付额：申请额可能高于订单剩余可赔额度（申请后订单又退过款），
+        // 必须按 compensate 的硬天花板二次封顶，并以实赔额回写工单/通知
+        BigDecimal actualAmount = nz(ticket.getApplyAmount());
         try {
-            BigDecimal amount = nz(ticket.getApplyAmount());
-            if (approve && amount.signum() > 0) {
+            if (approve && actualAmount.signum() > 0) {
+                BigDecimal remaining = orderService.compensableRemaining(order.getId());
+                if (remaining.signum() <= 0) {
+                    throw new BizException("该订单累计退款/补偿已达实付金额，无法继续赔付");
+                }
+                if (actualAmount.compareTo(remaining) > 0) {
+                    actualAmount = remaining;
+                }
                 // 复用精准赔付：只退回补偿金额，不取消订单、不回补库存（与「商品还在、只赔瑕疵」语义一致）
                 refundNo = orderService.compensate(order.getUserId(), order.getOrderNo(),
-                        "售后工单 " + ticket.getTicketNo() + " 商家同意退款", amount);
+                        "售后工单 " + ticket.getTicketNo() + " 商家同意退款", actualAmount);
             }
         } catch (RuntimeException e) {
             // 退款失败回到待处理，商家可重试；绝不停留在中间态吞掉工单
@@ -518,15 +553,14 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         done.setId(ticket.getId());
         done.setStatus(approve ? "REFUNDED" : "REJECTED");
         done.setRefundNo(refundNo);
-        done.setRefundDiff(ticket.getRefundDiff() != null ? ticket.getRefundDiff()
-                : (approve ? ticket.getApplyAmount() : null));
+        done.setRefundDiff(approve ? actualAmount : ticket.getRefundDiff());
         done.setHandledAt(LocalDateTime.now());
         done.setHandleRemark(approve
                 ? (trimmed == null ? "商家同意退款，已原路退回" : "商家同意退款：" + trimmed)
                 : (trimmed == null ? "商家拒绝了该售后申请" : "商家拒绝：" + trimmed));
         ticketMapper.updateById(done);
 
-        String amountText = nz(ticket.getApplyAmount()).toPlainString();
+        String amountText = actualAmount.toPlainString();
         if (approve) {
             notificationService.create(order.getUserId(), "AFTER_SALE",
                     "商家已同意你的售后申请",
@@ -615,6 +649,11 @@ public class AfterSaleServiceImpl implements AfterSaleService {
 
     private static BigDecimal nz(BigDecimal v) {
         return v == null ? BigDecimal.ZERO : v;
+    }
+
+    /** 工单已占用的赔付额度：优先 refundDiff（实际赔付额），缺省回落到申请额 */
+    private static BigDecimal ticketOccupiedAmount(AfterSaleTicket t) {
+        return nz(t.getRefundDiff() != null ? t.getRefundDiff() : t.getApplyAmount());
     }
 
     private static int nzInt(Integer v) {

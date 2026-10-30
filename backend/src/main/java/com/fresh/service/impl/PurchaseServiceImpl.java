@@ -301,8 +301,14 @@ public class PurchaseServiceImpl implements PurchaseService {
         if (claimed == 0) {
             throw new BizException("该采购单已入库或状态已变更，请刷新后重试");
         }
-        // 入库前快照（用于移动加权平均成本价计算）
-        Product before = productMapper.selectById(po.getProductId());
+        // 入库前快照（用于移动加权平均成本价计算）。
+        // 必须 FOR UPDATE 锁住商品行：成本价是「读快照→算→写回」的复合更新，
+        // 与并发入库的 stock 自增不在同一原子单元时，后写会覆盖前写的加权结果
+        // （实测两张各 100 件、单价 10/30 的采购单并发入库，12 轮中 5 轮成本价落在 10 或 30，
+        // 而非理论值 20——库存对、成本错，损耗金额与品类毛利随之失真，T23）。
+        Product before = productMapper.selectOne(new LambdaQueryWrapper<Product>()
+                .eq(Product::getId, po.getProductId())
+                .last("FOR UPDATE"));
         // 入库：库存 += 数量（原子更新，确保库存正确）
         productMapper.update(null, new LambdaUpdateWrapper<Product>()
                 .eq(Product::getId, po.getProductId())
@@ -310,7 +316,8 @@ public class PurchaseServiceImpl implements PurchaseService {
         // 移动加权平均成本价：newCost = (oldCost*oldStock + unitPrice*qty) / (oldStock+qty)
         if (po.getUnitPrice() != null) {
             BigDecimal oldStock = BigDecimal.valueOf(before.getStock() == null ? 0 : before.getStock());
-            BigDecimal oldCost = before.getCostPrice() == null ? BigDecimal.ZERO : before.getCostPrice();
+            // 历史行为 NULL 成本价时按本次进价记账：把已有库存按 0 成本加权会把成本系统性算低
+            BigDecimal oldCost = before.getCostPrice() == null ? po.getUnitPrice() : before.getCostPrice();
             BigDecimal addQty = BigDecimal.valueOf(po.getQuantity());
             BigDecimal newStock = oldStock.add(addQty);
             BigDecimal newCost = newStock.compareTo(BigDecimal.ZERO) > 0

@@ -130,6 +130,13 @@ function toInt(v, dft = 0) {
   return Number.isNaN(n) ? dft : n;
 }
 
+/** 小数数量（1.5 / "1.5"）不可静默截断成整数，调用方应直接拒绝 */
+function isFractionalNumber(v) {
+  if (typeof v === 'number') return !Number.isInteger(v);
+  if (typeof v === 'string') return /^-?\d+\.\d+$/.test(v.trim());
+  return false;
+}
+
 function toNum(v, dft = 0) {
   const n = Number(v);
   return Number.isNaN(n) ? dft : n;
@@ -145,5 +152,5 @@ function toBool(v) {
 module.exports = {
   DAY, fmt, fmtDate, fmtClock, fmtMD, round2, mulberry32, randCode, randDigits, randHex,
   startOfDayOffset, daysAgo, daysAfter, page, distanceKm, maskPhone, maskNickname,
-  clamp, toInt, toNum, toBool, shift8, pad
+  clamp, toInt, toNum, toBool, isFractionalNumber, shift8, pad
 };

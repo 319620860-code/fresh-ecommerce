@@ -827,6 +827,24 @@ public class OrderServiceImpl implements OrderService {
         return qty;
     }
 
+    /**
+     * 日销汇总逆向：只回退「支付当日」那一行。
+     * 正向 PaymentConfirmProcessor.accumulateDailySales 以 (statDate=支付日, productId) 累加，
+     * 逆向若只按 productId 过滤会命中该商品全部历史行——实测一次 2 件退款把近 60 天
+     * 每天各抽走 2 件、金额各抽走 97.86 元，日均销量与以销定采采购量随之系统性失真（T21）。
+     */
+    private void rollbackDailySales(Long productId, int qty, BigDecimal amount, LocalDateTime payTime) {
+        if (productId == null || qty <= 0 || payTime == null) {
+            return; // 未支付过的订单，正向从未累加，无需回退
+        }
+        BigDecimal amt = amount == null ? BigDecimal.ZERO : amount;
+        salesDailyMapper.update(null, new LambdaUpdateWrapper<SalesDaily>()
+                .eq(SalesDaily::getProductId, productId)
+                .eq(SalesDaily::getStatDate, payTime.toLocalDate())
+                .setSql("quantity = GREATEST(quantity - " + qty + ", 0)"
+                        + ", amount = GREATEST(amount - " + amt.toPlainString() + ", 0)"));
+    }
+
     @Override
     @Transactional
     public void receive(Long userId, String orderNo) {
@@ -976,24 +994,30 @@ public class OrderServiceImpl implements OrderService {
                 lineGoods = lineGoods.add(nz(it.getPrice()).multiply(BigDecimal.valueOf(remain)));
             }
         } else {
+            // 同一商品可能被拆成多行提交，先按 orderItemId 汇总再校验剩余件数，
+            // 否则逐行校验会各自通过、累计退款件数超卖（T4.1：1 件商品退 2 件款）
+            Map<Long, Integer> qtyByItem = new java.util.LinkedHashMap<>();
             for (RefundLine line : lines) {
                 if (line == null || line.getOrderItemId() == null) {
                     continue;
-                }
-                OrderItem it = byId.get(line.getOrderItemId());
-                if (it == null) {
-                    throw new BizException("退款商品不属于该订单");
                 }
                 int qty = line.getQuantity() == null ? 0 : line.getQuantity();
                 if (qty <= 0) {
                     throw new BizException("退款件数必须大于 0");
                 }
+                qtyByItem.merge(line.getOrderItemId(), qty, Integer::sum);
+            }
+            for (Map.Entry<Long, Integer> e : qtyByItem.entrySet()) {
+                OrderItem it = byId.get(e.getKey());
+                if (it == null) {
+                    throw new BizException("退款商品不属于该订单");
+                }
                 int remain = nzInt(it.getQuantity()) - refundedQty.getOrDefault(it.getId(), 0);
-                if (qty > remain) {
+                if (e.getValue() > remain) {
                     throw new BizException("「" + it.getProductName() + "」最多可退 " + remain + " 件");
                 }
-                refundItems.add(newRefundItem(it, qty));
-                lineGoods = lineGoods.add(nz(it.getPrice()).multiply(BigDecimal.valueOf(qty)));
+                refundItems.add(newRefundItem(it, e.getValue()));
+                lineGoods = lineGoods.add(nz(it.getPrice()).multiply(BigDecimal.valueOf(e.getValue())));
             }
             if (refundItems.isEmpty()) {
                 throw new BizException("请选择要退款的商品");
@@ -1137,6 +1161,31 @@ public class OrderServiceImpl implements OrderService {
         if (claimed == 0) {
             throw new BizException("退款状态已变更，请刷新后重试");
         }
+        // 审核时二次封顶：申请提交后订单可能又发生补偿（SLA 超时赔 / 售后 / 平台介入），
+        // 本次实退不得超过「实付 - 已退/已补偿」，否则两条资金通道合计会超过实付
+        BigDecimal remaining = compensableRemaining(order);
+        if (remaining.signum() <= 0) {
+            throw new BizException("该订单累计退款/补偿已达实付金额，无法继续退款");
+        }
+        if (currentRefund != null) {
+            BigDecimal wanted = nz(currentRefund.getAmount());
+            BigDecimal capped = wanted.min(remaining);
+            if (capped.compareTo(wanted) < 0) {
+                orderRefundMapper.update(null, new LambdaUpdateWrapper<OrderRefund>()
+                        .eq(OrderRefund::getId, currentRefund.getId())
+                        .set(OrderRefund::getAmount, capped));
+                currentRefund.setAmount(capped);
+                orderMapper.update(null, new LambdaUpdateWrapper<Order>()
+                        .eq(Order::getId, order.getId())
+                        .set(Order::getRefundAmount, capped));
+                order.setRefundAmount(capped);
+            }
+        } else if (nz(order.getRefundAmount()).compareTo(remaining) > 0) {
+            orderMapper.update(null, new LambdaUpdateWrapper<Order>()
+                    .eq(Order::getId, order.getId())
+                    .set(Order::getRefundAmount, remaining));
+            order.setRefundAmount(remaining);
+        }
         if (currentRefund != null && "PARTIAL".equals(currentRefund.getKind())) {
             executePartialRefund(order, currentRefund, auditRemark);
         } else {
@@ -1177,11 +1226,24 @@ public class OrderServiceImpl implements OrderService {
         if (refundClaimed == 0) {
             throw new BizException("退款单状态已变更，请刷新后重试");
         }
+        // 平台判退同样二次封顶：驳回期间可能已发生售后补偿/SLA 赔付
+        BigDecimal remaining = compensableRemaining(order);
+        if (remaining.signum() <= 0) {
+            throw new BizException("该订单累计退款/补偿已达实付金额，无法继续退款");
+        }
         if ("PARTIAL".equals(kind)) {
+            BigDecimal capped = nz(refund.getAmount()).min(remaining);
+            if (capped.compareTo(nz(refund.getAmount())) < 0) {
+                orderRefundMapper.update(null, new LambdaUpdateWrapper<OrderRefund>()
+                        .eq(OrderRefund::getId, refund.getId())
+                        .set(OrderRefund::getAmount, capped));
+                refund.setAmount(capped);
+            }
             executePartialRefund(order, refund, remark);
         } else {
             BigDecimal amount = nz(refund.getAmount()).compareTo(BigDecimal.ZERO) > 0
                     ? nz(refund.getAmount()) : nz(order.getPayAmount());
+            amount = amount.min(remaining);
             executeRefundCore(order, refund.getRefundNo(), amount, LocalDateTime.now(), null);
         }
         return refund.getRefundNo();
@@ -1260,23 +1322,27 @@ public class OrderServiceImpl implements OrderService {
                         + amount.toPlainString()));
 
         // 3. 库存回补 + 销量回退（只动退款明细里的行；GREATEST 防风控口径出现负销量）
+        //    两条口径必须分开：货已出仓（shipTime 非空）时生鲜「仅退款不退货」，商品不回仓，
+        //    回补即库存虚高 → 超卖（R-04，与全额退款第 3 步同一门控）；而销量是需求口径，
+        //    退款成交不该再计一次，无论是否发货都要回退（R-06）。
         for (OrderRefundItem ri : items) {
             int qty = nzInt(ri.getQuantity());
             if (qty <= 0) {
                 continue;
             }
+            if (order.getShipTime() == null) {
+                productMapper.update(null, new LambdaUpdateWrapper<Product>()
+                        .eq(Product::getId, ri.getProductId())
+                        .setSql("stock = stock + " + qty));
+                stockLogService.record(ri.getProductId(), qty, "REFUND_PARTIAL",
+                        order.getOrderNo(), "部分退款回补库存", null);
+                // 批次回补：按订单行台账回到原批次
+                batchStockService.restoreForOrderItem(ri.getOrderItemId(), ri.getProductId(), qty);
+            }
             productMapper.update(null, new LambdaUpdateWrapper<Product>()
                     .eq(Product::getId, ri.getProductId())
-                    .setSql("stock = stock + " + qty
-                            + ", sales = GREATEST(sales - " + qty + ", 0)"));
-            stockLogService.record(ri.getProductId(), qty, "REFUND_PARTIAL",
-                    order.getOrderNo(), "部分退款回补库存", null);
-            // 批次回补：按订单行台账回到原批次
-            batchStockService.restoreForOrderItem(ri.getOrderItemId(), ri.getProductId(), qty);
-            salesDailyMapper.update(null, new LambdaUpdateWrapper<SalesDaily>()
-                    .eq(SalesDaily::getProductId, ri.getProductId())
-                    .setSql("quantity = GREATEST(quantity - " + qty + ", 0)"
-                            + ", amount = GREATEST(amount - " + nz(ri.getAmount()).toPlainString() + ", 0)"));
+                    .setSql("sales = GREATEST(sales - " + qty + ", 0)"));
+            rollbackDailySales(ri.getProductId(), qty, nz(ri.getAmount()), order.getPayTime());
         }
 
         // 4. 积分按比例结算（退款额 / 实付额）
@@ -1312,11 +1378,12 @@ public class OrderServiceImpl implements OrderService {
                 "REFUND_PART_DONE:" + refund.getRefundNo(), "/order/" + order.getOrderNo());
     }
 
-    /** 退款后红冲该订单已开具的发票（一单一票，红冲后释放重开额度） */
+    /** 退款/赔付后作废该订单的发票（一单一票，作废后按新净额重开）。
+     *  APPLIED 也要作废：只红冲 ISSUED 会让「先申请开票、后退款」的票按原实付开出（T14）。 */
     private void cancelInvoicesOnRefund(Long orderId, String remark) {
         invoiceMapper.update(null, new LambdaUpdateWrapper<Invoice>()
                 .eq(Invoice::getOrderId, orderId)
-                .eq(Invoice::getStatus, "ISSUED")
+                .in(Invoice::getStatus, "APPLIED", "ISSUED")
                 .set(Invoice::getStatus, "CANCELLED")
                 .set(Invoice::getCancelTime, LocalDateTime.now())
                 .set(Invoice::getRemark, remark));
@@ -1404,10 +1471,7 @@ public class OrderServiceImpl implements OrderService {
             productMapper.update(null, new LambdaUpdateWrapper<Product>()
                     .eq(Product::getId, item.getProductId())
                     .setSql("sales = GREATEST(sales - " + remain + ", 0)"));
-            salesDailyMapper.update(null, new LambdaUpdateWrapper<SalesDaily>()
-                    .eq(SalesDaily::getProductId, item.getProductId())
-                    .setSql("quantity = GREATEST(quantity - " + remain + ", 0)"
-                            + ", amount = GREATEST(amount - " + rowAmount.toPlainString() + ", 0)"));
+            rollbackDailySales(item.getProductId(), remain, rowAmount, order.getPayTime());
         }
 
         // 5.5 P3 配套：退款单留痕置已退款、商家结算冲回、已开发票红冲
@@ -1436,6 +1500,17 @@ public class OrderServiceImpl implements OrderService {
             throw new BizException("赔付金额必须大于 0");
         }
         Order order = getOwned(userId, orderNo);
+        // 订单行锁：同一订单的并发补偿/退款串行化，下面的累计封顶才有意义
+        order = orderMapper.selectOne(new LambdaQueryWrapper<Order>()
+                .eq(Order::getId, order.getId()).last("FOR UPDATE"));
+        BigDecimal remaining = compensableRemaining(order);
+        if (remaining.signum() <= 0) {
+            throw new BizException("该订单累计退款/补偿已达实付金额，无法继续赔付");
+        }
+        if (amount.compareTo(remaining) > 0) {
+            throw new BizException("赔付金额超过订单剩余可赔额度 ¥"
+                    + remaining.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString());
+        }
         // 取原支付单渠道作为回款渠道（MOCK 下仅作记录），无则回退 MOCK
         Payment src = paymentMapper.selectOne(new LambdaQueryWrapper<Payment>()
                 .eq(Payment::getOrderId, order.getId())
@@ -1444,7 +1519,9 @@ public class OrderServiceImpl implements OrderService {
         String channel = src == null ? "MOCK" : (src.getChannel() == null ? "MOCK" : src.getChannel());
         String refundNo = genRefundNo();
         Payment comp = new Payment();
-        comp.setPayNo("COMP" + System.currentTimeMillis() % 10000000000L);
+        // 纯毫秒时间戳并发同毫秒会撞 uk_pay_no，补 4 位随机后缀
+        comp.setPayNo("COMP" + System.currentTimeMillis() % 10000000000L
+                + UUID.randomUUID().toString().replace("-", "").substring(0, 4).toUpperCase());
         comp.setOrderId(order.getId());
         comp.setChannel(channel);
         comp.setAmount(amount);
@@ -1455,9 +1532,27 @@ public class OrderServiceImpl implements OrderService {
         comp.setRefundTime(LocalDateTime.now());
         comp.setCreatedAt(LocalDateTime.now());
         paymentMapper.insert(comp);
+        // 赔付改变净支付额：待开/已开的发票金额随之失真，作废后按新净额重开（T14）
+        cancelInvoicesOnRefund(order.getId(), "赔付 ¥" + amount.toPlainString());
         // 注意：不修改订单状态/不回补库存/不释放券与积分——这是「商品还在、只赔瑕疵部分」的精准补偿，
         // 与 executeRefundCore 整单退款路径严格区分，避免把正常订单误取消。
         return refundNo;
+    }
+
+    @Override
+    public BigDecimal compensableRemaining(Long orderId) {
+        Order order = orderMapper.selectById(orderId);
+        return order == null ? BigDecimal.ZERO : compensableRemaining(order);
+    }
+
+    /** 实付 - 已退款/已补偿累计；所有赔付出口（售后、平台介入、SLA 超时赔）共用的硬天花板 */
+    private BigDecimal compensableRemaining(Order order) {
+        BigDecimal refunded = paymentMapper.selectList(new LambdaQueryWrapper<Payment>()
+                        .eq(Payment::getOrderId, order.getId()))
+                .stream()
+                .map(p -> nz(p.getRefundAmount()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        return nz(order.getPayAmount()).subtract(refunded).max(BigDecimal.ZERO);
     }
 
     private String genRefundNo() {

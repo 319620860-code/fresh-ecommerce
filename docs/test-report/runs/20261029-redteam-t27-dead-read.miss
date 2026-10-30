@@ -1,0 +1,58 @@
+
+===== 死字段读取清单（去重后 14 项，实时）=====
+- order.compensateAmount
+    at Object.remainingRefundable (D:\biyesheji\fresh-ecommerce\web-preview\lib\refund.js:273:72)
+    at Object.handler (D:\biyesheji\fresh-ecommerce\web-preview\routes\user.js:425:22)
+    at Server.<anonymous> (D:\biyesheji\fresh-ecommerce\web-preview\server.js:302:25)
+- product.discountPrice
+    at effPrice (D:\biyesheji\fresh-ecommerce\web-preview\lib\domain.js:38:9)
+    at Object.productVO (D:\biyesheji\fresh-ecommerce\web-preview\lib\domain.js:87:12)
+    at D:\biyesheji\fresh-ecommerce\web-preview\routes\catalog.js:83:46
+- product.qualityReportUrl
+    at Object.productVO (D:\biyesheji\fresh-ecommerce\web-preview\lib\domain.js:91:25)
+    at D:\biyesheji\fresh-ecommerce\web-preview\routes\catalog.js:83:46
+    at Array.map (<anonymous>)
+- product.qualityReportName
+    at Object.productVO (D:\biyesheji\fresh-ecommerce\web-preview\lib\domain.js:91:72)
+    at D:\biyesheji\fresh-ecommerce\web-preview\routes\catalog.js:83:46
+    at Array.map (<anonymous>)
+- product.fulfillmentMode
+    at Object.handler (D:\biyesheji\fresh-ecommerce\web-preview\routes\order.js:138:13)
+    at Server.<anonymous> (D:\biyesheji\fresh-ecommerce\web-preview\server.js:302:25)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+- product.specWeight
+    at Object.productVO (D:\biyesheji\fresh-ecommerce\web-preview\lib\domain.js:89:19)
+    at D:\biyesheji\fresh-ecommerce\web-preview\routes\catalog.js:83:46
+    at Array.map (<anonymous>)
+- product.weightTolerance
+    at Object.productVO (D:\biyesheji\fresh-ecommerce\web-preview\lib\domain.js:89:58)
+    at D:\biyesheji\fresh-ecommerce\web-preview\routes\catalog.js:83:46
+    at Array.map (<anonymous>)
+- product.servingTag
+    at Object.productVO (D:\biyesheji\fresh-ecommerce\web-preview\lib\domain.js:90:19)
+    at D:\biyesheji\fresh-ecommerce\web-preview\routes\catalog.js:83:46
+    at Array.map (<anonymous>)
+- purchase.returnedQty
+    at writeOffExpiredBatches (D:\biyesheji\fresh-ecommerce\web-preview\routes\ops.js:218:48)
+    at Object.handler (D:\biyesheji\fresh-ecommerce\web-preview\routes\ops.js:250:12)
+    at Server.<anonymous> (D:\biyesheji\fresh-ecommerce\web-preview\server.js:302:25)
+- purchase.writtenOffQty
+    at writeOffExpiredBatches (D:\biyesheji\fresh-ecommerce\web-preview\routes\ops.js:218:76)
+    at Object.handler (D:\biyesheji\fresh-ecommerce\web-preview\routes\ops.js:250:12)
+    at Server.<anonymous> (D:\biyesheji\fresh-ecommerce\web-preview\server.js:302:25)
+- pointsLog.expired
+    at Object.handler (D:\biyesheji\fresh-ecommerce\web-preview\routes\admin.js:291:55)
+    at Server.<anonymous> (D:\biyesheji\fresh-ecommerce\web-preview\server.js:302:25)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+- purchase.batchNo
+    at purchaseVO (D:\biyesheji\fresh-ecommerce\web-preview\routes\merchant.js:1494:16)
+    at D:\biyesheji\fresh-ecommerce\web-preview\routes\merchant.js:1564:44
+    at Array.map (<anonymous>)
+- purchase.producedAt
+    at purchaseVO (D:\biyesheji\fresh-ecommerce\web-preview\routes\merchant.js:1494:47)
+    at D:\biyesheji\fresh-ecommerce\web-preview\routes\merchant.js:1564:44
+    at Array.map (<anonymous>)
+- purchase.expiresAt
+    at purchaseVO (D:\biyesheji\fresh-ecommerce\web-preview\routes\merchant.js:1494:80)
+    at D:\biyesheji\fresh-ecommerce\web-preview\routes\merchant.js:1564:44
+    at Array.map (<anonymous>)

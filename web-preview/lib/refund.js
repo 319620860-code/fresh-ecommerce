@@ -7,16 +7,110 @@ const db = require('./store');
 const U = require('./util');
 const D = require('./domain');
 const RC = require('./rider-capacity');
+const { biz } = require('./core');
 
 function nowStr() {
   return U.fmt(Date.now());
 }
 
-/** 取消订单的资产回退（券 / 积分 / 库存 / 活动名额） */
-function restoreAssets(order) {
+/** 镜像时间串为「北京时间」文本，转 epoch 毫秒（与 routes/order.js 同口径） */
+function parsePayTime(s) {
+  const t = new Date(String(s).replace(' ', 'T') + '+08:00').getTime();
+  return Number.isNaN(t) ? null : t;
+}
+
+/**
+ * 退还本单抵扣的积分（对齐真实后端 R-01 增量核算）。
+ *
+ * 同一订单可能先按比例退一部分、最终再退剩余：以该单已有 REFUND 流水合计为基线，
+ * 只补差额，且累计上限恒为本单抵扣量 pointsUsed——否则「部分退款 + 整单退款」
+ * 会退两次，凭空增发可再抵扣现金的积分（T15）。
+ */
+function refundPointsUsed(order, target, remark) {
+  const used = order.pointsUsed || 0;
+  if (used <= 0 || !(target > 0)) return 0;
+  const refunded = db.state.pointsLogs
+    .filter((l) => l.bizNo === order.orderNo && l.type === 'REFUND')
+    .reduce((s, l) => s + (l.points || 0), 0);
+  const delta = Math.min(target, used) - refunded;
+  if (delta <= 0) return 0;
+  const u = db.state.users.find((x) => x.id === order.userId);
+  if (!u) return 0;
+  u.points = (u.points || 0) + delta;
+  db.state.pointsLogs.push({
+    id: db.nextId('pointsLogs'), userId: u.id, type: 'REFUND', points: delta,
+    bizNo: order.orderNo, remark, expireAt: null, createdAt: nowStr()
+  });
+  return delta;
+}
+
+/** 该单消费赠送的积分发放量（EARN 流水合计） */
+function earnOf(order) {
+  return db.state.pointsLogs
+    .filter((l) => l.bizNo === order.orderNo && l.type === 'EARN')
+    .reduce((s, l) => s + (l.points || 0), 0);
+}
+
+/**
+ * 扣回该单消费赠送的积分（对齐真实后端：发放量从 EARN 流水读，累计扣回不超过发放量）。
+ * 未支付即取消的订单没有 EARN 流水，自然不扣。
+ */
+function revokeEarnedPoints(order, target, remark) {
+  const earned = earnOf(order);
+  if (earned <= 0 || !(target > 0)) return 0;
+  const revoked = db.state.pointsLogs
+    .filter((l) => l.bizNo === order.orderNo && l.type === 'DEDUCT')
+    .reduce((s, l) => s + Math.abs(l.points || 0), 0);
+  const delta = Math.min(target, earned - revoked);
+  if (delta <= 0) return 0;
+  const u = db.state.users.find((x) => x.id === order.userId);
+  if (!u) return 0;
+  u.points = Math.max(0, (u.points || 0) - delta);
+  db.state.pointsLogs.push({
+    id: db.nextId('pointsLogs'), userId: u.id, type: 'DEDUCT', points: -delta,
+    bizNo: order.orderNo, remark, expireAt: null, createdAt: nowStr()
+  });
+  return delta;
+}
+
+/**
+ * 该订单各明细行「已退数量」（只统计已完成的退款单）。
+ * 全额退款/取消回补库存与回退销量时必须减去它，否则先部分退款再整单退会重复回补（R-01）。
+ */
+function refundedQtyByItem(orderId) {
+  const done = new Set(db.state.refunds
+    .filter((r) => r.orderId === orderId && r.status === 'REFUNDED')
+    .map((r) => r.id));
+  const map = {};
+  for (const ri of db.state.refundItems) {
+    if (!done.has(ri.refundId)) continue;
+    map[ri.orderItemId] = (map[ri.orderItemId] || 0) + (ri.quantity || 0);
+  }
+  return map;
+}
+
+/** 取消订单的资产回退（库存 / 销量 / 券 / 积分 / 活动名额）——与 Java executeRefundCore 同口径 */
+function restoreAssets(order, stockRemark = '取消订单回补库存') {
+  const refundedQty = refundedQtyByItem(order.id);
+  // R-04：shipTime 非空 = 货已出仓，生鲜「仅退款不退货」不会回仓，回补即库存虚高 → 超卖
+  const canRestock = !order.shipTime;
+  // 销量是需求口径：只要真实支付过，退款就不该再算一次成交（R-06 兜底不为负）
+  const paidAt = order.payTime ? parsePayTime(order.payTime) : null;
+  const statDate = paidAt ? U.fmtDate(paidAt) : null;
   for (const it of db.state.orderItems.filter((i) => i.orderId === order.id)) {
+    const remain = (it.quantity || 0) - (refundedQty[it.id] || 0);
+    if (remain <= 0) continue;   // 该行已在之前的部分退款中退完
     const p = D.P(it.productId);
-    if (p) D.pushStockLog(p, it.quantity, 'ORDER_CANCEL', order.orderNo, '取消订单回补库存', order.userId);
+    if (!p) continue;
+    if (canRestock) D.pushStockLog(p, remain, 'ORDER_CANCEL', order.orderNo, stockRemark, order.userId);
+    if (paidAt) {
+      p.sales = Math.max(0, (p.sales || 0) - remain);
+      const row = db.state.salesDaily.find((r) => r.productId === p.id && r.statDate === statDate);
+      if (row) {
+        row.qty = Math.max(0, (row.qty || 0) - remain);
+        row.amount = U.round2(Math.max(0, (row.amount || 0) - (it.price || 0) * remain));
+      }
+    }
   }
   if (order.couponIds) {
     for (const cid of String(order.couponIds).split(',').filter(Boolean)) {
@@ -25,26 +119,65 @@ function restoreAssets(order) {
     }
   }
   if (order.pointsUsed > 0) {
-    const u = db.state.users.find((x) => x.id === order.userId);
-    if (u) {
-      u.points += order.pointsUsed;
-      db.state.pointsLogs.push({
-        id: db.nextId('pointsLogs'), userId: u.id, type: 'REFUND', points: order.pointsUsed,
-        bizNo: order.orderNo, remark: '订单取消积分回退', expireAt: null, createdAt: nowStr()
-      });
-    }
+    refundPointsUsed(order, order.pointsUsed, '订单取消/全额退款积分回退');
+  }
+  // 赠送积分随退款扣回（T15 同源：镜像此前完全不扣回，退款后积分净增）。
+  // 不判断支付单状态：本函数在 FULL 分支里被调用时支付单已置 REFUNDED，门控必然落空；
+  // 扣回量以该单 EARN 流水为上限（未支付即取消的单没有 EARN，天然不扣）。
+  revokeEarnedPoints(order, earnOf(order), '全额退款扣回赠送积分');
+  // 秒杀/预售名额：删除参与记录 + 回滚活动已售数（否则整单退款后名额被永久占用）
+  for (const s of db.state.seckillOrders.filter((x) => x.orderId === order.id)) {
+    const sk = db.state.seckills.find((x) => x.id === s.activityId);
+    if (sk && sk.soldCount > 0) sk.soldCount -= 1;
+  }
+  for (const s of db.state.presaleOrders.filter((x) => x.orderId === order.id)) {
+    const ps = db.state.presales.find((x) => x.id === s.activityId);
+    if (ps && ps.soldCount > 0) ps.soldCount -= 1;
   }
   db.state.seckillOrders = db.state.seckillOrders.filter((s) => s.orderId !== order.id);
   db.state.presaleOrders = db.state.presaleOrders.filter((s) => s.orderId !== order.id);
 }
 
 function redFlushInvoice(order) {
+  // 待开（APPLIED）也要作废：只红冲 ISSUED，会让「先申请开票、后退款/赔付」的票按原实付开出（T14）
   for (const inv of db.state.invoices) {
-    if (inv.orderId === order.id && inv.status === 'ISSUED') {
+    if (inv.orderId === order.id && ['APPLIED', 'ISSUED'].includes(inv.status)) {
       inv.status = 'CANCELLED';
       inv.cancelTime = nowStr();
+      inv.remark = inv.remark || '订单退款/赔付后作废，请按净支付额重新申请';
     }
   }
+}
+
+/**
+ * 已结算订单退款 → 冲回商家结算款（对齐 Java MerchantFundServiceImpl#reverseOnRefund）。
+ *
+ * 未结算（未确认收货）的单钱还在平台担保中，不产生冲回流水；已结算的单必须按同比例
+ * 把货款从商家可提现余额里扣回。此前本逻辑只内联在 PARTIAL 分支一份，FULL 分支整单退款
+ * 完全不扣——用户拿到全额退款、商家账面还留着货款可继续提现，平台一单两头出血（T32）。
+ * 幂等靠 (orderNo, type='REFUND_BACK', refundNo)，与 Java 的唯一键同语义。
+ */
+function reverseSettlementOnRefund(order, refundAmount, refundNo) {
+  if (!(refundAmount > 0)) return 0;
+  const settled = db.state.settlements.some((s) => s.orderNo === order.orderNo && s.type === 'SETTLE');
+  if (!settled) return 0;
+  const dup = db.state.settlements.some((s) => s.orderNo === order.orderNo
+    && s.type === 'REFUND_BACK' && (s.refundNo || '') === (refundNo || ''));
+  if (dup) return 0;
+  const m = db.state.merchants.find((x) => x.id === order.merchantId);
+  if (!m) return 0;
+  const rate = m.commissionRate || 0.05;
+  const back = U.round2(refundAmount * (1 - rate));
+  if (back <= 0) return 0;
+  const fund = D.fundOf(m);
+  fund.balance = U.round2(Math.max(0, (fund.balance || 0) - back));
+  fund.totalSettled = U.round2((fund.totalSettled || 0) - back);
+  db.state.settlements.push({
+    id: db.nextId('settlements'), merchantId: m.id, orderNo: order.orderNo, type: 'REFUND_BACK',
+    refundNo: refundNo || order.orderNo, amount: -back, commission: 0, balanceAfter: fund.balance,
+    remark: `退款冲回（退款 ¥${U.round2(refundAmount).toFixed(2)}，按同比例扣减结算款）`, createdAt: nowStr()
+  });
+  return back;
 }
 
 /**
@@ -56,6 +189,10 @@ function redFlushInvoice(order) {
  */
 function executeApprovedRefund(order, refund, remark, opts = {}) {
   if (!refund) throw new Error('退款单不存在');
+  // 审批时二次封顶：申请后订单可能又发生补偿/部分退款，实退额不得超过剩余可退额度
+  const remaining = remainingRefundable(order);
+  if (refund.amount > remaining) refund.amount = remaining;
+  if (refund.amount <= 0) throw biz('该订单累计退款/补偿已达实付金额，无法继续退款');
   const now = nowStr();
   const notify = opts.notify !== false;
   const link = opts.link || `/orders?orderNo=${order.orderNo}`;
@@ -67,10 +204,12 @@ function executeApprovedRefund(order, refund, remark, opts = {}) {
     if (pay) {
       pay.status = 'REFUNDED';
       pay.refundNo = refund.refundNo;
-      pay.refundAmount = refund.amount;
+      // 累计而非覆盖：先部分退款再整单退款时，覆盖会把退款总额写成最后一笔（T16）
+      pay.refundAmount = U.round2((pay.refundAmount || 0) + refund.amount);
       pay.refundTime = now;
     }
     restoreAssets(order);
+    reverseSettlementOnRefund(order, refund.amount, refund.refundNo);
     order.status = 'CANCELLED';
     order.refundStatus = 'REFUNDED';
     order.refundTime = now;
@@ -96,42 +235,36 @@ function executeApprovedRefund(order, refund, remark, opts = {}) {
     order.refundStatus = 'PARTIAL_REFUNDED';
     order.refundTime = now;
     order.updatedAt = now;
-    // 库存按行回补
+    // 库存/销量逆向两条独立口径：货已出仓（shipTime 非空）不回仓（R-04），
+    // 但销量与日销汇总恒定回退（R-06），且必须命中「支付当日」那一行（T21 同口径）
+    const statDate = order.payTime ? U.fmtDate(parsePayTime(order.payTime)) : null;
     for (const ri of db.state.refundItems.filter((x) => x.refundId === refund.id)) {
       const p = D.P(ri.productId);
-      if (p) D.pushStockLog(p, ri.quantity, 'REFUND_PARTIAL', order.orderNo, '部分退款回补库存', order.userId);
+      if (!p) continue;
+      if (!order.shipTime) {
+        D.pushStockLog(p, ri.quantity, 'REFUND_PARTIAL', order.orderNo, '部分退款回补库存', order.userId);
+      }
+      p.sales = Math.max(0, (p.sales || 0) - (ri.quantity || 0));
+      const row = statDate
+        ? db.state.salesDaily.find((r) => r.productId === p.id && r.statDate === statDate)
+        : null;
+      if (row) {
+        row.qty = Math.max(0, (row.qty || 0) - (ri.quantity || 0));
+        row.amount = U.round2(Math.max(0, (row.amount || 0) - (ri.amount || 0)));
+      }
     }
-    // 积分按比例回退
+    // 积分按比例回退（增量封顶）与赠送积分按比例扣回
     if (order.pointsUsed > 0 && order.payAmount > 0) {
-      const back = Math.round(order.pointsUsed * (refund.amount / order.payAmount));
-      if (back > 0) {
-        const u = db.state.users.find((x) => x.id === order.userId);
-        if (u) {
-          u.points += back;
-          db.state.pointsLogs.push({
-            id: db.nextId('pointsLogs'), userId: u.id, type: 'REFUND', points: back,
-            bizNo: order.orderNo, remark: '部分退款积分回退', expireAt: null, createdAt: now
-          });
-        }
-      }
+      refundPointsUsed(order, Math.round(order.pointsUsed * (refund.amount / order.payAmount)), '部分退款积分回退');
     }
-    // 已结算订单：按比例冲回
-    const settled = db.state.settlements.find((s) => s.orderNo === order.orderNo && s.type === 'SETTLE' && !s.refundNo);
-    if (settled) {
-      const m = db.state.merchants.find((x) => x.id === order.merchantId);
-      const rate = (m && m.commissionRate) || 0.05;
-      const back = U.round2(refund.amount * (1 - rate));
-      if (m) {
-        m.fund.balance = U.round2(Math.max(0, (m.fund.balance || 0) - back));
-        db.state.settlements.push({
-          id: db.nextId('settlements'), merchantId: m.id, orderNo: order.orderNo, type: 'REFUND_BACK',
-          refundNo: refund.refundNo, amount: -back, commission: 0, balanceAfter: m.fund.balance,
-          remark: `订单部分退款冲回（退款 ¥${refund.amount.toFixed(2)}）`, createdAt: now
-        });
-      }
+    if (order.payAmount > 0) {
+      revokeEarnedPoints(order, Math.floor(earnOf(order) * (refund.amount / order.payAmount)), '部分退款按比例扣回赠送积分');
     }
+    // 已结算订单：按比例冲回（收敛到 reverseSettlementOnRefund 单一实现，与 FULL 分支共用）
+    reverseSettlementOnRefund(order, refund.amount, refund.refundNo);
     refund.status = 'REFUNDED';
     refund.refundTime = now;
+    redFlushInvoice(order);
     if (notify) {
       D.pushNotification(order.userId, 'ORDER', '部分退款成功',
         `订单 ${order.orderNo} 部分退款 ¥${refund.amount.toFixed(2)} 已原路退回`,
@@ -164,6 +297,13 @@ function remainingRefundable(order) {
  * （与后端 OrderService#compensate 同口径）。
  */
 function compensate(order, amount, reason, opts = {}) {
+  const amt = U.round2(Number(amount) || 0);
+  // 硬天花板：所有赔付出口（售后自动/人工、平台介入）共用，防止累计赔付超过实付（T5.1）
+  const remaining = remainingRefundable(order);
+  if (amt <= 0) throw biz('赔付金额必须大于 0');
+  if (amt > remaining) {
+    throw biz(`赔付金额超过订单剩余可赔额度 ¥${remaining.toFixed(2)}`);
+  }
   const now = nowStr();
   const refundNo = `RC${U.fmt(now).replace(/[-: ]/g, '')}${U.randCode(6)}`;
   const pay = db.state.payments.find((p) => p.orderId === order.id && ['SUCCESS', 'PARTIALLY_REFUNDED'].includes(p.status));
@@ -172,22 +312,27 @@ function compensate(order, amount, reason, opts = {}) {
     payNo: `COMP${String(Date.now() % 10000000000)}`,
     orderId: order.id,
     channel: pay ? pay.channel : 'MOCK',
-    amount,
+    amount: amt,
     status: 'REFUNDED',
     mock: 1,
     refundNo,
-    refundAmount: amount,
+    refundAmount: amt,
     refundTime: now,
     createdAt: now
   });
-  order.compensateAmount = U.round2((order.compensateAmount || 0) + amount);
+  order.compensateAmount = U.round2((order.compensateAmount || 0) + amt);
   order.updatedAt = now;
+  // 赔付改变净支付额，待开/已开发票金额失真，作废后按新净额重开（T14）
+  redFlushInvoice(order);
   if (opts.notify !== false) {
     D.pushNotification(order.userId, 'ORDER', opts.title || '平台赔付已到账',
-      opts.content || `订单 ${order.orderNo} 赔付 ¥${amount.toFixed(2)}（${reason}）已原路退回。`,
+      opts.content || `订单 ${order.orderNo} 赔付 ¥${amt.toFixed(2)}（${reason}）已原路退回。`,
       opts.link || `/order/${order.orderNo}`, opts.bizNo || `COMPENSATE:${refundNo}`);
   }
   return refundNo;
 }
 
-module.exports = { restoreAssets, redFlushInvoice, executeApprovedRefund, approveRefund, remainingRefundable, compensate };
+module.exports = {
+  restoreAssets, redFlushInvoice, executeApprovedRefund, approveRefund, remainingRefundable, compensate,
+  refundPointsUsed, revokeEarnedPoints, earnOf, reverseSettlementOnRefund
+};

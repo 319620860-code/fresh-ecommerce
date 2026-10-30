@@ -64,7 +64,7 @@ module.exports = function register(app) {
     }
     if (freshnessLevel) list = list.filter((p) => p.freshnessLevel === freshnessLevel);
     if (U.toBool(coldChain)) list = list.filter((p) => p.coldChainRequired === 1);
-    if (U.toBool(discount)) list = list.filter((p) => p.discountPrice != null);
+    if (U.toBool(discount)) list = list.filter((p) => D.hasDiscount(p));
     if (ctx.q('servingTag')) list = list.filter((p) => p.servingTag === ctx.q('servingTag'));
     if (keyword && keyword.trim()) {
       list = list.map((p) => ({ p, score: keywordMatch(p, keyword) })).filter((x) => x.score > 0)
@@ -164,7 +164,7 @@ module.exports = function register(app) {
     if (categoryId) prefCats.add(categoryId);
 
     const scored = list.map((p) => {
-      let score = p.sales * 0.4 + (p.discountPrice != null ? 200 : 0);
+      let score = p.sales * 0.4 + (D.hasDiscount(p) ? 200 : 0);
       score += (beh.get(p.id) || 0) * 30;
       if (prefCats.has(p.categoryId)) score += 150;
       if (productId) {
@@ -178,7 +178,7 @@ module.exports = function register(app) {
       }
       if (prefCats.has(p.categoryId)) reasons.push('偏好分类');
       if (beh.has(p.id)) reasons.push('浏览/加购过');
-      if (p.discountPrice != null) reasons.push('临期折扣');
+      if (D.hasDiscount(p)) reasons.push('临期折扣');
       if (!reasons.length) reasons.push('热销');
       return { p, score: U.round2(score), reason: reasons.slice(0, 3).join('·') };
     });

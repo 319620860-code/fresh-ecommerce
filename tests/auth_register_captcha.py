@@ -155,6 +155,17 @@ def main():
               "phone=%s" % d.get("phone"))
         check("返回有效期 300s", d.get("expireSeconds") == 300, "expire=%s" % d.get("expireSeconds"))
 
+        # ---------- 演示模式特权账号禁走短信免密（验证码回显=知道手机号即接管） ----------
+        admin_phone = db("SELECT phone FROM user WHERE role='ADMIN' AND phone IS NOT NULL LIMIT 1").strip()
+        if admin_phone:
+            r, _ = req("POST", "/auth/sms/send", body={"phone": admin_phone, "scene": "LOGIN"})
+            check("演示模式拒绝管理员手机号短信登录", r.get("code") != 200, "code=%s msg=%s"
+                  % (r.get("code"), r.get("message")))
+            r, _ = req("POST", "/auth/sms/send", body={"phone": admin_phone, "scene": "RESET"})
+            check("演示模式拒绝管理员手机号找回密码", r.get("code") != 200, "code=%s" % r.get("code"))
+        else:
+            check("演示模式拒绝管理员手机号短信登录", False, "未取到管理员手机号")
+
         # ---------- 验证码登录：成功 ----------
         r, _ = req("POST", "/auth/sms/login", body={"phone": u_phone, "code": code})
         check("验证码登录成功（返回令牌）", r.get("code") == 200 and bool((r.get("data") or {}).get("token")),

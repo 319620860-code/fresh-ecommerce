@@ -42,4 +42,17 @@ app.config.errorHandler = (err, instance, info) => {
   console.error(err, info)
 }
 
-app.mount('#app')
+// WorkBuddy 云登录回调必须在路由守卫与首屏渲染前处理（code 单次有效）。
+// 普通访问（无回调参数）此步直接返回，不影响启动速度。
+import { processCloudAuthCallback } from './lib/cloudAuthBoot'
+
+async function bootstrap() {
+  try {
+    await processCloudAuthCallback()
+  } catch (e) {
+    console.error('[cloud-auth] 回调处理异常', e)
+  }
+  app.mount('#app')
+}
+
+bootstrap()

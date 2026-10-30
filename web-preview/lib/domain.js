@@ -24,13 +24,30 @@ const P = (id) => db.state.products.find((p) => p.id === Number(id));
 const merchantName = (id) => db.state.merchants.find((m) => m.id === id)?.shopName || null;
 const catNameOf = (id) => db.state.categories.find((c) => c.id === id)?.name || '';
 
-/** 商品生效价：动态折扣 > 临期折扣 > 售价 */
+/** 折扣是否仍在生效窗口内（对齐 Java 折扣行的 status=1 AND start<now<end 语义） */
+function inWindow(expireAt) {
+  if (!expireAt) return true;
+  return new Date(String(expireAt).replace(' ', 'T') + '+08:00').getTime() > Date.now();
+}
+
+/** 商品生效价：动态折扣 > 临期折扣 > 售价；两种折扣都要过生效窗口，越界即回落售价（T29-B） */
 function effPrice(p) {
-  if (p.dynamicPrice != null && p.dynamicExpireAt && new Date(p.dynamicExpireAt.replace(' ', 'T') + '+08:00').getTime() > Date.now()) {
+  if (p.dynamicPrice != null && p.dynamicExpireAt && inWindow(p.dynamicExpireAt)) {
     return p.dynamicPrice;
   }
-  if (p.discountPrice != null) return p.discountPrice;
+  if (p.discountPrice != null && inWindow(p.discountExpireAt)) return p.discountPrice;
   return p.price;
+}
+
+/** 是否带生效中的临期折扣（Java 侧由 activeDiscounts 的时间窗查询给出） */
+function hasDiscount(p) {
+  return p.discountPrice != null && inWindow(p.discountExpireAt);
+}
+
+/** 对外披露的折扣价：与 Java toVO 一致，折扣不在生效窗口时不下发折扣字段 */
+function effDiscount(p) {
+  const active = hasDiscount(p);
+  return { discountPrice: active ? p.discountPrice : null, discountRate: active ? (p.discountRate ?? null) : null };
 }
 
 function memberLevel(user) {
@@ -67,8 +84,7 @@ function userVO(u) {
 function productVO(p, extra = {}) {
   return {
     id: p.id, name: p.name, subtitle: p.subtitle, mainImage: p.mainImage,
-    price: effPrice(p), originalPrice: p.originalPrice,
-    discountPrice: p.discountPrice ?? null, discountRate: p.discountRate ?? null,
+    price: effPrice(p), originalPrice: p.originalPrice, ...effDiscount(p),
     stock: p.stock, unit: p.unit, originPlace: p.originPlace, expiryDate: p.expiryDate,
     specWeight: p.specWeight ?? null, weightTolerance: p.weightTolerance ?? null,
     servingTag: p.servingTag ?? null,
@@ -151,16 +167,56 @@ function userCouponVO(uc) {
   };
 }
 
-/** 可用券（UNUSED 未过期 模板启用） */
-function availableCoupons(user, productTotal) {
+/**
+ * 优惠券适用范围小计（对齐后端 PromotionServiceImpl.scopeSubtotal / R-05）：
+ * 定向券（CATEGORY / PRODUCT）的门槛与折扣基数一律按「适用商品小计（会员价后）」计算，
+ * 严禁按全单商品总额计算——否则一件定向商品即可带全单打折，造成超付与资损。
+ * scope=ALL 或 scopeIds 为空 → 返回全单小计。
+ */
+function scopeSubtotal(tpl, lines, perItemPrice) {
+  const ids = (tpl.scopeIds == null || String(tpl.scopeIds).trim() === '')
+    ? []
+    : String(tpl.scopeIds).split(',').map((s) => s.trim()).filter((s) => s !== '').map(Number);
+  const allScope = !tpl.scope || tpl.scope === 'ALL' || ids.length === 0;
+  let total = 0;
+  for (const line of lines) {
+    if (!allScope) {
+      const p = P(line.productId);
+      if (!p) continue;
+      if (tpl.scope === 'CATEGORY') {
+        if (p.categoryId == null || !ids.includes(Number(p.categoryId))) continue;
+      } else if (tpl.scope === 'PRODUCT') {
+        if (!ids.includes(Number(line.productId))) continue;
+      }
+    }
+    const price = perItemPrice[line.productId];
+    if (price == null) continue;
+    const qty = Math.max(1, parseInt(line.quantity, 10) || 1);
+    total = U.round2(total + price * qty);
+  }
+  return total;
+}
+
+/**
+ * 可用券（UNUSED 未过期 模板启用 且适用商品达到门槛）。
+ * R-05 对齐后端：门槛与适用性按「适用商品小计（会员价后）」判断，
+ * 定向券（CATEGORY/PRODUCT）不会因全单金额够而被误列可用。
+ */
+function availableCoupons(user, lines, perItemPrice) {
   const now = Date.now();
   return db.state.userCoupons
     .filter((uc) => uc.userId === user.id && uc.status === 'UNUSED')
     .filter((uc) => new Date(uc.expireAt.replace(' ', 'T') + '+08:00').getTime() > now)
     .map((uc) => ({ uc, t: db.state.couponTemplates.find((x) => x.id === uc.templateId) }))
     .filter(({ t }) => t && t.status === 1)
-    .map(({ uc, t }) => userCouponVO(uc))
-    .filter((c) => productTotal == null || c.threshold <= productTotal);
+    .map(({ uc, t }) => ({ uc, t, vo: userCouponVO(uc) }))
+    .filter(({ t, vo }) => {
+      const scopeTotal = scopeSubtotal(t, lines, perItemPrice);
+      if (scopeTotal <= 0) return false;
+      if (t.threshold != null && t.threshold > scopeTotal) return false;
+      return true;
+    })
+    .map(({ vo }) => vo);
 }
 
 /** 促销试算引擎（与下单同一口径：会员价 → 券 → 积分） */
@@ -194,11 +250,14 @@ function computePromotion(user, lines, couponIds, usePoints) {
       const t = db.state.couponTemplates.find((x) => x.id === uc.templateId);
       if (!t || t.status !== 1) continue;
       if (new Date(uc.expireAt.replace(' ', 'T') + '+08:00').getTime() <= now) continue;
-      if (t.threshold > productTotal) continue;
+      // R-05 对齐后端：门槛按适用商品小计判断（ALL 券二者相等，行为不变）
+      const scopeTotal = scopeSubtotal(t, lines, perItemPrice);
+      if (scopeTotal <= 0) continue;            // 无适用商品则不可用
+      if (t.threshold > scopeTotal) continue;
       if (t.type === 'FULL_REDUCTION') {
         if (!bestFull || t.amount > bestFull.t.amount) bestFull = { uc, t };
       } else if (t.type === 'DISCOUNT') {
-        const value = U.round2(Math.min(t.discountCap || Infinity, productTotal * (1 - t.discountRate)));
+        const value = U.round2(Math.min(t.discountCap || Infinity, scopeTotal * (1 - t.discountRate)));
         if (!bestDisc || value > bestDisc.value) bestDisc = { uc, t, value };
       }
     }
@@ -220,7 +279,7 @@ function computePromotion(user, lines, couponIds, usePoints) {
     productTotal, memberDiscount, couponDiscount, pointsUsed, pointsDiscount, payable,
     memberRate: rate, perItemPrice,
     usedCoupon: usedCoupons[0] || null, usedCoupons,
-    availableCoupons: availableCoupons(user, productTotal)
+    availableCoupons: availableCoupons(user, lines, perItemPrice)
   };
 }
 
@@ -233,7 +292,11 @@ function zoneFor(city, productTotal, allowBelowMin = false) {
     if (productTotal >= z.minOrderAmount) return z;
   }
   if (matched.length) {
-    throw Object.assign(new Error(`未达到起送价（${matched[0].zoneName} 起送 ¥${matched[0].minOrderAmount.toFixed(2)}）`), { biz: true });
+    const z = matched[0];
+    // 文案与 Java OrderServiceImpl 起送价校验同句式（含"还差多少"）：stripTrailingZeros().toPlainString()
+    // 在 JS 侧等价写法是 Number(toFixed(2)) 去尾零，29.00→29、19.10→19.1
+    const plain = (v) => String(Number(Number(v).toFixed(2)));
+    throw Object.assign(new Error(`订单金额未达到该区域起送价 ¥${plain(z.minOrderAmount)}，还差 ¥${plain(z.minOrderAmount - productTotal)}`), { biz: true });
   }
   return null;
 }
@@ -415,12 +478,24 @@ function daysToExpiry(p) {
   return Math.max(0, d);
 }
 
+/**
+ * 商家资金账户（T26）：种子商家自带 fund，但「自助入驻」新建的 merchant 记录没有该字段，
+ * 结算/提现/退款回扣直接读 m.fund.balance 会 TypeError，导致消费者确认收货到 500。
+ * 统一经此取用：缺失即按零账户挂载回写，历史脏数据也自愈。
+ */
+function fundOf(m) {
+  if (!m.fund) {
+    m.fund = { balance: 0, frozenBalance: 0, totalSettled: 0, totalCommission: 0, totalWithdrawn: 0 };
+  }
+  return m.fund;
+}
+
 module.exports = {
   STATUS_TEXT, ORDER_TYPE_TEXT, DELIVERY_TYPE_TEXT, DELIVERY_MODE_TEXT, REFUND_STATUS_TEXT,
   BIZ_TYPE_TEXT, NOTIFY_TYPE_TEXT,
-  P, merchantName, catNameOf, effPrice, memberLevel, checkMemberUpgrade, userVO, productVO, merchantProductVO,
+  P, merchantName, catNameOf, effPrice, hasDiscount, memberLevel, checkMemberUpgrade, userVO, productVO, merchantProductVO,
   productDetailVO, cartItemVO, activePresaleOf, userCouponVO, availableCoupons, computePromotion,
   zoneFor, freightFor, coldChainBreach, coldChainIssue, COLD_ZONE_BOUNDS, orderVO, notifyVO, pushNotification, replaceNotification, pushStockLog,
   qualificationStatus, hasExpiredQualification, earliestQualExpiry, supplierVO,
-  avgDaily, daysToExpiry, FREE_FREIGHT_THRESHOLD
+  avgDaily, daysToExpiry, fundOf, FREE_FREIGHT_THRESHOLD
 };

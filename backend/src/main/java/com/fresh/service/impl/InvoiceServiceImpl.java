@@ -35,6 +35,8 @@ public class InvoiceServiceImpl implements InvoiceService {
     private UserMapper userMapper;
     @Autowired
     private NotificationService notificationService;
+    @Autowired
+    private com.fresh.service.OrderService orderService;
 
     @Override
     @Transactional
@@ -52,7 +54,9 @@ public class InvoiceServiceImpl implements InvoiceService {
                 || "DELIVERED".equals(order.getStatus()) || "COMPLETED".equals(order.getStatus()))) {
             throw new BizException("当前订单状态不可开票（需已支付且未全额退款）");
         }
-        BigDecimal amount = nz(order.getPayAmount()).subtract(nz(order.getPartialRefundAmount()));
+        // 开票金额 = 实付 - 已退款/已补偿（含缺重补差）。只扣 partialRefundAmount 会让
+        // 拿到补差的订单仍按原实付开票，票面高于净支付额（红队 T11）
+        BigDecimal amount = orderService.compensableRemaining(order.getId());
         if (amount.signum() <= 0) {
             throw new BizException("该订单已全额退款，无可开票金额");
         }
@@ -142,6 +146,11 @@ public class InvoiceServiceImpl implements InvoiceService {
         if (!"APPLIED".equals(inv.getStatus())) {
             throw new BizException("该发票已红冲，无法开具");
         }
+        // 开具时刻二次核算：申请后发生的退款/赔付会让存档金额偏离净支付额（T14）
+        BigDecimal net = orderService.compensableRemaining(inv.getOrderId());
+        if (net.signum() <= 0) {
+            throw new BizException("该订单已全额退款，无可开票金额");
+        }
         String invoiceNo = "FP" + new java.text.SimpleDateFormat("yyyyMMddHHmmss")
                 .format(new java.util.Date())
                 + UUID.randomUUID().toString().replaceAll("-", "").substring(0, 6).toUpperCase();
@@ -149,6 +158,7 @@ public class InvoiceServiceImpl implements InvoiceService {
                 .eq(Invoice::getId, invoiceId)
                 .eq(Invoice::getStatus, "APPLIED")
                 .set(Invoice::getStatus, "ISSUED")
+                .set(Invoice::getAmount, net)
                 .set(Invoice::getInvoiceNo, invoiceNo)
                 .set(Invoice::getIssueTime, LocalDateTime.now()));
         if (rows == 0) {

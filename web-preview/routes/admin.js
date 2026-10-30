@@ -5,6 +5,7 @@ const U = require('../lib/util');
 const D = require('../lib/domain');
 const { biz, unauth } = require('../lib/core');
 const RC = require('../lib/rider-capacity');
+const R = require('../lib/refund');
 
 const parseTime = (s) => new Date(String(s).replace(' ', 'T') + '+08:00').getTime();
 const compact = (d = Date.now()) => U.fmt(d).replace(/[-:]/g, '').replace(' ', '');
@@ -223,55 +224,18 @@ module.exports = function register(app) {
         // 自动同意（复用商家审核同口径）
         const o = db.state.orders.find((x) => x.id === r.orderId);
         if (o && o.refundStatus === 'APPLIED') {
-          o.refundStatus = 'APPROVED';
-          o.refundAuditRemark = '平台超时自动同意';
-          o.updatedAt = U.fmt(now);
-          r.status = 'APPROVED';
-          r.auditRemark = '平台超时自动同意';
-          r.auditTime = U.fmt(now);
-          const pay = db.state.payments.find((p) => p.orderId === o.id && ['SUCCESS', 'PARTIALLY_REFUNDED'].includes(p.status));
-          if (r.kind === 'FULL') {
-            if (pay) { pay.status = 'REFUNDED'; pay.refundNo = r.refundNo; pay.refundAmount = r.amount; pay.refundTime = U.fmt(now); }
-            for (const it of db.state.orderItems.filter((i) => i.orderId === o.id)) {
-              const p = D.P(it.productId);
-              if (p) D.pushStockLog(p, it.quantity, 'ORDER_CANCEL', o.orderNo, '退款回补库存', o.userId);
-            }
-            if (o.couponIds) {
-              for (const cid of String(o.couponIds).split(',').filter(Boolean)) {
-                const uc = db.state.userCoupons.find((c) => c.id === Number(cid));
-                if (uc && uc.status === 'USED') { uc.status = 'UNUSED'; uc.usedAt = null; uc.orderNo = null; }
-              }
-            }
-            if (o.pointsUsed > 0) {
-              const u = db.state.users.find((x) => x.id === o.userId);
-              if (u) u.points += o.pointsUsed;
-            }
-            db.state.seckillOrders = db.state.seckillOrders.filter((s) => s.orderId !== o.id);
-            db.state.presaleOrders = db.state.presaleOrders.filter((s) => s.orderId !== o.id);
-            o.status = 'CANCELLED';
-            o.refundStatus = 'REFUNDED';
-            o.refundTime = U.fmt(now);
-            RC.release(o.riderId);
-            r.status = 'REFUNDED';
-            r.refundTime = U.fmt(now);
-          } else {
-            if (pay) {
-              pay.status = 'PARTIALLY_REFUNDED';
-              pay.refundNo = r.refundNo;
-              pay.refundAmount = U.round2((pay.refundAmount || 0) + r.amount);
-              pay.refundTime = U.fmt(now);
-            }
-            o.partialRefundAmount = U.round2((o.partialRefundAmount || 0) + r.amount);
-            o.refundStatus = 'PARTIAL_REFUNDED';
-            o.refundTime = U.fmt(now);
-            for (const ri of db.state.refundItems.filter((x) => x.refundId === r.id)) {
-              const p = D.P(ri.productId);
-              if (p) D.pushStockLog(p, ri.quantity, 'REFUND_PARTIAL', o.orderNo, '部分退款回补库存', o.userId);
-            }
-            r.status = 'REFUNDED';
-            r.refundTime = U.fmt(now);
+          // 超时自动同意同样受「实付 - 已退/已赔」硬天花板约束
+          const capped = U.round2(Math.min(r.amount, R.remainingRefundable(o)));
+          if (capped <= 0) continue;
+          r.amount = capped;
+          // 超时自动同意直接复用退款内核：原手写副本漏掉积分退封、赠送分扣回、
+          // 发票红冲与结算冲回，且把 payment.refundAmount 写成最后一笔（T15/T17 同源漂移）。
+          try {
+            R.executeApprovedRefund(o, r, '平台超时自动同意');
+            autoApproved++;
+          } catch (e) {
+            console.warn(`[refund-audit] 订单 ${o.orderNo} 超时自动同意失败: ${(e && e.message) || e}`);
           }
-          autoApproved++;
         }
       } else if (now - applied > 24 * 3600e3) {
         const o = db.state.orders.find((x) => x.id === r.orderId);
@@ -302,12 +266,14 @@ module.exports = function register(app) {
         const net = U.round2(o.payAmount - (o.partialRefundAmount || 0));
         const commission = U.round2(net * (m.commissionRate || 0.05));
         const amount = U.round2(net - commission);
-        m.fund.balance = U.round2((m.fund.balance || 0) + amount);
-        m.fund.totalSettled = U.round2((m.fund.totalSettled || 0) + net);
-        m.fund.totalCommission = U.round2((m.fund.totalCommission || 0) + commission);
+        const fund = D.fundOf(m);
+        fund.balance = U.round2((fund.balance || 0) + amount);
+        // 与 routes/order.js:settleOrder 同步改为净额口径，退款冲回可对称回落（T32）
+        fund.totalSettled = U.round2((fund.totalSettled || 0) + amount);
+        fund.totalCommission = U.round2((fund.totalCommission || 0) + commission);
         db.state.settlements.push({
           id: db.nextId('settlements'), merchantId: m.id, orderNo: o.orderNo, type: 'SETTLE', refundNo: '',
-          amount, commission, balanceAfter: m.fund.balance,
+          amount, commission, balanceAfter: fund.balance,
           remark: `订单自动确认收货结算（实付 ¥${o.payAmount.toFixed(2)}，佣金 ${Math.round((m.commissionRate || 0.05) * 100)}%）`,
           createdAt: U.fmt(now)
         });
@@ -357,9 +323,9 @@ module.exports = function register(app) {
     ctx.requireRole('ADMIN');
     let list = [...db.state.slaAlerts];
     if (ctx.q('status')) list = list.filter((a) => a.status === ctx.q('status'));
-    list.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)).slice(0, 200);
+    list.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
     // 历史持久化状态里 createdAt 可能是毫秒数，统一成与真实后端 LocalDateTime 一致的日期串
-    ctx.ok(list.map((a) => ({ ...a, createdAt: typeof a.createdAt === 'number' ? U.fmt(a.createdAt) : a.createdAt })));
+    ctx.ok(list.slice(0, 200).map((a) => ({ ...a, createdAt: typeof a.createdAt === 'number' ? U.fmt(a.createdAt) : a.createdAt })));
   });
 
   app.put('/api/admin/sla-alerts/:id/handle', (ctx) => {
@@ -581,18 +547,30 @@ module.exports = function register(app) {
       const items = db.state.orderItems.filter((i) => i.orderId === o.id);
       const ph = Math.max(24, ...items.map((i) => promised[i.freshnessLevel] || 24));
       if (overdue > ph * 60 && !db.state.userCoupons.some((c) => (c.couponCode || '').startsWith(`SLA-${o.id}-`))) {
-        db.state.userCoupons.push({
-          id: db.nextId('userCoupons'), userId: o.userId, templateId: 0,
-          couponCode: `SLA-${o.id}-0-${U.randCode(5)}`, status: 'UNUSED',
-          claimedAt: U.fmt(now), expireAt: U.fmt(now + 30 * 86400000),
-          usedAt: null, orderNo: null, createdAt: U.fmt(now)
-        });
-        db.state.notifications.push({
-          id: db.nextId('notifications'), userId: o.userId, type: 'SLA',
-          title: '履约超时补偿券已发放',
-          content: `订单 ${o.orderNo} 超预计送达 ${overdue} 分钟，已超出 ${ph} 小时的品类履约承诺；除退还配送费外，额外发放「履约超时补偿券」一张（¥5 无门槛，30 天有效）。`,
-          bizNo: `SLA_COUPON:${o.id}`, link: '/coupons', readFlag: 0, createdAt: U.fmt(now)
-        });
+        // 补偿券必须挂在真实模板上（与 Java CouponServiceImpl#grantCompensation 同口径：按
+        // templateCode 查模板，查不到就返回 -1 只记日志、不发券也不通知）。写死 templateId: 0
+        // 会造出一张解析不到模板的无主券：我的券里 name/amount 全空，试算与下单静默不抵扣，
+        // 而用户已收到「已发放 ¥5 补偿券」的承诺通知（T30）。
+        const tpl = db.state.couponTemplates.find((t) => t.templateCode === 'SLA_TIMEOUT_COMP' && t.status === 1);
+        if (!tpl) {
+          console.warn(`[SLA补偿券] 模板 SLA_TIMEOUT_COMP 缺失，订单 ${o.orderNo} 未发补偿券`);
+        } else {
+          db.state.userCoupons.push({
+            id: db.nextId('userCoupons'), userId: o.userId, templateId: tpl.id,
+            couponCode: `SLA-${o.id}-${tpl.id}-${U.randCode(5)}`, status: 'UNUSED',
+            claimedAt: U.fmt(now), expireAt: U.fmt(now + (tpl.validDays || 30) * 86400000),
+            usedAt: null, orderNo: null, createdAt: U.fmt(now)
+          });
+          if (tpl.totalCount > 0) tpl.claimedCount = (tpl.claimedCount || 0) + 1;
+          db.state.notifications.push({
+            id: db.nextId('notifications'), userId: o.userId, type: 'SLA',
+            title: '履约超时补偿券已发放',
+            content: `订单 ${o.orderNo} 超预计送达 ${overdue} 分钟，已超出 ${ph} 小时的品类履约承诺；`
+              + `除退还配送费外，额外发放「${tpl.name}」一张（¥${tpl.amount} ${tpl.threshold > 0 ? `满${tpl.threshold}` : '无门槛'}可用，`
+              + `${tpl.validDays || 30} 天有效）。`,
+            bizNo: `SLA_COUPON:${o.id}`, link: '/coupons', readFlag: 0, createdAt: U.fmt(now)
+          });
+        }
       }
     }
     db.save();
@@ -699,12 +677,13 @@ module.exports = function register(app) {
     w.auditRemark = remark;
     w.auditTime = now;
     if (m) {
+      const fund = D.fundOf(m);
       if (approve) {
-        m.fund.frozenBalance = U.round2(Math.max(0, (m.fund.frozenBalance || 0) - w.amount));
-        m.fund.totalWithdrawn = U.round2((m.fund.totalWithdrawn || 0) + w.amount);
+        fund.frozenBalance = U.round2(Math.max(0, (fund.frozenBalance || 0) - w.amount));
+        fund.totalWithdrawn = U.round2((fund.totalWithdrawn || 0) + w.amount);
       } else {
-        m.fund.frozenBalance = U.round2(Math.max(0, (m.fund.frozenBalance || 0) - w.amount));
-        m.fund.balance = U.round2((m.fund.balance || 0) + w.amount);
+        fund.frozenBalance = U.round2(Math.max(0, (fund.frozenBalance || 0) - w.amount));
+        fund.balance = U.round2((fund.balance || 0) + w.amount);
       }
     }
     db.save();
@@ -725,6 +704,11 @@ module.exports = function register(app) {
     const inv = db.state.invoices.find((x) => x.id === Number(ctx.params.id));
     if (!inv) throw biz('发票不存在');
     if (inv.status !== 'APPLIED') throw biz('仅待开票状态的发票可开具');
+    // 开具时刻二次核算：申请后发生的退款/赔付会让存档金额偏离净支付额（T14）
+    const order = db.state.orders.find((o) => o.id === inv.orderId);
+    const net = order ? R.remainingRefundable(order) : 0;
+    if (net <= 0) throw biz('该订单已全额退款，无可开票金额');
+    inv.amount = net;
     inv.status = 'ISSUED';
     inv.invoiceNo = `FP${compact()}${U.randCode(6)}`;
     inv.issueTime = U.fmt(Date.now());

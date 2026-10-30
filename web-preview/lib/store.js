@@ -229,6 +229,25 @@ syncSeq();
   }
 })();
 
+/**
+ * SLA 补偿券模板行级自愈（与 Java migration_p0p1_ops.sql 的幂等种子同口径）：
+ * 该模板是后补的配置行，而 couponTemplates 走表级守卫（非空即整表跳过），已落盘的演示状态
+ * 不会因新增种子而补上这行。缺它时 admin 的 SLA 扫描只能发无主券（templateId 解析不到模板），
+ * 用户收到「已发放补偿券」通知却永久用不掉。按 templateCode 判存补行，不重建整表。
+ */
+(function ensureSlaCompTemplate() {
+  if (!Array.isArray(state.couponTemplates)) return;
+  if (state.couponTemplates.some((t) => t.templateCode === 'SLA_TIMEOUT_COMP')) return;
+  state.couponTemplates.push({
+    id: nextId('couponTemplates'), templateCode: 'SLA_TIMEOUT_COMP', name: '履约超时补偿券',
+    type: 'FULL_REDUCTION', threshold: 0, amount: 5, discountRate: null, discountCap: null,
+    scope: 'ALL', perLimit: 99, totalCount: 0, claimedCount: 0, validDays: 30, status: 1,
+    memberLevelId: 0, startTime: U.fmt(U.daysAgo(1)), endTime: U.fmt(U.daysAfter(365))
+  });
+  try { flush(); } catch (e) { /* 保存失败不阻断启动 */ }
+  console.log('[store] 已补种 SLA 补偿券模板 SLA_TIMEOUT_COMP（¥5 无门槛）');
+})();
+
 let saveTimer = null;
 function save() {
   if (!PERSIST) return;

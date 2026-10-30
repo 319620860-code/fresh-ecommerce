@@ -1,6 +1,7 @@
 package com.fresh.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fresh.common.BizException;
 import com.fresh.common.SimpleCache;
@@ -14,11 +15,13 @@ import com.fresh.dto.ProductVO;
 import com.fresh.dto.ReviewAdminVO;
 import com.fresh.dto.SalesTrendVO;
 import com.fresh.entity.Category;
+import com.fresh.entity.DiscountReminder;
 import com.fresh.entity.Merchant;
 import com.fresh.entity.Order;
 import com.fresh.entity.OrderItem;
 import com.fresh.entity.Product;
 import com.fresh.mapper.CategoryMapper;
+import com.fresh.mapper.DiscountReminderMapper;
 import com.fresh.mapper.MerchantMapper;
 import com.fresh.mapper.OrderItemMapper;
 import com.fresh.mapper.OrderMapper;
@@ -84,6 +87,8 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
     private StockLogService stockLogService;
     @Autowired
     private BatchStockService batchStockService;
+    @Autowired
+    private DiscountReminderMapper discountReminderMapper;
     @Autowired
     private SimpleCache cache;
 
@@ -189,9 +194,19 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
         // 价格/库存合法性：负数或 0 价会污染统计、排序与结算数据
         validatePricing(form);
         int stockBefore = p.getStock() == null ? 0 : p.getStock();
+        BigDecimal priceBefore = p.getPrice();
         applyForm(p, form);
         p.setUpdatedAt(LocalDateTime.now());
         productMapper.updateById(p);
+        // 改价即失效生效中的临期/动态折扣（T29-A）：折扣价是建折扣那一刻按当时售价冻结的快照，
+        // 读取处（商品详情/列表/购物车/下单）无条件用它覆盖现价。若不失效，商家把售价降到快照
+        // 之下时顾客仍按快照成交——成交价高于店里标价。
+        if (priceBefore != null && p.getPrice() != null && priceBefore.compareTo(p.getPrice()) != 0) {
+            discountReminderMapper.update(null, new LambdaUpdateWrapper<DiscountReminder>()
+                    .eq(DiscountReminder::getProductId, productId)
+                    .eq(DiscountReminder::getStatus, 1)
+                    .set(DiscountReminder::getStatus, 0));
+        }
         // 记账：商家后台调整库存（仅库存发生变化时）
         int stockAfter = p.getStock() == null ? 0 : p.getStock();
         if (stockAfter != stockBefore) {

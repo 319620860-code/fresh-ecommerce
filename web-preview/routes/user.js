@@ -9,6 +9,7 @@ const parseTime = (s) => new Date(String(s).replace(' ', 'T') + '+08:00').getTim
 
 /* ===== 会员日 / 复购指标：计算下沉到 lib，与真实后端同口径 ===== */
 const MD = require('../lib/member-day');
+const R = require('../lib/refund');
 const MM = require('../lib/member-metrics');
 
 /**
@@ -137,7 +138,10 @@ module.exports = function register(app) {
     if (!p || p.status !== 1) throw biz('商品不存在或已下架');
     if (D.activePresaleOf(p.id)) throw biz('该商品正在预售中，请前往「产地预售」频道预约');
     if (p.stock <= 0) throw biz('商品已售罄');
-    const qty = Math.max(1, U.toInt(quantity, 1));
+    if (U.isFractionalNumber(quantity)) throw biz('数量必须为整数');
+    const qty = U.toInt(quantity, 1);
+    // 与后端同口径：非正数量直接拒绝，而不是静默改成 1（静默纠正会掩盖用户误操作）
+    if (qty < 1) throw biz('数量不能小于 1');
     const exist = db.state.cartItems.find((c) => c.userId === u.id && c.productId === p.id);
     if (exist) {
       exist.quantity = Math.min(exist.quantity + qty, p.stock);
@@ -158,6 +162,7 @@ module.exports = function register(app) {
     if (!item) throw biz('购物车条目不存在');
     const p = D.P(item.productId);
     if (ctx.body.quantity !== undefined) {
+      if (U.isFractionalNumber(ctx.body.quantity)) throw biz('数量必须为整数');
       const qty = U.toInt(ctx.body.quantity, 0);
       if (qty < 1) throw biz('数量不能小于 1');
       if (p && qty > p.stock) throw biz(`库存不足，仅剩 ${p.stock} 件`);
@@ -416,7 +421,9 @@ module.exports = function register(app) {
     if (t === 'COMPANY' && !taxNo) throw biz('企业抬头须填写税号');
     const exist = db.state.invoices.find((i) => i.orderId === order.id && i.status !== 'CANCELLED');
     if (exist) throw biz('该订单已申请开票，不可重复申请');
-    const amount = U.round2(order.payAmount - (order.partialRefundAmount || 0));
+    // 开票金额按净支付额：实付 - 部分退款 - 赔付（只扣部分退款会按原价开票，T11）
+    const amount = R.remainingRefundable(order);
+    if (!(amount > 0)) throw biz('该订单已全额退款，无可开票金额');
     const inv = {
       id: db.nextId('invoices'), invoiceNo: null, orderId: order.id, orderNo, userId: u.id,
       merchantId: order.merchantId, type: t, title, taxNo: t === 'COMPANY' ? taxNo : null,

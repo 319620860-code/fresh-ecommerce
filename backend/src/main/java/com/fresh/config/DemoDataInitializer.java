@@ -1536,8 +1536,17 @@ public class DemoDataInitializer implements CommandLineRunner {
         if (blueberry == null) {
             return;
         }
+        // 目录重灌后商品 id 重新分配，种子折扣行会跟着 id「漂移」到别的商品上（T29-C）：
+        // 先回收指向非目标商品的种子折扣行，否则被错标的商品凭空多出一个 7 折。
+        discountReminderMapper.update(null, new LambdaUpdateWrapper<DiscountReminder>()
+                .eq(DiscountReminder::getReason, "NEAR_EXPIRY")
+                .eq(DiscountReminder::getStatus, 1)
+                .ne(DiscountReminder::getProductId, blueberry.getId())
+                .set(DiscountReminder::getStatus, 0));
+        // 判存只看「生效中」：商家改价或手动撤销会把折扣置为失效，重启时应重新武装演示折扣
         if (discountReminderMapper.selectCount(new LambdaQueryWrapper<DiscountReminder>()
-                .eq(DiscountReminder::getProductId, blueberry.getId())) > 0) {
+                .eq(DiscountReminder::getProductId, blueberry.getId())
+                .eq(DiscountReminder::getStatus, 1)) > 0) {
             return;
         }
         DiscountReminder reminder = new DiscountReminder();

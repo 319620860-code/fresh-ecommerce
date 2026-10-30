@@ -137,6 +137,9 @@ public interface OrderService {
      */
     String compensate(Long userId, String orderNo, String reason, java.math.BigDecimal amount);
 
+    /** 订单尚可赔付/补偿的余额（实付 - 已退款/已补偿累计），用于售后申请与审核的二次封顶 */
+    java.math.BigDecimal compensableRemaining(Long orderId);
+
     /**
      * 平台介入判退：把商家已驳回的退款单重新置为可执行，并复用商家审核同款退款内核
      * （全额取消订单/部分回补库存/积分与结算冲回），保证两条审批路径行为一致。

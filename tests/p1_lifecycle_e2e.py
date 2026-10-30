@@ -10,8 +10,10 @@
 说明
 ----
 - 测试账号为 rg_p1_<pid> 小号，结束自动清理，不污染演示数据；
-- 收货地址使用「无匹配区域」的城市，保证订单为标准配送（STANDARD），
-  避免半小时达订单支付后自动拣货导致状态机跳跃；
+- 收货地址使用「有区域但未开通半小时达」的城市（成都市，delivery_zone 均
+  half_hour_supported=0），保证订单为标准配送（STANDARD），避免半小时达
+  订单支付后自动拣货导致状态机跳跃；未匹配区域的城市自第十一轮红队起被拒单
+  （任意城市免运费绕过），不能再作为夹具；
 - 发货/模拟配送统一用 ADMIN 账号（归属校验放行管理员）；
 - 涉及时间的场景通过 DB 改写时间戳构造（25h/49h/8天/6天/3天），再调管理端
   手动触发接口执行扫描，无需真实等待。
@@ -165,14 +167,14 @@ def main():
         return
     TOK = user_tok
 
-    # ---------- 准备：地址（无匹配区域 → 标准配送）+ shop 店铺商品 ----------
+    # ---------- 准备：地址（已匹配区域、未开通半小时达 → 标准配送）+ shop 店铺商品 ----------
     group("准备：收货地址 / 测试商品")
     ra, _ = req("POST", "/addresses", user_tok, {
         "receiver": "P1测试", "phone": "13800000009",
-        "province": "测试省", "city": "远程测试市", "district": "测试区",
-        "detail": "测试地址 1 号", "isDefault": 1})
+        "province": "四川省", "city": "成都市", "district": "武侯区",
+        "detail": "测试地址 1 号", "inColdZone": 1, "isDefault": 1})
     addr_id = ra.get("data") if isinstance(ra.get("data"), int) else (ra.get("data") or {}).get("id")
-    check("创建收货地址（无匹配区域→标准配送）", bool(addr_id), "addressId=%s" % addr_id)
+    check("创建收货地址（区域内、半小时达未开通→标准配送）", bool(addr_id), "addressId=%s" % addr_id)
 
     # 选品条件里的库存、冷链、预售都是「随轮次变化的量」：整轮链式回归单向扣减演示库存，
     # 别的套件会下架/改价，种子又把商品置成预售/冷链态（实测链式跑到这里时同店候选只剩

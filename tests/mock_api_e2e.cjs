@@ -348,7 +348,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   section('优惠券 / 会员 / 通知');
   {
     const claimable = await api('GET', '/api/coupons/claimable', { token: global.newToken });
-    ok(claimable.json.data.length === 7, '可领券列表（7 张模板，含 2 张会员专属）');
+    // 8 张 = 5 张通用 + 2 张会员专属 + 1 张 SLA 超时补偿券（SLA_TIMEOUT_COMP）。
+    // 补偿券模板必须存在：镜像 admin 的 SLA 扫描按 templateCode 取它发券，缺了就会发出
+    // 解析不到模板的无主券（T30）。行数与 Java coupon_template 的 8 行对齐。
+    ok(claimable.json.data.length === 8, '可领券列表（8 张模板，含 2 张会员专属 + 1 张 SLA 补偿券）');
     const claim = await api('POST', '/api/coupons/claim', { token: global.newToken, body: { templateId: 1 } });
     ok(claim.json.code === 200, '领券');
     const claim2 = await api('POST', '/api/coupons/claim', { token: global.newToken, body: { templateId: 1 } });
