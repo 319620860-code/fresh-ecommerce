@@ -124,6 +124,53 @@
             </el-form>
           </el-tab-pane>
 
+          <!-- 邮箱登录 -->
+          <el-tab-pane v-if="emailPolicy.enabled" label="邮箱登录" name="email">
+            <el-form
+              ref="emailFormRef"
+              :model="emailForm"
+              :rules="emailRules"
+              size="large"
+              @keyup.enter="handleEmailLogin"
+            >
+              <el-form-item prop="email">
+                <el-input
+                  v-model="emailForm.email"
+                  placeholder="邮箱"
+                  :prefix-icon="Message"
+                  clearable
+                />
+                <div class="sms-hint">支持 QQ / 163 / Gmail / Outlook / 企业邮箱；未注册邮箱验证通过后自动注册</div>
+              </el-form-item>
+              <el-form-item prop="code">
+                <div class="code-row">
+                  <el-input v-model="emailForm.code" placeholder="验证码" maxlength="6" clearable />
+                  <el-button :disabled="emailCountdown > 0" @click="sendEmailCode">
+                    {{ emailCountdown > 0 ? emailCountdown + 's' : '发送验证码' }}
+                  </el-button>
+                </div>
+              </el-form-item>
+              <el-form-item v-if="emailPolicy.captchaRequired">
+                <div class="code-row">
+                  <el-input v-model="emailCaptcha.input" placeholder="图形验证码" maxlength="4" clearable />
+                  <img
+                    v-if="emailCaptcha.img"
+                    :src="emailCaptcha.img"
+                    class="captcha-img"
+                    alt="图形验证码"
+                    @click="refreshEmailCaptcha"
+                  />
+                  <el-button link type="primary" :loading="emailCaptchaLoading" @click="refreshEmailCaptcha"
+                    >刷新</el-button
+                  >
+                </div>
+              </el-form-item>
+              <el-button type="primary" class="submit-btn" :loading="loading" @click="handleEmailLogin">
+                登 录
+              </el-button>
+            </el-form>
+          </el-tab-pane>
+
           <!-- 注册 -->
           <el-tab-pane label="注册" name="register" class="reg-pane">
             <el-form
@@ -269,7 +316,7 @@
 import { reactive, ref, onMounted, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { User, Lock, Postcard, Iphone, Shop, Clock, Van, Medal } from '@element-plus/icons-vue'
+import { User, Lock, Postcard, Iphone, Shop, Clock, Van, Medal, Message } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
 import {
   smsSend,
@@ -278,7 +325,10 @@ import {
   smsReset,
   smsResetConfirm,
   fetchCaptcha,
-  smsConfig
+  smsConfig,
+  emailConfig,
+  emailSend,
+  emailLogin
 } from '@/api/auth'
 import BrandLogo from '@/components/BrandLogo.vue'
 
@@ -469,6 +519,95 @@ async function refreshSmsCaptcha() {
   }
 }
 
+// ===== 邮箱验证码登录（收件人支持任意邮箱域）=====
+const emailFormRef = ref(null)
+const emailForm = reactive({ email: '', code: '' })
+const emailRules = {
+  email: [
+    { required: true, message: '请输入邮箱', trigger: 'blur' },
+    {
+      pattern: /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/,
+      message: '邮箱格式不正确',
+      trigger: 'blur'
+    }
+  ],
+  code: [{ required: true, message: '请输入验证码', trigger: 'blur' }]
+}
+const emailPolicy = reactive({ enabled: false, mock: false, captchaRequired: false, provider: 'smtp' })
+const emailCaptcha = reactive({ key: '', img: '', input: '' })
+const emailCaptchaLoading = ref(false)
+const emailCountdown = ref(0)
+let emailTimer = null
+
+async function refreshEmailCaptcha() {
+  if (!emailPolicy.captchaRequired) return
+  emailCaptchaLoading.value = true
+  try {
+    const res = await fetchCaptcha()
+    emailCaptcha.key = res.data.key
+    emailCaptcha.img = res.data.image
+    emailCaptcha.input = ''
+  } catch (e) {
+    // 加载失败保留旧图，用户可手动刷新
+  } finally {
+    emailCaptchaLoading.value = false
+  }
+}
+
+function startEmailCountdown() {
+  emailCountdown.value = 60
+  clearInterval(emailTimer)
+  emailTimer = setInterval(() => {
+    emailCountdown.value -= 1
+    if (emailCountdown.value <= 0) clearInterval(emailTimer)
+  }, 1000)
+}
+
+async function sendEmailCode() {
+  const email = (emailForm.email || '').trim()
+  if (!email) {
+    ElMessage.warning('请先填写邮箱')
+    return
+  }
+  if (!/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(email)) {
+    ElMessage.warning('请输入正确的邮箱')
+    return
+  }
+  const needCaptcha = emailPolicy.captchaRequired
+  if (needCaptcha && !emailCaptcha.input) {
+    ElMessage.warning('请输入图形验证码')
+    return
+  }
+  try {
+    const payload = { email, scene: 'LOGIN' }
+    if (needCaptcha) {
+      payload.captchaKey = emailCaptcha.key
+      payload.captchaCode = emailCaptcha.input
+    }
+    const res = await emailSend(payload)
+    ElMessage.success('验证码已发送' + (res.data.code ? `（演示）：${res.data.code}` : ''))
+    if (needCaptcha) refreshEmailCaptcha()
+    startEmailCountdown()
+  } catch (e) {
+    if (needCaptcha) refreshEmailCaptcha()
+  }
+}
+
+async function handleEmailLogin() {
+  await emailFormRef.value.validate()
+  loading.value = true
+  try {
+    const res = await emailLogin({ email: emailForm.email, code: emailForm.code })
+    userStore.setAuth(res.data.token, res.data.user)
+    if (res.data.registered) {
+      ElMessage.success(`该邮箱首次登录，已自动注册（账号：${res.data.generatedUsername}）`)
+    }
+    afterLogin(res.data.user)
+  } finally {
+    loading.value = false
+  }
+}
+
 onMounted(async () => {
   refreshCaptcha()
   try {
@@ -479,6 +618,16 @@ onMounted(async () => {
     if (smsPolicy.captchaRequired) refreshSmsCaptcha()
   } catch (e) {
     // 配置接口异常时按演示模式处理，不阻塞登录
+  }
+  try {
+    const res = await emailConfig()
+    emailPolicy.enabled = !!res.data.enabled
+    emailPolicy.mock = !!res.data.mock
+    emailPolicy.captchaRequired = !!res.data.captchaRequired
+    emailPolicy.provider = res.data.provider || 'smtp'
+    if (emailPolicy.enabled && emailPolicy.captchaRequired) refreshEmailCaptcha()
+  } catch (e) {
+    // 邮箱通道未配置时隐藏入口，不影响其他登录方式
   }
 })
 

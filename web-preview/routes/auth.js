@@ -7,10 +7,12 @@ const D = require('../lib/domain');
 const pwd = require('../lib/password');
 const IV = require('../lib/invite');
 const CLOUD = require('../lib/cloud-otp');
+const EMAIL = require('../lib/email');
 const { biz } = require('../lib/core');
 
 const CAPTCHA_CHARS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const SMS_SCENES = ['LOGIN', 'RESET', 'CHANGE', 'BIND'];
+const EMAIL_SCENES = ['LOGIN', 'BIND'];
 
 function captchaSvg(code) {
   const rng = U.mulberry32(code.split('').reduce((s, c) => s + c.charCodeAt(0), 7));
@@ -125,6 +127,86 @@ async function consumeSmsCode(phone, scene, code, opts = {}) {
 
 function validPhone(phone) {
   return /^1[3-9]\d{9}$/.test(String(phone || ''));
+}
+
+function validEmail(email) {
+  const value = String(email || '');
+  return value.length <= 100 && /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(value);
+}
+
+function normalizeEmail(email) {
+  return String(email || '').trim().toLowerCase();
+}
+
+function maskEmail(email) {
+  const value = normalizeEmail(email);
+  const at = value.indexOf('@');
+  return at > 0 ? value[0] + '***' + value.slice(at) : '***';
+}
+
+const EMAIL_WINDOW_MS = Number(process.env.EMAIL_RATELIMIT_WINDOW_SECONDS || 30) * 1000;
+const EMAIL_DAILY_MAX = Number(process.env.EMAIL_RATELIMIT_DAILY_MAX || 20);
+const emailLastSent = new Map();
+const emailDaily = new Map();
+
+/** 真实 SMTP 模式下的邮箱频控；未配置邮件通道时不启用 */
+function acquireEmailQuota(email) {
+  if (!EMAIL.enabled()) return null;
+  const now = Date.now();
+  const prev = emailLastSent.get(email);
+  if (prev != null && now - prev < EMAIL_WINDOW_MS) {
+    const wait = Math.max(1, Math.ceil((EMAIL_WINDOW_MS - (now - prev)) / 1000));
+    return `发送过于频繁，请 ${wait} 秒后再试`;
+  }
+  const day = Math.floor(now / (24 * 3600 * 1000));
+  const bucket = emailDaily.get(email) || { day, count: 0 };
+  if (bucket.day !== day) {
+    bucket.day = day;
+    bucket.count = 0;
+  }
+  if (bucket.count >= EMAIL_DAILY_MAX) {
+    return '该邮箱今日验证码发送次数已达上限，请明天再试';
+  }
+  bucket.count += 1;
+  emailDaily.set(email, bucket);
+  emailLastSent.set(email, now);
+  return null;
+}
+
+function emailUsername(email) {
+  let local = normalizeEmail(email).split('@')[0].replace(/[^a-zA-Z0-9_\u4e00-\u9fa5]/g, '_');
+  if (!local) local = 'user';
+  local = local.slice(0, 10);
+  let base = 'email_' + local;
+  if (base.length > 20) base = base.slice(0, 20);
+  if (base.length < 4) base = 'email_user';
+  let name = base;
+  let i = 0;
+  while (db.state.users.some((u) => u.username === name)) {
+    const suffix = '_' + (Date.now() % 1000 + i);
+    name = base.slice(0, Math.max(1, 20 - suffix.length)) + suffix;
+    i += 1;
+  }
+  return name;
+}
+
+/** 校验并消费邮箱验证码；与 Java EmailCodeStore 同口径（5 次错误作废） */
+function consumeEmailCode(email, scene, code, opts = {}) {
+  const consume = opts.consume !== false;
+  if (!Array.isArray(db.state.emailCodes)) db.state.emailCodes = [];
+  const target = normalizeEmail(email);
+  const idx = db.state.emailCodes.findIndex((r) => r.email === target && r.scene === scene);
+  const rec = db.state.emailCodes[idx];
+  if (!rec || rec.expireAt < Date.now()) throw biz('验证码错误或已过期');
+  if (rec.code !== String(code || '')) {
+    rec.wrong = (rec.wrong || 0) + 1;
+    if (rec.wrong >= 5) db.state.emailCodes.splice(idx, 1);
+    db.save();
+    throw biz('验证码错误或已过期');
+  }
+  if (consume) db.state.emailCodes.splice(idx, 1);
+  db.save();
+  return rec;
 }
 
 module.exports = function register(app) {
@@ -258,6 +340,80 @@ module.exports = function register(app) {
     db.state.smsCodes.push({ phone: target, scene, code, wrong: 0, expireAt: Date.now() + 5 * 60e3 });
     db.save();
     ctx.ok({ mock: true, expireSeconds: 300, phone: U.maskPhone(target), code });
+  });
+
+  /* 邮箱通道策略；未配置真实 SMTP 时前端隐藏邮箱登录 */
+  app.get('/api/auth/email/config', (ctx) => {
+    const enabled = EMAIL.enabled();
+    ctx.ok({ provider: enabled ? 'smtp' : 'mock', mock: !enabled, enabled, captchaRequired: enabled });
+  });
+
+  /* 发送邮箱验证码；收件人可为任意邮箱域，发件使用 EMAIL_SMTP_* 配置 */
+  app.post('/api/auth/email/send', async (ctx) => {
+    const email = normalizeEmail(ctx.body.email);
+    const scene = String(ctx.body.scene || 'LOGIN').trim().toUpperCase();
+    if (!EMAIL_SCENES.includes(scene)) throw biz('不支持的邮箱验证码场景');
+    if (!validEmail(email)) throw biz('邮箱格式不正确');
+    if (!EMAIL.enabled()) throw biz('邮箱通道未配置，暂不可用');
+    if (scene === 'LOGIN' && !verifyCaptcha(ctx.body.captchaKey, ctx.body.captchaCode)) {
+      throw biz('图形验证码错误，请重新输入');
+    }
+    const reject = acquireEmailQuota(email);
+    if (reject) throw biz(reject);
+    const code = U.randDigits(6);
+    if (!Array.isArray(db.state.emailCodes)) db.state.emailCodes = [];
+    db.state.emailCodes = db.state.emailCodes.filter((r) => !(r.email === email && r.scene === scene));
+    db.state.emailCodes.push({ email, scene, code, wrong: 0, expireAt: Date.now() + 5 * 60e3 });
+    db.save();
+    try {
+      await EMAIL.send(email, '【鲜达生鲜】邮箱验证码',
+        `您的验证码是 ${code}，5 分钟内有效。如非本人操作，请忽略本邮件。`);
+    } catch (e) {
+      console.warn('[email] send failed:', e.message);
+      throw biz('邮件发送失败，请稍后重试');
+    }
+    ctx.ok({ mock: false, expireSeconds: 300, email: maskEmail(email) });
+  });
+
+  /* 邮箱验证码登录：已绑定邮箱的消费者直接登录；未注册邮箱验证后自动注册 */
+  app.post('/api/auth/email/login', async (ctx) => {
+    const email = normalizeEmail(ctx.body.email);
+    if (!validEmail(email)) throw biz('邮箱格式不正确');
+    const owners = db.state.users.filter((u) => u.email && normalizeEmail(u.email) === email);
+    if (!owners.length) {
+      await consumeEmailCode(email, 'LOGIN', ctx.body.code);
+      const username = emailUsername(email);
+      const user = {
+        id: db.nextId('users'), username, password: pwd.hashPassword(U.randDigits(10)),
+        nickname: '邮箱用户', phone: null, email, avatar: null, role: 'USER', status: 1,
+        points: 0, growth: 0, memberLevelId: 1, createdAt: Date.now(), revokedAt: null
+      };
+      db.state.users.push(user);
+      db.save();
+      replyWithToken(ctx, user, { registered: true, generatedUsername: username });
+      return;
+    }
+    const users = owners.filter((u) => u.role === 'USER');
+    if (!users.length) throw biz('该邮箱账号暂不支持验证码登录，请使用密码登录');
+    if (users.length > 1) throw biz('该邮箱关联多个账号，请使用密码登录');
+    if (users[0].status !== 1) throw biz('账号已被禁用或注销');
+    await consumeEmailCode(email, 'LOGIN', ctx.body.code);
+    replyWithToken(ctx, users[0]);
+  });
+
+  /* 绑定/更换邮箱（登录态；验证码发往待绑定邮箱，邮箱唯一） */
+  app.post('/api/auth/email/bind', async (ctx) => {
+    const u = ctx.requireUser();
+    const email = normalizeEmail(ctx.body.email);
+    if (!validEmail(email)) throw biz('邮箱格式不正确');
+    if (u.email === email) throw biz('该邮箱已是当前账号绑定邮箱');
+    if (db.state.users.some((x) => x.id !== u.id && x.email && normalizeEmail(x.email) === email)) {
+      throw biz('该邮箱已被其他账号绑定');
+    }
+    await consumeEmailCode(email, 'BIND', ctx.body.code);
+    u.email = email;
+    db.save();
+    ctx.ok({ bound: true, email: maskEmail(email) });
   });
 
   /* 验证码登录 */

@@ -1,1 +1,0 @@
-import{t as r}from"./index-C2jUHbbt.js";function o(e,t){return r.get(`/reviews/product/${e}`,{params:t})}function s(e){return r.post("/reviews",e)}function n(e){return r.get(`/reviews/order-item/${e}`)}export{s as c,o as p,n as r};

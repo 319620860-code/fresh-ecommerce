@@ -112,6 +112,69 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    public User getByEmail(String email) {
+        if (!StringUtils.hasText(email)) {
+            return null;
+        }
+        return userMapper.selectOne(new LambdaQueryWrapper<User>()
+                .eq(User::getEmail, normalizeEmail(email)).last("limit 1"));
+    }
+
+    @Override
+    public List<User> listByEmail(String email) {
+        if (!StringUtils.hasText(email)) {
+            return List.of();
+        }
+        return userMapper.selectList(new LambdaQueryWrapper<User>().eq(User::getEmail, normalizeEmail(email)));
+    }
+
+    @Override
+    @Transactional
+    public Long registerWithEmail(String username, String password, String nickname, String email) {
+        Long count = userMapper.selectCount(
+                new LambdaQueryWrapper<User>().eq(User::getUsername, username));
+        if (count != null && count > 0) {
+            throw new BizException("用户名已存在");
+        }
+        String normalized = normalizeEmail(email);
+        if (!listByEmail(normalized).isEmpty()) {
+            throw new BizException("该邮箱已被其他账号绑定");
+        }
+        User user = new User();
+        user.setUsername(username);
+        user.setPassword(passwordEncoder.encode(password));
+        user.setNickname(StringUtils.hasText(nickname) ? nickname : username);
+        user.setEmail(normalized);
+        user.setRole("USER");
+        user.setStatus(1);
+        userMapper.insert(user);
+        return user.getId();
+    }
+
+    @Override
+    @Transactional
+    public void bindEmail(Long userId, String email) {
+        User user = userMapper.selectById(userId);
+        if (user == null) {
+            throw new BizException("账号不存在");
+        }
+        String normalized = normalizeEmail(email);
+        if (normalized.equals(user.getEmail())) {
+            throw new BizException("该邮箱已是当前账号绑定邮箱");
+        }
+        List<User> owners = listByEmail(normalized);
+        if (owners.stream().anyMatch(u -> !u.getId().equals(userId))) {
+            throw new BizException("该邮箱已被其他账号绑定");
+        }
+        user.setEmail(normalized);
+        userMapper.updateById(user);
+    }
+
+    private static String normalizeEmail(String email) {
+        return email == null ? "" : email.trim().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    @Override
     public String tokenFor(User user) {
         return jwtUtils.generateToken(user.getId(), user.getUsername(), user.getRole());
     }

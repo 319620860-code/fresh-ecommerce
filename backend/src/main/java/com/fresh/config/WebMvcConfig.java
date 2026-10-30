@@ -74,6 +74,9 @@ public class WebMvcConfig implements WebMvcConfigurer {
                         "/api/auth/sms/login/confirm",  // 验证码登录确认（无 token）
                         "/api/auth/sms/reset",          // 验证码找回密码（无 token）
                         "/api/auth/sms/reset/confirm",  // 验证码找回确认（无 token）
+                        "/api/auth/email/config",       // 邮箱通道策略
+                        "/api/auth/email/send",         // 发送邮箱验证码（无 token；BIND 由绑定接口兜底）
+                        "/api/auth/email/login",        // 邮箱验证码登录（无 token）
                         "/api/auth/captcha",            // 图形验证码（登录前公开获取）
                         "/api/payments/alipay/notify",  // 支付宝异步通知（支付宝服务器 POST，验签鉴权）
                         "/api/payments/alipay/return",  // 支付宝同步回跳结果页（GET，验签+查询）
@@ -107,6 +110,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
                         "/api/auth/login", "/api/auth/register",
                         "/api/auth/sms/config", "/api/auth/sms/send", "/api/auth/sms/login", "/api/auth/sms/login/confirm",
                         "/api/auth/sms/reset", "/api/auth/sms/reset/confirm",
+                        "/api/auth/email/config", "/api/auth/email/send", "/api/auth/email/login",
                         "/api/auth/captcha",
                         "/api/payments/alipay/notify", "/api/payments/alipay/return",
                         "/api/public/promo-shops", // 公开只读，无用户角色概念

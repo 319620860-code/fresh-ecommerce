@@ -52,4 +52,10 @@ public class User {
 
     /** 会员等级 member_level.id */
     private Long memberLevelId;
+
+    /** 卡密激活的付费会员等级 member_level.id（NULL=非付费会员） */
+    private Long paidLevelId;
+
+    /** 付费会员到期时间；生效条件= paidLevelId 非空 AND 未到期 */
+    private LocalDateTime memberExpireAt;
 }

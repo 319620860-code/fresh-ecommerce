@@ -6,6 +6,7 @@ const D = require('../lib/domain');
 const { biz, unauth } = require('../lib/core');
 const RC = require('../lib/rider-capacity');
 const R = require('../lib/refund');
+const CK = require('../lib/cardkey');
 
 const parseTime = (s) => new Date(String(s).replace(' ', 'T') + '+08:00').getTime();
 const compact = (d = Date.now()) => U.fmt(d).replace(/[-:]/g, '').replace(' ', '');
@@ -57,6 +58,53 @@ module.exports = function register(app) {
       startTime: U.fmt(now), endTime: U.fmt(now + 90 * U.DAY)
     });
     db.save();
+    ctx.ok(null);
+  });
+
+  /* ---------- 卡密（会员激活码）：批次生成 / 核销统计 / 单码管理 ---------- */
+  app.post('/api/admin/card-keys/batches', (ctx) => {
+    const admin = ctx.requireRole('ADMIN');
+    ctx.ok(CK.createBatch(ctx.body || {}, admin.id));
+  });
+
+  app.get('/api/admin/card-keys/batches', (ctx) => {
+    ctx.requireRole('ADMIN');
+    const kw = String(ctx.q('keyword') || '').trim().toUpperCase();
+    const list = [...db.state.cardKeyBatches]
+      .sort((a, b) => b.id - a.id)
+      .filter((b) => !kw || (b.batchNo || '').toUpperCase().includes(kw) || (b.name || '').includes(kw))
+      .map((b) => CK.batchVO(b));
+    ctx.ok(U.page(list, ctx.q('current', 1), ctx.q('size', 20)));
+  });
+
+  app.post('/api/admin/card-keys/batches/:id/revoke', (ctx) => {
+    ctx.requireRole('ADMIN');
+    const n = CK.revokeBatch(ctx.params.id);
+    ctx.ok({ revoked: n });
+  });
+
+  app.get('/api/admin/card-keys/codes', (ctx) => {
+    ctx.requireRole('ADMIN');
+    const batchId = Number(ctx.q('batchId')) || null;
+    const status = String(ctx.q('status') || '').trim().toUpperCase();
+    const now = Date.now();
+    const list = [...db.state.cardKeys]
+      .sort((a, b) => b.id - a.id)
+      .filter((k) => !batchId || k.batchId === batchId)
+      .filter((k) => {
+        if (!status) return true;
+        if (status === 'EXPIRED') {
+          return k.status === 'UNUSED' && k.expireAt && new Date(String(k.expireAt).replace(' ', 'T') + '+08:00').getTime() < now;
+        }
+        return k.status === status;
+      })
+      .map((k) => CK.codeVO(k));
+    ctx.ok(U.page(list, ctx.q('current', 1), ctx.q('size', 20)));
+  });
+
+  app.post('/api/admin/card-keys/codes/:id/revoke', (ctx) => {
+    ctx.requireRole('ADMIN');
+    CK.revokeCode(ctx.params.id);
     ctx.ok(null);
   });
 

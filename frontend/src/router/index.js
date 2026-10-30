@@ -300,6 +300,12 @@ const routes = [
         name: 'AdminCoupons',
         component: () => import('@/views/admin/Coupons.vue'),
         meta: { role: 'ADMIN', title: '优惠券' }
+      },
+      {
+        path: 'card-keys',
+        name: 'AdminCardKeys',
+        component: () => import('@/views/admin/CardKeys.vue'),
+        meta: { role: 'ADMIN', title: '卡密管理' }
       }
     ]
   },

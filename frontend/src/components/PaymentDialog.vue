@@ -40,7 +40,7 @@
                 <span>模拟收银台</span>
               </div>
             </div>
-            <p class="qr-tip">请使用微信 / 支付宝扫码支付</p>
+            <p class="qr-tip">演示通道：不会真实扣款，点击下方按钮模拟支付成功</p>
           </div>
           <div class="pay-countdown" v-if="remainSeconds > 0">
             支付剩余时间：<span class="countdown">{{ formatCountdown(remainSeconds) }}</span>

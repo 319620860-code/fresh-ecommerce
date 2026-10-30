@@ -50,8 +50,23 @@ function effDiscount(p) {
   return { discountPrice: active ? p.discountPrice : null, discountRate: active ? (p.discountRate ?? null) : null };
 }
 
+/** 付费会员是否生效中（卡密激活；与 Java MemberLevelRule.paidActive 同判据） */
+function paidActive(user) {
+  if (!user || !user.paidLevelId || !user.memberExpireAt) return false;
+  return new Date(String(user.memberExpireAt).replace(' ', 'T') + '+08:00').getTime() > Date.now();
+}
+
+/** 生效等级 id：付费会员优先，其次成长值等级 */
+function effectiveLevelId(user) {
+  if (!user) return null;
+  if (paidActive(user)) return user.paidLevelId;
+  return user.memberLevelId || (db.state.memberLevels[0] || {}).id;
+}
+
+/** 会员生效等级实体（下单折扣、券定向、权益展示统一走这里，避免口径分裂） */
 function memberLevel(user) {
-  return db.state.memberLevels.find((l) => l.id === user.memberLevelId) || db.state.memberLevels[0];
+  const id = effectiveLevelId(user);
+  return db.state.memberLevels.find((l) => l.id === id) || db.state.memberLevels[0];
 }
 
 /**
@@ -493,7 +508,7 @@ function fundOf(m) {
 module.exports = {
   STATUS_TEXT, ORDER_TYPE_TEXT, DELIVERY_TYPE_TEXT, DELIVERY_MODE_TEXT, REFUND_STATUS_TEXT,
   BIZ_TYPE_TEXT, NOTIFY_TYPE_TEXT,
-  P, merchantName, catNameOf, effPrice, hasDiscount, memberLevel, checkMemberUpgrade, userVO, productVO, merchantProductVO,
+  P, merchantName, catNameOf, effPrice, hasDiscount, memberLevel, paidActive, effectiveLevelId, checkMemberUpgrade, userVO, productVO, merchantProductVO,
   productDetailVO, cartItemVO, activePresaleOf, userCouponVO, availableCoupons, computePromotion,
   zoneFor, freightFor, coldChainBreach, coldChainIssue, COLD_ZONE_BOUNDS, orderVO, notifyVO, pushNotification, replaceNotification, pushStockLog,
   qualificationStatus, hasExpiredQualification, earliestQualExpiry, supplierVO,

@@ -50,20 +50,30 @@ public class PaymentServiceImpl implements PaymentService {
         if (!"CREATED".equals(order.getStatus())) {
             throw new BizException("订单当前状态不可支付");
         }
-        boolean wantAlipay = "ALIPAY".equalsIgnoreCase(channel);
+        String want = channel == null || channel.isBlank()
+                ? "MOCK" : channel.trim().toUpperCase(java.util.Locale.ROOT);
+        boolean wantAlipay = "ALIPAY".equals(want);
+        boolean wantDemo = "MOCK".equals(want) || "WECHAT".equals(want) || "UNIONPAY".equals(want);
+        if (!wantAlipay && !wantDemo) {
+            throw new BizException("不支持的支付方式");
+        }
         if (wantAlipay && !alipayGatewayService.enabled()) {
             throw new BizException("支付宝支付尚未开通，请选择演示支付或联系管理员配置");
         }
 
-        // 复用已有的待支付单；若用户切换为支付宝，而旧单是本地 MOCK，则作废旧模拟单后新建支付宝单
+        // 复用同渠道待支付单；切换演示渠道可作废旧模拟单。
+        // 若旧单是支付宝，绝不能在未关单的情况下切走，否则用户可能在旧收银台付款造成重复扣款。
         Payment exist = paymentMapper.selectOne(new LambdaQueryWrapper<Payment>()
                 .eq(Payment::getOrderId, orderId)
                 .eq(Payment::getStatus, "PENDING")
                 .last("limit 1"));
         if (exist != null) {
-            boolean existAlipay = "ALIPAY".equals(exist.getChannel());
-            if (!wantAlipay || existAlipay) {
+            String existing = exist.getChannel();
+            if (want.equals(existing)) {
                 return PaymentConfirmProcessor.toVO(exist, order.getOrderNo());
+            }
+            if ("ALIPAY".equals(existing)) {
+                throw new BizException("当前订单已有待支付的支付宝订单，请先完成支付或等待订单超时");
             }
             paymentMapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<Payment>()
                     .eq(Payment::getId, exist.getId())
@@ -88,9 +98,9 @@ public class PaymentServiceImpl implements PaymentService {
             return vo;
         }
 
-        payment.setChannel("MOCK");
+        payment.setChannel(want);
         payment.setMock(1);
-        payment.setCodeUrl("mockpay://pay/" + payment.getPayNo());
+        payment.setCodeUrl("mockpay://pay/" + payment.getPayNo() + "?channel=" + want);
         paymentMapper.insert(payment);
         return PaymentConfirmProcessor.toVO(payment, order.getOrderNo());
     }

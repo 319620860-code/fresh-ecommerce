@@ -149,8 +149,37 @@ function toBool(v) {
   return false;
 }
 
+/** 卡密码元表（Crockford Base32）：去掉易混的 I L O U，人工抄读不会认错 */
+const CARD_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+const CARD_GROUPS = 4;
+const CARD_GROUP_LEN = 4;
+
+/** 生成 PREFIX-XXXX-XXXX-XXXX-XXXX 卡密：16 位码元 ≈ 80 bit 熵（与 Java generateCode 同格式） */
+function cardCode(prefix) {
+  let out = String(prefix || 'VIP');
+  for (let g = 0; g < CARD_GROUPS; g++) {
+    out += '-';
+    for (let c = 0; c < CARD_GROUP_LEN; c++) {
+      out += CARD_ALPHABET[Math.floor(Math.random() * CARD_ALPHABET.length)];
+    }
+  }
+  return out;
+}
+
+/** 卡密输入归一化：大写、剔除非字母数字、按固定分组补回短横线；长度不符返回 ''
+ *  码体不含 I L O U，但归一化不剔除它们——前缀可由运营自定义（VIP 就含 I），剔除会削短合法码 */
+function cardCodeCanonical(input) {
+  const cleaned = String(input || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+  if (cleaned.length !== 3 + CARD_GROUPS * CARD_GROUP_LEN) return '';
+  let out = cleaned.slice(0, 3);
+  for (let g = 0; g < CARD_GROUPS; g++) {
+    out += '-' + cleaned.slice(3 + g * CARD_GROUP_LEN, 3 + (g + 1) * CARD_GROUP_LEN);
+  }
+  return out;
+}
+
 module.exports = {
   DAY, fmt, fmtDate, fmtClock, fmtMD, round2, mulberry32, randCode, randDigits, randHex,
   startOfDayOffset, daysAgo, daysAfter, page, distanceKm, maskPhone, maskNickname,
-  clamp, toInt, toNum, toBool, isFractionalNumber, shift8, pad
+  clamp, toInt, toNum, toBool, isFractionalNumber, shift8, pad, cardCode, cardCodeCanonical
 };

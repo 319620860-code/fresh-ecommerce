@@ -33,6 +33,18 @@ public interface UserService {
     /** 按手机号查询（可能多个，演示账号共享手机号时用于选择） */
     List<User> listByPhone(String phone);
 
+    /** 按邮箱查询（邮箱登录/绑定唯一性校验） */
+    User getByEmail(String email);
+
+    /** 按邮箱查询全部账号（历史数据可能重复，登录时用于判断歧义） */
+    List<User> listByEmail(String email);
+
+    /** 邮箱验证码登录自动注册：创建消费者账号并直接写入邮箱 */
+    Long registerWithEmail(String username, String password, String nickname, String email);
+
+    /** 绑定/更换邮箱（验证码已在控制器层校验）；已被其他账号占用时拒绝 */
+    void bindEmail(Long userId, String email);
+
     /** 为指定用户签发 token（验证码登录/找回后使用） */
     String tokenFor(User user);
 

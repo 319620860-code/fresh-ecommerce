@@ -21,6 +21,7 @@
           </template>
           <el-menu-item index="/admin/users">用户管理</el-menu-item>
           <el-menu-item index="/admin/coupons">优惠券</el-menu-item>
+          <el-menu-item index="/admin/card-keys">卡密管理</el-menu-item>
           <el-menu-item index="/admin/merchants">商家审核</el-menu-item>
         </el-sub-menu>
         <el-sub-menu index="g-ops">

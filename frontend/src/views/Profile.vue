@@ -99,6 +99,7 @@
           <el-button size="small" round @click="$router.push('/scan')">扫码购</el-button>
           <el-button size="small" round @click="openGreen">绿色账本</el-button>
           <el-button size="small" round @click="openInvite">邀请有礼</el-button>
+          <el-button size="small" round @click="openCardKey">兑换卡密</el-button>
         </div>
         <i class="mc-ring mc-ring-1" aria-hidden="true" />
         <i class="mc-ring mc-ring-2" aria-hidden="true" />
@@ -248,6 +249,20 @@
         <p class="bind-hint">绑定后可用于验证码登录与找回密码；每个手机号仅可绑定一个账号</p>
       </el-card>
 
+      <!-- 邮箱绑定 -->
+      <el-card v-if="emailEnabled" class="custom-card">
+        <h3 class="section-title">邮箱绑定</h3>
+        <div class="bind-row">
+          <span class="bind-phone">
+            当前绑定：{{ userStore.userInfo?.email ? maskEmail(userStore.userInfo.email) : '未绑定邮箱' }}
+          </span>
+          <el-button size="small" type="primary" plain @click="openEmailBindDialog">
+            {{ userStore.userInfo?.email ? '更换邮箱' : '绑定邮箱' }}
+          </el-button>
+        </div>
+        <p class="bind-hint">支持 QQ / 163 / Gmail / Outlook / 企业邮箱；绑定后可用邮箱验证码登录</p>
+      </el-card>
+
       <!-- 修改密码 -->
       <el-card class="custom-card">
         <h3 class="section-title">登录密码</h3>
@@ -359,6 +374,28 @@
         </template>
       </el-dialog>
 
+      <!-- 绑定/更换邮箱弹窗 -->
+      <el-dialog v-model="emailBindVisible" :title="emailBindTitle" width="420px">
+        <el-form label-width="80px">
+          <el-form-item label="新邮箱">
+            <el-input v-model="emailBindForm.email" placeholder="请输入邮箱" clearable />
+          </el-form-item>
+          <el-form-item label="验证码">
+            <div class="dialog-code-row">
+              <el-input v-model="emailBindForm.code" maxlength="6" placeholder="邮箱验证码" clearable />
+              <el-button :disabled="emailBindCountdown > 0" @click="sendEmailBindCode">
+                {{ emailBindCountdown > 0 ? emailBindCountdown + 's' : '发送验证码' }}
+              </el-button>
+            </div>
+          </el-form-item>
+        </el-form>
+        <p class="bind-hint">验证码将发送到上方新邮箱；支持任意邮箱域，绑定后可用于邮箱验证码登录</p>
+        <template #footer>
+          <el-button @click="emailBindVisible = false">取消</el-button>
+          <el-button type="primary" :loading="emailBinding" @click="onBindEmail">确认绑定</el-button>
+        </template>
+      </el-dialog>
+
       <!-- 电子会员卡（门店核销码） -->
       <el-dialog v-model="cardVisible" title="电子会员卡" width="420px">
         <div v-loading="cardLoading" class="mcard">
@@ -406,6 +443,40 @@
           </div>
         </div>
         <template #footer><el-button @click="inviteVisible = false">关闭</el-button></template>
+      </el-dialog>
+
+      <!-- 卡密兑换（会员激活码 / 积分卡 / 专享券卡） -->
+      <el-dialog v-model="cardKeyVisible" title="兑换卡密" width="480px">
+        <div class="cardkey-body">
+          <div class="cardkey-input">
+            <el-input
+              v-model="cardKeyCode"
+              placeholder="卡密，如 VIP-3H9K-M2Q4-7XRJ-8TNP"
+              maxlength="24"
+              clearable
+              @keyup.enter="onRedeemCardKey"
+            />
+            <el-button type="primary" :loading="cardKeySubmitting" @click="onRedeemCardKey">兑换</el-button>
+          </div>
+          <div class="cardkey-hint">不分大小写、短横线可省略；每张卡密仅能兑换一次，兑换后权益立即到账。</div>
+          <el-alert
+            v-if="cardKeyResult"
+            :title="cardKeyResult.text"
+            type="success"
+            show-icon
+            :closable="false"
+          />
+          <div class="coupon-sub"><i class="sub-dot" />我的兑换记录<em>{{ cardKeyList.length }}</em></div>
+          <div v-loading="cardKeyLoading">
+            <div v-if="!cardKeyList.length" class="coupon-empty">还没有兑换记录</div>
+            <div v-for="r in cardKeyList" :key="r.id" class="cardkey-row">
+              <span class="cardkey-code">{{ r.code }}</span>
+              <span class="cardkey-batch">{{ r.batchName || '卡密' }}</span>
+              <span class="cardkey-time">{{ r.redeemedAt }}</span>
+            </div>
+          </div>
+        </div>
+        <template #footer><el-button @click="cardKeyVisible = false">关闭</el-button></template>
       </el-dialog>
 
       <!-- 绿色账本（惜食减碳贡献） -->
@@ -516,12 +587,13 @@ import {
   addressRemove,
   addressSetDefault
 } from '@/api/address'
-import { smsSend, smsChange, bindPhone, deactivateAccount } from '@/api/auth'
+import { smsSend, smsChange, bindPhone, deactivateAccount, emailConfig, emailSend, bindEmail } from '@/api/auth'
 import { geoGeocode } from '@/api/geo'
 import { memberInfo } from '@/api/member'
 import { memberPointsLedger, memberCheckin, memberCheckinStatus, memberCard } from '@/api/member'
 import { memberGreen } from '@/api/green'
 import { memberInvite } from '@/api/invite'
+import { cardKeyRedeem, cardKeyRecords } from '@/api/cardkey'
 import { paymentChannels, paymentPreferenceSet } from '@/api/payments'
 import { couponClaimable, couponClaim, myCoupons } from '@/api/coupon'
 
@@ -622,6 +694,56 @@ async function copyInviteCode() {
     ElMessage.success('邀请码已复制')
   } catch (e) {
     ElMessage.info(`邀请码：${code}`)
+  }
+}
+
+// 卡密兑换（会员激活码）
+const cardKeyVisible = ref(false)
+const cardKeyLoading = ref(false)
+const cardKeySubmitting = ref(false)
+const cardKeyCode = ref('')
+const cardKeyResult = ref(null)
+const cardKeyList = ref([])
+
+async function loadCardKeyRecords() {
+  cardKeyLoading.value = true
+  try {
+    const res = await cardKeyRecords()
+    cardKeyList.value = res.data || []
+  } catch (e) {
+    cardKeyList.value = []
+  } finally {
+    cardKeyLoading.value = false
+  }
+}
+
+function openCardKey() {
+  cardKeyVisible.value = true
+  cardKeyResult.value = null
+  loadCardKeyRecords()
+}
+
+async function onRedeemCardKey() {
+  const code = cardKeyCode.value.trim()
+  if (!code) {
+    ElMessage.warning('请填写卡密')
+    return
+  }
+  cardKeySubmitting.value = true
+  try {
+    const res = await cardKeyRedeem(code)
+    cardKeyResult.value = res.data || null
+    if (cardKeyResult.value) {
+      cardKeyCode.value = ''
+      ElMessage.success(cardKeyResult.value.text || '兑换成功')
+      await loadCardKeyRecords()
+      // 兑换会员后刷新会员卡：等级与到期时间随之变化
+      await loadMember()
+    }
+  } catch (e) {
+    cardKeyResult.value = null
+  } finally {
+    cardKeySubmitting.value = false
   }
 }
 
@@ -990,6 +1112,13 @@ onMounted(() => {
     loadCheckin()
     loadCoupons()
     handleAddressIntent()
+    emailConfig()
+      .then((res) => {
+        emailEnabled.value = !!res.data.enabled
+      })
+      .catch(() => {
+        emailEnabled.value = false
+      })
   }
 })
 
@@ -1095,6 +1224,73 @@ async function onBindPhone() {
     await userStore.loadProfile()
   } finally {
     binding.value = false
+  }
+}
+
+// ===== 绑定/更换邮箱 =====
+const emailEnabled = ref(false)
+const emailBindVisible = ref(false)
+const emailBinding = ref(false)
+const emailBindCountdown = ref(0)
+let emailBindTimer = null
+const emailBindForm = reactive({ email: '', code: '' })
+const emailBindTitle = computed(() => (userStore.userInfo?.email ? '更换邮箱' : '绑定邮箱'))
+const EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/
+
+function maskEmail(email) {
+  if (!email) return '***'
+  const at = email.indexOf('@')
+  return at > 0 ? email.charAt(0) + '***' + email.slice(at) : '***'
+}
+
+function openEmailBindDialog() {
+  emailBindForm.email = ''
+  emailBindForm.code = ''
+  emailBindVisible.value = true
+}
+
+function startEmailBindCountdown() {
+  emailBindCountdown.value = 60
+  clearInterval(emailBindTimer)
+  emailBindTimer = setInterval(() => {
+    emailBindCountdown.value -= 1
+    if (emailBindCountdown.value <= 0) clearInterval(emailBindTimer)
+  }, 1000)
+}
+
+async function sendEmailBindCode() {
+  const email = (emailBindForm.email || '').trim()
+  if (!EMAIL_RE.test(email)) {
+    ElMessage.warning('请输入正确的邮箱')
+    return
+  }
+  try {
+    const res = await emailSend({ email, scene: 'BIND' })
+    ElMessage.success(`验证码已发送${res.data.code ? `（演示）：${res.data.code}` : ''}`)
+    startEmailBindCountdown()
+  } catch (e) {
+    // 错误由拦截器统一提示
+  }
+}
+
+async function onBindEmail() {
+  const email = (emailBindForm.email || '').trim()
+  if (!EMAIL_RE.test(email)) {
+    ElMessage.warning('请输入正确的邮箱')
+    return
+  }
+  if (!emailBindForm.code) {
+    ElMessage.warning('请输入验证码')
+    return
+  }
+  emailBinding.value = true
+  try {
+    await bindEmail({ email, code: emailBindForm.code })
+    ElMessage.success('邮箱绑定成功')
+    emailBindVisible.value = false
+    await userStore.loadProfile()
+  } finally {
+    emailBinding.value = false
   }
 }
 
@@ -1842,6 +2038,44 @@ async function onDeactivate() {
   font-size: 12px;
   color: var(--text-3);
   line-height: 1.8;
+}
+
+/* 卡密兑换 */
+.cardkey-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cardkey-input {
+  display: flex;
+  gap: 10px;
+}
+.cardkey-hint {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.cardkey-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px dashed var(--line-1, #ebeef5);
+  font-size: 13px;
+}
+.cardkey-code {
+  font-family: Menlo, Consolas, monospace;
+  letter-spacing: 1px;
+  color: var(--brand-accent);
+}
+.cardkey-batch {
+  color: var(--text-2);
+  flex: 1;
+  text-align: right;
+}
+.cardkey-time {
+  color: var(--text-3);
+  font-size: 12px;
 }
 
 /* 绿色账本 */

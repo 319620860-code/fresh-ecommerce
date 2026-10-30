@@ -71,7 +71,8 @@ const TABLES = [
   'stockLogs', 'stockAlerts', 'temperatureRecords', 'suppliers', 'purchases',
   'invoices', 'withdrawals', 'settlements', 'riders', 'deliveryZones',
   'memberLevels', 'salesDaily', 'pointsLogs', 'slaAlerts', 'aftersaleTickets', 'platformTickets',
-  'captchas', 'smsCodes', 'blindBoxes', 'blindBoxItems', 'greenLedger', 'inviteRecords'
+  'captchas', 'smsCodes', 'blindBoxes', 'blindBoxItems', 'greenLedger', 'inviteRecords',
+  'cardKeyBatches', 'cardKeys'
 ];
 
 function emptyState() {
@@ -338,6 +339,56 @@ function flush() {
     console.warn('[store] 状态持久化失败:', e.message);
   }
 }
+
+/**
+ * 卡密演示批次行级自愈（与 Java DemoDataInitializer 同口径）：按 batchNo 判存补批次与码，
+ * 不重建整表、不清已核销记录。码随机生成，答辩时从后台卡密页复制一个未兑换码现场核销。
+ */
+(function ensureCardKeyBatches() {
+  if (!Array.isArray(state.cardKeyBatches) || !Array.isArray(state.cardKeys)) return;
+  const specs = [
+    { batchNo: 'CARD-DEMO-VIP30', name: '金卡会员 30 天激活码', benefitType: 'MEMBER', codePrefix: 'VIP', quantity: 20, days: 30 },
+    { batchNo: 'CARD-DEMO-PTS500', name: '500 积分补给卡密', benefitType: 'POINTS', codePrefix: 'PTS', quantity: 10, points: 500 },
+    { batchNo: 'CARD-DEMO-CPN10', name: '会员专享券激活码', benefitType: 'COUPON', codePrefix: 'CPN', quantity: 10 }
+  ];
+  let added = 0;
+  for (const spec of specs) {
+    if (state.cardKeyBatches.some((b) => b.batchNo === spec.batchNo)) continue;
+    let memberLevelId = null;
+    let couponTemplateId = null;
+    if (spec.benefitType === 'MEMBER') {
+      const gold = state.memberLevels.find((l) => l.level === 3) || state.memberLevels[0];
+      if (!gold) continue;
+      memberLevelId = gold.id;
+    } else if (spec.benefitType === 'COUPON') {
+      const tpl = state.couponTemplates.find((t) => t.status === 1);
+      if (!tpl) continue;
+      couponTemplateId = tpl.id;
+    }
+    const endAt = U.fmt(U.daysAfter(90));
+    const batch = {
+      id: nextId('cardKeyBatches'), batchNo: spec.batchNo, name: spec.name,
+      benefitType: spec.benefitType, memberLevelId,
+      durationDays: spec.days || null, points: spec.points || null, couponTemplateId,
+      codePrefix: spec.codePrefix, quantity: spec.quantity,
+      startAt: U.fmt(U.daysAgo(1)), endAt, remark: '演示批次（启动自愈补种）',
+      status: 1, createdBy: null, createdAt: U.fmt(Date.now())
+    };
+    state.cardKeyBatches.push(batch);
+    for (let i = 0; i < spec.quantity; i++) {
+      state.cardKeys.push({
+        id: nextId('cardKeys'), code: U.cardCode(spec.codePrefix), batchId: batch.id,
+        status: 'UNUSED', userId: null, redeemedAt: null, redeemIp: null,
+        expireAt: endAt, createdAt: U.fmt(Date.now())
+      });
+    }
+    added += 1;
+  }
+  if (added) {
+    try { flush(); } catch (e) { /* 保存失败不阻断启动 */ }
+    console.log(`[store] 已补种 ${added} 个卡密演示批次`);
+  }
+})();
 
 /** 持久化健康快照：含数据文件实际大小与最后写入时间 */
 function persistStatus() {

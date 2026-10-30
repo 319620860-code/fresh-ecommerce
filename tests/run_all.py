@@ -58,6 +58,7 @@ SUITES = {
     "auth_register_captcha": dict(path="tests/auth_register_captcha.py", kind="python", parse="py_summary", timeout=900),
     "refund_e2e": dict(path="tests/refund_e2e.py", kind="python", parse="py_summary", timeout=900),
     "p1_lifecycle_e2e": dict(path="tests/p1_lifecycle_e2e.py", kind="python", parse="py_summary", timeout=1200),
+    "p10_card_key_e2e": dict(path="tests/p10_card_key_e2e.py", kind="python", parse="py_summary", timeout=600),
     "scenario_throttle": dict(path="tests/scenario_throttle.py", kind="python", parse="py_summary", timeout=300),
     "probe_cancel_rollback": dict(path="tests/probe_cancel_rollback.py", kind="python", parse="py_summary", timeout=300),
     # ---- L2 全量 ----
@@ -74,9 +75,9 @@ SUITES = {
 TIERS = {
     "L0": ["api_e2e", "ui_flows"],
     "L1": ["api_e2e", "ui_flows", "scenario_business", "auth_register_captcha",
-           "refund_e2e", "p1_lifecycle_e2e", "scenario_throttle", "probe_cancel_rollback"],
+           "refund_e2e", "p1_lifecycle_e2e", "p10_card_key_e2e", "scenario_throttle", "probe_cancel_rollback"],
     "L2": ["api_e2e", "ui_flows", "scenario_business", "auth_register_captcha",
-           "refund_e2e", "p1_lifecycle_e2e", "scenario_throttle", "probe_cancel_rollback",
+           "refund_e2e", "p1_lifecycle_e2e", "p10_card_key_e2e", "scenario_throttle", "probe_cancel_rollback",
            "p2_gap_e2e", "p3_capability_e2e", "rider_capacity_e2e",
            "p24_boolean_coercion_e2e",
            "ui_sweep", "shots_full_sweep", "demo_multi_instance"],

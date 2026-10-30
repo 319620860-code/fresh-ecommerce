@@ -25,6 +25,7 @@ const R = require('../lib/refund');
 const MM = require('../lib/member-metrics');
 const RC = require('../lib/recipes');
 const BC = require('../lib/barcode');
+const CK = require('../lib/cardkey');
 const GRN = require('../lib/green');
 const IV2 = require('../lib/invite');
 
@@ -333,9 +334,30 @@ module.exports = function register(app) {
       memberNo, barcode: memberNo, levelName: cur.name,
       discountRate: cur.discountRate, pointsRate: cur.pointsRate,
       growth: Math.round(u.growth || 0), points: u.points || 0,
-      memberSince: since, validUntil: dateStr(sinceDate.getTime()),
+      memberSince: since,
+      // 付费会员（卡密激活）显示真实到期；成长值会员沿用注册日起一年口径（与 Java 同）
+      validUntil: D.paidActive(u) ? dateStr(parseTime(u.memberExpireAt)) : dateStr(sinceDate.getTime()),
+      paidMember: D.paidActive(u),
+      memberExpireAt: D.paidActive(u) ? u.memberExpireAt : null,
       status: 'ACTIVE', statusText: '会籍有效'
     });
+  });
+
+  /* ---------- 卡密（会员激活码）：兑换与我的兑换记录 ---------- */
+  app.post('/api/card-keys/redeem', (ctx) => {
+    const u = ctx.requireUser();
+    const ip = ctx.req.headers['x-forwarded-for']
+      || (ctx.req.socket && ctx.req.socket.remoteAddress) || null;
+    ctx.ok(CK.redeem(u.id, ctx.body.code, String(ip || '').split(',')[0].trim() || null));
+  });
+
+  app.get('/api/card-keys/records', (ctx) => {
+    const u = ctx.requireUser();
+    ctx.ok(db.state.cardKeys
+      .filter((k) => k.userId === u.id && k.status === 'USED')
+      .sort((a, b) => String(b.redeemedAt).localeCompare(String(a.redeemedAt)))
+      .slice(0, 50)
+      .map((k) => CK.codeVO(k)));
   });
 
   /* ---------- 菜谱推荐（按订单食材/指定商品匹配；缺料可加购） ---------- */
@@ -404,7 +426,7 @@ module.exports = function register(app) {
         const claimedByMe = db.state.userCoupons.filter((c) => c.userId === u.id && c.templateId === t.id).length;
         // 会员定向券：requiredLevel > 用户等级 → 锁定展示（引导升级），不可领取
         const requiredLevel = t.memberLevelId || 0;
-        const levelLocked = requiredLevel > (u.memberLevelId || 1);
+        const levelLocked = requiredLevel > (D.effectiveLevelId(u) || 1);
         return {
           id: t.id, templateCode: t.templateCode, name: t.name, type: t.type,
           threshold: t.threshold, amount: t.amount, discountRate: t.discountRate, discountCap: t.discountCap,
@@ -427,7 +449,7 @@ module.exports = function register(app) {
       throw biz('不在优惠券领取时间内');
     }
     if (t.totalCount > 0 && t.claimedCount >= t.totalCount) throw biz('优惠券已被抢光');
-    if ((t.memberLevelId || 0) > (u.memberLevelId || 1)) {
+    if ((t.memberLevelId || 0) > (D.effectiveLevelId(u) || 1)) {
       const lvl = db.state.memberLevels.find((l) => l.id === t.memberLevelId);
       throw biz(`该券为${lvl ? lvl.name : '会员'}专属，您的会员等级暂不可领取`);
     }

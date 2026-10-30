@@ -1,6 +1,7 @@
 'use strict';
 /** 复购指标：会员 vs 普通用户对比与个人复购次数，口径与真实后端 MemberServiceImpl 一致 */
 const db = require('./store');
+const D = require('./domain');
 
 const parseTime = (s) => new Date(String(s).replace(' ', 'T') + '+08:00').getTime();
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -17,7 +18,7 @@ function repurchaseCompare(windowDays = 90) {
     if (!o.payTime || parseTime(o.payTime) < since || !o.userId) continue;
     countByUser.set(o.userId, (countByUser.get(o.userId) || 0) + 1);
   }
-  const levelByUser = new Map(db.state.users.map((x) => [x.id, x.memberLevelId || 1]));
+  const levelByUser = new Map(db.state.users.map((x) => [x.id, D.effectiveLevelId(x) || 1]));
   let mRep = 0; let mUsers = 0; let mRepeat = 0;
   let nRep = 0; let nUsers = 0; let nRepeat = 0;
   for (const [uid, cnt] of countByUser) {

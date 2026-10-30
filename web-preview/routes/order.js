@@ -19,10 +19,12 @@ const compact = (d = Date.now()) => U.fmt(d).replace(/[-:]/g, '').replace(' ', '
 
 function paymentVO(p) {
   const order = db.state.orders.find((o) => o.id === p.orderId);
+  const channel = p.channel || 'MOCK';
   return {
     id: p.id, payNo: p.payNo, orderId: p.orderId, orderNo: order ? order.orderNo : null,
-    channel: 'MOCK', amount: p.amount, status: p.status, mock: 1,
-    transactionId: p.transactionId, codeUrl: p.status === 'PENDING' ? `mockpay://pay/${p.payNo}` : null,
+    channel, amount: p.amount, status: p.status, mock: p.mock == null ? 1 : p.mock,
+    transactionId: p.transactionId,
+    codeUrl: p.status === 'PENDING' ? (p.codeUrl || `mockpay://pay/${p.payNo}?channel=${channel}`) : null,
     createdAt: p.createdAt, paidAt: p.paidAt, refundNo: p.refundNo, refundAmount: p.refundAmount, refundTime: p.refundTime
   };
 }
@@ -767,12 +769,21 @@ module.exports = function register(app) {
     const o = db.state.orders.find((x) => x.id === Number(ctx.body.orderId) && x.userId === u.id);
     if (!o) throw biz('订单不存在');
     if (o.status !== 'CREATED') throw biz('订单状态不支持支付');
+    const want = String(ctx.body.channel || 'MOCK').trim().toUpperCase();
+    if (!['MOCK', 'WECHAT', 'UNIONPAY'].includes(want)) {
+      throw biz('演示环境仅支持演示支付 / 微信（演示）/ 云闪付（演示）');
+    }
     const exist = db.state.payments.find((p) => p.orderId === o.id && p.status === 'PENDING');
-    if (exist) { ctx.ok(paymentVO(exist)); return; }
+    if (exist) {
+      if ((exist.channel || 'MOCK') === want) { ctx.ok(paymentVO(exist)); return; }
+      // 演示渠道之间切换：旧模拟单直接作废，不涉及真实资金
+      exist.status = 'FAILED';
+    }
+    const payNo = `P${compact()}${U.randCode(8)}`;
     const pay = {
-      id: db.nextId('payments'), payNo: `P${compact()}${U.randCode(8)}`, orderId: o.id,
-      channel: 'MOCK', amount: o.payAmount, status: 'PENDING', mock: 1,
-      transactionId: null, codeUrl: null, createdAt: U.fmt(Date.now()),
+      id: db.nextId('payments'), payNo, orderId: o.id,
+      channel: want, amount: o.payAmount, status: 'PENDING', mock: 1,
+      transactionId: null, codeUrl: `mockpay://pay/${payNo}?channel=${want}`, createdAt: U.fmt(Date.now()),
       paidAt: null, refundNo: null, refundAmount: null, refundTime: null
     };
     db.state.payments.push(pay);
@@ -880,10 +891,10 @@ module.exports = function register(app) {
   /* ---------- 支付方式管理（演示口径：偏好存进程内存，重启重置，不落库） ---------- */
   const PAY_PREFS = new Map();
   const PAY_CHANNELS = [
-    { code: 'MOCK', name: '演示支付', desc: '本地模拟通道：下单后直接确认支付', enabled: true },
-    { code: 'WECHAT', name: '微信支付', desc: '需商户号与支付证书，演示环境未开通', enabled: false },
-    { code: 'ALIPAY', name: '支付宝', desc: '需应用签约，演示环境未开通', enabled: false },
-    { code: 'UNIONPAY', name: '云闪付', desc: '需银联商户资质，演示环境未开通', enabled: false }
+    { code: 'MOCK', name: '演示支付', desc: '本地模拟通道：下单后直接确认支付', enabled: true, demo: true },
+    { code: 'WECHAT', name: '微信支付（演示）', desc: '演示通道：不发起真实扣款，仅用于流程展示', enabled: true, demo: true },
+    { code: 'ALIPAY', name: '支付宝', desc: '需应用签约，演示环境未开通', enabled: false, demo: false },
+    { code: 'UNIONPAY', name: '云闪付（演示）', desc: '演示通道：不发起真实扣款，仅用于流程展示', enabled: true, demo: true }
   ];
   const prefOf = (uid) => PAY_PREFS.get(uid) || { channel: 'MOCK', autoPay: false };
 

@@ -50,7 +50,7 @@ public class PaymentController {
 
     /**
      * 支付方式偏好（演示口径）：偏好存进程内存、重启重置，不新增数据表。
-     * 只有 MOCK 通道真实可用，其余渠道如实标记为「演示环境未开通」。
+     * MOCK / 微信 / 云闪付为明确标注的演示通道；支付宝为真实生产通道（配置齐全时）。
      */
     private static final ConcurrentHashMap<Long, Map<String, Object>> PREFS = new ConcurrentHashMap<>();
 
@@ -58,11 +58,11 @@ public class PaymentController {
         boolean alipayEnabled = alipayGatewayService.enabled();
         List<Map<String, Object>> list = new ArrayList<>();
         list.add(channel("MOCK", "演示支付", "本地模拟通道：下单后直接确认支付", true));
-        list.add(channel("WECHAT", "微信支付", "需商户号与支付证书，暂未开通", false));
+        list.add(channel("WECHAT", "微信支付（演示）", "演示通道：不发起真实扣款，仅用于流程展示", true));
         list.add(channel("ALIPAY", "支付宝", alipayEnabled
                 ? "支付宝网页支付（AI 网页应用收款）"
                 : "需配置支付宝应用 APPID / 私钥 / 支付宝公钥", alipayEnabled));
-        list.add(channel("UNIONPAY", "云闪付", "需银联商户资质，暂未开通", false));
+        list.add(channel("UNIONPAY", "云闪付（演示）", "演示通道：不发起真实扣款，仅用于流程展示", true));
         return list;
     }
 
@@ -72,6 +72,7 @@ public class PaymentController {
         m.put("name", name);
         m.put("desc", desc);
         m.put("enabled", enabled);
+        m.put("demo", !"ALIPAY".equals(code));
         return m;
     }
 

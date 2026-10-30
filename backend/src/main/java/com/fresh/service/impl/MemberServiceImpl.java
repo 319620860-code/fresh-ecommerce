@@ -3,6 +3,7 @@ package com.fresh.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.fresh.common.BizException;
+import com.fresh.common.MemberLevelRule;
 import com.fresh.dto.MemberInfoVO;
 import com.fresh.dto.MyRepurchaseVO;
 import com.fresh.dto.RepurchaseCompareVO;
@@ -62,7 +63,7 @@ public class MemberServiceImpl implements MemberService {
         if (u == null) {
             throw new BizException("用户不存在");
         }
-        Long levelId = u.getMemberLevelId() == null ? 1L : u.getMemberLevelId();
+        Long levelId = MemberLevelRule.effectiveLevelId(u);
         MemberLevel level = memberLevelMapper.selectById(levelId);
         if (level == null) {
             level = memberLevelMapper.selectOne(new LambdaQueryWrapper<MemberLevel>()
@@ -222,7 +223,7 @@ public class MemberServiceImpl implements MemberService {
         if (u == null) {
             throw new BizException("用户不存在");
         }
-        Long levelId = u.getMemberLevelId() == null ? 1L : u.getMemberLevelId();
+        Long levelId = MemberLevelRule.effectiveLevelId(u);
         MemberLevel level = memberLevelMapper.selectById(levelId);
         if (level == null) {
             level = memberLevelMapper.selectOne(new LambdaQueryWrapper<MemberLevel>()
@@ -239,7 +240,11 @@ public class MemberServiceImpl implements MemberService {
         data.put("growth", u.getGrowth() == null ? 0 : u.getGrowth());
         data.put("points", u.getPoints() == null ? 0 : u.getPoints());
         data.put("memberSince", since.toString());
-        data.put("validUntil", since.plusYears(1).toString());
+        // 付费会员（卡密激活）显示真实到期日；成长值会员沿用注册日起一年的电子卡口径
+        java.time.LocalDateTime expireAt = MemberLevelRule.displayExpireAt(u, since.plusYears(1).atStartOfDay());
+        data.put("validUntil", expireAt == null ? since.plusYears(1).toString() : expireAt.toLocalDate().toString());
+        data.put("paidMember", MemberLevelRule.paidActive(u));
+        data.put("memberExpireAt", MemberLevelRule.paidActive(u) ? u.getMemberExpireAt() : null);
         data.put("status", "ACTIVE");
         data.put("statusText", "会籍有效");
         return data;
@@ -363,10 +368,10 @@ public class MemberServiceImpl implements MemberService {
             vo.setLabel("统计窗口内暂无支付订单");
             return vo;
         }
-        // 用户分层：member_level_id > 1 为付费会员
+        // 用户分层：生效等级 > 1 视为付费会员（成长值等级与卡密激活等级同口径）
         Map<Long, Integer> levelByUser = new HashMap<>();
         for (User u : userMapper.selectBatchIds(orderCountByUser.keySet())) {
-            levelByUser.put(u.getId(), u.getMemberLevelId() == null ? 1 : (int) (long) u.getMemberLevelId());
+            levelByUser.put(u.getId(), (int) (long) MemberLevelRule.effectiveLevelId(u));
         }
         long memberRepurchase = 0;
         long memberUsers = 0;
@@ -458,10 +463,11 @@ public class MemberServiceImpl implements MemberService {
     @Override
     public BigDecimal getDiscountRate(Long userId) {
         User u = userMapper.selectById(userId);
-        if (u == null || u.getMemberLevelId() == null) {
+        Long levelId = MemberLevelRule.effectiveLevelId(u);
+        if (u == null || levelId == null) {
             return BigDecimal.ONE;
         }
-        MemberLevel level = memberLevelMapper.selectById(u.getMemberLevelId());
+        MemberLevel level = memberLevelMapper.selectById(levelId);
         if (level == null || level.getDiscountRate() == null) {
             return BigDecimal.ONE;
         }

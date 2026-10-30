@@ -3,6 +3,7 @@ package com.fresh.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.fresh.common.BizException;
+import com.fresh.common.MemberLevelRule;
 import com.fresh.dto.CouponTemplateVO;
 import com.fresh.dto.UserCouponVO;
 import com.fresh.entity.CouponTemplate;
@@ -166,9 +167,9 @@ public class CouponServiceImpl implements CouponService {
         Map<Long, Long> claimedByMe = userCouponMapper.selectList(new LambdaQueryWrapper<UserCoupon>()
                         .eq(UserCoupon::getUserId, userId))
                 .stream().collect(Collectors.groupingBy(UserCoupon::getTemplateId, Collectors.counting()));
-        // 会员定向：取用户当前等级，requiredLevel > 用户等级 → 锁定展示（引导升级）
+        // 会员定向：取用户生效等级（成长值等级或卡密付费等级），requiredLevel > 用户等级 → 锁定展示（引导升级）
         User claimUser = userMapper.selectById(userId);
-        int userLevel = claimUser == null || claimUser.getMemberLevelId() == null ? 1 : (int)(long) claimUser.getMemberLevelId();
+        int userLevel = MemberLevelRule.effectiveLevelId(claimUser).intValue();
         int finalUserLevel = userLevel;
         return templates.stream().map(t -> {
             CouponTemplateVO vo = new CouponTemplateVO();
@@ -225,7 +226,7 @@ public class CouponServiceImpl implements CouponService {
         int requiredLevel = tpl.getMemberLevelId() == null ? 0 : tpl.getMemberLevelId();
         if (requiredLevel > 0) {
             User claimUser = userMapper.selectById(userId);
-            int userLevel = claimUser == null || claimUser.getMemberLevelId() == null ? 1 : (int)(long) claimUser.getMemberLevelId();
+            int userLevel = MemberLevelRule.effectiveLevelId(claimUser).intValue();
             if (requiredLevel > userLevel) {
                 throw new BizException("该券为会员专属，您的会员等级暂不可领取");
             }

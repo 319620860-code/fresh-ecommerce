@@ -4,6 +4,8 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.fresh.entity.Address;
 import com.fresh.entity.Banner;
+import com.fresh.entity.CardKey;
+import com.fresh.entity.CardKeyBatch;
 import com.fresh.entity.CartItem;
 import com.fresh.entity.Category;
 import com.fresh.entity.CouponTemplate;
@@ -142,6 +144,10 @@ public class DemoDataInitializer implements CommandLineRunner {
     private PointsLedgerMapper pointsLedgerMapper;
     @Autowired
     private NotificationMapper notificationMapper;
+    @Autowired
+    private com.fresh.mapper.CardKeyBatchMapper cardKeyBatchMapper;
+    @Autowired
+    private com.fresh.mapper.CardKeyMapper cardKeyMapper;
 
     @Override
     public void run(String... args) {
@@ -159,6 +165,7 @@ public class DemoDataInitializer implements CommandLineRunner {
         initStockAlerts();
         initSalesDaily();
         initMemberAndCoupons();
+        initCardKeys();
         backfillTempZone();
         seedInitialTemperatures();
         backfillMerchantCoords();
@@ -1031,6 +1038,59 @@ public class DemoDataInitializer implements CommandLineRunner {
         uc.setClaimedAt(LocalDateTime.now());
         uc.setExpireAt(LocalDateTime.now().plusDays(t.getValidDays() == null ? 30 : t.getValidDays()));
         userCouponMapper.insert(uc);
+    }
+
+    /**
+     * 卡密演示批次：会员激活码 / 积分卡 / 专享券卡三批，按 batchNo 判存补行（幂等，不重建表）。
+     * 码随机生成，答辩时从后台「卡密管理」复制一个未兑换码现场核销。
+     */
+    private void initCardKeys() {
+        try {
+            cardKeyBatch("CARD-DEMO-VIP30", "金卡会员 30 天激活码", "MEMBER", "VIP", 20, 3L, 30, null, null);
+            cardKeyBatch("CARD-DEMO-PTS500", "500 积分补给卡密", "POINTS", "PTS", 10, null, null, 500, null);
+            CouponTemplate tpl = couponTemplateMapper.selectOne(new LambdaQueryWrapper<CouponTemplate>()
+                    .eq(CouponTemplate::getStatus, 1).orderByAsc(CouponTemplate::getId).last("limit 1"));
+            if (tpl != null) {
+                cardKeyBatch("CARD-DEMO-CPN10", "会员专享券激活码", "COUPON", "CPN", 10, null, null, null, tpl.getId());
+            }
+        } catch (Exception e) {
+            System.out.println("[DemoDataInitializer] 卡密演示批次补种失败（不阻断启动）: " + e.getMessage());
+        }
+    }
+
+    private void cardKeyBatch(String batchNo, String name, String benefitType, String prefix, int quantity,
+                              Long memberLevelId, Integer durationDays, Integer points, Long couponTemplateId) {
+        Long exists = cardKeyBatchMapper.selectCount(new LambdaQueryWrapper<CardKeyBatch>()
+                .eq(CardKeyBatch::getBatchNo, batchNo));
+        if (exists != null && exists > 0) {
+            return;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        CardKeyBatch batch = new CardKeyBatch();
+        batch.setBatchNo(batchNo);
+        batch.setName(name);
+        batch.setBenefitType(benefitType);
+        batch.setCodePrefix(prefix);
+        batch.setQuantity(quantity);
+        batch.setMemberLevelId(memberLevelId);
+        batch.setDurationDays(durationDays);
+        batch.setPoints(points);
+        batch.setCouponTemplateId(couponTemplateId);
+        batch.setStartAt(now.minusDays(1));
+        batch.setEndAt(now.plusDays(90));
+        batch.setRemark("演示批次");
+        batch.setStatus(1);
+        cardKeyBatchMapper.insert(batch);
+        for (int i = 0; i < quantity; i++) {
+            CardKey key = new CardKey();
+            key.setCode(com.fresh.service.CardKeyService.generateCode(prefix));
+            key.setBatchId(batch.getId());
+            key.setStatus("UNUSED");
+            key.setExpireAt(batch.getEndAt());
+            key.setCreatedAt(now);
+            cardKeyMapper.insert(key);
+        }
+        System.out.println("[DemoDataInitializer] 已补种卡密演示批次: " + batchNo + " (" + quantity + " 个码)");
     }
 
     private void notification(Long userId, String type, String title, String content,

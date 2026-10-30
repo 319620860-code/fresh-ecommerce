@@ -176,6 +176,8 @@ const PUBLIC_PATTERNS = [
   'GET /api/auth/sms/config',
   'POST /api/auth/sms/send', 'POST /api/auth/sms/login', 'POST /api/auth/sms/login/confirm',
   'POST /api/auth/sms/reset', 'POST /api/auth/sms/reset/confirm',
+  'GET /api/auth/email/config',
+  'POST /api/auth/email/send', 'POST /api/auth/email/login',
   'GET /api/categories',
   'GET /api/products', 'GET /api/products/hot', 'GET /api/products/recommend',
   'GET /api/products/:id', 'GET /api/products/search-suggest',

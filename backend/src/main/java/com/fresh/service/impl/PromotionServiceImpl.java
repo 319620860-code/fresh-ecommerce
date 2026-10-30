@@ -2,6 +2,7 @@ package com.fresh.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fresh.common.BizException;
+import com.fresh.common.MemberLevelRule;
 import com.fresh.dto.PromotionLine;
 import com.fresh.dto.PromotionResult;
 import com.fresh.dto.UserCouponVO;
@@ -92,7 +93,7 @@ public class PromotionServiceImpl implements PromotionService {
         if (user == null) {
             throw new BizException("用户不存在");
         }
-        MemberLevel level = memberLevelOf(user.getMemberLevelId());
+        MemberLevel level = memberLevelOf(MemberLevelRule.effectiveLevelId(user));
         BigDecimal memberRate = level.getDiscountRate() == null ? BigDecimal.ONE : level.getDiscountRate();
 
         BigDecimal productTotal = ZERO;

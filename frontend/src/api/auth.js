@@ -65,6 +65,26 @@ export function bindPhone(data) {
   return request.post('/auth/phone/bind', data)
 }
 
+/** 邮箱通道策略（是否启用 / 是否需要图形码） */
+export function emailConfig() {
+  return request.get('/auth/email/config')
+}
+
+/** 发送邮箱验证码（收件人支持任意邮箱域；真实模式不返回验证码） */
+export function emailSend(data) {
+  return request.post('/auth/email/send', data)
+}
+
+/** 邮箱验证码登录（未注册邮箱验证通过后自动注册） */
+export function emailLogin(data) {
+  return request.post('/auth/email/login', data)
+}
+
+/** 绑定/更换邮箱（登录态，验证码发到待绑定邮箱） */
+export function bindEmail(data) {
+  return request.post('/auth/email/bind', data)
+}
+
 /** 注销账号（P3-4，个保法删除权；需密码二次确认） */
 export function deactivateAccount(data) {
   return request.post('/auth/deactivate', data)

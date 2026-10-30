@@ -36,6 +36,9 @@ public class AuthController {
     private com.fresh.service.SmsService smsService;
 
     @Autowired
+    private com.fresh.service.EmailCodeService emailCodeService;
+
+    @Autowired
     private com.fresh.common.TokenBlacklist tokenBlacklist;
 
     @Autowired
@@ -194,6 +197,50 @@ public class AuthController {
         return phone.substring(0, 3) + "****" + phone.substring(7);
     }
 
+    private static String normalizeEmail(String email) {
+        return email == null ? "" : email.trim().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    private String maskEmail(String email) {
+        if (email == null) {
+            return "***";
+        }
+        int at = email.indexOf('@');
+        if (at <= 0 || at == email.length() - 1) {
+            return "***";
+        }
+        return email.charAt(0) + "***" + email.substring(at);
+    }
+
+    /** 从未注册邮箱生成合法用户名（4-20 字符，只保留字母/数字/下划线/中文） */
+    private String emailUsername(String email) {
+        int at = email.indexOf('@');
+        String local = at > 0 ? email.substring(0, at) : "user";
+        local = local.replaceAll("[^A-Za-z0-9_\\u4e00-\\u9fa5]", "_");
+        if (local.isBlank()) {
+            local = "user";
+        }
+        if (local.length() > 10) {
+            local = local.substring(0, 10);
+        }
+        String base = "email_" + local;
+        if (base.length() > 20) {
+            base = base.substring(0, 20);
+        }
+        if (base.length() < 4) {
+            base = "email_user";
+        }
+        String name = base;
+        int i = 0;
+        while (userService.getByUsername(name) != null) {
+            String suffix = "_" + (System.currentTimeMillis() % 1000 + i);
+            int max = 20 - suffix.length();
+            name = (base.length() > max ? base.substring(0, max) : base) + suffix;
+            i++;
+        }
+        return name;
+    }
+
     // ---------- 短信验证码 ----------
 
     /** mock 通道只允许消费者账号：验证码在响应体回显，特权账号（可猜手机号）不得走免密登录/重置 */
@@ -271,6 +318,109 @@ public class AuthController {
         if (mock) {
             data.put("code", code);
         }
+        return Result.success(data);
+    }
+
+    // ---------- 邮箱验证码 ----------
+
+    /** 邮箱通道策略（前端据此决定是否展示图形码；收件人可为任意邮箱域） */
+    @GetMapping("/email/config")
+    public Result<Map<String, Object>> emailConfig() {
+        boolean mock = emailCodeService.mock();
+        Map<String, Object> data = new HashMap<>();
+        data.put("provider", mock ? "mock" : "smtp");
+        data.put("mock", mock);
+        data.put("enabled", true);
+        data.put("captchaRequired", !mock);
+        return Result.success(data);
+    }
+
+    /** 发送邮箱验证码（真实 SMTP 模式下 LOGIN 场景强制图形码 + 邮箱频控） */
+    @PostMapping("/email/send")
+    public Result<Map<String, Object>> emailSend(@RequestBody @Valid EmailSendForm form) {
+        String scene = form.getScene() == null ? "LOGIN"
+                : form.getScene().trim().toUpperCase(java.util.Locale.ROOT);
+        if (!"LOGIN".equals(scene) && !"BIND".equals(scene)) {
+            throw new com.fresh.common.BizException("不支持的邮箱验证码场景");
+        }
+        boolean mock = emailCodeService.mock();
+        // 未登录可达的 LOGIN 场景强制图形码；BIND 由后续 JWT 绑定接口兜底，与短信口径一致
+        if (!mock && "LOGIN".equals(scene)) {
+            if (!captchaService.verify(form.getCaptchaKey(), form.getCaptchaCode())) {
+                throw new com.fresh.common.BizException("图形验证码错误，请重新输入");
+            }
+        }
+        com.fresh.service.EmailCodeService.SendResult sent = emailCodeService.send(form.getEmail(), scene);
+        Map<String, Object> data = new HashMap<>();
+        data.put("mock", sent.mock());
+        data.put("expireSeconds", 300);
+        data.put("email", maskEmail(form.getEmail()));
+        // 仅演示模式回显验证码；真实 SMTP 模式下验证码只经邮件下发
+        if (sent.mock()) {
+            data.put("code", sent.code());
+        }
+        return Result.success(data);
+    }
+
+    /** 邮箱验证码登录：已绑定邮箱的消费者直接登录；未注册邮箱验证通过后自动注册 */
+    @PostMapping("/email/login")
+    public Result<Map<String, Object>> emailLogin(@RequestBody @Valid EmailLoginForm form) {
+        String email = normalizeEmail(form.getEmail());
+        if (!emailCodeService.check(email, "LOGIN", form.getCode())) {
+            throw new com.fresh.common.BizException("验证码错误或已过期");
+        }
+        List<User> owners = userService.listByEmail(email);
+        if (owners.isEmpty()) {
+            String username = emailUsername(email);
+            String initialPwd = java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+            Long newId = userService.registerWithEmail(username, initialPwd, "邮箱用户", email);
+            emailCodeService.consume(email, "LOGIN", form.getCode());
+            User created = userService.getById(newId);
+            Map<String, Object> auto = new HashMap<>();
+            auto.put("registered", true);
+            auto.put("generatedUsername", username);
+            auto.put("token", userService.tokenFor(created));
+            auto.put("user", toVO(created));
+            return Result.success(auto);
+        }
+        // 邮箱验证码只对消费者开放；管理员/商家邮箱不得借此免密登录（防特权账号接管）
+        List<User> users = owners.stream().filter(u -> "USER".equals(u.getRole())).toList();
+        if (users.isEmpty()) {
+            throw new com.fresh.common.BizException("该邮箱账号暂不支持验证码登录，请使用密码登录");
+        }
+        if (users.size() > 1) {
+            throw new com.fresh.common.BizException("该邮箱关联多个账号，请使用密码登录");
+        }
+        User u = users.get(0);
+        if (u.getStatus() == null || u.getStatus() != 1) {
+            throw new com.fresh.common.BizException("账号已被禁用或注销");
+        }
+        emailCodeService.consume(email, "LOGIN", form.getCode());
+        Map<String, Object> data = new HashMap<>();
+        data.put("token", userService.tokenFor(u));
+        data.put("user", toVO(u));
+        return Result.success(data);
+    }
+
+    /** 绑定/更换邮箱（登录态；验证码发往待绑定邮箱，邮箱唯一） */
+    @PostMapping("/email/bind")
+    public Result<Map<String, Object>> bindEmail(@RequestBody @Valid EmailBindForm form) {
+        Long userId = UserContext.getUserId();
+        if (userId == null) {
+            throw new com.fresh.common.BizException("未登录");
+        }
+        String email = normalizeEmail(form.getEmail());
+        List<User> owners = userService.listByEmail(email);
+        if (owners.stream().anyMatch(u -> !u.getId().equals(userId))) {
+            throw new com.fresh.common.BizException("该邮箱已被其他账号绑定");
+        }
+        if (!emailCodeService.consume(email, "BIND", form.getCode())) {
+            throw new com.fresh.common.BizException("验证码错误或已过期");
+        }
+        userService.bindEmail(userId, email);
+        Map<String, Object> data = new HashMap<>();
+        data.put("bound", true);
+        data.put("email", maskEmail(email));
         return Result.success(data);
     }
 
@@ -592,5 +742,44 @@ public class AuthController {
 
         /** 图形验证码内容 */
         private String captchaCode;
+    }
+
+    @Data
+    public static class EmailSendForm {
+        @NotBlank(message = "邮箱不能为空")
+        @Pattern(regexp = "^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$", message = "邮箱格式不正确")
+        @Size(max = 100, message = "邮箱过长")
+        private String email;
+
+        @NotBlank(message = "场景不能为空")
+        private String scene; // LOGIN / BIND
+
+        /** 图形验证码 key（真实 SMTP 模式的 LOGIN 场景强制） */
+        private String captchaKey;
+
+        /** 图形验证码内容 */
+        private String captchaCode;
+    }
+
+    @Data
+    public static class EmailLoginForm {
+        @NotBlank(message = "邮箱不能为空")
+        @Pattern(regexp = "^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$", message = "邮箱格式不正确")
+        @Size(max = 100, message = "邮箱过长")
+        private String email;
+
+        @NotBlank(message = "验证码不能为空")
+        private String code;
+    }
+
+    @Data
+    public static class EmailBindForm {
+        @NotBlank(message = "邮箱不能为空")
+        @Pattern(regexp = "^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$", message = "邮箱格式不正确")
+        @Size(max = 100, message = "邮箱过长")
+        private String email;
+
+        @NotBlank(message = "验证码不能为空")
+        private String code;
     }
 }

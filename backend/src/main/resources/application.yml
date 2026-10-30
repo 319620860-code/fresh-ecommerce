@@ -98,6 +98,9 @@ email.smtp.port: ${EMAIL_SMTP_PORT:465}
 email.smtp.starttls: ${EMAIL_SMTP_STARTTLS:false}
 email.smtp.username: ${EMAIL_SMTP_USERNAME:}
 email.smtp.password: ${EMAIL_SMTP_PASSWORD:}
+# 邮箱验证码频控：同一邮箱 30 秒 1 条、每日最多 20 条
+email.ratelimit.window-seconds: ${EMAIL_RATELIMIT_WINDOW_SECONDS:30}
+email.ratelimit.daily-max: ${EMAIL_RATELIMIT_DAILY_MAX:20}
 
 # ---------- 支付宝 AI 网页应用收款（alipay.trade.page.pay） ----------
 # 未配置齐全时支付宝通道保持「未开通」；严禁写入 Mock/固定成功旁路。
