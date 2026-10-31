@@ -357,7 +357,10 @@ function flush() {
     let memberLevelId = null;
     let couponTemplateId = null;
     if (spec.benefitType === 'MEMBER') {
-      const gold = state.memberLevels.find((l) => l.level === 3) || state.memberLevels[0];
+      // 镜像 memberLevels 只有 id/name（无 level 列），按 id=3 取金卡，退化按名称、再退化取最高一档
+      const gold = state.memberLevels.find((l) => l.id === 3)
+        || state.memberLevels.find((l) => String(l.name || '').includes('金卡'))
+        || state.memberLevels[state.memberLevels.length - 1];
       if (!gold) continue;
       memberLevelId = gold.id;
     } else if (spec.benefitType === 'COUPON') {
@@ -384,9 +387,19 @@ function flush() {
     }
     added += 1;
   }
-  if (added) {
+  // 历史修复：早期版本按镜像里不存在的 level 字段选档，把 VIP 批次错绑到普通会员，按 id 纠一次
+  let repaired = false;
+  const vip = state.cardKeyBatches.find((b) => b.batchNo === 'CARD-DEMO-VIP30');
+  const goldLevel = state.memberLevels.find((l) => l.id === 3)
+    || state.memberLevels.find((l) => String(l.name || '').includes('金卡'));
+  if (vip && goldLevel && vip.memberLevelId !== goldLevel.id) {
+    console.log(`[store] 修正卡密批次 CARD-DEMO-VIP30 会员等级 ${vip.memberLevelId} → ${goldLevel.id}（${goldLevel.name}）`);
+    vip.memberLevelId = goldLevel.id;
+    repaired = true;
+  }
+  if (added || repaired) {
     try { flush(); } catch (e) { /* 保存失败不阻断启动 */ }
-    console.log(`[store] 已补种 ${added} 个卡密演示批次`);
+    if (added) console.log(`[store] 已补种 ${added} 个卡密演示批次`);
   }
 })();
 
