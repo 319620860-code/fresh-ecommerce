@@ -1,0 +1,1 @@
+import{y as e}from"./index-Co_92TcG.js";function o(i){return e.post("/invoices",i)}function r(){return e.get("/invoices/my")}function t(i){return e.get(`/invoices/order/${i}`)}export{o as a,r as b,t as i};

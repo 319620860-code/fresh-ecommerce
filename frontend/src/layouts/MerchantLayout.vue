@@ -42,7 +42,6 @@
           <el-menu-item index="/merchant/promo">店铺宣传页</el-menu-item>
           <el-menu-item index="/merchant/activity-recommend">活动推荐</el-menu-item>
           <el-menu-item index="/merchant/activity-mine">我的活动</el-menu-item>
-          <el-menu-item index="/merchant/activity-mine?tab=blind-box">惜食盲盒</el-menu-item>
           <el-menu-item index="/merchant/reviews">评价管理</el-menu-item>
         </el-sub-menu>
         <el-sub-menu index="g-intel">
@@ -152,12 +151,8 @@ watch(
   }
 )
 
-// 「惜食盲盒」菜单项深链到我的活动的盲盒页签，高亮键需带 query 才能对上菜单 index
-const activeMenu = computed(() =>
-  route.path === '/merchant/activity-mine' && route.query.tab === 'blind-box'
-    ? '/merchant/activity-mine?tab=blind-box'
-    : route.path
-)
+// 菜单高亮键：惜食盲盒已并入「我的活动」的活动类型页签，不再有独立菜单项，按路径高亮即可
+const activeMenu = computed(() => route.path)
 const title = computed(() => route.meta.title || '商家中心')
 
 /* ---------- 审核状态守卫 ----------
