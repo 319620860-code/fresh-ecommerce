@@ -4,7 +4,7 @@
 双侧同源：Java(:8091) 与 Node 镜像(:3197) 逐项对照：
   - 退款进度：无退款单 → hasRefund=false；有退款单 → 节点含 APPLY/AUDIT/REFUND，状态与金额一致
   - 积分流水：分页、字段完整、按时间倒序、余额字段存在
-  - 支付方式：渠道清单（仅 MOCK 开通）、偏好读取/保存、未开通渠道与空渠道拦截
+  - 支付方式：渠道清单（支付宝置首、无演示支付）、偏好读取/保存、已下线渠道与空渠道拦截
 运行：
     BASE=http://127.0.0.1:3197 python tests/p0_features_e2e.py
     BASE=http://127.0.0.1:8091 python tests/p0_features_e2e.py
@@ -114,19 +114,22 @@ def main():
     st, d = call("GET", "/payments/channels", None, tok)
     data = d.get("data") or {}
     chs = data.get("channels") or []
-    ok("渠道清单可读", len(chs) >= 1 and any(c.get("code") == "MOCK" for c in chs))
-    ok("仅 MOCK 开通", [c.get("code") for c in chs if c.get("enabled")] == ["MOCK"],
+    ok("渠道清单：支付宝第一、无演示支付", [c.get("code") for c in chs] == ["ALIPAY", "WECHAT", "UNIONPAY"],
+       str([(c.get("code"), c.get("enabled")) for c in chs]))
+    ok("演示渠道（微信/云闪付）始终开通",
+       all(c.get("enabled") for c in chs if c.get("code") in ("WECHAT", "UNIONPAY")),
        str([(c.get("code"), c.get("enabled")) for c in chs]))
     pref = data.get("preference") or {}
-    ok("默认偏好 MOCK/免密关", pref.get("channel") == "MOCK" and pref.get("autoPay") is False,
-       str(pref))
-    st, d = call("POST", "/payments/preference", {"channel": "MOCK", "autoPay": True}, tok)
-    ok("保存 MOCK+免密", (d.get("data") or {}).get("channel") == "MOCK"
+    first_enabled = ([c.get("code") for c in chs if c.get("enabled")] or [""])[0]
+    ok("默认偏好=第一个可用渠道且免密关",
+       pref.get("channel") == first_enabled and pref.get("autoPay") is False, str(pref))
+    st, d = call("POST", "/payments/preference", {"channel": "WECHAT", "autoPay": True}, tok)
+    ok("保存 WECHAT+免密", (d.get("data") or {}).get("channel") == "WECHAT"
        and (d.get("data") or {}).get("autoPay") is True, str(d)[:100])
     st, d = call("GET", "/payments/preference", None, tok)
     ok("偏好回读", (d.get("data") or {}).get("autoPay") is True)
-    st, d = call("POST", "/payments/preference", {"channel": "WECHAT"}, tok)
-    ok("未开通渠道被拒", d.get("code") != 200 and "未开通" in (d.get("message") or ""), str(d)[:100])
+    st, d = call("POST", "/payments/preference", {"channel": "MOCK"}, tok)
+    ok("已下线的演示支付被拒", d.get("code") != 200 and "未开通" in (d.get("message") or ""), str(d)[:100])
     st, d = call("POST", "/payments/preference", {}, tok)
     ok("空渠道被拒", d.get("code") != 200 and "支付方式" in (d.get("message") or ""), str(d)[:100])
     st, d = call("GET", "/payments/channels")

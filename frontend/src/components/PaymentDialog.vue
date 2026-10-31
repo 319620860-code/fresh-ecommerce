@@ -26,7 +26,7 @@
           <div class="alipay-box">
             <p class="alipay-title">支付宝网页支付</p>
             <p class="alipay-hint">
-              正在跳转支付宝收银台；如未自动打开，请点击下方按钮。支付完成后请返回订单页查看结果。
+              点击下方按钮前往支付宝收银台扫码支付；支付完成后返回订单页查看结果。
             </p>
             <el-button type="primary" size="large" @click="reopenAlipay">打开支付宝收银台</el-button>
           </div>
@@ -97,7 +97,7 @@ const confirming = ref(false)
 const remainSeconds = ref(0)
 const qrDataUrl = ref('')
 const channels = ref([])
-const selectedChannel = ref('MOCK')
+const selectedChannel = ref('')
 const alipayHtml = ref('')
 let timer = null
 
@@ -126,7 +126,7 @@ async function loadChannels() {
     const usable = enabledChannels.value.some((c) => c.code === pref)
     if (usable) selectedChannel.value = pref
     if (!enabledChannels.value.some((c) => c.code === selectedChannel.value)) {
-      selectedChannel.value = enabledChannels.value[0]?.code || 'MOCK'
+      selectedChannel.value = enabledChannels.value[0]?.code || ''
     }
   } catch (e) {
     channels.value = []
@@ -170,7 +170,9 @@ async function createPayment() {
     remainSeconds.value = props.order.remainSeconds || 0
     alipayHtml.value = data.paymentHtml || ''
     if (data.channel === 'ALIPAY') {
-      if (alipayHtml.value) submitAlipayForm(alipayHtml.value)
+      // 支付宝默认排第一：弹窗先展示「打开支付宝收银台」，由用户点击再跳转。
+      // 若这里自动提交，弹窗一开就被带走，微信/云闪付两个渠道根本来不及选。
+      startCountdown()
     } else {
       // 二维码内容：优先用后端返回的支付链接（codeUrl），缺失时用订单号构造模拟收银台链接
       await renderQr(data.codeUrl || `mockpay://cashier?payNo=${data.payNo || ''}&amount=${data.amount ?? ''}`)

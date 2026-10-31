@@ -9,7 +9,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 /**
- * 支付单（当前默认 MOCK 模拟渠道，可平滑切换真实微信/支付宝）。
+ * 支付单（支付宝为真实渠道，微信/云闪付为标注清楚的演示渠道）。
  */
 @Data
 @TableName("payment")
@@ -27,7 +27,7 @@ public class Payment {
     /** 支付/赔付归属用户 user.id */
     private Long userId;
 
-    /** 支付渠道：MOCK-模拟 WECHAT-微信 ALIPAY-支付宝 */
+    /** 支付渠道：ALIPAY-支付宝（真实） WECHAT-微信（演示） UNIONPAY-云闪付（演示）；MOCK 仅存在于历史数据 */
     private String channel;
 
     /** 支付金额 */

@@ -561,7 +561,7 @@
             <el-switch v-model="payForm.autoPay" />
           </div>
           <div class="pay-note">
-            偏好仅保存在演示进程内，重启后恢复默认；实际下单走演示支付通道。
+            偏好仅保存在演示进程内，重启后恢复默认；实际下单按所选渠道，未配置支付宝密钥时自动走演示通道。
           </div>
         </div>
         <template #footer>
@@ -800,7 +800,7 @@ const payVisible = ref(false)
 const payLoading = ref(false)
 const paySaving = ref(false)
 const payChannels = ref([])
-const payForm = reactive({ channel: 'MOCK', autoPay: false })
+const payForm = reactive({ channel: '', autoPay: false })
 
 async function openPaySettings() {
   payVisible.value = true
@@ -810,7 +810,7 @@ async function openPaySettings() {
     const data = res.data || {}
     payChannels.value = data.channels || []
     const pref = data.preference || {}
-    payForm.channel = pref.channel || 'MOCK'
+    payForm.channel = pref.channel || (payChannels.value.find((c) => c.enabled) || {}).code || ''
     payForm.autoPay = !!pref.autoPay
   } catch (e) {
     payChannels.value = []

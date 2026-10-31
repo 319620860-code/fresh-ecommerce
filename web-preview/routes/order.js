@@ -42,7 +42,8 @@ function paymentVO(p) {
 function settlePaid(pay, o, u, transactionId) {
   const now = U.fmt(Date.now());
   pay.status = 'SUCCESS';
-  pay.transactionId = 'MOCK' + U.randCode(16);
+  // 真实支付宝单要保留网关返回的 trade_no；只有演示渠道才生成本地模拟流水号
+  pay.transactionId = transactionId || (String(pay.channel || 'DEMO') + U.randCode(16));
   pay.paidAt = now;
   o.status = 'PAID';
   o.payTime = now;
@@ -858,13 +859,14 @@ module.exports = function register(app) {
     const o = db.state.orders.find((x) => x.id === Number(ctx.body.orderId) && x.userId === u.id);
     if (!o) throw biz('订单不存在');
     if (o.status !== 'CREATED') throw biz('订单状态不支持支付');
-    const want = String(ctx.body.channel || 'MOCK').trim().toUpperCase();
+    // 未显式指定渠道时落到演示渠道：缺省绝不能是支付宝，否则漏参的调用方会直接建出真实扣款单
+    const want = String(ctx.body.channel || 'WECHAT').trim().toUpperCase();
     const alipayOn = ALI.enabled();
-    const allowed = alipayOn ? ['MOCK', 'WECHAT', 'UNIONPAY', 'ALIPAY'] : ['MOCK', 'WECHAT', 'UNIONPAY'];
+    const allowed = alipayOn ? ['WECHAT', 'UNIONPAY', 'ALIPAY'] : ['WECHAT', 'UNIONPAY'];
     if (!allowed.includes(want)) {
       throw biz(alipayOn
-        ? '不支持的支付渠道（可选：演示支付 / 微信（演示）/ 云闪付（演示）/ 支付宝）'
-        : '演示环境仅支持演示支付 / 微信（演示）/ 云闪付（演示）；支付宝需配置 ALIPAY_* 密钥后开通');
+        ? '不支持的支付渠道（可选：支付宝 / 微信（演示）/ 云闪付（演示））'
+        : '当前仅支持演示渠道（微信 / 云闪付）；支付宝需配置 ALIPAY_* 密钥后开通');
     }
     const exist = db.state.payments.find((p) => p.orderId === o.id && p.status === 'PENDING');
     if (exist) {
@@ -922,7 +924,7 @@ module.exports = function register(app) {
         throw biz('商品已失效，订单已自动取消，资金未扣减');
       }
     }
-    settlePaid(pay, o, u, 'MOCK' + U.randCode(16));
+    settlePaid(pay, o, u);
     db.save();
     ctx.ok(paymentVO(pay));
   });
@@ -974,12 +976,12 @@ module.exports = function register(app) {
   /* ---------- 支付方式管理（演示口径：偏好存进程内存，重启重置，不落库） ---------- */
   const PAY_PREFS = new Map();
   const PAY_CHANNELS = [
-    { code: 'MOCK', name: '演示支付', desc: '本地模拟通道：下单后直接确认支付', enabled: true, demo: true },
-    { code: 'WECHAT', name: '微信支付（演示）', desc: '演示通道：不发起真实扣款，仅用于流程展示', enabled: true, demo: true },
     { code: 'ALIPAY', name: '支付宝', desc: ALI.enabled() ? '真实通道：alipay.trade.page.pay 网页收款' : '需应用签约，演示环境未开通', enabled: ALI.enabled(), demo: false },
+    { code: 'WECHAT', name: '微信支付（演示）', desc: '演示通道：不发起真实扣款，仅用于流程展示', enabled: true, demo: true },
     { code: 'UNIONPAY', name: '云闪付（演示）', desc: '演示通道：不发起真实扣款，仅用于流程展示', enabled: true, demo: true }
   ];
-  const prefOf = (uid) => PAY_PREFS.get(uid) || { channel: 'MOCK', autoPay: false };
+  const firstEnabled = () => (PAY_CHANNELS.find((c) => c.enabled) || PAY_CHANNELS[0]).code;
+  const prefOf = (uid) => PAY_PREFS.get(uid) || { channel: firstEnabled(), autoPay: false };
 
   app.get('/api/payments/channels', (ctx) => {
     const u = ctx.requireUser();

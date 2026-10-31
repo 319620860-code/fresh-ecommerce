@@ -103,7 +103,8 @@
                   </el-button>
                 </div>
               </el-form-item>
-              <el-form-item v-if="smsPolicy.captchaRequired" label-width="0">
+              <!-- 验证码发出后图形码即已完成使命：隐藏它，倒计时结束需要重发时自动换新图 -->
+              <el-form-item v-if="smsPolicy.captchaRequired && countdown === 0" label-width="0">
                 <div class="code-row">
                   <el-input v-model="smsCaptcha.input" placeholder="图形验证码" maxlength="4" clearable />
                   <img
@@ -150,7 +151,7 @@
                   </el-button>
                 </div>
               </el-form-item>
-              <el-form-item v-if="emailPolicy.captchaRequired">
+              <el-form-item v-if="emailPolicy.captchaRequired && emailCountdown === 0">
                 <div class="code-row">
                   <el-input v-model="emailCaptcha.input" placeholder="图形验证码" maxlength="4" clearable />
                   <img
@@ -559,7 +560,10 @@ function startEmailCountdown() {
   clearInterval(emailTimer)
   emailTimer = setInterval(() => {
     emailCountdown.value -= 1
-    if (emailCountdown.value <= 0) clearInterval(emailTimer)
+    if (emailCountdown.value <= 0) {
+      clearInterval(emailTimer)
+      refreshEmailCaptcha()
+    }
   }, 1000)
 }
 
@@ -658,7 +662,11 @@ function startCountdown() {
   clearInterval(cdTimer)
   cdTimer = setInterval(() => {
     countdown.value -= 1
-    if (countdown.value <= 0) clearInterval(cdTimer)
+    if (countdown.value <= 0) {
+      clearInterval(cdTimer)
+      // 上次发送已把图形码用掉，重新显示时必须是新图
+      refreshSmsCaptcha()
+    }
   }, 1000)
 }
 

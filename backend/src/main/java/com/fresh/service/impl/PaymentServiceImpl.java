@@ -50,15 +50,16 @@ public class PaymentServiceImpl implements PaymentService {
         if (!"CREATED".equals(order.getStatus())) {
             throw new BizException("订单当前状态不可支付");
         }
+        // 未显式指定渠道时落到演示渠道：缺省绝不能是支付宝，否则漏参的调用方会直接建出真实扣款单
         String want = channel == null || channel.isBlank()
-                ? "MOCK" : channel.trim().toUpperCase(java.util.Locale.ROOT);
+                ? "WECHAT" : channel.trim().toUpperCase(java.util.Locale.ROOT);
         boolean wantAlipay = "ALIPAY".equals(want);
-        boolean wantDemo = "MOCK".equals(want) || "WECHAT".equals(want) || "UNIONPAY".equals(want);
+        boolean wantDemo = "WECHAT".equals(want) || "UNIONPAY".equals(want);
         if (!wantAlipay && !wantDemo) {
-            throw new BizException("不支持的支付方式");
+            throw new BizException("不支持的支付方式（可选：支付宝 / 微信（演示）/ 云闪付（演示））");
         }
         if (wantAlipay && !alipayGatewayService.enabled()) {
-            throw new BizException("支付宝支付尚未开通，请选择演示支付或联系管理员配置");
+            throw new BizException("支付宝支付尚未开通，请选择微信/云闪付演示通道或联系管理员配置");
         }
 
         // 复用同渠道待支付单；切换演示渠道可作废旧模拟单。

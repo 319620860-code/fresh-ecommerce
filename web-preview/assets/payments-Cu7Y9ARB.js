@@ -1,0 +1,1 @@
+import{y as n}from"./index-4dm2e0v6.js";function a(e,t){return n.post("/payments/create",{orderId:e,channel:t})}function p(e){return n.post(`/payments/${e}/confirm`)}function s(){return n.get("/payments/channels")}function m(e){return n.post("/payments/preference",e)}export{m as a,p as b,a as c,s as p};

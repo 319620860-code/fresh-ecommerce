@@ -19,7 +19,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 支付接口（需登录；MOCK 模拟渠道演示完整支付链路）。
+ * 支付接口（需登录；支付宝为真实通道，微信/云闪付为标注清楚的演示通道）。
  */
 @RestController
 @RequestMapping("/api/payments")
@@ -30,7 +30,7 @@ public class PaymentController {
     @Autowired
     private com.fresh.service.AlipayGatewayService alipayGatewayService;
 
-    /** 创建支付单：MOCK 返回模拟二维码；ALIPAY 返回网页支付表单 HTML */
+    /** 创建支付单：ALIPAY 返回网页支付表单 HTML；演示渠道返回模拟二维码 */
     @PostMapping("/create")
     public Result<PaymentVO> create(@RequestBody @Valid CreatePayForm form) {
         return Result.success(paymentService.create(currentUserId(), form.getOrderId(), form.getChannel()));
@@ -50,18 +50,17 @@ public class PaymentController {
 
     /**
      * 支付方式偏好（演示口径）：偏好存进程内存、重启重置，不新增数据表。
-     * MOCK / 微信 / 云闪付为明确标注的演示通道；支付宝为真实生产通道（配置齐全时）。
+     * 微信 / 云闪付为明确标注的演示通道；支付宝为真实生产通道（配置齐全时），列表里排第一。
      */
     private static final ConcurrentHashMap<Long, Map<String, Object>> PREFS = new ConcurrentHashMap<>();
 
     private List<Map<String, Object>> buildChannels() {
         boolean alipayEnabled = alipayGatewayService.enabled();
         List<Map<String, Object>> list = new ArrayList<>();
-        list.add(channel("MOCK", "演示支付", "本地模拟通道：下单后直接确认支付", true));
-        list.add(channel("WECHAT", "微信支付（演示）", "演示通道：不发起真实扣款，仅用于流程展示", true));
         list.add(channel("ALIPAY", "支付宝", alipayEnabled
                 ? "支付宝网页支付（AI 网页应用收款）"
                 : "需配置支付宝应用 APPID / 私钥 / 支付宝公钥", alipayEnabled));
+        list.add(channel("WECHAT", "微信支付（演示）", "演示通道：不发起真实扣款，仅用于流程展示", true));
         list.add(channel("UNIONPAY", "云闪付（演示）", "演示通道：不发起真实扣款，仅用于流程展示", true));
         return list;
     }
@@ -85,7 +84,7 @@ public class PaymentController {
         return Result.success(data);
     }
 
-    /** 当前偏好：默认 MOCK + 不免密 */
+    /** 当前偏好：默认取第一个可用渠道 + 不免密 */
     @GetMapping("/preference")
     public Result<Map<String, Object>> preference() {
         return Result.success(prefOf(currentUserId()));
@@ -107,13 +106,13 @@ public class PaymentController {
         return Result.success(pref);
     }
 
-    private static Map<String, Object> prefOf(Long userId) {
+    private Map<String, Object> prefOf(Long userId) {
         Map<String, Object> stored = PREFS.get(userId);
         if (stored != null) {
             return stored;
         }
         Map<String, Object> pref = new LinkedHashMap<>();
-        pref.put("channel", "MOCK");
+        pref.put("channel", buildChannels().get(0).get("code"));
         pref.put("autoPay", false);
         return pref;
     }
@@ -130,7 +129,7 @@ public class PaymentController {
     public static class CreatePayForm {
         @NotNull(message = "订单不能为空")
         private Long orderId;
-        /** 可选：MOCK / ALIPAY；缺省为 MOCK */
+        /** 可选：ALIPAY / WECHAT / UNIONPAY；缺省为 WECHAT（演示渠道，避免漏参直接建出真实扣款单） */
         private String channel;
     }
 
