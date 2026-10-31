@@ -9,6 +9,7 @@ import json
 import os
 import re
 import subprocess
+import tempfile
 import sys
 import time
 import urllib.error
@@ -75,7 +76,7 @@ def load_sandbox_env():
     env["ALIPAY_GATEWAY"] = "https://openapi-sandbox.dl.alipaydev.com/gateway.do"
     env["ALIPAY_RETURN_URL"] = f"http://127.0.0.1:{PORT}/api/payments/alipay/return"
     env.update({"PORT": str(PORT), "PERSIST": "0", "QUIET": "1", "SMS_PROVIDER": "mock",
-                "STATE_DIR": os.path.join(ROOT, ".tmp_alipay_state")})
+                "STATE_DIR": tempfile.mkdtemp(prefix="alipay-mirror-")})
     print("  已装配密钥（只报名与长度）: APPID=%d 私钥路径=%s 公钥路径=%s"
           % (len(env["ALIPAY_APP_ID"]), os.path.basename(env["ALIPAY_PRIVATE_KEY_PATH"]),
              os.path.basename(env["ALIPAY_ALIPAY_PUBLIC_KEY_PATH"])))
@@ -165,21 +166,48 @@ def main():
            "biz=%s 应付=%s" % (biz.get("total_amount"), order.get("payAmount")))
         ok("表单签名字段非空", bool(fields.get("sign")), "")
 
-        body_text = ""
-        if action and fields:
-            data = urllib.parse.urlencode(fields).encode()
-            try:
-                with urllib.request.urlopen(urllib.request.Request(action.group(1), data=data, method="POST"), timeout=30) as resp:
-                    body_text = resp.read().decode("utf-8", "replace")
-            except urllib.error.HTTPError as e:
-                body_text = e.read().decode("utf-8", "replace")
-            except Exception as e:
-                body_text = "__ERR__ %s" % e
-        low = body_text.lower()
-        err_marks = ["invalid signature", "isv.invalid-signature", "error-code", "验签", "illegal"]
-        ok("沙箱网关未报签名/APPID 错误", bool(body_text) and not any(m in low for m in err_marks), body_text[:200])
-        has_cashier = ("收银" in body_text) or ("alipay" in low and ("qrcode" in low or "login" in low or "cashier" in low))
-        ok("沙箱网关返回支付宝页面", has_cashier, body_text[:200])
+        def fetch_final(url, data=None, max_hops=4):
+            """跟随重定向取最终页面。支付宝错误页是 GB2312，判据只用 ASCII 片段。
+
+            Content-Type 刻意不带 charset——必须和浏览器提交一模一样，否则这个断言是假绿：
+            2026-10-31 线上 invalid-signature 就是被它盖住的（浏览器只发
+            application/x-www-form-urlencoded，网关靠 action 查询串里的 charset 决定解码字符集）。
+            """
+            chain = []
+            for _ in range(max_hops):
+                req = urllib.request.Request(url, data=data, method="POST" if data else "GET")
+                if data:
+                    req.add_header("Content-Type", "application/x-www-form-urlencoded")
+                try:
+                    with urllib.request.urlopen(req, timeout=30) as r:
+                        chain.append(r.status)
+                        return chain, r.read(), r.geturl()
+                except urllib.error.HTTPError as e:
+                    chain.append(e.code)
+                    loc = e.headers.get("Location")
+                    if e.code in (301, 302, 303, 307, 308) and loc:
+                        url = urllib.parse.urljoin(url, loc)
+                        data = None
+                        continue
+                    return chain, e.read(), url
+                except Exception as e:
+                    chain.append(0)
+                    return chain, ("__ERR__ %s" % e).encode(), url
+            return chain, b"", url
+
+        def gateway_verdict(b):
+            a = b.decode("latin1", "replace").lower()
+            return [m for m in ["invalid-signature", "invalid signature", "isv.", "error-code"] if m in a], len(b)
+
+        ok("表单 action 查询串带 charset（网关据此解码请求体）",
+           "charset=utf-8" in (action.group(1) or ""), action.group(1)[:120])
+
+        # POST 表单形态：按浏览器真实提交方式打给网关，验签必须过、必须落到收银台
+        chain, body_bytes, final_url = fetch_final(action.group(1), urllib.parse.urlencode(fields).encode())
+        hits, nbytes = gateway_verdict(body_bytes)
+        ok("POST 表单验签通过并进入支付宝收银台",
+           not hits and "payorderid" in final_url.lower() and nbytes > 20000,
+           "跳转链=%s 命中=%s 末包=%d 落地=%s" % (chain, hits, nbytes, final_url[:110]))
 
         st, r = call("POST", f"/payments/{pay['payNo']}/confirm", {}, token)
         ok("真实支付宝单拒绝模拟确认", r.get("code") != 200 and "不能模拟确认" in (r.get("message") or ""),

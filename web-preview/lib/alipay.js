@@ -165,6 +165,12 @@ function money(v) {
 /**
  * 网页支付：返回一个自提交 POST 表单（与 Java pageExecute(...,"POST") 同形态）。
  * 表单字段必须与签名时完全一致，故直接由同一份 params 生成。
+ *
+ * action 上必须带 charset：网关先用它决定「怎么解码请求体」，再去验签。浏览器提交的
+ * Content-Type 只有 application/x-www-form-urlencoded（不带 charset），缺这个参数时网关按
+ * GBK 解码 UTF-8 的中文参数（biz_content 里的 subject），解出的值与签名时的值不一致，
+ * 直接回 invalid-signature。Node/Python 客户端因为 Content-Type 里写了 charset=utf-8
+ * 才侥幸通过——所以这条必须按浏览器形态测，见 tests/alipay_mirror_e2e.py 的 POST 断言。
  */
 function pagePayForm({ outTradeNo, totalAmount, subject }) {
   const extra = { return_url: env('ALIPAY_RETURN_URL') };
@@ -179,7 +185,7 @@ function pagePayForm({ outTradeNo, totalAmount, subject }) {
   const inputs = Object.keys(params)
     .map((k) => `  <input type="hidden" name="${k}" value="${String(params[k]).replace(/&/g, '&amp;').replace(/"/g, '&quot;')}" />`)
     .join('\n');
-  return `<form action="${gateway()}" method="post" enctype="application/x-www-form-urlencoded">\n${inputs}\n</form>`;
+  return `<form action="${gateway()}?charset=${encodeURIComponent(CHARSET)}" method="post" enctype="application/x-www-form-urlencoded">\n${inputs}\n</form>`;
 }
 
 function postForm(url, body) {
