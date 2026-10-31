@@ -230,7 +230,7 @@ function buildSeed() {
   );
   st.deliveryZones.push(
     { id: 1, zoneName: '成都市主城区（五城区+高新）', city: '成都', coldChainSupported: 1, halfHourSupported: 1, deliveryFee: 0.00, minOrderAmount: 29.00, createdAt: U.daysAgo(90) },
-    { id: 2, zoneName: '成都市近郊（双流/温江/郫都）', city: '成都', coldChainSupported: 0, halfHourSupported: 0, deliveryFee: 6.00, minOrderAmount: 39.00, createdAt: U.daysAgo(90) },
+    { id: 2, zoneName: '成都市近郊（双流/温江/郫都）', city: '成都', coldChainSupported: 1, halfHourSupported: 0, deliveryFee: 6.00, minOrderAmount: 39.00, createdAt: U.daysAgo(90) },
     { id: 3, zoneName: '北京市朝阳区', city: '北京', coldChainSupported: 1, halfHourSupported: 0, deliveryFee: 8.00, minOrderAmount: 49.00, createdAt: U.daysAgo(90) }
   );
   st.riders.push(

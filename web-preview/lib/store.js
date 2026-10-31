@@ -161,6 +161,25 @@ function syncSeq() {
 }
 syncSeq();
 
+/**
+ * 配送区域数据自愈：种子此前把「成都市近郊（双流/温江/郫都）」标成不支持冷链，
+ * 但两家门店地址都在近郊区（优选生鲜旗舰店在双流、冷鲜世家在郫都），口径自相矛盾。
+ * 这里把该行的冷链支持补成 1；幂等，已是 1 就跳过，不触发重灌。
+ */
+(function repairDeliveryZones() {
+  let n = 0;
+  for (const z of state.deliveryZones || []) {
+    if (String(z.zoneName || '').includes('成都市近郊') && Number(z.coldChainSupported) !== 1) {
+      z.coldChainSupported = 1;
+      n++;
+    }
+  }
+  if (n) {
+    try { save(); } catch (e) { /* 保存失败不阻断启动 */ }
+    console.log(`[store] 配送区域冷链支持已修正 ${n} 处（成都市近郊：门店就在双流/郫都）`);
+  }
+})();
+
 /** 存量补齐：已发货/在途冷链订单补运单号（与后端 migration_coldchain_order_binding 回填同口径） */
 (function backfillColdChainWaybill() {
   let n = 0;

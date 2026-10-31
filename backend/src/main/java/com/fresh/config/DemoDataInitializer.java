@@ -1991,13 +1991,19 @@ public class DemoDataInitializer implements CommandLineRunner {
     /** 配送区域：含冷链/非冷链各一（按区域名逐行判存） */
     private void initDeliveryZones() {
         zone("成都市主城区（五城区+高新）", "成都", 1, "0.00", "29.00");
-        zone("成都市近郊（双流/温江/郫都）", "成都", 0, "6.00", "39.00");
+        zone("成都市近郊（双流/温江/郫都）", "成都", 1, "6.00", "39.00");
         zone("北京市朝阳区", "北京", 1, "8.00", "49.00");
     }
 
     private void zone(String name, String city, int coldChain, String fee, String min) {
-        if (deliveryZoneMapper.selectCount(new LambdaQueryWrapper<DeliveryZone>()
-                .eq(DeliveryZone::getZoneName, name)) > 0) {
+        DeliveryZone exist = deliveryZoneMapper.selectOne(new LambdaQueryWrapper<DeliveryZone>()
+                .eq(DeliveryZone::getZoneName, name).last("limit 1"));
+        if (exist != null) {
+            // 存量行按种子校正冷链支持：门店本身就在近郊区（双流/郫都），旧种子标 0 是矛盾数据
+            if (!Integer.valueOf(coldChain).equals(exist.getColdChainSupported())) {
+                exist.setColdChainSupported(coldChain);
+                deliveryZoneMapper.updateById(exist);
+            }
             return;
         }
         DeliveryZone z = new DeliveryZone();
