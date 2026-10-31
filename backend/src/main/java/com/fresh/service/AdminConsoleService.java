@@ -23,6 +23,9 @@ public interface AdminConsoleService {
     /** 商家审核：approve / reject */
     void auditMerchant(Long merchantId, String action, String remark);
 
+    /** 认证/取消商家冷链资质（平台维护，商家侧只读） */
+    void setMerchantColdChain(Long merchantId, Integer certified);
+
     /** 平台运营总览 */
     PlatformOverviewVO overview();
 

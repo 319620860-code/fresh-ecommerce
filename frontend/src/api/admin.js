@@ -21,6 +21,10 @@ export function adminMerchants(params) {
 }
 
 /** 商家审核：action=approve|reject */
+export function setMerchantColdChain(id, certified) {
+  return request.put(`/admin/merchants/${id}/cold-chain`, null, { params: { certified } })
+}
+
 export function auditMerchant(id, action, remark) {
   return request.put(`/admin/merchants/${id}/audit`, null, { params: { action, remark } })
 }

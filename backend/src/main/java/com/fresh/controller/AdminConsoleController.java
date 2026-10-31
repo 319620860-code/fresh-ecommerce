@@ -298,6 +298,13 @@ public class AdminConsoleController {
     }
 
     /** 商家审核：approve / reject */
+    /** 认证/取消商家冷链资质（平台维护，商家侧只读） */
+    @PutMapping("/merchants/{id}/cold-chain")
+    public Result<Void> merchantColdChain(@PathVariable Long id, @RequestParam Integer certified) {
+        adminConsoleService.setMerchantColdChain(id, certified);
+        return Result.success();
+    }
+
     @PutMapping("/merchants/{id}/audit")
     public Result<Void> audit(@PathVariable Long id,
                               @RequestParam String action,

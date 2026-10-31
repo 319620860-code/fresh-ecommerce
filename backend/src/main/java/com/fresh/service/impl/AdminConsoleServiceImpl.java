@@ -199,6 +199,20 @@ public class AdminConsoleServiceImpl implements AdminConsoleService {
         merchantMapper.updateById(m);
     }
 
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public void setMerchantColdChain(Long merchantId, Integer certified) {
+        Merchant m = merchantMapper.selectById(merchantId);
+        if (m == null) {
+            throw new BizException("商家不存在");
+        }
+        if (!"APPROVED".equals(m.getAuditStatus())) {
+            throw new BizException("未通过审核的商家不能认证冷链资质");
+        }
+        m.setColdChainCertified(Integer.valueOf(1).equals(certified) ? 1 : 0);
+        merchantMapper.updateById(m);
+    }
+
     private String auditStatusText(String s) {
         return switch (s == null ? "" : s) {
             case "PENDING" -> "待审核";

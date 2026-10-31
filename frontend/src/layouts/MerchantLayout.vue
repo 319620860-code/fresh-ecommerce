@@ -88,20 +88,6 @@
             <p class="audit-desc" v-if="isRejected && shopAudit?.auditRemark">驳回原因：{{ shopAudit.auditRemark }}</p>
             <p class="audit-desc" v-else-if="isNone">您的账号具备商家角色，但还没有提交店铺入驻申请。请先完成入驻，平台审核通过后即可使用商家中心。</p>
             <p class="audit-desc" v-else>您的入驻申请已提交，平台会尽快完成资质审核；审核通过前商家中心功能暂不可用。</p>
-            <div class="audit-steps" v-if="!isNone">
-              <div class="audit-step">
-                <span class="step-no">1</span>
-                <span>审核由平台管理员在「平台管理后台 → 商家审核」中完成</span>
-              </div>
-              <div class="audit-step">
-                <span class="step-no">2</span>
-                <span>演示环境：用管理员账号 <b>admin</b> 登录后台，在「商家审核」页一键通过</span>
-              </div>
-              <div class="audit-step">
-                <span class="step-no">3</span>
-                <span>通过后回到本页点击「刷新状态」，即可使用商家中心全部功能</span>
-              </div>
-            </div>
             <div class="audit-actions">
               <el-button v-if="!isNone" type="primary" :loading="statusLoading" @click="loadShopStatus">刷新状态</el-button>
               <el-button @click="$router.push('/home')">返回商城</el-button>
@@ -520,38 +506,6 @@ async function logout() {
   color: var(--text-3, var(--text-2));
   margin: 0 0 22px;
   line-height: 1.7;
-}
-.audit-steps {
-  text-align: left;
-  background: var(--bg-page);
-  border-radius: var(--radius-sm);
-  padding: 16px 18px;
-  margin-bottom: 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.audit-step {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  font-size: var(--fs-sm);
-  color: var(--text-2);
-  line-height: 1.6;
-}
-.step-no {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: var(--green-mid);
-  color: var(--text-invert);
-  font-size: var(--fs-xs);
-  font-weight: 700;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  margin-top: 2px;
 }
 .audit-actions {
   display: flex;

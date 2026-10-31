@@ -770,6 +770,22 @@ module.exports = function register(app) {
     ctx.ok(null);
   });
 
+  /* 认证/取消商家冷链资质：平台维护，商家侧只读（店铺资料页展示） */
+  app.put('/api/admin/merchants/:id/cold-chain', (ctx) => {
+    ctx.requireRole('ADMIN');
+    const m = db.state.merchants.find((x) => x.id === Number(ctx.params.id));
+    if (!m) throw biz('商家不存在');
+    if (m.auditStatus !== 'APPROVED') throw biz('未通过审核的商家不能认证冷链资质');
+    const certified = U.toBool(ctx.q('certified'));
+    m.coldChainCertified = certified ? 1 : 0;
+    m.updatedAt = Date.now();
+    D.pushNotification(m.userId, 'SYSTEM', '冷链资质变更',
+      certified ? '平台已认证你的冷链资质，商品页会展示冷链认证标识' : '平台已取消你的冷链资质',
+      '/merchant/shop', `COLD:${m.id}`);
+    db.save();
+    ctx.ok({ id: m.id, coldChainCertified: m.coldChainCertified });
+  });
+
   /* ---------- 提现审核 ---------- */
   app.get('/api/admin/withdrawals', (ctx) => {
     ctx.requireRole('ADMIN');

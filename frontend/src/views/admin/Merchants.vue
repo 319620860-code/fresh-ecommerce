@@ -45,6 +45,11 @@
               <el-button link type="success" @click="audit(row, 'approve')">通过</el-button>
               <el-button link type="danger" @click="audit(row, 'reject')">驳回</el-button>
             </template>
+            <template v-else-if="row.auditStatus === 'APPROVED'">
+              <el-button link type="primary" @click="toggleCold(row)">
+                {{ row.coldChainCertified === 1 ? '取消冷链' : '认证冷链' }}
+              </el-button>
+            </template>
             <span v-else class="muted">已处理</span>
           </template>
         </el-table-column>
@@ -65,7 +70,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { adminMerchants, auditMerchant } from '@/api/admin'
+import { adminMerchants, auditMerchant, setMerchantColdChain } from '@/api/admin'
 import { exportCsv } from '@/utils/exportCsv'
 
 const rows = ref([])
@@ -133,6 +138,20 @@ async function audit(row, action) {
   }
   await auditMerchant(row.id, action, remark)
   ElMessage.success('已处理')
+  load()
+}
+
+async function toggleCold(row) {
+  const next = row.coldChainCertified === 1 ? 0 : 1
+  await ElMessageBox.confirm(
+    next === 1
+      ? `确认认证「${row.shopName}」的冷链资质？认证后商品页会展示冷链认证标识。`
+      : `确认取消「${row.shopName}」的冷链资质？取消后商品页不再展示冷链认证标识。`,
+    '冷链资质',
+    { type: 'warning' }
+  )
+  await setMerchantColdChain(row.id, next)
+  ElMessage.success(next === 1 ? '已认证' : '已取消')
   load()
 }
 
