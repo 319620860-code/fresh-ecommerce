@@ -17,6 +17,7 @@ import com.fresh.mapper.OrderMapper;
 import com.fresh.mapper.ProductMapper;
 import com.fresh.service.ColdChainService;
 import com.fresh.service.LogisticsService;
+import com.fresh.service.impl.ColdChainServiceImpl;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -231,12 +232,21 @@ public class DeliveryReportController {
             waybill = "CC" + orderNo;
         }
         TemperatureRecord rec = coldChainService.report(order.getId(), coldProductId, temp, waybill);
+        double[] bounds = ColdChainServiceImpl.ZONE_BOUNDS
+                .getOrDefault(rec.getZone(), ColdChainServiceImpl.ZONE_BOUNDS.get("NORMAL"));
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("productId", coldProductId);
         out.put("temp", rec.getTemp());
+        out.put("allowedRange", List.of(num(bounds[0]), num(bounds[1])));
         out.put("status", rec.getStatus());
         out.put("message", "WARN".equals(rec.getStatus())
-                ? "超温已记录，该单温控拦截按同一规则生效" : "温度合规，已作为真实上报点入库");
+                ? "超温已记录（合规 " + num(bounds[0]) + "~" + num(bounds[1]) + "℃），该单温控拦截按同一规则生效"
+                : "温度合规，已作为真实上报点入库");
         return Result.success(out);
+    }
+
+    /** 整数不带小数点，与镜像 `${range[0]}~${range[1]}` 的读数口径一致 */
+    private static Object num(double d) {
+        return d == Math.rint(d) ? (Object) (long) d : (Object) d;
     }
 }

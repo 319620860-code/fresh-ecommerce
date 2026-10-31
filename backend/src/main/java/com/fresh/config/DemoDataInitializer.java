@@ -478,13 +478,21 @@ public class DemoDataInitializer implements CommandLineRunner {
 
     /**
      * 温区回填（论文 4.3 多温区）：老库商品 temp_zone 为空时，按新鲜度推导补全，
-     * 保证「多温区主数据」在既有数据上也能生效。幂等：仅更新 temp_zone 为空的行。
+     * 保证「多温区主数据」在既有数据上也能生效。
+     *
+     * <p>同时纠存量「需冷链却被标成常温」的商品——这类行的把关区间是 0~25℃，
+     * 30℃ 也判合规，超温拦截对该商品完全失效。口径与
+     * `sql/migration_forecast_coldchain_fulfillment.sql` 第 4.3 节的纠偏语句一致，
+     * 也与演示镜像 `web-preview/data/seed.js` 的 zoneOf 同一条规则。
+     * 幂等：只扫 temp_zone 为空、或（常温且需冷链）两类行。
      */
     private void backfillTempZone() {
         List<Product> products = productMapper.selectList(
-                new LambdaQueryWrapper<Product>().isNull(Product::getTempZone));
+                new LambdaQueryWrapper<Product>().isNull(Product::getTempZone)
+                        .or(w -> w.eq(Product::getTempZone, "NORMAL")
+                                .eq(Product::getColdChainRequired, 1)));
         for (Product p : products) {
-            p.setTempZone(deriveZone(p.getFreshnessLevel()));
+            p.setTempZone(deriveZone(p.getFreshnessLevel(), p.getColdChainRequired()));
             productMapper.updateById(p);
         }
     }
@@ -503,7 +511,7 @@ public class DemoDataInitializer implements CommandLineRunner {
                 continue;
             }
             String zone = p.getTempZone() != null && !p.getTempZone().isBlank()
-                    ? p.getTempZone() : deriveZone(p.getFreshnessLevel());
+                    ? p.getTempZone() : deriveZone(p.getFreshnessLevel(), p.getColdChainRequired());
             double center = "FROZEN".equals(zone) ? -18.0 : 2.0;
             TemperatureRecord rec = new TemperatureRecord();
             rec.setProductId(p.getId());
@@ -526,6 +534,15 @@ public class DemoDataInitializer implements CommandLineRunner {
             return "COLD";
         }
         return "NORMAL";
+    }
+
+    /**
+     * 需冷链的商品不得停在常温区间：新鲜度分不出冷藏/冷冻时（如草莓、蓝莓这类 FRESH 冷链品）
+     * 统一按冷藏 0~4℃ 把关，避免用 0~25℃ 判定而漏报超温。
+     */
+    private String deriveZone(String freshnessLevel, Integer coldChainRequired) {
+        String zone = deriveZone(freshnessLevel);
+        return "NORMAL".equals(zone) && Integer.valueOf(1).equals(coldChainRequired) ? "COLD" : zone;
     }
 
     /**
@@ -2020,7 +2037,7 @@ public class DemoDataInitializer implements CommandLineRunner {
         p.setProductionDate(productionDate);
         p.setExpiryDate(expiryDate);
         p.setFreshnessLevel(freshnessLevel);
-        p.setTempZone(deriveZone(freshnessLevel));
+        p.setTempZone(deriveZone(freshnessLevel, coldChain));
         p.setColdChainRequired(coldChain);
         p.setSales(sales);
         p.setStatus(1);
