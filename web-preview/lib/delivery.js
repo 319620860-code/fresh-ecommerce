@@ -50,4 +50,14 @@ function evaluate(city, district) {
   };
 }
 
-module.exports = { evaluate, zoneCoversDistrict, normCity };
+/** 同一城市里覆盖该区县的所有区域名（判断是否有多条区域重叠，重叠时按表顺序取第一条） */
+function matchingZones(city, district) {
+  const c = normCity(city);
+  const d = normDistrict(district);
+  if (!c || !d) return [];
+  return (require('./store').state.deliveryZones || [])
+    .filter((z) => normCity(z.city) === c && zoneCoversDistrict(z, d))
+    .map((z) => z.zoneName);
+}
+
+module.exports = { evaluate, zoneCoversDistrict, normCity, matchingZones };

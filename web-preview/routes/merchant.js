@@ -6,6 +6,7 @@ const D = require('../lib/domain');
 const { biz } = require('../lib/core');
 const R = require('../lib/refund');
 const RC = require('../lib/rider-capacity');
+const AM = require('../lib/amap');
 const { probe } = require('../lib/imgsize');
 const fs = require('fs');
 const path = require('path');
@@ -542,6 +543,67 @@ module.exports = function register(app) {
     const m = db.state.merchants.find((x) => x.userId === u.id);
     if (!m) { ctx.ok({ auditStatus: 'NONE', shopName: null, auditRemark: null, appliedAt: null }); return; }
     ctx.ok({ auditStatus: m.auditStatus, shopName: m.shopName, auditRemark: m.auditRemark, appliedAt: U.fmt(m.createdAt) });
+  });
+
+  /* 店铺资料：名称/简介/联系方式/门店地址（含坐标）/配送半径；冷链资质与审核状态由平台维护 */
+  app.get('/api/merchant/shop', (ctx) => {
+    const m = ctx.requireMerchant();
+    ctx.ok({
+      shopName: m.shopName || '',
+      description: m.description || '',
+      logo: m.logo || '',
+      contactName: m.contactName || '',
+      contactPhone: m.contactPhone || '',
+      address: m.address || '',
+      latitude: m.latitude == null ? null : Number(m.latitude),
+      longitude: m.longitude == null ? null : Number(m.longitude),
+      deliveryRadiusKm: m.deliveryRadiusKm == null ? 10 : Number(m.deliveryRadiusKm),
+      halfHourEnabled: m.halfHourEnabled === 1,
+      coldChainCertified: m.coldChainCertified === 1,
+      auditStatus: m.auditStatus,
+      auditRemark: m.auditRemark || null
+    });
+  });
+
+  app.put('/api/merchant/shop', async (ctx) => {
+    const m = ctx.requireMerchant();
+    const b = ctx.body || {};
+    const shopName = String(b.shopName || '').trim();
+    if (shopName.length < 2 || shopName.length > 40) throw biz('店铺名称需为 2-40 个字符');
+    const description = String(b.description || '').trim();
+    if (description.length > 200) throw biz('店铺简介不超过 200 字');
+    const contactName = String(b.contactName || '').trim();
+    const contactPhone = String(b.contactPhone || '').trim();
+    if (contactPhone && !/^1[3-9]\d{9}$/.test(contactPhone)) throw biz('联系电话需为 11 位手机号');
+    const address = String(b.address || '').trim();
+    if (address.length < 4) throw biz('请填写门店地址（不少于 4 个字）');
+    const radius = Number(b.deliveryRadiusKm == null ? m.deliveryRadiusKm : b.deliveryRadiusKm);
+    if (!Number.isFinite(radius) || radius < 1 || radius > 50) throw biz('配送半径需在 1-50 公里之间');
+    let lat = b.latitude == null || b.latitude === '' ? null : Number(b.latitude);
+    let lng = b.longitude == null || b.longitude === '' ? null : Number(b.longitude);
+    if (lat != null && (!Number.isFinite(lat) || lat < -90 || lat > 90)) throw biz('纬度需在 -90~90 之间');
+    if (lng != null && (!Number.isFinite(lng) || lng < -180 || lng > 180)) throw biz('经度需在 -180~180 之间');
+    // 没填坐标时用高德按地址补齐（失败不阻断：可留空或手填）
+    if (lat == null || lng == null) {
+      const point = await AM.geocode(address);
+      if (point) {
+        lat = point.latitude;
+        lng = point.longitude;
+      }
+    }
+    m.shopName = shopName;
+    m.description = description;
+    if (contactName) m.contactName = contactName;
+    m.contactPhone = contactPhone || null;
+    m.address = address;
+    m.deliveryRadiusKm = U.round2(radius);
+    if (lat != null && lng != null) {
+      m.latitude = lat;
+      m.longitude = lng;
+    }
+    m.updatedAt = Date.now();
+    db.save();
+    ctx.ok(null);
   });
 
   app.get('/api/merchant/delivery-settings', (ctx) => {

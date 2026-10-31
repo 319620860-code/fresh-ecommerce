@@ -137,6 +137,7 @@
               :key="item.label"
               :to="item.to"
               class="footer-link"
+              @click="onFooterLinkClick(item, $event)"
               >{{ item.label }}</router-link
             >
           </div>
@@ -297,6 +298,27 @@ async function handleCommand(command) {
     router.push('/merchant/dashboard')
   } else if (command === 'admin') {
     router.push('/admin/dashboard')
+  }
+}
+
+// 页脚链接点击拦截：已登录用户点「商家入驻」需先退出当前账号再重新注册商家身份
+function onFooterLinkClick(item, event) {
+  if (item.label === '商家入驻' && userStore.isLoggedIn) {
+    event.preventDefault()
+    ElMessageBox.confirm(
+      '当前账号将退出登录，商家身份需要重新注册。确认后将退出登录并前往商家注册页。',
+      '商家入驻提示',
+      {
+        type: 'warning',
+        confirmButtonText: '确认退出并注册',
+        cancelButtonText: '取消'
+      }
+    )
+      .then(async () => {
+        await userStore.logout()
+        router.push('/login?tab=register&role=MERCHANT')
+      })
+      .catch(() => {})
   }
 }
 </script>

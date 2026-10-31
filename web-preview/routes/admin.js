@@ -7,6 +7,7 @@ const { biz, unauth } = require('../lib/core');
 const RC = require('../lib/rider-capacity');
 const R = require('../lib/refund');
 const CK = require('../lib/cardkey');
+const DL = require('../lib/delivery');
 
 const parseTime = (s) => new Date(String(s).replace(' ', 'T') + '+08:00').getTime();
 const compact = (d = Date.now()) => U.fmt(d).replace(/[-:]/g, '').replace(' ', '');
@@ -17,6 +18,72 @@ const ROLE_TEXT = { USER: '消费者', MERCHANT: '商家', ADMIN: '平台管理�
 const MM = require('../lib/member-metrics');
 
 module.exports = function register(app) {
+  /* ---------- 配送区域管理：平台侧配置覆盖城市/区县、冷链与半小时达、运费与起送价 ---------- */
+  const zonePayload = (body) => {
+    const city = String(body.city || '').trim();
+    const zoneName = String(body.zoneName || '').trim();
+    const fee = Number(body.deliveryFee == null ? 0 : body.deliveryFee);
+    const min = Number(body.minOrderAmount == null ? 0 : body.minOrderAmount);
+    if (!city) throw biz('请填写城市');
+    if (!zoneName) throw biz('请填写区域名称');
+    if (zoneName.length > 40) throw biz('区域名称不超过 40 字');
+    if (!Number.isFinite(fee) || fee < 0) throw biz('配送费必须是不小于 0 的数字');
+    if (!Number.isFinite(min) || min < 0) throw biz('起送价必须是不小于 0 的数字');
+    return {
+      city, zoneName,
+      coldChainSupported: U.toBool(body.coldChainSupported) ? 1 : 0,
+      halfHourSupported: U.toBool(body.halfHourSupported) ? 1 : 0,
+      deliveryFee: U.round2(fee), minOrderAmount: U.round2(min)
+    };
+  };
+
+  /* 覆盖检查：输入城市 + 区县，看当前区域表判成什么（新建区域后自检用） */
+  app.get('/api/admin/delivery-zones/check', (ctx) => {
+    ctx.requireRole('ADMIN');
+    const result = DL.evaluate(ctx.query.city, ctx.query.district);
+    // 多条区域覆盖同一区县时判定按表顺序取第一条；把命中列表一并返回，避免管理员被静默误导
+    ctx.ok({ ...result, matches: DL.matchingZones(ctx.query.city, ctx.query.district) });
+  });
+
+  app.get('/api/admin/delivery-zones', (ctx) => {
+    ctx.requireRole('ADMIN');
+    ctx.ok(db.state.deliveryZones.map((z) => ({ ...z })));
+  });
+
+  app.post('/api/admin/delivery-zones', (ctx) => {
+    ctx.requireRole('ADMIN');
+    const form = zonePayload(ctx.body || {});
+    if (db.state.deliveryZones.some((z) => z.zoneName === form.zoneName)) throw biz('同名区域已存在');
+    const zone = { id: db.nextId('deliveryZones'), ...form, createdAt: Date.now() };
+    db.state.deliveryZones.push(zone);
+    db.save();
+    ctx.ok(zone);
+  });
+
+  app.put('/api/admin/delivery-zones/:id', (ctx) => {
+    ctx.requireRole('ADMIN');
+    const zone = db.state.deliveryZones.find((z) => z.id === Number(ctx.params.id));
+    if (!zone) throw biz('配送区域不存在');
+    const form = zonePayload(ctx.body || {});
+    if (db.state.deliveryZones.some((z) => z.id !== zone.id && z.zoneName === form.zoneName)) {
+      throw biz('同名区域已存在');
+    }
+    Object.assign(zone, form);
+    db.save();
+    ctx.ok(zone);
+  });
+
+  app.delete('/api/admin/delivery-zones/:id', (ctx) => {
+    ctx.requireRole('ADMIN');
+    const idx = db.state.deliveryZones.findIndex((z) => z.id === Number(ctx.params.id));
+    if (idx < 0) throw biz('配送区域不存在');
+    // 下单时「地址不在任何配送区域」会被直接拒绝，全删光等于把全站订单挡住
+    if (db.state.deliveryZones.length <= 1) throw biz('至少保留一条配送区域');
+    db.state.deliveryZones.splice(idx, 1);
+    db.save();
+    ctx.ok(null);
+  });
+
   /* ---------- 优惠券模板（平台级会员定向发券：会员体系归平台，全场生效） ---------- */
   app.get('/api/admin/coupons', (ctx) => {
     ctx.requireRole('ADMIN');

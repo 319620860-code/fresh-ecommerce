@@ -149,6 +149,16 @@ export function merchantStartPicking(orderNo) {
   return request.post(`/orders/${orderNo}/picking-done`)
 }
 
+/** 店铺资料（名称/简介/联系方式/门店地址与坐标/配送半径） */
+export function merchantShopProfile() {
+  return request.get('/merchant/shop')
+}
+
+/** 更新店铺资料：没填坐标时后端按地址解析 */
+export function merchantShopProfileUpdate(data) {
+  return request.put('/merchant/shop', data)
+}
+
 /** 查询半小时达设置 */
 export function deliverySettings() {
   return request.get('/merchant/delivery-settings')

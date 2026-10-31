@@ -142,6 +142,19 @@ public class MerchantConsoleController {
         return Result.success(merchantConsoleService.deliverySettings(UserContext.getUserId()));
     }
 
+    /** 店铺资料（名称/简介/联系方式/门店地址与坐标/配送半径） */
+    @GetMapping("/shop")
+    public Result<com.fresh.dto.ShopProfileVO> shopProfile() {
+        return Result.success(merchantConsoleService.shopProfile(UserContext.getUserId()));
+    }
+
+    /** 更新店铺资料：没填坐标时后端按地址解析 */
+    @PutMapping("/shop")
+    public Result<Void> updateShopProfile(@RequestBody @Valid com.fresh.dto.ShopProfileForm form) {
+        merchantConsoleService.updateShopProfile(UserContext.getUserId(), form);
+        return Result.success();
+    }
+
     /** 更新半小时达设置 */
     @PutMapping("/delivery-settings")
     public Result<Void> updateDeliverySettings(@RequestBody @Valid DeliverySettingsForm form) {

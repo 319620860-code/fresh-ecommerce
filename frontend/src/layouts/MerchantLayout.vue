@@ -19,6 +19,7 @@
           <template #title>
             <el-icon><Goods /></el-icon><span>商品供应</span>
           </template>
+          <el-menu-item index="/merchant/shop">店铺资料</el-menu-item>
           <el-menu-item index="/merchant/products">商品管理</el-menu-item>
           <el-menu-item index="/merchant/purchases">采购入库</el-menu-item>
           <el-menu-item index="/merchant/suppliers">供应商档案</el-menu-item>

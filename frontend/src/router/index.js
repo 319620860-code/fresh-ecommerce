@@ -130,6 +130,12 @@ const routes = [
         meta: { role: 'MERCHANT', title: '经营概览' }
       },
       {
+        path: 'shop',
+        name: 'MerchantShopProfile',
+        component: () => import('@/views/merchant/ShopProfile.vue'),
+        meta: { role: 'MERCHANT', title: '店铺资料' }
+      },
+      {
         path: 'products',
         name: 'MerchantProducts',
         component: () => import('@/views/merchant/Products.vue'),
@@ -282,6 +288,12 @@ const routes = [
         name: 'AdminInterventions',
         component: () => import('@/views/admin/Interventions.vue'),
         meta: { role: 'ADMIN', title: '介入工单' }
+      },
+      {
+        path: 'delivery-zones',
+        name: 'AdminDeliveryZones',
+        component: () => import('@/views/admin/DeliveryZones.vue'),
+        meta: { role: 'ADMIN', title: '配送区域' }
       },
       {
         path: 'analytics',

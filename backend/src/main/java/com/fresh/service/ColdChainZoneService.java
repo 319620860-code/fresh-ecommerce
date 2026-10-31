@@ -56,6 +56,20 @@ public class ColdChainZoneService {
         return new Coverage(false, "", "该区县暂无冷链配送覆盖", c, d);
     }
 
+    /** 同一城市里覆盖该区县的所有区域名（重叠时判定按表顺序取第一条，返回给后台提示） */
+    public List<String> matchingZoneNames(String city, String district) {
+        String c = normCity(city);
+        String d = district == null ? "" : district.trim();
+        if (c.isEmpty() || d.isEmpty()) {
+            return List.of();
+        }
+        return deliveryZoneMapper.selectList(null).stream()
+                .filter((z) -> c.equals(normCity(z.getCity())))
+                .filter((z) -> zoneCoversDistrict(z, d))
+                .map(DeliveryZone::getZoneName)
+                .collect(java.util.stream.Collectors.toList());
+    }
+
     static boolean zoneCoversDistrict(DeliveryZone zone, String district) {
         String name = zone.getZoneName() == null ? "" : zone.getZoneName();
         String shortName = district.replaceAll("[区县]$", "");

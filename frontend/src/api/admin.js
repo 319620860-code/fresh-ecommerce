@@ -52,6 +52,31 @@ export function cancelInvoice(id, reason) {
   return request.post(`/admin/invoices/${id}/cancel`, { reason })
 }
 
+/** 配送区域列表（后台） */
+export function adminZoneList() {
+  return request.get('/admin/delivery-zones')
+}
+
+/** 新增配送区域 */
+export function adminZoneCreate(data) {
+  return request.post('/admin/delivery-zones', data)
+}
+
+/** 编辑配送区域 */
+export function adminZoneUpdate(id, data) {
+  return request.put(`/admin/delivery-zones/${id}`, data)
+}
+
+/** 删除配送区域 */
+export function adminZoneRemove(id) {
+  return request.delete(`/admin/delivery-zones/${id}`)
+}
+
+/** 覆盖检查：城市 + 区县 → 是否可下单/是否支持冷链 */
+export function adminZoneCheck(city, district) {
+  return request.get('/admin/delivery-zones/check', { params: { city, district } })
+}
+
 /** 优惠券模板列表（平台级会员定向发券） */
 export function adminCouponList() {
   return request.get('/admin/coupons')

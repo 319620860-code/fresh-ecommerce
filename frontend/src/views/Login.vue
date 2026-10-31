@@ -37,140 +37,146 @@
         </div>
         <p class="mobile-greet">新鲜生活，从这里开始</p>
         <el-tabs v-model="activeTab" stretch>
-          <!-- 登录 -->
-          <el-tab-pane label="登录" name="login">
-            <el-form
-              ref="loginFormRef"
-              :model="loginForm"
-              :rules="loginRules"
-              size="large"
-              @keyup.enter="handleLogin"
-            >
-              <el-form-item prop="username">
-                <el-input v-model="loginForm.username" placeholder="用户名 / 手机号" :prefix-icon="User" clearable />
-              </el-form-item>
-              <el-form-item prop="password">
-                <el-input
-                  v-model="loginForm.password"
-                  type="password"
-                  placeholder="密码"
-                  :prefix-icon="Lock"
-                  show-password
-                  clearable
-                />
-              </el-form-item>
-              <el-form-item v-if="loginCaptchaRequired">
-                <div class="captcha-row">
-                  <el-input v-model="captcha.input" placeholder="图形验证码" maxlength="4" clearable />
-                  <img
-                    v-if="captcha.img"
-                    :src="captcha.img"
-                    class="captcha-img"
-                    alt="图形验证码"
-                    title="点击图片刷新"
-                    @click="refreshCaptcha"
-                  />
-                  <el-button link type="primary" :loading="captchaLoading" @click="refreshCaptcha">刷新</el-button>
-                </div>
-              </el-form-item>
-              <el-button type="primary" class="submit-btn" :loading="loading" @click="handleLogin">
-                登 录
-              </el-button>
-            </el-form>
-            <div class="forgot-row">
-              <el-button link type="primary" @click="openReset">忘记密码？手机号找回</el-button>
+      <!-- 登录（合并：账号密码 / 手机验证码 / 邮箱验证码 三种方式） -->
+      <el-tab-pane label="登录" name="login">
+        <el-radio-group v-model="loginMethod" class="login-method">
+          <el-radio-button value="password">账号密码</el-radio-button>
+          <el-radio-button value="sms">手机验证码</el-radio-button>
+          <el-radio-button v-if="emailPolicy.enabled" value="email">邮箱验证码</el-radio-button>
+        </el-radio-group>
+
+        <!-- 账号密码登录 -->
+        <el-form
+          v-show="loginMethod === 'password'"
+          ref="loginFormRef"
+          :model="loginForm"
+          :rules="loginRules"
+          size="large"
+          @keyup.enter="handleLogin"
+        >
+          <el-form-item prop="username">
+            <el-input v-model="loginForm.username" placeholder="用户名 / 手机号 / 邮箱" :prefix-icon="User" clearable />
+          </el-form-item>
+          <el-form-item prop="password">
+            <el-input
+              v-model="loginForm.password"
+              type="password"
+              placeholder="密码"
+              :prefix-icon="Lock"
+              show-password
+              clearable
+            />
+          </el-form-item>
+          <el-form-item v-if="loginCaptchaRequired">
+            <div class="captcha-row">
+              <el-input v-model="captcha.input" placeholder="图形验证码" maxlength="4" clearable />
+              <img
+                v-if="captcha.img"
+                :src="captcha.img"
+                class="captcha-img"
+                alt="图形验证码"
+                title="点击图片刷新"
+                @click="refreshCaptcha"
+              />
+              <el-button link type="primary" :loading="captchaLoading" @click="refreshCaptcha">刷新</el-button>
             </div>
-          </el-tab-pane>
+          </el-form-item>
+          <el-button type="primary" class="submit-btn" :loading="loading" @click="handleLogin">
+            登 录
+          </el-button>
+          <div class="forgot-row">
+            <el-button link type="primary" @click="openReset">忘记密码？</el-button>
+          </div>
+        </el-form>
 
-          <!-- 手机号登录 -->
-          <el-tab-pane label="手机号登录" name="sms">
-            <el-form
-              ref="smsFormRef"
-              :model="smsForm"
-              :rules="smsRules"
-              size="large"
-              @keyup.enter="handleSmsLogin"
-            >
-              <el-form-item prop="phone">
-                <el-input v-model="smsForm.phone" placeholder="手机号" :prefix-icon="Iphone" clearable />
-                <div class="sms-hint">未注册手机号验证通过后将自动注册</div>
-              </el-form-item>
-              <el-form-item prop="code">
-                <div class="code-row">
-                  <el-input v-model="smsForm.code" placeholder="验证码" maxlength="6" clearable />
-                  <el-button :disabled="countdown > 0" @click="sendSms('LOGIN', smsForm.phone)">
-                    {{ countdown > 0 ? countdown + 's' : '发送验证码' }}
-                  </el-button>
-                </div>
-              </el-form-item>
-              <!-- 验证码发出后图形码即已完成使命：隐藏它，倒计时结束需要重发时自动换新图 -->
-              <el-form-item v-if="smsPolicy.captchaRequired && countdown === 0" label-width="0">
-                <div class="code-row">
-                  <el-input v-model="smsCaptcha.input" placeholder="图形验证码" maxlength="4" clearable />
-                  <img
-                    v-if="smsCaptcha.img"
-                    :src="smsCaptcha.img"
-                    class="captcha-img"
-                    alt="图形验证码"
-                    @click="refreshSmsCaptcha"
-                  />
-                  <el-button link type="primary" :loading="smsCaptchaLoading" @click="refreshSmsCaptcha"
-                    >刷新</el-button
-                  >
-                </div>
-              </el-form-item>
-              <el-button type="primary" class="submit-btn" :loading="loading" @click="handleSmsLogin">
-                登 录
+        <!-- 手机验证码登录 -->
+        <el-form
+          v-show="loginMethod === 'sms'"
+          ref="smsFormRef"
+          :model="smsForm"
+          :rules="smsRules"
+          size="large"
+          @keyup.enter="handleSmsLogin"
+        >
+          <el-form-item prop="phone">
+            <el-input v-model="smsForm.phone" placeholder="手机号" :prefix-icon="Iphone" clearable />
+            <div class="sms-hint">未注册手机号验证通过后将自动注册</div>
+          </el-form-item>
+          <el-form-item prop="code">
+            <div class="code-row">
+              <el-input v-model="smsForm.code" placeholder="验证码" maxlength="6" clearable />
+              <el-button :disabled="countdown > 0" @click="sendSms('LOGIN', smsForm.phone)">
+                {{ countdown > 0 ? countdown + 's' : '发送验证码' }}
               </el-button>
-            </el-form>
-          </el-tab-pane>
+            </div>
+          </el-form-item>
+          <!-- 验证码发出后图形码即已完成使命：隐藏它，倒计时结束需要重发时自动换新图 -->
+          <el-form-item v-if="smsPolicy.captchaRequired && countdown === 0" label-width="0">
+            <div class="code-row">
+              <el-input v-model="smsCaptcha.input" placeholder="图形验证码" maxlength="4" clearable />
+              <img
+                v-if="smsCaptcha.img"
+                :src="smsCaptcha.img"
+                class="captcha-img"
+                alt="图形验证码"
+                @click="refreshSmsCaptcha"
+              />
+              <el-button link type="primary" :loading="smsCaptchaLoading" @click="refreshSmsCaptcha"
+                >刷新</el-button
+              >
+            </div>
+          </el-form-item>
+          <el-button type="primary" class="submit-btn" :loading="loading" @click="handleSmsLogin">
+            登 录
+          </el-button>
+        </el-form>
 
-          <!-- 邮箱登录 -->
-          <el-tab-pane v-if="emailPolicy.enabled" label="邮箱登录" name="email">
-            <el-form
-              ref="emailFormRef"
-              :model="emailForm"
-              :rules="emailRules"
-              size="large"
-              @keyup.enter="handleEmailLogin"
-            >
-              <el-form-item prop="email">
-                <el-input
-                  v-model="emailForm.email"
-                  placeholder="邮箱"
-                  :prefix-icon="Message"
-                  clearable
-                />
-                <div class="sms-hint">支持 QQ / 163 / Gmail / Outlook / 企业邮箱；未注册邮箱验证通过后自动注册</div>
-              </el-form-item>
-              <el-form-item prop="code">
-                <div class="code-row">
-                  <el-input v-model="emailForm.code" placeholder="验证码" maxlength="6" clearable />
-                  <el-button :disabled="emailCountdown > 0" @click="sendEmailCode">
-                    {{ emailCountdown > 0 ? emailCountdown + 's' : '发送验证码' }}
-                  </el-button>
-                </div>
-              </el-form-item>
-              <el-form-item v-if="emailPolicy.captchaRequired && emailCountdown === 0">
-                <div class="code-row">
-                  <el-input v-model="emailCaptcha.input" placeholder="图形验证码" maxlength="4" clearable />
-                  <img
-                    v-if="emailCaptcha.img"
-                    :src="emailCaptcha.img"
-                    class="captcha-img"
-                    alt="图形验证码"
-                    @click="refreshEmailCaptcha"
-                  />
-                  <el-button link type="primary" :loading="emailCaptchaLoading" @click="refreshEmailCaptcha"
-                    >刷新</el-button
-                  >
-                </div>
-              </el-form-item>
-              <el-button type="primary" class="submit-btn" :loading="loading" @click="handleEmailLogin">
-                登 录
+        <!-- 邮箱验证码登录 -->
+        <el-form
+          v-show="loginMethod === 'email'"
+          ref="emailFormRef"
+          :model="emailForm"
+          :rules="emailRules"
+          size="large"
+          @keyup.enter="handleEmailLogin"
+        >
+          <el-form-item prop="email">
+            <el-input
+              v-model="emailForm.email"
+              placeholder="邮箱"
+              :prefix-icon="Message"
+              clearable
+            />
+            <div class="sms-hint">支持 QQ / 163 / Gmail / Outlook / 企业邮箱；未注册邮箱验证通过后自动注册</div>
+          </el-form-item>
+          <el-form-item prop="code">
+            <div class="code-row">
+              <el-input v-model="emailForm.code" placeholder="验证码" maxlength="6" clearable />
+              <el-button :disabled="emailCountdown > 0" @click="sendEmailCode">
+                {{ emailCountdown > 0 ? emailCountdown + 's' : '发送验证码' }}
               </el-button>
-            </el-form>
-          </el-tab-pane>
+            </div>
+          </el-form-item>
+          <el-form-item v-if="emailPolicy.captchaRequired && emailCountdown === 0">
+            <div class="code-row">
+              <el-input v-model="emailCaptcha.input" placeholder="图形验证码" maxlength="4" clearable />
+              <img
+                v-if="emailCaptcha.img"
+                :src="emailCaptcha.img"
+                class="captcha-img"
+                alt="图形验证码"
+                @click="refreshEmailCaptcha"
+              />
+              <el-button link type="primary" :loading="emailCaptchaLoading" @click="refreshEmailCaptcha"
+                >刷新</el-button
+              >
+            </div>
+          </el-form-item>
+          <el-button type="primary" class="submit-btn" :loading="loading" @click="handleEmailLogin">
+            登 录
+          </el-button>
+        </el-form>
+      </el-tab-pane>
 
           <!-- 注册 -->
           <el-tab-pane label="注册" name="register" class="reg-pane">
@@ -338,6 +344,7 @@ const route = useRoute()
 const userStore = useUserStore()
 
 const activeTab = ref('login')
+const loginMethod = ref('password') // 登录页内切换：password / sms / email
 const loading = ref(false)
 const loginFormRef = ref(null)
 const registerFormRef = ref(null)
@@ -814,8 +821,10 @@ async function handleCandidateConfirm() {
 /* ===== 居中卡片：四周留白较多（左右尤其明显） ===== */
 .login-card {
   width: min(880px, calc(100% - 120px));
-  /* 固定高度：登录/注册两页签卡片高度统一，不随内容跳动 */
-  height: clamp(620px, calc(100vh - 96px), 860px);
+  /* 自适应高度：以最小高度保证两页签视觉接近，内容多（如注册）时自动撑高，避免截断需滚动 */
+  min-height: 620px;
+  max-height: calc(100vh - 64px);
+  height: auto;
   display: flex;
   border-radius: 14px;
   overflow: hidden;
@@ -962,7 +971,24 @@ async function handleCandidateConfirm() {
 
 /* 注册表单项较多：收紧间距，保证与登录页同卡片高度内放得下 */
 .card-right :deep(.reg-pane .el-form-item) {
-  margin-bottom: 14px;
+  margin-bottom: 12px;
+}
+
+/* 登录页内「三种方式」切换器：三等分铺满，避免挤压溢出 */
+.login-method {
+  width: 100%;
+  margin-bottom: 20px;
+}
+.card-right :deep(.login-method .el-radio-button) {
+  flex: 1 1 0;
+}
+.card-right :deep(.login-method .el-radio-button__inner) {
+  width: 100%;
+  padding-left: 0;
+  padding-right: 0;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 1px;
 }
 
 .card-right :deep(.el-tabs) {

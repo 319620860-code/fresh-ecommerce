@@ -31,6 +31,7 @@
           <el-menu-item index="/admin/stock-alerts">库存预警</el-menu-item>
           <el-menu-item index="/admin/image-audit">图片巡检</el-menu-item>
           <el-menu-item index="/admin/interventions">介入工单</el-menu-item>
+          <el-menu-item index="/admin/delivery-zones">配送区域</el-menu-item>
           <el-menu-item index="/admin/analytics">数据分析</el-menu-item>
           <el-menu-item index="/admin/finance">资金与发票</el-menu-item>
         </el-sub-menu>

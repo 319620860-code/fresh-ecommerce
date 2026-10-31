@@ -27,6 +27,7 @@ import com.fresh.mapper.OrderItemMapper;
 import com.fresh.mapper.OrderMapper;
 import com.fresh.mapper.ProductMapper;
 import com.fresh.service.AfterSaleService;
+import com.fresh.service.AmapWebService;
 import com.fresh.service.MerchantConsoleService;
 import com.fresh.service.OrderService;
 import com.fresh.service.ReviewService;
@@ -71,6 +72,9 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
     private ProductMapper productMapper;
     @Autowired
     private MerchantMapper merchantMapper;
+
+    @Autowired
+    private AmapWebService amapWebService;
     @Autowired
     private CategoryMapper categoryMapper;
     @Autowired
@@ -586,6 +590,76 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
     @Override
     public void replyReview(Long userId, Long reviewId, String content) {
         reviewService.reply(userId, reviewId, content);
+    }
+
+    @Override
+    public com.fresh.dto.ShopProfileVO shopProfile(Long userId) {
+        Long merchantId = resolveMerchantId(userId);
+        Merchant m = merchantMapper.selectById(merchantId);
+        com.fresh.dto.ShopProfileVO vo = new com.fresh.dto.ShopProfileVO();
+        vo.setShopName(m.getShopName());
+        vo.setDescription(m.getDescription());
+        vo.setLogo(m.getLogo());
+        vo.setContactName(m.getContactName());
+        vo.setContactPhone(m.getContactPhone());
+        vo.setAddress(m.getAddress());
+        vo.setLatitude(m.getLatitude());
+        vo.setLongitude(m.getLongitude());
+        vo.setDeliveryRadiusKm(m.getDeliveryRadiusKm() == null ? new java.math.BigDecimal("10") : m.getDeliveryRadiusKm());
+        vo.setHalfHourEnabled(Integer.valueOf(1).equals(m.getHalfHourEnabled()));
+        vo.setColdChainCertified(Integer.valueOf(1).equals(m.getColdChainCertified()));
+        vo.setAuditStatus(m.getAuditStatus());
+        vo.setAuditRemark(m.getAuditRemark());
+        return vo;
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public void updateShopProfile(Long userId, com.fresh.dto.ShopProfileForm form) {
+        Long merchantId = resolveMerchantId(userId);
+        Merchant m = merchantMapper.selectById(merchantId);
+        String phone = form.getContactPhone() == null ? "" : form.getContactPhone().trim();
+        if (!phone.isEmpty() && !phone.matches("^1[3-9]\\d{9}$")) {
+            throw new BizException("联系电话需为 11 位手机号");
+        }
+        java.math.BigDecimal radius = form.getDeliveryRadiusKm() == null
+                ? (m.getDeliveryRadiusKm() == null ? new java.math.BigDecimal("10") : m.getDeliveryRadiusKm())
+                : form.getDeliveryRadiusKm();
+        if (radius.compareTo(new java.math.BigDecimal("1")) < 0
+                || radius.compareTo(new java.math.BigDecimal("50")) > 0) {
+            throw new BizException("配送半径需在 1-50 公里之间");
+        }
+        java.math.BigDecimal lat = form.getLatitude();
+        java.math.BigDecimal lng = form.getLongitude();
+        if (lat != null && (lat.compareTo(new java.math.BigDecimal("-90")) < 0
+                || lat.compareTo(new java.math.BigDecimal("90")) > 0)) {
+            throw new BizException("纬度需在 -90~90 之间");
+        }
+        if (lng != null && (lng.compareTo(new java.math.BigDecimal("-180")) < 0
+                || lng.compareTo(new java.math.BigDecimal("180")) > 0)) {
+            throw new BizException("经度需在 -180~180 之间");
+        }
+        // 没填坐标时按地址高德解析（失败不阻断：可留空或手填）
+        if (lat == null || lng == null) {
+            var point = amapWebService.geocode(form.getAddress());
+            if (point != null) {
+                lat = java.math.BigDecimal.valueOf(point.latitude());
+                lng = java.math.BigDecimal.valueOf(point.longitude());
+            }
+        }
+        m.setShopName(form.getShopName().trim());
+        m.setDescription(form.getDescription() == null ? "" : form.getDescription().trim());
+        if (form.getContactName() != null && !form.getContactName().isBlank()) {
+            m.setContactName(form.getContactName().trim());
+        }
+        m.setContactPhone(phone.isEmpty() ? null : phone);
+        m.setAddress(form.getAddress().trim());
+        m.setDeliveryRadiusKm(radius);
+        if (lat != null && lng != null) {
+            m.setLatitude(lat);
+            m.setLongitude(lng);
+        }
+        merchantMapper.updateById(m);
     }
 
     @Override

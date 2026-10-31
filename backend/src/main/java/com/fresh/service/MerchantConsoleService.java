@@ -87,6 +87,12 @@ public interface MerchantConsoleService {
     /** 更新半小时达设置 */
     void updateDeliverySettings(Long userId, com.fresh.dto.DeliverySettingsForm form);
 
+    /** 店铺资料（名称/简介/联系方式/门店地址与坐标/配送半径；冷链资质与审核状态只读） */
+    com.fresh.dto.ShopProfileVO shopProfile(Long userId);
+
+    /** 更新店铺资料：没填坐标时按地址高德解析 */
+    void updateShopProfile(Long userId, com.fresh.dto.ShopProfileForm form);
+
     /**
      * 单均履约成本核算（即时零售时效体验闭环 4c）：
      * 近 30 天履约单的配送/冷链/包装成本模型 + SLA「超时必赔」真实赔付额，
