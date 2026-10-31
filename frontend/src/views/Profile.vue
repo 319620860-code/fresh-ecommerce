@@ -308,9 +308,18 @@
           <el-form-item label="电话" prop="phone">
             <el-input v-model="addressForm.phone" maxlength="11" />
           </el-form-item>
-          <el-form-item label="所在地区" required>
+          <el-form-item label="所在地区" prop="province" required>
             <div class="region-row">
-              <el-input v-model="addressForm.province" placeholder="省" style="flex: 1" />
+              <el-select
+                v-model="addressForm.province"
+                placeholder="省"
+                filterable
+                allow-create
+                default-first-option
+                style="flex: 1.2"
+              >
+                <el-option v-for="p in PROVINCES" :key="p" :label="p" :value="p" />
+              </el-select>
               <el-input v-model="addressForm.city" placeholder="市" style="flex: 1" />
               <el-input v-model="addressForm.district" placeholder="区/县" style="flex: 1" />
             </div>
@@ -575,6 +584,7 @@
 
 <script setup>
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import { PROVINCES } from '@/utils/regions'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useUserStore } from '@/stores/user'
@@ -946,10 +956,19 @@ const addressForm = reactive({
   latitude: '',
   longitude: ''
 })
+const regionValidator = (rule, value, cb) => {
+  if (!addressForm.province) return cb(new Error('请选择省份'))
+  if (!addressForm.city) return cb(new Error('请填写城市'))
+  if (!addressForm.district) return cb(new Error('请填写区/县'))
+  cb()
+}
+
 const addressRules = {
   receiver: [{ required: true, message: '请填写收货人', trigger: 'blur' }],
   phone: [{ required: true, message: '请填写电话', trigger: 'blur' }],
-  detail: [{ required: true, message: '请填写详细地址', trigger: 'blur' }]
+  detail: [{ required: true, message: '请填写详细地址', trigger: 'blur' }],
+  // 省/市/区三项必须齐全：以前这三个框没进 rules，红色必填星号是摆设
+  province: [{ validator: regionValidator, trigger: 'blur' }]
 }
 
 function fullAddress(addr) {

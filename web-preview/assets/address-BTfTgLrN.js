@@ -1,1 +1,0 @@
-import{y as s}from"./index-4dm2e0v6.js";function t(){return s.get("/addresses")}function a(e){return s.post("/addresses",e)}function n(e,d){return s.put(`/addresses/${e}`,d)}function u(e){return s.delete(`/addresses/${e}`)}function o(e){return s.put(`/addresses/${e}/default`)}function i(){return s.get("/delivery-zones")}export{o as a,u as b,n as c,a as d,t as e,i as f};
