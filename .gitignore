@@ -63,3 +63,6 @@ docs/test-report/smtp-e2e/sink-trust.p12
 # curl 会话 cookie 罐（内含登录令牌，任何情况下不入库）
 cj.txt
 cookies*.txt
+
+# 线上运行时配置文件（随包上传，内含真实密钥，绝不入库）
+runtime.env

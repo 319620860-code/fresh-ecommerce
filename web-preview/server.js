@@ -8,6 +8,25 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+
+// 平台侧没有部署环境变量配置面（云服务面板只有数据库/文件存储/身份认证/数据统计），
+// 所以随包放一个 runtime.env 由这里读进来。已在环境里的同名变量优先，不被文件覆盖。
+(function loadRuntimeEnv() {
+  const file = path.join(__dirname, 'runtime.env');
+  if (!fs.existsSync(file)) return;
+  let injected = 0;
+  for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+    const kv = /^\s*([A-Z][A-Z0-9_]*)\s*=\s*(.*?)\s*$/.exec(line);
+    if (kv && process.env[kv[1]] === undefined && kv[2] !== '') {
+      process.env[kv[1]] = kv[2];
+      injected += 1;
+    }
+  }
+  if (injected && process.env.QUIET !== '1') {
+    console.log('[runtime-env] 已从 runtime.env 注入 ' + injected + ' 个配置项（只报数量，不报值）');
+  }
+})();
+
 const { App, Ctx, HttpError, isPublic } = require('./lib/core');
 const RL = require('./lib/rate-limit');
 

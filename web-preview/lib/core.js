@@ -192,6 +192,7 @@ const PUBLIC_PATTERNS = [
   'GET /api/public/promo-img',     // 宣传页自定义图片（首屏主视觉 / 品类格，商家在后台上传）
   'GET /api/public/promo-shops',   // 品牌馆商家列表（商城首页「品牌故事」楼层使用）
   'POST /api/internal/alerts/dispatch',
+  'GET /api/payments/alipay/return',   // 支付宝同步回跳：浏览器跳回来，无令牌；入账仍以网关验签查询为准
   'GET /api/system/diag'            // 运行状态与落盘健康度（不含业务数据，供线上排障）
 ];
 

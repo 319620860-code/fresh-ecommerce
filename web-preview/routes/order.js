@@ -12,6 +12,7 @@ const RCP = require('../lib/recipes');
 const GR = require('../lib/green');
 const IVN = require('../lib/invite');
 const AM = require('../lib/amap');
+const ALI = require('../lib/alipay');
 const { biz } = require('../lib/core');
 
 const parseTime = (s) => new Date(String(s).replace(' ', 'T') + '+08:00').getTime();
@@ -24,9 +25,97 @@ function paymentVO(p) {
     id: p.id, payNo: p.payNo, orderId: p.orderId, orderNo: order ? order.orderNo : null,
     channel, amount: p.amount, status: p.status, mock: p.mock == null ? 1 : p.mock,
     transactionId: p.transactionId,
-    codeUrl: p.status === 'PENDING' ? (p.codeUrl || `mockpay://pay/${p.payNo}?channel=${channel}`) : null,
+    codeUrl: p.status === 'PENDING'
+      ? (p.codeUrl || (channel === 'ALIPAY' ? null : `mockpay://pay/${p.payNo}?channel=${channel}`))
+      : null,
+    paymentHtml: p.status === 'PENDING' && channel === 'ALIPAY' ? (p.paymentHtml || null) : null,
     createdAt: p.createdAt, paidAt: p.paidAt, refundNo: p.refundNo, refundAmount: p.refundAmount, refundTime: p.refundTime
   };
+}
+
+/**
+ * 入账收尾（模拟确认与真实支付宝查询共用，避免长出两套支付状态机）：
+ * 状态推进 + 温控复查 + 销量日报 + 积分成长值 + 半小时达拣货 + 绿色账本 + 邀请奖励。
+ * 调用方负责 db.save()。商品失效复查留在模拟确认入口——真实单的钱已在网关侧扣定，
+ * 此处拒绝对已扣款订单入账只会造成「已付款无记录」。
+ */
+function settlePaid(pay, o, u, transactionId) {
+  const now = U.fmt(Date.now());
+  pay.status = 'SUCCESS';
+  pay.transactionId = 'MOCK' + U.randCode(16);
+  pay.paidAt = now;
+  o.status = 'PAID';
+  o.payTime = now;
+  o.updatedAt = now;
+  // 支付后温控复查：异常时立刻告知「暂缓发货 + 可无责退款」，而不是等商家点发货才暴露
+  const paidItems = db.state.orderItems.filter((i) => i.orderId === o.id);
+  const coldHold = D.coldChainIssue(paidItems.map((i) => i.productId));
+  if (coldHold) {
+    D.pushNotification(o.userId, 'ORDER', '温控异常，暂缓发货',
+      `订单 ${o.orderNo} 因温控异常暂缓发货（「${coldHold.productName}」当前 ${coldHold.temp}℃，合规 ${coldHold.min}~${coldHold.max}℃），商家正在复检；超时可无责取消退款。`,
+      `/order/${o.orderNo}`, `COLDHOLD:${o.orderNo}`);
+  }
+  // 累加销量与销量日报
+  for (const it of db.state.orderItems.filter((i) => i.orderId === o.id)) {
+    const p = D.P(it.productId);
+    if (!p) continue;
+    p.sales += it.quantity;
+    const row = db.state.salesDaily.find((r) => r.productId === p.id && r.statDate === U.fmtDate(Date.now()));
+    if (row) { row.qty += it.quantity; row.amount = U.round2(row.amount + it.price * it.quantity); }
+    else {
+      db.state.salesDaily.push({
+        id: db.nextId('salesDaily'), productId: p.id, merchantId: p.merchantId, statDate: U.fmtDate(Date.now()),
+        qty: it.quantity, amount: U.round2(it.price * it.quantity)
+      });
+    }
+  }
+  // 积分 / 成长值（会员日每周三积分双倍，与真实后端口径一致；成长值不翻倍）
+  const level = D.memberLevel(u);
+  const isMemberDay = new Date(Date.now() + 8 * 3600e3).getUTCDay() === 3;
+  const earnBase = Math.floor(o.payAmount * level.pointsRate);
+  const earn = isMemberDay && earnBase > 0 ? earnBase * 2 : earnBase;
+  if (earn > 0) {
+    u.points += earn;
+    db.state.pointsLogs.push({
+      id: db.nextId('pointsLogs'), userId: u.id, type: 'EARN', points: earn, bizNo: o.orderNo,
+      remark: isMemberDay
+        ? `订单消费赠送（${level.name} ${level.pointsRate} 倍，会员日双倍）`
+        : `订单消费赠送（${level.name} ${level.pointsRate} 倍）`,
+      expireAt: U.fmt(U.daysAfter(365)), createdAt: now
+    });
+  }
+  u.growth = Math.round((u.growth || 0) + o.payAmount);
+  D.checkMemberUpgrade(u);
+  D.pushNotification(u.id, 'ORDER', '支付成功', `订单 ${o.orderNo} 支付成功 ¥${o.payAmount.toFixed(2)}，获得 ${earn} 积分`, `/orders?orderNo=${o.orderNo}`, `PAID:${o.orderNo}`);
+  // 半小时达：支付即自动拣货
+  if (o.deliveryMode === 'HALF_HOUR' && o.status === 'PAID' && !o.pickingStarted) {
+    o.pickingStarted = 1;
+    const cold = o.deliveryType === 'COLD_CHAIN' ? 3.5 : null;
+    addTrace(o, '拣货中', '半小时达订单自动进入拣货', null, cold);
+    addTrace(o, '已打包', '商品已完成分拣打包', null, o.deliveryType === 'COLD_CHAIN' ? 3.2 : null);
+  }
+  // 绿色账本：临期折扣成交的减碳记录与绿积分（订单号幂等）
+  GR.awardForOrder(o);
+  // 邀请奖励：好友首单支付后发放双向积分（幂等）
+  IVN.rewardOnFirstPaid(o.userId);
+}
+
+/** 支付宝商品标题：取首件商品名 + 件数 + 订单号 */
+function alipaySubject(o) {
+  const items = db.state.orderItems.filter((i) => i.orderId === o.id);
+  const first = items.length ? (D.P(items[0].productId) || {}).name : '';
+  return `鲜达生鲜 ${first || '订单'}${items.length > 1 ? ' 等' + items.length + '件' : ''} ${o.orderNo}`.slice(0, 90);
+}
+
+/** 真实支付宝：向网关主动查询，验签通过且金额/单号相符才入账 */
+async function syncAlipayPaid(pay, o, u) {
+  const r = await ALI.query(pay.payNo, pay.amount);
+  pay.lastQueryAt = Date.now();
+  if (r.paid) {
+    settlePaid(pay, o, u, r.tradeNo);
+    db.save();
+  }
+  return r;
 }
 
 function inBusinessHours(m) {
@@ -770,8 +859,12 @@ module.exports = function register(app) {
     if (!o) throw biz('订单不存在');
     if (o.status !== 'CREATED') throw biz('订单状态不支持支付');
     const want = String(ctx.body.channel || 'MOCK').trim().toUpperCase();
-    if (!['MOCK', 'WECHAT', 'UNIONPAY'].includes(want)) {
-      throw biz('演示环境仅支持演示支付 / 微信（演示）/ 云闪付（演示）');
+    const alipayOn = ALI.enabled();
+    const allowed = alipayOn ? ['MOCK', 'WECHAT', 'UNIONPAY', 'ALIPAY'] : ['MOCK', 'WECHAT', 'UNIONPAY'];
+    if (!allowed.includes(want)) {
+      throw biz(alipayOn
+        ? '不支持的支付渠道（可选：演示支付 / 微信（演示）/ 云闪付（演示）/ 支付宝）'
+        : '演示环境仅支持演示支付 / 微信（演示）/ 云闪付（演示）；支付宝需配置 ALIPAY_* 密钥后开通');
     }
     const exist = db.state.payments.find((p) => p.orderId === o.id && p.status === 'PENDING');
     if (exist) {
@@ -782,10 +875,18 @@ module.exports = function register(app) {
     const payNo = `P${compact()}${U.randCode(8)}`;
     const pay = {
       id: db.nextId('payments'), payNo, orderId: o.id,
-      channel: want, amount: o.payAmount, status: 'PENDING', mock: 1,
-      transactionId: null, codeUrl: `mockpay://pay/${payNo}?channel=${want}`, createdAt: U.fmt(Date.now()),
+      channel: want, amount: o.payAmount, status: 'PENDING', mock: want === 'ALIPAY' ? 0 : 1,
+      transactionId: null, codeUrl: want === 'ALIPAY' ? null : `mockpay://pay/${payNo}?channel=${want}`,
+      createdAt: U.fmt(Date.now()),
       paidAt: null, refundNo: null, refundAmount: null, refundTime: null
     };
+    if (want === 'ALIPAY') {
+      try {
+        pay.paymentHtml = ALI.pagePayForm({ outTradeNo: payNo, totalAmount: o.payAmount, subject: alipaySubject(o) });
+      } catch (e) {
+        throw biz('支付宝下单失败：' + e.message);
+      }
+    }
     db.state.payments.push(pay);
     db.save();
     ctx.ok(paymentVO(pay));
@@ -799,6 +900,10 @@ module.exports = function register(app) {
     if (!o || o.userId !== u.id) throw biz('无权操作该支付单');
     if (pay.status === 'SUCCESS') { ctx.ok(paymentVO(pay)); return; }
     if (pay.status !== 'PENDING') throw biz('支付单状态不支持确认');
+    if ((pay.channel || 'MOCK') === 'ALIPAY' && ALI.enabled()) {
+      // 真实通道：入账只认网关查询验签结果，模拟确认一律拒绝（与 Java 侧同口径）
+      throw biz('支付宝为真实通道，请在收银台完成支付，系统会自动查询入账，不能模拟确认');
+    }
     // 支付前复查商品在架且未过期
     const today = U.fmtDate(Date.now());
     for (const it of db.state.orderItems.filter((i) => i.orderId === o.id)) {
@@ -817,72 +922,50 @@ module.exports = function register(app) {
         throw biz('商品已失效，订单已自动取消，资金未扣减');
       }
     }
-    const now = U.fmt(Date.now());
-    pay.status = 'SUCCESS';
-    pay.transactionId = 'MOCK' + U.randCode(16);
-    pay.paidAt = now;
-    o.status = 'PAID';
-    o.payTime = now;
-    o.updatedAt = now;
-    // 支付后温控复查：异常时立刻告知「暂缓发货 + 可无责退款」，而不是等商家点发货才暴露
-    const paidItems = db.state.orderItems.filter((i) => i.orderId === o.id);
-    const coldHold = D.coldChainIssue(paidItems.map((i) => i.productId));
-    if (coldHold) {
-      D.pushNotification(o.userId, 'ORDER', '温控异常，暂缓发货',
-        `订单 ${o.orderNo} 因温控异常暂缓发货（「${coldHold.productName}」当前 ${coldHold.temp}℃，合规 ${coldHold.min}~${coldHold.max}℃），商家正在复检；超时可无责取消退款。`,
-        `/order/${o.orderNo}`, `COLDHOLD:${o.orderNo}`);
-    }
-    // 累加销量与销量日报
-    for (const it of db.state.orderItems.filter((i) => i.orderId === o.id)) {
-      const p = D.P(it.productId);
-      if (!p) continue;
-      p.sales += it.quantity;
-      const row = db.state.salesDaily.find((r) => r.productId === p.id && r.statDate === U.fmtDate(Date.now()));
-      if (row) { row.qty += it.quantity; row.amount = U.round2(row.amount + it.price * it.quantity); }
-      else {
-        db.state.salesDaily.push({
-          id: db.nextId('salesDaily'), productId: p.id, merchantId: p.merchantId, statDate: U.fmtDate(Date.now()),
-          qty: it.quantity, amount: U.round2(it.price * it.quantity)
-        });
-      }
-    }
-    // 积分 / 成长值（会员日每周三积分双倍，与真实后端口径一致；成长值不翻倍）
-    const level = D.memberLevel(u);
-    const isMemberDay = new Date(Date.now() + 8 * 3600e3).getUTCDay() === 3;
-    const earnBase = Math.floor(o.payAmount * level.pointsRate);
-    const earn = isMemberDay && earnBase > 0 ? earnBase * 2 : earnBase;
-    if (earn > 0) {
-      u.points += earn;
-      db.state.pointsLogs.push({
-        id: db.nextId('pointsLogs'), userId: u.id, type: 'EARN', points: earn, bizNo: o.orderNo,
-        remark: isMemberDay
-          ? `订单消费赠送（${level.name} ${level.pointsRate} 倍，会员日双倍）`
-          : `订单消费赠送（${level.name} ${level.pointsRate} 倍）`,
-        expireAt: U.fmt(U.daysAfter(365)), createdAt: now
-      });
-    }
-    u.growth = Math.round((u.growth || 0) + o.payAmount);
-    D.checkMemberUpgrade(u);
-    D.pushNotification(u.id, 'ORDER', '支付成功', `订单 ${o.orderNo} 支付成功 ¥${o.payAmount.toFixed(2)}，获得 ${earn} 积分`, `/orders?orderNo=${o.orderNo}`, `PAID:${o.orderNo}`);
-    // 半小时达：支付即自动拣货
-    if (o.deliveryMode === 'HALF_HOUR' && o.status === 'PAID' && !o.pickingStarted) {
-      o.pickingStarted = 1;
-      const cold = o.deliveryType === 'COLD_CHAIN' ? 3.5 : null;
-      addTrace(o, '拣货中', '半小时达订单自动进入拣货', null, cold);
-      addTrace(o, '已打包', '商品已完成分拣打包', null, o.deliveryType === 'COLD_CHAIN' ? 3.2 : null);
-    }
-    // 绿色账本：临期折扣成交的减碳记录与绿积分（订单号幂等）
-    GR.awardForOrder(o);
-    // 邀请奖励：好友首单支付后发放双向积分（幂等）
-    IVN.rewardOnFirstPaid(o.userId);
+    settlePaid(pay, o, u, 'MOCK' + U.randCode(16));
     db.save();
     ctx.ok(paymentVO(pay));
   });
 
-  app.get('/api/payments/:payNo', (ctx) => {
+  /* 支付宝同步回跳：不信任回跳参数，只用它定位支付单；是否入账以网关查询验签结果为准 */
+  app.get('/api/payments/alipay/return', async (ctx) => {
+    const payNo = String(ctx.query.out_trade_no || '').trim();
+    const sc = String(ctx.query.sharecode || '').trim();
+    const back = `/orders${sc ? `?sharecode=${encodeURIComponent(sc)}` : ''}`;
+    const pay = payNo ? db.state.payments.find((p) => p.payNo === payNo) : null;
+    if (pay && pay.channel === 'ALIPAY' && pay.status === 'PENDING' && ALI.enabled()) {
+      const o = db.state.orders.find((x) => x.id === pay.orderId);
+      const owner = o && db.state.users.find((x) => x.id === o.userId);
+      if (o && owner) await syncAlipayPaid(pay, o, owner);
+    }
+    ctx.res.writeHead(302, { Location: back });
+    ctx.res.end();
+  });
+
+  /* 支付宝同步回跳：不信任回跳参数，只用它定位支付单；是否入账以网关查询验签结果为准 */
+  app.get('/api/payments/alipay/return', async (ctx) => {
+    const payNo = String(ctx.query.out_trade_no || '').trim();
+    const sc = String(ctx.query.sharecode || '').trim();
+    const back = `/orders${sc ? `?sharecode=${encodeURIComponent(sc)}` : ''}`;
+    const pay = payNo ? db.state.payments.find((p) => p.payNo === payNo) : null;
+    if (pay && pay.channel === 'ALIPAY' && pay.status === 'PENDING' && ALI.enabled()) {
+      const o = db.state.orders.find((x) => x.id === pay.orderId);
+      const owner = o && db.state.users.find((x) => x.id === o.userId);
+      if (o && owner) await syncAlipayPaid(pay, o, owner);
+    }
+    ctx.res.writeHead(302, { Location: back });
+    ctx.res.end();
+  });
+
+  app.get('/api/payments/:payNo', async (ctx) => {
     const u = ctx.requireUser();
     const pay = db.state.payments.find((p) => p.payNo === ctx.params.payNo);
     if (!pay) throw biz('支付单不存在');
+    if (pay.channel === 'ALIPAY' && pay.status === 'PENDING' && ALI.enabled()
+      && Date.now() - (pay.lastQueryAt || 0) > 5000) {
+      const o = db.state.orders.find((x) => x.id === pay.orderId);
+      if (o && o.userId === u.id) await syncAlipayPaid(pay, o, u);
+    }
     const o = db.state.orders.find((x) => x.id === pay.orderId);
     if (!o || o.userId !== u.id) throw biz('无权查看该支付单');
     ctx.ok(paymentVO(pay));
@@ -893,7 +976,7 @@ module.exports = function register(app) {
   const PAY_CHANNELS = [
     { code: 'MOCK', name: '演示支付', desc: '本地模拟通道：下单后直接确认支付', enabled: true, demo: true },
     { code: 'WECHAT', name: '微信支付（演示）', desc: '演示通道：不发起真实扣款，仅用于流程展示', enabled: true, demo: true },
-    { code: 'ALIPAY', name: '支付宝', desc: '需应用签约，演示环境未开通', enabled: false, demo: false },
+    { code: 'ALIPAY', name: '支付宝', desc: ALI.enabled() ? '真实通道：alipay.trade.page.pay 网页收款' : '需应用签约，演示环境未开通', enabled: ALI.enabled(), demo: false },
     { code: 'UNIONPAY', name: '云闪付（演示）', desc: '演示通道：不发起真实扣款，仅用于流程展示', enabled: true, demo: true }
   ];
   const prefOf = (uid) => PAY_PREFS.get(uid) || { channel: 'MOCK', autoPay: false };
