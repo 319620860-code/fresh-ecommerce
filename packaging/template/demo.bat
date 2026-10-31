@@ -122,7 +122,9 @@ set "DB_PASSWORD=%DB_PASS%"
 REM P0-2: inject a strong random JWT signing key so the app no longer ships a
 REM source-code default key (prevents token forgery if source is published).
 REM If JWT_SECRET is already set in the environment, that value is respected.
-if not defined JWT_SECRET set "JWT_SECRET=***REMOVED-CREDENTIAL***"
+REM 64 hex chars drawn from the OS CSPRNG at every launch, so no key literal ships in
+REM source; side effect: tokens minted by a previous run stop verifying after restart.
+if not defined JWT_SECRET for /f "usebackq delims=" %%I in (`powershell -NoProfile -Command "$b=new-object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [BitConverter]::ToString($b).Replace('-','').ToLower()"`) do set "JWT_SECRET=%%I"
 
 echo   Starting backend (hidden) ...
 if not exist "logs" mkdir "logs"

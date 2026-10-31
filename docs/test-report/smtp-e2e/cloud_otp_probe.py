@@ -10,10 +10,13 @@
 import json
 import os
 import ssl
+import sys
 import urllib.request
 
-ENDPOINT = "https://fresh-ecommerce.app.workbuddy.host"
-PUBKEY = "***REMOVED-CREDENTIAL***_iFEObbazYUWPXsNei7uPcy6xyfC2BYLF"
+ENDPOINT = os.environ.get("SMS_CLOUD_ENDPOINT", "https://fresh-ecommerce.app.workbuddy.host")
+PUBKEY = os.environ.get("SMS_CLOUD_PUBLISHABLE_KEY", "")
+if not PUBKEY:
+    sys.exit("缺少环境变量 SMS_CLOUD_PUBLISHABLE_KEY（与后端同源取值）；脚本不再内置明文默认值")
 PHONE = "13800000001"  # 项目演示管理员账号手机号（DataInitializer 种子）
 
 # 绕过本机代理（沙箱 HTTP_PROXY 会拦截外网）

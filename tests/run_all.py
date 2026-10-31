@@ -29,6 +29,7 @@ import datetime as _dt
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -37,6 +38,10 @@ import urllib.request
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REPORT_DIR = os.path.join(PROJECT_ROOT, "docs", "test-report")
+
+# 自管后端的签名密钥：外部已设则尊重，否则每次运行随机（源码不留值）。
+# 同一次运行内所有后端实例共用，跨实例令牌才能互认。
+RUN_JWT_SECRET = os.environ.get("JWT_SECRET") or secrets.token_hex(32)
 RUNS_DIR = os.path.join(REPORT_DIR, "runs")
 BASELINE_DIR = os.path.join(REPORT_DIR, "baseline")
 
@@ -187,7 +192,7 @@ class ManagedBackend:
         env = dict(os.environ)
         env["SERVER_PORT"] = str(self.port)
         env["ORDER_THROTTLE_SECONDS"] = str(self.throttle)
-        env.setdefault("JWT_SECRET", "d17cd554227d71a58c8a85c471e9ac209b8caa4c6397919846a0acb85517d6e6")
+        env.setdefault("JWT_SECRET", RUN_JWT_SECRET)
         os.makedirs(os.path.dirname(self.log_path), exist_ok=True)
         logf = open(self.log_path, "w", encoding="utf-8", errors="replace")
         ds = os.environ.get("SPRING_DATASOURCE_URL", "")

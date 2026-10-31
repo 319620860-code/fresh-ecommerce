@@ -14,6 +14,7 @@ import base64
 import os
 import socket
 import ssl
+import subprocess
 import sys
 import threading
 import time
@@ -123,10 +124,32 @@ def handle(conn, addr):
             pass
 
 
+def ensure_cert():
+    """自签测试证书不入库：缺失时现场用 openssl 生成（只服务 127.0.0.1 回环，非生产凭证）。
+    同时导出 sink-trust.p12，供 Java 侧以 trustStore 参数信任本接收端。"""
+    key = os.path.join(HERE, "sink-key.pem")
+    cert = os.path.join(HERE, "sink-cert.pem")
+    p12 = os.path.join(HERE, "sink-trust.p12")
+    if not (os.path.exists(key) and os.path.exists(cert)):
+        subprocess.check_call(
+            ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+             "-keyout", key, "-out", cert, "-days", "1",
+             "-subj", "/CN=127.0.0.1",
+             "-addext", "subjectAltName=IP:127.0.0.1,DNS:localhost"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if not os.path.exists(p12):
+        subprocess.check_call(
+            ["openssl", "pkcs12", "-export", "-inkey", key, "-in", cert,
+             "-out", p12, "-passout", "pass:sink"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return cert, key
+
+
 def main():
     os.makedirs(RECV_DIR, exist_ok=True)
+    cert, key = ensure_cert()
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    ctx.load_cert_chain(os.path.join(HERE, "sink-cert.pem"), os.path.join(HERE, "sink-key.pem"))
+    ctx.load_cert_chain(cert, key)
     srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     srv.bind(("127.0.0.1", PORT))

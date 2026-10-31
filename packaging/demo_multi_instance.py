@@ -35,6 +35,7 @@ Redis 多实例共享吊销 —— 单机可复现的对照演示
 import argparse
 import json
 import os
+import secrets
 import shutil
 import subprocess
 import sys
@@ -56,8 +57,9 @@ REDIS_PORT = 6379
 DEMO_USER = "user"
 DEMO_PASS = "123456"
 
-# 与 demo.bat 同源：JWT_SECRET 为必填（缺失即启动失败）
-JWT_SECRET = "***REMOVED-CREDENTIAL***"
+# 与 demo.bat 同源：JWT_SECRET 为必填（缺失即启动失败），源码不留值、每次运行随机。
+# 三个实例共用本进程内的同一个值，令牌才能跨实例验签——这正是本脚本对比两种存储的前提。
+JWT_SECRET = secrets.token_hex(32)
 
 # 两种模式的预期结果：A 登出后，B 实例对同一 token 的响应码
 CASES = {

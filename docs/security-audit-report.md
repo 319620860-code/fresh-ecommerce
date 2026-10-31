@@ -79,7 +79,7 @@
 - **位置**：`application.yml` 第 29 行
 - **现象**：
   ```yaml
-  jwt.secret: ${JWT_SECRET:***REMOVED-CREDENTIAL***}
+  jwt.secret: ${JWT_SECRET:<旧内置默认密钥，已删除；值不再留存于文档>}
   ```
   未设置环境变量 `JWT_SECRET` 时，使用写死在源码里的默认密钥。`JwtUtils` 本身用 `@Value("${jwt.secret}")` 外部化（合规），但 yml 里的默认值让"外部化"形同虚设。
 - **根因**：为方便本地运行给了明文默认值，且默认值足够长/规律，可被直接抄用。
