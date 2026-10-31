@@ -1,10 +1,10 @@
 <template>
   <div class="bb-manage">
-    <div class="bb-head">
-      <h2>惜食盲盒</h2>
+    <div class="bb-head" :class="{ 'bb-head-compact': embedded }">
+      <h2 v-if="!embedded">惜食盲盒</h2>
       <el-button type="primary" @click="openCreate">新建盲盒</el-button>
     </div>
-    <div class="bb-tip">
+    <div v-if="!embedded" class="bb-tip">
       把临期好物打包成固定低价盲盒出售：消费者购买前看不到内容，下单后揭晓——比逐件打折更容易消化临期组合，
       也是损耗治理闭环的商家侧入口。
     </div>
@@ -96,6 +96,11 @@ import {
 } from '@/api/blindBox'
 import { merchantProducts } from '@/api/merchant'
 import LazyImg from '@/components/LazyImg.vue'
+
+// embedded：作为「我的活动」里的活动类型页签复用，只隐掉页面级标题与说明，
+// 新建盲盒、改内容、上下架等操作入口全部保留
+const props = defineProps({ embedded: { type: Boolean, default: false } })
+const embedded = computed(() => props.embedded)
 
 const loading = ref(true)
 const boxes = ref([])
@@ -211,6 +216,10 @@ onMounted(async () => {
 .bb-head h2 {
   margin: 0;
   font-size: 18px;
+}
+.bb-head-compact {
+  justify-content: flex-end;
+  margin: 14px 0 10px;
 }
 .bb-tip {
   font-size: 12px;

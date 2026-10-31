@@ -42,7 +42,7 @@
           <el-menu-item index="/merchant/promo">店铺宣传页</el-menu-item>
           <el-menu-item index="/merchant/activity-recommend">活动推荐</el-menu-item>
           <el-menu-item index="/merchant/activity-mine">我的活动</el-menu-item>
-          <el-menu-item index="/merchant/blind-boxes">惜食盲盒</el-menu-item>
+          <el-menu-item index="/merchant/activity-mine?tab=blind-box">惜食盲盒</el-menu-item>
           <el-menu-item index="/merchant/reviews">评价管理</el-menu-item>
         </el-sub-menu>
         <el-sub-menu index="g-intel">
@@ -152,7 +152,12 @@ watch(
   }
 )
 
-const activeMenu = computed(() => route.path)
+// 「惜食盲盒」菜单项深链到我的活动的盲盒页签，高亮键需带 query 才能对上菜单 index
+const activeMenu = computed(() =>
+  route.path === '/merchant/activity-mine' && route.query.tab === 'blind-box'
+    ? '/merchant/activity-mine?tab=blind-box'
+    : route.path
+)
 const title = computed(() => route.meta.title || '商家中心')
 
 /* ---------- 审核状态守卫 ----------
@@ -204,7 +209,7 @@ const menuRef = ref(null)
 const GROUP_PREFIXES = {
   'g-goods': ['/merchant/products', '/merchant/purchases', '/merchant/suppliers'],
   'g-order': ['/merchant/orders', '/merchant/cold-chain', '/merchant/stock-alerts', '/merchant/stock-logs'],
-  'g-marketing': ['/merchant/marketing-templates', '/merchant/activity-recommend', '/merchant/activity-mine', '/merchant/blind-boxes', '/merchant/reviews'],
+  'g-marketing': ['/merchant/marketing-templates', '/merchant/activity-recommend', '/merchant/activity-mine', '/merchant/reviews'],
   'g-intel': ['/merchant/sales-forecast', '/merchant/dynamic-pricing']
 }
 const activeGroup = computed(() => {

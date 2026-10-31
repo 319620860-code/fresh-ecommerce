@@ -3,14 +3,19 @@
     <div class="page-head">
       <div class="head-left">
         <h2 class="page-title">我的活动</h2>
-        <p class="page-sub">已采纳的秒杀 / 预售活动在此统一管理，支持改价、改库存、调整排期与停用；停用或调整后会实时同步至前台促销页。</p>
+        <p class="page-sub">商家侧活动统一管理处：已采纳的秒杀 / 预售活动可改价、改库存、调整排期与停用；惜食盲盒同属活动的一种，在第二个页签里建盒、改内容与上下架。停用或调整后会实时同步至前台促销页。</p>
       </div>
       <el-button type="primary" plain @click="goRecommend">
         <el-icon><Promotion /></el-icon> 去采纳推荐
       </el-button>
     </div>
 
-    <el-card class="mine-card" shadow="never" v-loading="loading">
+    <el-tabs v-model="activeTab" class="mine-tabs" @tab-change="onTabChange">
+      <el-tab-pane label="秒杀 / 预售" name="seckill" />
+      <el-tab-pane label="惜食盲盒" name="blind-box" />
+    </el-tabs>
+
+    <el-card v-if="activeTab === 'seckill'" class="mine-card" shadow="never" v-loading="loading">
       <template #header>
         <div class="card-head">
           <span class="chain-title"><el-icon><List /></el-icon> 活动列表（{{ activities.length }}）</span>
@@ -79,6 +84,9 @@
       </div>
     </el-card>
 
+    <!-- 惜食盲盒：与秒杀/预售并列的活动类型，复用商家侧盲盒管理实现 -->
+    <BlindBoxManage v-else embedded />
+
     <!-- 编辑弹窗 -->
     <el-dialog v-model="editVisible" :title="`编辑活动 · ${editForm.type === 'SECKILL' ? '秒杀' : '预售'}`" width="460px">
       <el-form label-width="80px">
@@ -114,13 +122,33 @@
 
 <script setup>
 import { ref, reactive, computed, watch, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import LazyImg from '@/components/LazyImg.vue'
+import BlindBoxManage from './BlindBoxManage.vue'
 import { isImageRef } from '@/utils/productImage'
 import { merchantActivities, updateActivity, deleteActivity } from '@/api/merchantActivity'
 
 const router = useRouter()
+const route = useRoute()
+
+/* 活动类型页签：惜食盲盒与秒杀/预售并列为一种活动，?tab=blind-box 可直达
+   （商家菜单深链与旧的 /merchant/blind-boxes 路由都归到这里，避免两处维护同一功能） */
+const TAB_BLIND_BOX = 'blind-box'
+const activeTab = ref(route.query.tab === TAB_BLIND_BOX ? TAB_BLIND_BOX : 'seckill')
+
+function onTabChange(name) {
+  const query = { ...route.query }
+  if (name === TAB_BLIND_BOX) query.tab = TAB_BLIND_BOX
+  else delete query.tab
+  router.replace({ path: route.path, query })
+}
+
+watch(
+  () => route.query.tab,
+  (v) => { activeTab.value = v === TAB_BLIND_BOX ? TAB_BLIND_BOX : 'seckill' }
+)
+
 const activities = ref([])
 const loading = ref(false)
 const filter = ref('ALL')
@@ -224,6 +252,9 @@ onMounted(load)
 </script>
 
 <style scoped>
+.mine-tabs {
+  margin-bottom: 12px;
+}
 .page-head {
   display: flex;
   justify-content: space-between;

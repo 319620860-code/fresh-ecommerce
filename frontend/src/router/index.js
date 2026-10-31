@@ -208,10 +208,10 @@ const routes = [
         meta: { role: 'MERCHANT', title: '我的活动' }
       },
       {
+        // 惜食盲盒是一种活动，归入「我的活动」的活动类型页签；
+        // 旧路径保留跳转，避免书签与历史深链失效
         path: 'blind-boxes',
-        name: 'MerchantBlindBoxes',
-        component: () => import('@/views/merchant/BlindBoxManage.vue'),
-        meta: { title: '惜食盲盒' }
+        redirect: '/merchant/activity-mine?tab=blind-box'
       },
       {
         path: 'reviews',
