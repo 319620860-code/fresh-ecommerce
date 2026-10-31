@@ -221,6 +221,13 @@ public class MerchantFundServiceImpl implements MerchantFundService {
     @Override
     @Transactional
     public void auditWithdrawal(Long withdrawalId, boolean approve, String remark) {
+        auditWithdrawal(withdrawalId, approve, remark, null, null);
+    }
+
+    @Override
+    @Transactional
+    public void auditWithdrawal(Long withdrawalId, boolean approve, String remark,
+                                String bankSerialNo, String receiptUrl) {
         MerchantWithdrawal w = withdrawalMapper.selectById(withdrawalId);
         if (w == null) {
             throw new BizException("提现申请不存在");
@@ -229,13 +236,22 @@ public class MerchantFundServiceImpl implements MerchantFundService {
             throw new BizException("该提现申请已处理，请勿重复操作");
         }
         String status = approve ? "PAID" : "REJECTED";
+        LocalDateTime now = LocalDateTime.now();
         int rows = withdrawalMapper.update(null, new LambdaUpdateWrapper<MerchantWithdrawal>()
                 .eq(MerchantWithdrawal::getId, withdrawalId)
                 .eq(MerchantWithdrawal::getStatus, "APPLIED")
                 .set(MerchantWithdrawal::getStatus, status)
                 .set(MerchantWithdrawal::getAuditRemark,
                         remark == null || remark.isBlank() ? (approve ? "审核通过，已打款" : "审核驳回") : remark.trim())
-                .set(MerchantWithdrawal::getAuditTime, LocalDateTime.now()));
+                .set(MerchantWithdrawal::getAuditTime, now)
+                // 打款凭证只在通过时登记：流水号/回单/打款时间构成商家侧可核对的证据链
+                .set(approve && bankSerialNo != null && !bankSerialNo.isBlank(),
+                        MerchantWithdrawal::getBankSerialNo,
+                        bankSerialNo == null ? null : bankSerialNo.trim())
+                .set(approve && receiptUrl != null && !receiptUrl.isBlank(),
+                        MerchantWithdrawal::getReceiptUrl,
+                        receiptUrl == null ? null : receiptUrl.trim())
+                .set(approve, MerchantWithdrawal::getPaidAt, now));
         if (rows == 0) {
             throw new BizException("提现状态已变更，请刷新后重试");
         }

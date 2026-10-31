@@ -37,4 +37,16 @@ public interface ColdChainService {
 
     /** 演示用：为某商品注入一次超温记录，使下次发货被拦截 */
     void injectBreach(Long productId);
+
+    /**
+     * 真实温度上报（骑手端 / 车载探针）：来源记 REPORT，按温区上下界判 OK 或 WARN。
+     * 与 mockSample 的区别是数据来自外部设备真推进来，超温同样会让后续发货被拦截。
+     *
+     * @param orderId   在途订单（可空）
+     * @param productId 冷链商品
+     * @param temp      摄氏温度
+     * @param waybillNo 运单号（可空，缺省按 CC+订单号补）
+     * @return 写入的温度记录
+     */
+    TemperatureRecord report(Long orderId, Long productId, java.math.BigDecimal temp, String waybillNo);
 }

@@ -404,6 +404,10 @@ function orderVO(o) {
     }));
   const vo = {
     ...o, items,
+    // 拣货阶段：前端据此只显示「下一步」按钮（开始拣货 → 拣货完成 → 发货）
+    packed: (o.packed === 1 || (db.state.traces || []).some(
+      (t) => t.orderId === o.id && String(t.node || '').includes('打包')
+    )) ? 1 : 0,
     statusText: STATUS_TEXT[o.status],
     orderTypeText: ORDER_TYPE_TEXT[o.orderType],
     deliveryTypeText: DELIVERY_TYPE_TEXT[o.deliveryType],

@@ -1,0 +1,30 @@
+[
+  {
+    "name": "1280-home",
+    "docWidth": 1280,
+    "viewport": 1280,
+    "asideWidth": null,
+    "errors": []
+  },
+  {
+    "name": "1280-profile",
+    "docWidth": 1280,
+    "viewport": 1280,
+    "asideWidth": null,
+    "errors": []
+  },
+  {
+    "name": "1280-m-orders",
+    "docWidth": 1280,
+    "viewport": 1280,
+    "asideWidth": 220,
+    "errors": []
+  },
+  {
+    "name": "1280-a-zones",
+    "docWidth": 1280,
+    "viewport": 1280,
+    "asideWidth": 220,
+    "errors": []
+  }
+]

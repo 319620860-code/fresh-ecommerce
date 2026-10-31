@@ -4,7 +4,10 @@
       <template #header>
         <div class="head">
           <span>我的发票</span>
-          <el-button size="small" @click="$router.push('/orders')">去订单开票</el-button>
+          <div class="head-actions">
+            <el-button size="small" text @click="$router.push('/profile')">返回个人中心</el-button>
+            <el-button size="small" @click="$router.push('/orders')">去订单开票</el-button>
+          </div>
         </div>
       </template>
 
@@ -271,6 +274,11 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+.head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .muted-tip {

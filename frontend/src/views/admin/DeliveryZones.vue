@@ -1,71 +1,70 @@
 <template>
   <div class="admin-zones">
     <header class="page-head">
-      <div>
-        <h2>配送区域</h2>
-        <p>
-          这里决定「哪些城市/区县能下单、能不能送冷链、运费与起送价」。下单时按收货地址的城市 + 区县命中区域，
-          命中不到会直接拒绝下单。区域名称里请把覆盖的区县逐个写出来（如：成都市近郊（双流/温江/郫都）），
-          冷链判定就是按名称里的区县匹配的。
-        </p>
-      </div>
+      <p class="page-desc">
+        这里决定「哪些城市/区县能下单、能不能送冷链、运费与起送价」。下单时按收货地址的城市 + 区县命中区域，
+        命中不到会直接拒绝下单。区域名称里请把覆盖的区县逐个写出来（如：成都市近郊（双流/温江/郫都）），
+        冷链判定就是按名称里的区县匹配的。
+      </p>
       <el-button type="primary" @click="openCreate">新增区域</el-button>
     </header>
 
-    <el-card shadow="never" v-loading="loading">
-      <el-table :data="zones" size="default">
-        <el-table-column prop="city" label="城市" width="100" />
-        <el-table-column prop="zoneName" label="区域名称（含覆盖区县）" min-width="260" show-overflow-tooltip />
-        <el-table-column label="冷链" width="80">
-          <template #default="{ row }">
-            <el-tag size="small" :type="row.coldChainSupported === 1 ? 'success' : 'info'" effect="plain">
-              {{ row.coldChainSupported === 1 ? '支持' : '不支持' }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="半小时达" width="90">
-          <template #default="{ row }">
-            <el-tag size="small" :type="row.halfHourSupported === 1 ? 'success' : 'info'" effect="plain">
-              {{ row.halfHourSupported === 1 ? '支持' : '不支持' }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="配送费" width="100">
-          <template #default="{ row }">¥{{ Number(row.deliveryFee || 0).toFixed(2) }}</template>
-        </el-table-column>
-        <el-table-column label="起送价" width="100">
-          <template #default="{ row }">¥{{ Number(row.minOrderAmount || 0).toFixed(2) }}</template>
-        </el-table-column>
-        <el-table-column label="操作" width="150" fixed="right">
-          <template #default="{ row }">
-            <el-button size="small" text @click="openEdit(row)">编辑</el-button>
-            <el-button size="small" text type="danger" @click="remove(row)">删除</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-    </el-card>
+    <div class="zones-grid">
+      <el-card shadow="never" v-loading="loading" class="zones-card">
+        <el-table :data="zones" size="default">
+          <el-table-column prop="city" label="城市" width="90" />
+          <el-table-column prop="zoneName" label="区域名称（含覆盖区县）" min-width="200" show-overflow-tooltip />
+          <el-table-column label="冷链" width="70">
+            <template #default="{ row }">
+              <el-tag size="small" :type="row.coldChainSupported === 1 ? 'success' : 'info'" effect="plain">
+                {{ row.coldChainSupported === 1 ? '支持' : '不支持' }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="半小时达" width="80">
+            <template #default="{ row }">
+              <el-tag size="small" :type="row.halfHourSupported === 1 ? 'success' : 'info'" effect="plain">
+                {{ row.halfHourSupported === 1 ? '支持' : '不支持' }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="配送费" width="90">
+            <template #default="{ row }">¥{{ Number(row.deliveryFee || 0).toFixed(2) }}</template>
+          </el-table-column>
+          <el-table-column label="起送价" width="90">
+            <template #default="{ row }">¥{{ Number(row.minOrderAmount || 0).toFixed(2) }}</template>
+          </el-table-column>
+          <el-table-column label="操作" width="130" fixed="right">
+            <template #default="{ row }">
+              <el-button size="small" text @click="openEdit(row)">编辑</el-button>
+              <el-button size="small" text type="danger" @click="remove(row)">删除</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+      </el-card>
 
-    <el-card shadow="never" class="check-card">
-      <div class="check-head">
-        <div>
-          <h3>覆盖检查</h3>
-          <p>填一个收货城市与区县，立刻看当前配置判成什么（新建或改完区域后自检用）。</p>
+      <el-card shadow="never" class="check-card">
+        <div class="check-head">
+          <div>
+            <h3>覆盖检查</h3>
+            <p>填一个收货城市与区县，立刻看当前配置判成什么（新建或改完区域后自检用）。</p>
+          </div>
         </div>
-      </div>
-      <div class="check-row">
-        <el-input v-model="check.city" placeholder="城市，如：成都市" style="width: 180px" />
-        <el-input v-model="check.district" placeholder="区/县，如：武侯区" style="width: 180px" />
-        <el-button :loading="checking" @click="runCheck">检查</el-button>
-        <span v-if="checkResult" class="check-result" :class="checkResult.covered ? 'is-ok' : 'is-no'">
-          {{ checkResult.covered ? '可下单（冷链支持）' : '不可冷链下单' }}：{{
-            checkResult.zoneName || checkResult.reason
-          }}
-        </span>
-        <span v-if="checkResult && checkResult.matches && checkResult.matches.length > 1" class="check-warn">
-          命中 {{ checkResult.matches.length }} 条区域（{{ checkResult.matches.join('、') }}），按列表顺序取第一条，请清理重叠
-        </span>
-      </div>
-    </el-card>
+        <div class="check-row">
+          <el-input v-model="check.city" placeholder="城市，如：成都市" />
+          <el-input v-model="check.district" placeholder="区/县，如：武侯区" />
+          <el-button :loading="checking" @click="runCheck">检查</el-button>
+          <span v-if="checkResult" class="check-result" :class="checkResult.covered ? 'is-ok' : 'is-no'">
+            {{ checkResult.covered ? '可下单（冷链支持）' : '不可冷链下单' }}：{{
+              checkResult.zoneName || checkResult.reason
+            }}
+          </span>
+          <span v-if="checkResult && checkResult.matches && checkResult.matches.length > 1" class="check-warn">
+            命中 {{ checkResult.matches.length }} 条区域（{{ checkResult.matches.join('、') }}），按列表顺序取第一条，请清理重叠
+          </span>
+        </div>
+      </el-card>
+    </div>
 
     <el-dialog v-model="dialogVisible" :title="editingId ? '编辑配送区域' : '新增配送区域'" width="520px">
       <el-form ref="formRef" :model="form" :rules="rules" label-width="96px">
@@ -222,18 +221,24 @@ onMounted(load)
   gap: 16px;
   margin-bottom: 16px;
 }
-.page-head h2 {
-  margin: 0 0 6px;
-}
-.page-head p {
+.page-desc {
   margin: 0;
   color: #909399;
   font-size: 13px;
   line-height: 1.6;
-  max-width: 900px;
+  max-width: 980px;
 }
 .check-card {
-  margin-top: 16px;
+  margin-top: 0;
+}
+.zones-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 16px;
+  align-items: start;
+}
+.zones-card :deep(.el-card__body) {
+  padding: 12px;
 }
 .check-head h3 {
   margin: 0 0 4px;
@@ -246,10 +251,13 @@ onMounted(load)
 }
 .check-row {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
   gap: 10px;
   margin-top: 12px;
-  flex-wrap: wrap;
+}
+.check-row :deep(.el-input) {
+  width: 100%;
 }
 .check-result {
   font-size: 13px;
@@ -272,5 +280,10 @@ onMounted(load)
   color: #909399;
   line-height: 1.5;
   margin-top: 4px;
+}
+@media (max-width: 1320px) {
+  .zones-grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

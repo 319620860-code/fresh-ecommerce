@@ -25,8 +25,8 @@
       />
 
       <el-table :data="rows" v-loading="loading" border stripe :row-class-name="rowClassName">
-        <el-table-column prop="orderNo" label="订单号" width="200" />
-        <el-table-column label="状态" width="150">
+        <el-table-column prop="orderNo" label="订单号" width="215" />
+        <el-table-column label="状态" width="130">
           <template #default="{ row }">
             <el-tag :type="statusType(row.status)">{{ row.statusText }}</el-tag>
             <el-tag
@@ -40,15 +40,21 @@
             >
           </template>
         </el-table-column>
-        <el-table-column label="类型" width="90">
+        <el-table-column label="类型" width="80">
           <template #default="{ row }">{{ row.orderTypeText }}</template>
         </el-table-column>
-        <el-table-column label="实付" width="120">
+        <el-table-column label="实付" width="90">
           <template #default="{ row }">¥{{ row.payAmount }}</template>
         </el-table-column>
-        <el-table-column prop="receiverName" label="收货人" width="100" />
-        <el-table-column prop="receiverPhone" label="电话" width="130" />
-        <el-table-column label="退款" width="110">
+        <el-table-column label="收货人" width="145">
+          <template #default="{ row }">
+            <div class="receiver-cell">
+              <span>{{ row.receiverName }}</span>
+              <span class="receiver-phone">{{ row.receiverPhone }}</span>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="退款" width="85">
           <template #default="{ row }">
             <el-tag v-if="row.refundStatus && row.refundStatus !== 'NONE'" :type="refundTagType(row.refundStatus)" size="small" round>{{
               row.refundStatusText
@@ -56,10 +62,10 @@
             <span v-else class="refund-none">—</span>
           </template>
         </el-table-column>
-        <el-table-column label="下单时间" min-width="170">
+        <el-table-column label="下单时间" width="135">
           <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="340" fixed="right">
+        <el-table-column label="操作" width="255" fixed="right">
           <template #default="{ row }">
             <el-button
               v-if="row.refundStatus === 'APPLIED'"
@@ -68,7 +74,7 @@
               @click="openRefundAudit(row)"
               >退款审核</el-button
             >
-            <template v-if="row.status === 'PAID' && !row.aftersalePending">
+            <template v-if="row.status === 'PAID' && !row.aftersalePending && !refundPending(row)">
               <!-- 温控异常：冻结发货，给商家两条可执行出口 -->
               <template v-if="row.coldBlocked">
                 <el-tooltip :content="coldHoldText(row)" placement="top">
@@ -83,8 +89,10 @@
                   >发起退款</el-button
                 >
               </template>
+              <!-- 履约按阶段只显示「下一步」：未拣货 → 拣货完成 → 发货，避免三个按钮并排误点 -->
               <template v-else>
                 <el-button
+                  v-if="!row.pickingStarted"
                   link
                   type="primary"
                   :loading="pickingNo === row.orderNo"
@@ -92,6 +100,7 @@
                   >开始拣货</el-button
                 >
                 <el-button
+                  v-else-if="!row.packed"
                   link
                   type="warning"
                   :loading="packingNo === row.orderNo"
@@ -99,6 +108,7 @@
                   >拣货完成</el-button
                 >
                 <el-button
+                  v-else
                   link
                   type="success"
                   :loading="shippingNo === row.orderNo"
@@ -122,10 +132,18 @@
               type="warning"
               :loading="simulatingNo === row.orderNo"
               @click="onSimulate(row)"
-              >模拟配送</el-button
+              >推进配送（演示）</el-button
             >
             <el-button
-              v-if="(row.status === 'PAID' && !row.aftersalePending && !row.coldBlocked) || row.status === 'CREATED'"
+              v-if="row.status === 'SHIPPED'"
+              link
+              type="primary"
+              :loading="linkingNo === row.orderNo"
+              @click="onReportLink(row)"
+              >骑手上报链接</el-button
+            >
+            <el-button
+              v-if="(row.status === 'PAID' && !row.aftersalePending && !row.coldBlocked && !row.pickingStarted) || row.status === 'CREATED'"
               link
               type="danger"
               :loading="cancelingNo === row.orderNo"
@@ -324,6 +342,7 @@ import {
   merchantHandleAftersale
 } from '@/api/merchant'
 import { exportCsv } from '@/utils/exportCsv'
+import { merchantOrderReportLink } from '@/api/delivery'
 import { formatTime } from '@/utils/formatTime'
 import { isImageRef } from '@/utils/productImage'
 
@@ -338,6 +357,7 @@ const drawer = ref(false)
 const detail = ref(null)
 const shippingNo = ref(null)
 const simulatingNo = ref(null)
+const linkingNo = ref(null)
 const pickingNo = ref(null)
 const packingNo = ref(null)
 const cancelingNo = ref(null)
@@ -440,6 +460,11 @@ const refundDialog = ref(false)
 const refundRow = ref(null)
 const refundRemark = ref('')
 const refundSubmitting = ref(false)
+
+/** 退款在审（已申请/已通过待打款）：此时不得再拣货/发货 */
+function refundPending(row) {
+  return ['APPLIED', 'APPROVED'].includes(row.refundStatus)
+}
 
 function refundTagType(rs) {
   return { APPLIED: 'warning', APPROVED: 'primary', REJECTED: 'info', REFUNDED: 'success' }[rs] || 'info'
@@ -662,6 +687,30 @@ async function onSimulate(row) {
   }
 }
 
+/** 骑手上报链接：把令牌链接交给骑手，让真实设备推进状态（替代商家代点「推进配送」） */
+async function onReportLink(row) {
+  linkingNo.value = row.orderNo
+  try {
+    const res = await merchantOrderReportLink(row.orderNo)
+    const url = `${location.origin}${res.data.path}`
+    await ElMessageBox.alert(
+      `发给骑手，打开即可上报取货/到达/送达（仅对本单有效）：\n\n${url}`,
+      '骑手上报链接',
+      { confirmButtonText: '复制后可关闭', type: 'info', customClass: 'report-link-box' }
+    ).catch(() => {})
+    try {
+      await navigator.clipboard.writeText(url)
+      ElMessage.success('链接已复制到剪贴板')
+    } catch (e) {
+      ElMessage.info('浏览器未授权剪贴板，请手动长按选中复制')
+    }
+  } catch (e) {
+    // 权限/网络错误由拦截器提示
+  } finally {
+    linkingNo.value = null
+  }
+}
+
 /** 开始拣货（写入「拣货中」轨迹；重复点击由后端幂等拦截） */
 async function onStartPicking(row) {
   pickingNo.value = row.orderNo
@@ -734,6 +783,17 @@ async function doExport() {
   }
 }
 .refund-none {
+  color: var(--text-4);
+}
+
+/* 收货人与电话合并成一列，给退款/下单时间/操作留出可见宽度 */
+.receiver-cell {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.35;
+}
+.receiver-phone {
+  font-size: var(--fs-xs);
   color: var(--text-4);
 }
 

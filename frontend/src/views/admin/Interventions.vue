@@ -17,19 +17,19 @@
           </div>
 
           <el-table :data="tickets" v-loading="ticketLoading" border stripe>
-            <el-table-column label="工单" min-width="170">
+            <el-table-column label="工单" min-width="160">
               <template #default="{ row }">
                 <div class="cell-strong">{{ row.ticketNo }}</div>
                 <div class="cell-sub">{{ row.sourceText }}</div>
               </template>
             </el-table-column>
-            <el-table-column label="类型" min-width="150">
+            <el-table-column label="类型" min-width="130">
               <template #default="{ row }">
                 <el-tag size="small" effect="plain">{{ row.typeText }}</el-tag>
                 <div v-if="row.type === 'DELAY'" class="cell-sub">超时 {{ row.delayMinutes }} 分钟</div>
               </template>
             </el-table-column>
-            <el-table-column label="订单 / 实付" min-width="190">
+            <el-table-column label="订单 / 实付" min-width="170">
               <template #default="{ row }">
                 <div class="cell-strong">{{ row.orderNo }}</div>
                 <div class="cell-sub">
@@ -37,18 +37,18 @@
                 </div>
               </template>
             </el-table-column>
-            <el-table-column label="用户 / 商家" min-width="180">
+            <el-table-column label="用户 / 商家" min-width="160">
               <template #default="{ row }">
                 <div>{{ row.userName || '--' }} <span class="cell-sub">{{ row.userPhone }}</span></div>
                 <div class="cell-sub">{{ row.merchantName }}</div>
               </template>
             </el-table-column>
-            <el-table-column label="平台核算" width="110" align="right">
+            <el-table-column label="平台核算" width="100" align="right">
               <template #default="{ row }">
                 <span class="amount">¥{{ format(row.refundAmount) }}</span>
               </template>
             </el-table-column>
-            <el-table-column label="状态" width="140">
+            <el-table-column label="状态" width="120">
               <template #default="{ row }">
                 <el-tag :type="statusType(row.status)" size="small">{{ row.statusText }}</el-tag>
                 <el-tag v-if="row.overdue" type="danger" size="small" style="margin-left: 4px"
@@ -56,13 +56,13 @@
                 >
               </template>
             </el-table-column>
-            <el-table-column label="时限 / 已等待" min-width="170">
+            <el-table-column label="时限 / 已等待" min-width="150">
               <template #default="{ row }">
                 <div>{{ row.slaDeadline || '--' }}</div>
                 <div class="cell-sub">已等待 {{ row.ageMinutes }} 分钟</div>
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="100" align="center" fixed="right">
+            <el-table-column label="操作" width="90" align="center" fixed="right">
               <template #default="{ row }">
                 <el-button
                   v-if="row.active"

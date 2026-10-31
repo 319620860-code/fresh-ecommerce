@@ -252,8 +252,84 @@ async function query(outTradeNo, expectAmount) {
   return out;
 }
 
+/**
+ * 交易退款（真实出金）：out_request_no 复用本地退款单号，网络重试可幂等重放。
+ * 返回 { accepted, fundChange, refundFee, sendBackFee, tradeNo, code, subCode, subMsg, signVerified }
+ * fund_change==='N' 时资金未确认变化，必须再走 refundQuery 判定，不能据此推断退款成功。
+ */
+async function refund(outTradeNo, refundAmount, outRequestNo, reason) {
+  const biz = JSON.stringify({
+    out_trade_no: outTradeNo,
+    refund_amount: money(refundAmount),
+    out_request_no: outRequestNo,
+    refund_reason: reason || '订单退款'
+  });
+  const params = commonParams('alipay.trade.refund', biz);
+  let raw;
+  try {
+    raw = await postForm(gateway(), toQuery(params));
+  } catch (e) {
+    return { accepted: false, subCode: 'REFUND_ERROR', subMsg: e.message, signVerified: false };
+  }
+  const node = extractNode(raw, 'alipay_trade_refund_response');
+  if (!node) {
+    return { accepted: false, subCode: 'BAD_RESPONSE', subMsg: raw.slice(0, 200), signVerified: false };
+  }
+  const verified = verify(node, signOf(raw));
+  let body;
+  try {
+    body = JSON.parse(node);
+  } catch (e) {
+    return { accepted: false, subCode: 'BAD_RESPONSE', subMsg: e.message, signVerified: verified };
+  }
+  return {
+    signVerified: verified,
+    code: body.code,
+    subCode: body.sub_code,
+    subMsg: body.sub_msg,
+    accepted: verified && body.code === '10000',
+    fundChange: body.fund_change || null,
+    refundFee: body.refund_fee ? Number(body.refund_fee) : null,
+    sendBackFee: body.send_back_fee ? Number(body.send_back_fee) : null,
+    tradeNo: body.trade_no || null
+  };
+}
+
+/** 退款查询：用于 fund_change 非 Y 时的二次确认，返回 { refunded, refundStatus, refundAmount, ... } */
+async function refundQuery(outTradeNo, outRequestNo) {
+  const biz = JSON.stringify({ out_trade_no: outTradeNo, out_request_no: outRequestNo });
+  const params = commonParams('alipay.trade.fastpay.refund.query', biz);
+  let raw;
+  try {
+    raw = await postForm(gateway(), toQuery(params));
+  } catch (e) {
+    return { refunded: false, subCode: 'QUERY_ERROR', subMsg: e.message, signVerified: false };
+  }
+  const node = extractNode(raw, 'alipay_trade_fastpay_refund_query_response');
+  if (!node) {
+    return { refunded: false, subCode: 'BAD_RESPONSE', subMsg: raw.slice(0, 200), signVerified: false };
+  }
+  const verified = verify(node, signOf(raw));
+  let body;
+  try {
+    body = JSON.parse(node);
+  } catch (e) {
+    return { refunded: false, subCode: 'BAD_RESPONSE', subMsg: e.message, signVerified: verified };
+  }
+  return {
+    signVerified: verified,
+    code: body.code,
+    subCode: body.sub_code,
+    subMsg: body.sub_msg,
+    refundStatus: body.refund_status || null,
+    refundAmount: body.refund_amount ? Number(body.refund_amount) : null,
+    tradeNo: body.trade_no || null,
+    refunded: verified && body.code === '10000' && body.refund_status === 'REFUND_SUCCESS'
+  };
+}
+
 module.exports = {
-  enabled, gateway, pagePayForm, query,
+  enabled, gateway, pagePayForm, query, refund, refundQuery,
   // 以下导出供单测与探针直接判据
   signContent, sign, verify, extractNode, toPem, money, timestamp, privateKeyPem, alipayPublicKeyPem,
 };

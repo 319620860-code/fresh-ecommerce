@@ -84,4 +84,24 @@ function verify(token) {
   }
 }
 
-module.exports = { sign, verify, EXPIRATION };
+/**
+ * 设备上报令牌：给骑手端 H5 / 冷链温度探针这类「没有账号体系的外设」用。
+ * HMAC(签名密钥, scope + ':' + orderNo) 截 20 位十六进制——服务端可重算校验，
+ * 不落库、不下发密钥；泄露只影响单个订单的配送上报，且可重新发货覆盖。
+ */
+function deviceToken(scope, data) {
+  return crypto.createHmac('sha256', DEMO_SECRET).update(scope + ':' + data).digest('hex').slice(0, 20);
+}
+
+function verifyDeviceToken(scope, data, token) {
+  const expect = deviceToken(scope, data);
+  const got = String(token || '');
+  if (got.length !== expect.length) return false;
+  try {
+    return crypto.timingSafeEqual(Buffer.from(expect), Buffer.from(got));
+  } catch (e) {
+    return false;
+  }
+}
+
+module.exports = { sign, verify, EXPIRATION, deviceToken, verifyDeviceToken };

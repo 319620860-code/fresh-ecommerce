@@ -53,18 +53,29 @@ async function geocode(address) {
   try {
     const data = await getJson(GEO_URL, { key: KEY, address: text });
     const first = Array.isArray(data.geocodes) ? data.geocodes[0] : null;
-    if (!first || !first.location) return null;
-    // 省/市/区县级只能给出行政区中心点，配送定位误差过大，按解析失败处理
-    const level = String(first.level || '');
-    if (!level || ['国家', '省', '市', '区县', '开发区', '未知'].includes(level)) return null;
-    const [lng, lat] = String(first.location).split(',').map(Number);
-    if (!Number.isFinite(lng) || !Number.isFinite(lat)) return null;
-    const point = {
-      longitude: lng,
-      latitude: lat,
+    if (!first) return null;
+    // 结构化行政区：v3 正把省/市/区放在 geocode 顶层，regeo(v5) 才包在 addressComponent 里，
+    // 两种都兼容；用于把手填的「武侯」校准成权威的「武侯区」
+    const comp = first.addressComponent || first;
+    const pick = (v) => (Array.isArray(v) ? String(v[0] || '').trim() : String(v || '').trim());
+    const region = {
       formattedAddress: first.formatted_address || text,
+      province: pick(comp.province) || null,
+      city: pick(comp.city) || null,
+      district: pick(comp.district) || null,
       source: 'amap'
     };
+    // 省/市/区县级只能给出行政区中心点，配送定位误差过大：坐标按不可信处理，
+    // 但结构化区县仍然有效，要留给调用方做地址校准
+    const level = String(first.level || '');
+    if (!level || ['国家', '省', '市', '区县', '开发区', '未知'].includes(level) || !first.location) {
+      const coarse = { ...region, longitude: null, latitude: null, coarse: true };
+      writeCache(geoCache, text, coarse, MAX_GEO, 24 * 3600 * 1000);
+      return coarse;
+    }
+    const [lng, lat] = String(first.location).split(',').map(Number);
+    if (!Number.isFinite(lng) || !Number.isFinite(lat)) return null;
+    const point = { ...region, longitude: lng, latitude: lat };
     writeCache(geoCache, text, point, MAX_GEO, 24 * 3600 * 1000);
     return point;
   } catch (e) {
@@ -127,4 +138,39 @@ async function driving(fromLng, fromLat, toLng, toLat) {
   }
 }
 
-module.exports = { enabled, geocode, driving };
+/**
+ * 沿路径按比例取点（ratio∈[0,1]）。相邻点用等距圆柱近似算距离——同城几公里内误差可忽略。
+ * 用途：骑手位置随配送进度沿真实路网移动，替代「坐标钉在种子上不动」。
+ */
+function interpolate(polyline, ratio) {
+  if (!Array.isArray(polyline) || !polyline.length) return null;
+  const t = Math.max(0, Math.min(1, Number(ratio) || 0));
+  const at = (p) => ({ longitude: p[0], latitude: p[1] });
+  if (polyline.length === 1 || t === 0) return at(polyline[0]);
+  if (t >= 1) return at(polyline[polyline.length - 1]);
+  const seg = (a, b) => {
+    const mid = ((a[1] + b[1]) / 2) * Math.PI / 180;
+    const dx = (b[0] - a[0]) * Math.cos(mid) * 111.32;
+    const dy = (b[1] - a[1]) * 110.57;
+    return Math.sqrt(dx * dx + dy * dy);
+  };
+  const dists = [];
+  let total = 0;
+  for (let i = 1; i < polyline.length; i++) {
+    const d = seg(polyline[i - 1], polyline[i]);
+    dists.push(d);
+    total += d;
+  }
+  if (total <= 0) return at(polyline[0]);
+  let target = total * t;
+  for (let i = 0; i < dists.length; i++) {
+    if (target > dists[i]) { target -= dists[i]; continue; }
+    const k = dists[i] === 0 ? 0 : target / dists[i];
+    const a = polyline[i];
+    const b = polyline[i + 1];
+    return { longitude: a[0] + (b[0] - a[0]) * k, latitude: a[1] + (b[1] - a[1]) * k };
+  }
+  return at(polyline[polyline.length - 1]);
+}
+
+module.exports = { enabled, geocode, driving, interpolate };

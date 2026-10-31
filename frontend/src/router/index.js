@@ -15,6 +15,13 @@ const routes = [
     meta: { title: '登录 / 注册' }
   },
   {
+    // 骑手端上报页：无账号体系，靠订单级 HMAC 令牌进入，不套商城布局、不参与登录守卫
+    path: '/delivery-report',
+    name: 'DeliveryReport',
+    component: () => import('@/views/DeliveryReport.vue'),
+    meta: { title: '骑手配送上报', publicRole: true }
+  },
+  {
     path: '/',
     component: () => import('@/layouts/UserLayout.vue'),
     redirect: '/home',

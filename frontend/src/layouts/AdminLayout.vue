@@ -20,20 +20,30 @@
             <el-icon><UserFilled /></el-icon><span>用户与商家</span>
           </template>
           <el-menu-item index="/admin/users">用户管理</el-menu-item>
-          <el-menu-item index="/admin/coupons">优惠券</el-menu-item>
-          <el-menu-item index="/admin/card-keys">卡密管理</el-menu-item>
           <el-menu-item index="/admin/merchants">商家审核</el-menu-item>
+          <el-menu-item index="/admin/interventions">介入工单</el-menu-item>
         </el-sub-menu>
         <el-sub-menu index="g-ops">
           <template #title>
-            <el-icon><TrendCharts /></el-icon><span>平台监控</span>
+            <el-icon><Operation /></el-icon><span>运营与监控</span>
           </template>
+          <el-menu-item index="/admin/delivery-zones">配送区域</el-menu-item>
           <el-menu-item index="/admin/stock-alerts">库存预警</el-menu-item>
           <el-menu-item index="/admin/image-audit">图片巡检</el-menu-item>
-          <el-menu-item index="/admin/interventions">介入工单</el-menu-item>
-          <el-menu-item index="/admin/delivery-zones">配送区域</el-menu-item>
-          <el-menu-item index="/admin/analytics">数据分析</el-menu-item>
+        </el-sub-menu>
+        <el-sub-menu index="g-mkt">
+          <template #title>
+            <el-icon><Promotion /></el-icon><span>营销工具</span>
+          </template>
+          <el-menu-item index="/admin/coupons">优惠券</el-menu-item>
+          <el-menu-item index="/admin/card-keys">卡密管理</el-menu-item>
+        </el-sub-menu>
+        <el-sub-menu index="g-fin">
+          <template #title>
+            <el-icon><TrendCharts /></el-icon><span>财务与数据</span>
+          </template>
           <el-menu-item index="/admin/finance">资金与发票</el-menu-item>
+          <el-menu-item index="/admin/analytics">数据分析</el-menu-item>
         </el-sub-menu>
       </el-menu>
     </el-aside>
@@ -92,8 +102,10 @@ const title = computed(() => route.meta.title || '平台管理')
 /* ---------- 菜单分层：分组 + 当前路由所在组自动展开 ---------- */
 const menuRef = ref(null)
 const GROUP_PREFIXES = {
-  'g-user': ['/admin/users', '/admin/merchants'],
-  'g-ops': ['/admin/stock-alerts', '/admin/interventions', '/admin/analytics']
+  'g-user': ['/admin/users', '/admin/merchants', '/admin/interventions'],
+  'g-ops': ['/admin/delivery-zones', '/admin/stock-alerts', '/admin/image-audit'],
+  'g-mkt': ['/admin/coupons', '/admin/card-keys'],
+  'g-fin': ['/admin/finance', '/admin/analytics']
 }
 const activeGroup = computed(() => {
   const p = route.path
@@ -141,6 +153,8 @@ async function logout() {
 
 /* —— 侧边栏：品牌深绿渐变（管理端以墨绿沉淀权威感） —— */
 .console-aside {
+  /* 宽表会把侧栏当弹性项挤压，导致菜单文字被裁；侧栏宽度固定不参与收缩 */
+  flex: none;
   background: linear-gradient(180deg, var(--el-color-primary-dark-2) 0%, var(--brand-green-deep) 50%, var(--brand-green-dark) 100%);
   color: var(--text-invert);
   position: relative;

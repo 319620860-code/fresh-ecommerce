@@ -49,10 +49,11 @@ public class PaymentController {
     }
 
     /**
-     * 支付方式偏好（演示口径）：偏好存进程内存、重启重置，不新增数据表。
+     * 支付方式偏好：落在 user 表（payment_channel / payment_auto_pay），重启与多实例都保持。
      * 微信 / 云闪付为明确标注的演示通道；支付宝为真实生产通道（配置齐全时），列表里排第一。
      */
-    private static final ConcurrentHashMap<Long, Map<String, Object>> PREFS = new ConcurrentHashMap<>();
+    @Autowired
+    private com.fresh.mapper.UserMapper userMapper;
 
     private List<Map<String, Object>> buildChannels() {
         boolean alipayEnabled = alipayGatewayService.enabled();
@@ -99,21 +100,24 @@ public class PaymentController {
         if (!enabled) {
             throw new BizException("该支付方式未开通，请选择已开通的渠道");
         }
+        userMapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<com.fresh.entity.User>()
+                .eq(com.fresh.entity.User::getId, userId)
+                .set(com.fresh.entity.User::getPaymentChannel, form.getChannel())
+                .set(com.fresh.entity.User::getPaymentAutoPay, Boolean.TRUE.equals(form.getAutoPay()) ? 1 : 0));
         Map<String, Object> pref = new LinkedHashMap<>();
         pref.put("channel", form.getChannel());
         pref.put("autoPay", Boolean.TRUE.equals(form.getAutoPay()));
-        PREFS.put(userId, pref);
         return Result.success(pref);
     }
 
     private Map<String, Object> prefOf(Long userId) {
-        Map<String, Object> stored = PREFS.get(userId);
-        if (stored != null) {
-            return stored;
-        }
         Map<String, Object> pref = new LinkedHashMap<>();
-        pref.put("channel", buildChannels().get(0).get("code"));
-        pref.put("autoPay", false);
+        com.fresh.entity.User user = userId == null ? null : userMapper.selectById(userId);
+        String storedChannel = user == null ? null : user.getPaymentChannel();
+        boolean storedEnabled = storedChannel != null && buildChannels().stream()
+                .anyMatch(c -> storedChannel.equals(c.get("code")) && Boolean.TRUE.equals(c.get("enabled")));
+        pref.put("channel", storedEnabled ? storedChannel : buildChannels().get(0).get("code"));
+        pref.put("autoPay", user != null && Integer.valueOf(1).equals(user.getPaymentAutoPay()));
         return pref;
     }
 

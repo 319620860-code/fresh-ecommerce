@@ -67,6 +67,12 @@ public class OrderVO {
     /** 调度骑手名称（就近匹配） */
     private String riderName;
 
+    /** 是否已开始拣货（存在「拣货中/已打包」轨迹） */
+    private Boolean pickingStarted;
+
+    /** 是否已完成拣货打包（存在「已打包」轨迹） */
+    private Boolean packed;
+
     private BigDecimal totalAmount;
 
     private BigDecimal freightAmount;

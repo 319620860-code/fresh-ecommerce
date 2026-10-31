@@ -642,7 +642,8 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
         // 没填坐标时按地址高德解析（失败不阻断：可留空或手填）
         if (lat == null || lng == null) {
             var point = amapWebService.geocode(form.getAddress());
-            if (point != null) {
+            // 区县级结果只给行政区中心点，不能当门店坐标用
+            if (point != null && point.hasCoordinate()) {
                 lat = java.math.BigDecimal.valueOf(point.latitude());
                 lng = java.math.BigDecimal.valueOf(point.longitude());
             }

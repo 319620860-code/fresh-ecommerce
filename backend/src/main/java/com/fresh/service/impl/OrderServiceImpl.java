@@ -94,6 +94,9 @@ public class OrderServiceImpl implements OrderService {
     private OrderMapper orderMapper;
 
     @Autowired
+    private com.fresh.mapper.UserMapper userMapper;
+
+    @Autowired
     private ColdChainZoneService coldChainZoneService;
     @Autowired
     private PresaleActivityMapper presaleActivityMapper;
@@ -677,6 +680,16 @@ public class OrderServiceImpl implements OrderService {
         throw new BizException("已发货或已开始拣货的订单不可直接取消，请引导用户申请退款后审核");
     }
 
+    /** 是否已完成拣货打包（存在「已打包」轨迹节点） */
+    private boolean packed(Order order) {
+        try {
+            return logisticsService.listByOrderId(order.getId()).stream()
+                    .anyMatch(t -> t.getNode() != null && t.getNode().contains("打包"));
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     /** 是否已开始拣货（存在「拣货中/已打包」轨迹节点）——拣货中的订单不让用户直接取消 */
     private boolean pickingStarted(Order order) {
         try {
@@ -704,6 +717,10 @@ public class OrderServiceImpl implements OrderService {
      * @param auditRemark 写入 refund_audit_remark 的说明，区分操作来源（用户/商家）
      */
     private void cancelPaidUnshipped(Order order, String reason, String auditRemark) {
+        // 已有退款在审时不得再开第二笔（剩余可退额度不扣待审核退款，会重复退）
+        if ("APPLIED".equals(order.getRefundStatus()) || "APPROVED".equals(order.getRefundStatus())) {
+            throw new BizException("退款申请正在审核中，请勿重复申请");
+        }
         String refundNo = genRefundNo();
         // R-01：取消即退款的金额按「剩余可退」计算——同一订单可能先做过部分退款，
         // 按全量实付再退一次会超出累计实付额（资损）。无剩余可退时拒绝取消。
@@ -1528,6 +1545,8 @@ public class OrderServiceImpl implements OrderService {
             if (!result.success()) {
                 log.error("支付宝退款失败，本地已标记退款，需人工核对 payNo={} outRequestNo={} subCode={}",
                         alipayPaid.getPayNo(), refundNo, result.subCode());
+                notifyAdminsRefundReview(order.getOrderNo(), refundAmount, refundNo,
+                        "网关未受理：" + (result.subMsg() == null ? result.subCode() : result.subMsg()));
             } else if (!"Y".equals(result.fundChange())) {
                 // fund_change 非 Y 时必须用退款查询确认，不能推断退款成功
                 AlipayGatewayService.RefundQueryResult query =
@@ -1537,8 +1556,28 @@ public class OrderServiceImpl implements OrderService {
                 } else {
                     log.warn("支付宝退款受理但资金未确认变化，需人工核对 payNo={} outRequestNo={} refundStatus={}",
                             alipayPaid.getPayNo(), refundNo, query.refundStatus());
+                    notifyAdminsRefundReview(order.getOrderNo(), refundAmount, refundNo,
+                            "受理但资金未确认（refundStatus=" + query.refundStatus() + "）");
                 }
             }
+        }
+    }
+
+    /**
+     * 支付宝出金未确认时通知全部管理员人工核对（与演示镜像 lib/refund.js 同一口径）：
+     * 本地台账已按业务规则标记退款，但钱是否真退出去必须由人复核，不能静默。
+     */
+    private void notifyAdminsRefundReview(String orderNo, java.math.BigDecimal amount, String refundNo, String why) {
+        try {
+            for (com.fresh.entity.User admin : userMapper.selectList(
+                    new LambdaQueryWrapper<com.fresh.entity.User>().eq(com.fresh.entity.User::getRole, "ADMIN"))) {
+                notificationService.create(admin.getId(), "SYSTEM", "退款需人工核对",
+                        String.format("订单 %s 业务侧已退款 ¥%s（退款单 %s），但支付宝未确认出金：%s。"
+                                + "请到支付宝商户平台核对后手工退款。", orderNo, amount.toPlainString(), refundNo, why),
+                        "REFUND_REVIEW:" + refundNo, "/admin/finance");
+            }
+        } catch (Exception e) {
+            log.warn("退款人工核对通知发送失败 orderNo={}: {}", orderNo, e.getMessage());
         }
     }
 
@@ -1650,6 +1689,8 @@ public class OrderServiceImpl implements OrderService {
         vo.setDeliveryDistanceKm(o.getDeliveryDistanceKm());
         vo.setEtaMinutes(o.getEtaMinutes());
         vo.setRiderName(o.getRiderName());
+        vo.setPickingStarted(pickingStarted(o));
+        vo.setPacked(packed(o));
 
         // 已支付未发货的冷链单：温控异常时给两端同一份「暂缓发货」依据
         if ("PAID".equals(o.getStatus()) && "COLD_CHAIN".equals(o.getDeliveryType())) {
@@ -1938,8 +1979,11 @@ public class OrderServiceImpl implements OrderService {
             vo.setAddress(ap);
         }
 
-        // 调度骑手（就近匹配结果）
-        if (order.getRiderId() != null) {
+        // 调度骑手（就近匹配结果）：只有已发货才把骑手位置下发，
+        // 付款后只是「已调度」，货还在店里备着，提前画骑手会与订单进度自相矛盾
+        boolean shipped = "SHIPPED".equals(order.getStatus()) || "DELIVERED".equals(order.getStatus())
+                || "COMPLETED".equals(order.getStatus());
+        if (shipped && order.getRiderId() != null) {
             Rider rider = riderMapper.selectById(order.getRiderId());
             if (rider != null) {
                 DispatchMapVO.RiderPoint rp = new DispatchMapVO.RiderPoint();
@@ -1964,6 +2008,25 @@ public class OrderServiceImpl implements OrderService {
                 ri.setSource("amap");
                 ri.setPolyline(route.polyline());
                 vo.setRoute(ri);
+            }
+        }
+
+        // 骑手位置：有真实路网时按「已发货时长 ÷ 预计时长」沿路径插值，让地图上的人真的在走；
+        // 没有路径可插值才回落到骑手表里的登记坐标
+        if (vo.getRider() != null && vo.getRoute() != null
+                && vo.getRoute().getPolyline() != null && !vo.getRoute().getPolyline().isEmpty()
+                && order.getShipTime() != null) {
+            int eta = order.getEtaMinutes() == null || order.getEtaMinutes() <= 0
+                    ? Math.max(1, vo.getRoute().getDurationMinutes() == null ? 30 : vo.getRoute().getDurationMinutes())
+                    : order.getEtaMinutes();
+            long elapsedMin = java.time.Duration.between(order.getShipTime(), LocalDateTime.now()).toMinutes();
+            double ratio = Math.max(0, Math.min(1, elapsedMin / (double) eta));
+            double[] pt = AmapWebService.interpolate(vo.getRoute().getPolyline(), ratio);
+            if (pt != null) {
+                vo.getRider().setLatitude(BigDecimal.valueOf(pt[1]).setScale(6, java.math.RoundingMode.HALF_UP));
+                vo.getRider().setLongitude(BigDecimal.valueOf(pt[0]).setScale(6, java.math.RoundingMode.HALF_UP));
+                vo.getRider().setProgress(Math.round(ratio * 100) / 100.0);
+                vo.getRider().setPositionSource("route");
             }
         }
         return vo;

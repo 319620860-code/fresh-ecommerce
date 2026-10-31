@@ -24,7 +24,10 @@
       <el-table :data="displayRows" v-loading="loading" border stripe>
         <el-table-column label="商品" min-width="230">
           <template #default="{ row }">
-            <LazyImg :src="row.productImage" class="prod-img" alt="" />
+            <div class="prod-cell">
+              <LazyImg :src="row.productImage" class="prod-img" alt="" />
+              <span class="prod-name">{{ row.productName }}</span>
+            </div>
           </template>
         </el-table-column>
         <el-table-column label="日均" width="70" align="center">
@@ -59,8 +62,8 @@
             <span v-else class="muted">¥{{ row.price }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="reason" label="依据" min-width="180" />
-        <el-table-column label="操作" width="170" fixed="right">
+        <el-table-column prop="reason" label="依据" min-width="150" show-overflow-tooltip />
+        <el-table-column label="操作" width="200" fixed="right">
           <template #default="{ row }">
             <el-button v-if="row.suggestRate < 1" link type="primary" @click="onApply(row)">采纳</el-button>
             <el-button v-if="row.currentRate" link type="danger" @click="onRevert(row)">撤销折扣</el-button>
@@ -181,12 +184,28 @@ onMounted(load)
   margin-right: 6px;
 }
 
+.prod-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.prod-name {
+  font-size: var(--fs-sm);
+  color: var(--text-1);
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
 .prod-img {
   width: 36px;
   height: 36px;
   object-fit: contain;
   border-radius: 4px;
-  margin-right: 6px;
+  margin-right: 0;
+  flex: none;
   display: block;
 }
 .warn {

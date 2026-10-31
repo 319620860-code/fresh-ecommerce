@@ -33,9 +33,6 @@
           <el-menu-item index="/orders">
             <el-icon><List /></el-icon><span>我的订单</span>
           </el-menu-item>
-          <el-menu-item index="/invoices">
-            <el-icon><Tickets /></el-icon><span>我的发票</span>
-          </el-menu-item>
         </el-menu>
 
         <div class="header-search">
@@ -97,8 +94,8 @@
       </div>
     </el-header>
 
-    <!-- 分类快捷导航（一级入口；商品页左侧改为二级子类后两者不再重复） -->
-    <div class="category-bar">
+    <!-- 分类快捷导航（一级入口；首页自带金刚区，避免同一页出现两条同样的品类导航） -->
+    <div class="category-bar" v-if="route.path !== '/home' && route.path !== '/'">
       <div class="category-bar-inner">
         <span class="category-bar-label">生鲜分类</span>
         <router-link

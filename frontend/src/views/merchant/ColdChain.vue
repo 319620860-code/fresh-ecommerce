@@ -59,7 +59,7 @@
               :loading="breaching.has(p.id)"
               :disabled="breaching.has(p.id)"
               @click.stop="injectBreach(p)"
-              >注入超温</el-button
+              >注入超温（演示）</el-button
             >
           </div>
         </div>
@@ -86,7 +86,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { initBrandChart } from '@/utils/echartsTheme'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { merchantProducts } from '@/api/merchant'
 import { coldChainTemperature, coldChainSimulateBreach } from '@/api/coldChain'
 import { STATUS, ALPHA, BRAND_ACCENT } from '@/utils/brandPalette'
@@ -193,6 +193,12 @@ async function loadHistory(p) {
 
 async function injectBreach(p) {
   if (breaching.value.has(p.id)) return
+  // 演示按钮，但注入的记录会真实参与冷链校验：先确认再写入
+  await ElMessageBox.confirm(
+    `将向「${p.name}」写入一条超温采样记录，用于演示温控拦截；该商品随后发货会被冷链校验阻止，需要清除超温记录后才能继续。`,
+    '注入超温（演示）',
+    { type: 'warning', confirmButtonText: '确认注入', cancelButtonText: '取消' }
+  )
   breaching.value.add(p.id)
   try {
     await coldChainSimulateBreach(p.id)

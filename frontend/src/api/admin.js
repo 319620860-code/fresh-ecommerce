@@ -40,8 +40,13 @@ export function adminWithdrawals(status) {
   return request.get('/admin/withdrawals', { params: { status } })
 }
 
-export function auditWithdrawal(id, approve, remark) {
-  return request.post(`/admin/withdrawals/${id}/audit`, { approve, remark })
+export function auditWithdrawal(id, approve, remark, extra) {
+  return request.post(`/admin/withdrawals/${id}/audit`, {
+    approve,
+    remark,
+    bankSerialNo: (extra && extra.bankSerialNo) || undefined,
+    receiptUrl: (extra && extra.receiptUrl) || undefined
+  })
 }
 
 export function adminInvoices(status) {
@@ -159,4 +164,12 @@ export function adminRunSlaScan() {
 /** 手动触发待支付超时扫描（定时任务每 60 秒自动执行），返回本轮取消订单数 */
 export function adminScanOrderTimeout() {
   return request.post('/admin/order-timeout/scan')
+}
+
+/**
+ * 手动触发一轮支付宝待支付单对账（真实通道逐笔查网关，已支付即入账）。
+ * 线上收不到异步通知时，这是「付款后没回跳」的兜底通道。返回 {enabled, checked, settled}
+ */
+export function adminScanPaymentReconcile() {
+  return request.post('/admin/payment-reconcile/scan')
 }

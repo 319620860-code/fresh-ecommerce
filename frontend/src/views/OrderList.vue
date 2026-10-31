@@ -107,7 +107,7 @@
             >
             <div class="order-actions">
               <el-button
-                v-if="order.status === 'CREATED' || (order.status === 'PAID' && !order.shipTime)"
+                v-if="order.status === 'CREATED' || (order.status === 'PAID' && !order.shipTime && !order.pickingStarted && !['APPLIED', 'APPROVED'].includes(order.refundStatus))"
                 size="small"
                 @click="onCancel(order)"
                 >{{ order.status === 'PAID' ? '取消并退款' : '取消订单' }}</el-button

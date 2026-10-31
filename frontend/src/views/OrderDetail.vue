@@ -79,8 +79,9 @@
               >立即支付</el-button
             >
             <!-- P1-3：已支付未发货可自主取消（原路退款） -->
+            <!-- 已开始拣货后后端不再允许直接取消（与商家端、后端守卫同口径） -->
             <el-button
-              v-if="order.status === 'PAID' && !order.shipTime"
+              v-if="order.status === 'PAID' && !order.shipTime && !order.pickingStarted && !['APPLIED', 'APPROVED'].includes(order.refundStatus)"
               size="small"
               @click="onCancelUnshipped"
               >取消并退款</el-button
@@ -275,7 +276,7 @@
             <el-icon class="d-icon" :size="26"><Van /></el-icon>
             <div class="d-body">
               <div class="d-value">{{ order.riderName }}</div>
-              <div class="d-label">配送骑手（就近调度）</div>
+              <div class="d-label">{{ riderOnWay ? '配送骑手（在途）' : '已调度骑手 · 待发货出发' }}</div>
             </div>
           </div>
           <div class="dispatch-item" v-if="dispatchInfo && dispatchInfo.route">
@@ -974,7 +975,8 @@ const trackProgress = computed(() => {
   if (!o) return 0
   if (['DELIVERED', 'COMPLETED'].includes(o.status)) return 1
   if (['CREATED', 'CANCELLED'].includes(o.status)) return 0
-  if (o.status === 'PAID') return 0.12
+  // 备货中车还停在门店：进度给 0，别让轨迹看起来已经出发
+  if (o.status === 'PAID') return 0
   if (o.shipTime && o.expectedArrivalTime) {
     const s = new Date(String(o.shipTime).replace(' ', 'T')).getTime()
     const e = new Date(String(o.expectedArrivalTime).replace(' ', 'T')).getTime()
@@ -992,6 +994,9 @@ const trackHead = computed(() => {
   if (o.status === 'CANCELLED') return '订单已取消'
   return '等待支付'
 })
+
+/** 只有发货后骑手才算上路（dispatch-map 也按这个口径下发骑手位置） */
+const riderOnWay = computed(() => ['SHIPPED', 'DELIVERED', 'COMPLETED'].includes(order.value?.status || ''))
 
 const etaCaption = computed(() =>
   order.value && ['DELIVERED', 'COMPLETED'].includes(order.value.status) ? '签收时间' : '预计送达'

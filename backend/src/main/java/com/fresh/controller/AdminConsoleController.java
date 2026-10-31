@@ -250,6 +250,21 @@ public class AdminConsoleController {
         return Result.success(orderTimeoutTask.cancelTimeout());
     }
 
+    @Autowired
+    private com.fresh.service.PaymentService paymentService;
+
+    /**
+     * 手动触发一轮支付宝待支付单对账：逐笔查网关，已支付即按确认链路入账。
+     * 线上在分享码网关后收不到异步通知，这一路是「用户付款后没回跳」的兜底通道，
+     * 也供回归用例确定性复跑（不必等定时窗口）。
+     *
+     * @return {enabled, checked, settled}
+     */
+    @PostMapping("/payment-reconcile/scan")
+    public Result<java.util.Map<String, Object>> scanPaymentReconcile() {
+        return Result.success(paymentService.reconcilePendingAlipay());
+    }
+
     /** 全平台 SLA 超时告警列表 */
     @GetMapping("/sla-alerts")
     public Result<java.util.List<SlaAlertVO>> slaAlerts(@RequestParam(required = false) String status) {
@@ -334,7 +349,12 @@ public class AdminConsoleController {
                                         @RequestBody(required = false) java.util.Map<String, Object> body) {
         boolean approve = body != null && Boolean.parseBoolean(String.valueOf(body.get("approve")));
         Object remark = body == null ? null : body.get("remark");
-        merchantFundService.auditWithdrawal(id, approve, remark == null ? null : String.valueOf(remark));
+        Object serial = body == null ? null : body.get("bankSerialNo");
+        Object receipt = body == null ? null : body.get("receiptUrl");
+        merchantFundService.auditWithdrawal(id, approve,
+                remark == null ? null : String.valueOf(remark),
+                serial == null ? null : String.valueOf(serial),
+                receipt == null ? null : String.valueOf(receipt));
         return Result.success();
     }
 

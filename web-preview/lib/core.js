@@ -193,6 +193,9 @@ const PUBLIC_PATTERNS = [
   'GET /api/public/promo-shops',   // 品牌馆商家列表（商城首页「品牌故事」楼层使用）
   'POST /api/internal/alerts/dispatch',
   'GET /api/payments/alipay/return',   // 支付宝同步回跳：浏览器跳回来，无令牌；入账仍以网关验签查询为准
+  'GET /api/delivery/:orderNo/report-info', // 骑手端上报页：订单级 HMAC 令牌即凭证，无账号体系
+  'POST /api/delivery/:orderNo/report',
+  'POST /api/cold-chain/report',       // 车载探针/骑手端温度上报，同上按令牌放行
   'GET /api/system/diag'            // 运行状态与落盘健康度（不含业务数据，供线上排障）
 ];
 

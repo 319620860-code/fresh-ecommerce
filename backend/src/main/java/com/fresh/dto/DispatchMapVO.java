@@ -68,5 +68,9 @@ public class DispatchMapVO {
         private BigDecimal longitude;
         /** 状态：IDLE-空闲 DISPATCHED-已派单 */
         private String status;
+        /** 配送进度 0~1：已发货时长 ÷ 预计时长 */
+        private Double progress;
+        /** route-沿真实路网插值得到；seed-没有可用路径时回落到骑手表登记坐标 */
+        private String positionSource;
     }
 }

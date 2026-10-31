@@ -20,7 +20,7 @@
 
       <div class="table-grow">
         <el-table :data="rows" v-loading="loading" border stripe max-height="100%">
-        <el-table-column label="商品" min-width="220">
+        <el-table-column label="商品" min-width="160">
           <template #default="{ row }">
             <div class="prod">
               <img v-if="isImageRef(row.productImage)" :src="row.productImage" class="prod-img" alt="" />
@@ -29,31 +29,40 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column prop="orderNo" label="订单号" width="180" />
-        <el-table-column prop="userNickname" label="评价人" width="110" />
-        <el-table-column label="评分" width="130" align="center">
+        <el-table-column prop="orderNo" label="订单号" width="155" />
+        <el-table-column prop="userNickname" label="评价人" width="85" />
+        <el-table-column label="评分" width="150" align="center">
           <template #default="{ row }">
             <el-rate :model-value="row.rating" disabled size="small" />
           </template>
         </el-table-column>
-        <el-table-column label="评价内容" min-width="240">
+        <el-table-column label="评价内容" min-width="195">
           <template #default="{ row }">
             <div class="content">{{ row.content }}</div>
             <div v-if="row.images && row.images.length" class="imgs">
-              <span v-for="(img, i) in row.images" :key="i" class="img">{{ img }}</span>
+              <el-image
+                v-for="(img, i) in row.images"
+                :key="i"
+                :src="isImageRef(img) ? img : '/products/placeholder.svg'"
+                :preview-src-list="row.images.filter(isImageRef)"
+                :initial-index="i"
+                fit="cover"
+                preview-teleported
+                class="img"
+              />
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="商家回复" min-width="200">
+        <el-table-column label="商家回复" min-width="150">
           <template #default="{ row }">
             <span v-if="row.reply" class="reply">{{ row.reply }}</span>
             <el-tag v-else type="warning" size="small">待回复</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="评价时间" width="180">
+        <el-table-column label="评价时间" width="135">
           <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="110" align="center" fixed="right">
+        <el-table-column label="操作" width="85" align="center" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="openReply(row)">
               {{ row.reply ? '修改回复' : '回复' }}
@@ -251,7 +260,10 @@ onMounted(() => load(1))
   gap: 6px;
 }
 .img {
-  font-size: var(--fs-lg);
+  width: 40px;
+  height: 40px;
+  border-radius: 4px;
+  display: block;
 }
 .reply {
   color: var(--brand-green);

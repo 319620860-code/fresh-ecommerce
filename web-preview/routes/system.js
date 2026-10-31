@@ -18,8 +18,17 @@ const { biz } = require('../lib/core');
  * 判定只看「能否拿到 HTTP 响应 / TCP 能否连通」，任何状态码都算通——
  * 要区分的是网络可达性，不是业务对错。
  */
+/** 探针目标写死为「本应用自己配置的外部网关」，不接受调用方传参（避免变成开放重定向/SSRF 跳板）。 */
+function alipayGatewayHost() {
+  try {
+    return new URL(process.env.ALIPAY_GATEWAY || 'https://openapi-sandbox.dl.alipaydev.com/gateway.do').host;
+  } catch (e) {
+    return 'openapi.alipay.com';
+  }
+}
+
 const EGRESS_TARGETS = [
-  { name: 'alipay-gateway', kind: 'https', host: 'openapi-sandbox.dl.alipaydev.com', path: '/gateway.do' },
+  { name: 'alipay-gateway', kind: 'https', host: alipayGatewayHost(), path: '/gateway.do' },
   { name: 'amap-restapi', kind: 'https', host: 'restapi.amap.com', path: '/v3/geocode/geo' },
   { name: 'cloud-sms', kind: 'https', host: 'fresh-ecommerce.app.workbuddy.host', path: '/.cloud/auth/v1/verification' },
   { name: 'smtp-qq-465', kind: 'tcp', host: 'smtp.qq.com', port: 465 },

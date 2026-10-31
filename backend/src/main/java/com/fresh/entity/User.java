@@ -58,4 +58,10 @@ public class User {
 
     /** 付费会员到期时间；生效条件= paidLevelId 非空 AND 未到期 */
     private LocalDateTime memberExpireAt;
+
+    /** 默认支付渠道：ALIPAY/WECHAT/UNIONPAY，NULL 表示跟随系统默认（第一个可用渠道） */
+    private String paymentChannel;
+
+    /** 是否免密自动发起支付：1-是 0-否 */
+    private Integer paymentAutoPay;
 }

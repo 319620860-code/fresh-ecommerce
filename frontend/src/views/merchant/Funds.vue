@@ -38,7 +38,7 @@
       <el-tabs v-model="tab">
         <el-tab-pane label="结算流水" name="settle">
           <el-table :data="settlements" v-loading="loading" border stripe max-height="460">
-            <el-table-column prop="orderNo" label="订单号" width="200" />
+            <el-table-column prop="orderNo" label="订单号" width="220" />
             <el-table-column label="类型" width="110">
               <template #default="{ row }">
                 <el-tag :type="row.type === 'SETTLE' ? 'success' : 'warning'" size="small">{{
@@ -59,7 +59,7 @@
             <el-table-column label="记账后余额" width="130" align="right">
               <template #default="{ row }">¥{{ money(row.balanceAfter) }}</template>
             </el-table-column>
-            <el-table-column prop="remark" label="说明" min-width="200" show-overflow-tooltip />
+            <el-table-column prop="remark" label="说明" min-width="180" show-overflow-tooltip />
             <el-table-column label="时间" width="170">
               <template #default="{ row }">{{ shortTime(row.createdAt) }}</template>
             </el-table-column>
@@ -79,8 +79,17 @@
                 }}</el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="remark" label="收款备注" min-width="160" show-overflow-tooltip />
-            <el-table-column prop="auditRemark" label="审核备注" min-width="160" show-overflow-tooltip />
+            <el-table-column prop="remark" label="收款备注" min-width="140" show-overflow-tooltip />
+            <el-table-column prop="auditRemark" label="审核备注" min-width="140" show-overflow-tooltip />
+            <el-table-column label="打款凭证" min-width="150" show-overflow-tooltip>
+              <template #default="{ row }">
+                <div v-if="row.bankSerialNo">
+                  <div>流水号 {{ row.bankSerialNo }}</div>
+                  <div class="muted">{{ shortTime(row.paidAt) }}</div>
+                </div>
+                <span v-else class="muted">待平台登记</span>
+              </template>
+            </el-table-column>
             <el-table-column label="申请时间" width="170">
               <template #default="{ row }">{{ shortTime(row.applyTime) }}</template>
             </el-table-column>

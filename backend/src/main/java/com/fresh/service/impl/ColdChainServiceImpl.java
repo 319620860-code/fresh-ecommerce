@@ -280,6 +280,36 @@ public class ColdChainServiceImpl implements ColdChainService {
         tempMapper.insert(rec);
     }
 
+    @Override
+    public TemperatureRecord report(Long orderId, Long productId, java.math.BigDecimal temp, String waybillNo) {
+        Product p = productMapper.selectById(productId);
+        if (p == null) {
+            throw new BizException("商品不存在");
+        }
+        if (!Integer.valueOf(1).equals(p.getColdChainRequired())) {
+            throw new BizException("该商品非冷链商品，无需温度上报");
+        }
+        if (temp == null || temp.doubleValue() < -60 || temp.doubleValue() > 80) {
+            throw new BizException("温度值超出可上报范围（-60~80℃）");
+        }
+        String zone = resolveZone(p);
+        double[] bounds = ZONE_BOUNDS.get(zone);
+        double v = temp.doubleValue();
+        boolean breach = bounds != null && (v > bounds[1] || v < bounds[0]);
+        TemperatureRecord rec = new TemperatureRecord();
+        rec.setProductId(p.getId());
+        rec.setMerchantId(p.getMerchantId());
+        rec.setOrderId(orderId);
+        rec.setWaybillNo(waybillNo);
+        rec.setZone(zone);
+        rec.setTemp(java.math.BigDecimal.valueOf(Math.round(v * 10) / 10.0));
+        rec.setSource("REPORT");
+        rec.setStatus(breach ? "WARN" : "OK");
+        rec.setRecordedAt(LocalDateTime.now());
+        tempMapper.insert(rec);
+        return rec;
+    }
+
     /**
      * 由商品温区或新鲜度推导温区（供 MQTT 桥接等复用）。
      *

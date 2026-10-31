@@ -139,9 +139,6 @@ public class AddressServiceImpl implements AddressService {
      * 后续仍可手动填经纬度或由前端“自动定位”重试。
      */
     private void fillMissingGeo(Address address) {
-        if (address.getLatitude() != null && address.getLongitude() != null) {
-            return;
-        }
         String text = new StringBuilder()
                 .append(nullToEmpty(address.getProvince()))
                 .append(nullToEmpty(address.getCity()))
@@ -152,10 +149,37 @@ public class AddressServiceImpl implements AddressService {
             return;
         }
         AmapWebService.GeoPoint point = amapWebService.geocode(text);
-        if (point != null) {
+        if (point == null) {
+            return;
+        }
+        if (address.getLatitude() == null && address.getLongitude() == null && point.hasCoordinate()) {
             address.setLatitude(BigDecimal.valueOf(point.latitude()).setScale(6, RoundingMode.HALF_UP));
             address.setLongitude(BigDecimal.valueOf(point.longitude()).setScale(6, RoundingMode.HALF_UP));
         }
+        calibrateRegion(address, point);
+    }
+
+    /**
+     * 用高德结构化行政区校准省/市/区：用户手填「武侯」→ 权威的「武侯区」。
+     * 冷链覆盖判定吃的是区县字符串，校准后不再依赖别名表兜底。
+     */
+    private void calibrateRegion(Address address, AmapWebService.GeoPoint point) {
+        String province = point.province();
+        String city = point.city();
+        String district = point.district();
+        if (StringUtils.hasText(province) && !normalize(province).equals(normalize(address.getProvince()))) {
+            address.setProvince(province);
+        }
+        if (StringUtils.hasText(city) && !normalize(city).equals(normalize(address.getCity()))) {
+            address.setCity(city);
+        }
+        if (StringUtils.hasText(district) && !normalize(district).equals(normalize(address.getDistrict()))) {
+            address.setDistrict(district);
+        }
+    }
+
+    private static String normalize(String value) {
+        return value == null ? "" : value.replaceAll("\\s+", "");
     }
 
     private static String nullToEmpty(String value) {

@@ -57,7 +57,8 @@ function awardForOrder(order) {
       });
     }
   } catch (e) {
-    // 绿色记账失败不阻断支付
+    // 绿色记账失败不阻断支付，但要留痕：静默吞错会让「绿色积分不见了」无从排查
+    console.warn('[green] 记账失败:', e.message);
   }
 }
 
@@ -81,7 +82,8 @@ function revokeForOrder(order) {
     }
     db.state.greenLedger.splice(gi, 1);
   } catch (e) {
-    // 回收失败不阻断退款主链路
+    // 回收失败不阻断退款主链路，但要留痕
+    console.warn('[green] 回收失败:', e.message);
   }
 }
 

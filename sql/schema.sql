@@ -41,6 +41,8 @@ CREATE TABLE `user` (
   `member_level_id` bigint NOT NULL DEFAULT '1' COMMENT '会员等级 member_level.id',
   `paid_level_id` bigint DEFAULT NULL COMMENT '卡密激活的付费会员等级 member_level.id（NULL=非付费会员）',
   `member_expire_at` datetime DEFAULT NULL COMMENT '付费会员到期时间；生效判断= paid_level_id 非空 AND member_expire_at > NOW()',
+  `payment_channel` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '默认支付渠道：ALIPAY/WECHAT/UNIONPAY（NULL=跟随系统默认）',
+  `payment_auto_pay` tinyint NOT NULL DEFAULT '0' COMMENT '是否免密自动发起支付：1-是 0-否',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_username` (`username`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户表';
@@ -854,6 +856,9 @@ CREATE TABLE `merchant_withdrawal` (
   `status` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'APPLIED' COMMENT 'APPLIED/PAID/REJECTED',
   `remark` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '商家备注/收款方式',
   `audit_remark` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `bank_serial_no` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '银行流水号（平台打款凭证，商家侧可见）',
+  `receipt_url` varchar(300) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '银行回单图片 URL',
+  `paid_at` datetime DEFAULT NULL COMMENT '实际打款时间',
   `apply_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `audit_time` datetime DEFAULT NULL,
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,

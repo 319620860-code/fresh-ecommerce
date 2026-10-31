@@ -180,6 +180,46 @@ syncSeq();
   }
 })();
 
+/**
+ * 骑手运力数据自愈：运力口径是「一名骑手同一时刻只承载一单」，但种子/历史数据里
+ * 多条占用中的订单都挂在 riderId=1，运力页会显示「一人挂 4 单」，与口径自相矛盾。
+ * 按订单 id 顺序把多余的占用单挪给没有在途单的骑手；都没有空位就解绑（发货时会重新就近挂单）。
+ */
+(function rebalanceRiderLoad() {
+  const OCC = ['CREATED', 'PAID', 'SHIPPED', 'DELIVERED'];
+  const riders = (state.riders || []).slice().sort((a, b) => a.id - b.id);
+  if (!riders.length) return;
+  const load = new Map(riders.map((r) => [r.id, []]));
+  for (const o of state.orders) {
+    if (!OCC.includes(o.status) || o.riderId == null) continue;
+    const list = load.get(o.riderId);
+    if (list) list.push(o);
+    else load.set(o.riderId, [o]);
+  }
+  let moved = 0;
+  for (const [rid, list] of [...load.entries()]) {
+    if (list.length <= 1) continue;
+    list.sort((a, b) => a.id - b.id);
+    for (const o of list.slice(1)) {
+      const free = riders.find((r) => r.id !== rid && (load.get(r.id) || []).length === 0);
+      if (free) {
+        o.riderId = free.id;
+        o.riderName = free.name;
+        load.set(free.id, [o]);
+      } else {
+        o.riderId = null;
+        o.riderName = null;
+      }
+      moved++;
+    }
+    load.set(rid, [list[0]]);
+  }
+  if (moved) {
+    try { save(); } catch (e) { /* 保存失败不阻断启动 */ }
+    console.log(`[store] 骑手运力已纠偏 ${moved} 单（一人一单）`);
+  }
+})();
+
 /** 存量补齐：已发货/在途冷链订单补运单号（与后端 migration_coldchain_order_binding 回填同口径） */
 (function backfillColdChainWaybill() {
   let n = 0;

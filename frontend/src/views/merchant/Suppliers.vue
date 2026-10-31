@@ -7,31 +7,31 @@
       </div>
 
       <el-table :data="displayRows" v-loading="loading" border stripe>
-        <el-table-column prop="name" label="供应商名称" min-width="160" />
-        <el-table-column label="资质状态" width="100">
+        <el-table-column prop="name" label="供应商名称" min-width="150" show-overflow-tooltip />
+        <el-table-column label="资质状态" width="90">
           <template #default="{ row }">
             <el-tag :type="statusTag(row.qualificationStatus)" size="small">
               {{ statusText(row.qualificationStatus) }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="creditCode" label="统一社会信用代码" width="180" show-overflow-tooltip />
-        <el-table-column label="主体要素（法人 / 开户行）" min-width="180" show-overflow-tooltip>
+        <el-table-column prop="creditCode" label="统一社会信用代码" width="165" show-overflow-tooltip />
+        <el-table-column label="主体要素（法人 / 开户行）" min-width="130" show-overflow-tooltip>
           <template #default="{ row }">
             {{ row.legalRepresentative || '—' }} / {{ row.bankName || '—' }}
           </template>
         </el-table-column>
-        <el-table-column label="资质过期日期（执照 / 食品许可）" min-width="210">
+        <el-table-column label="资质有效期（执照 / 食品许可）" min-width="180">
           <template #default="{ row }">
             <span :class="{ 'expiry-warn': row.qualificationStatus === 'EXPIRED' }">
               {{ row.licenseExpiry || '长期' }} / {{ row.foodLicenseExpiry || '长期' }}
             </span>
           </template>
         </el-table-column>
-        <el-table-column prop="contact" label="联系人" width="100" />
+        <el-table-column prop="contact" label="联系人" width="80" />
         <el-table-column prop="phone" label="联系电话" width="130" />
-        <el-table-column prop="remark" label="备注" min-width="160" show-overflow-tooltip />
-        <el-table-column label="操作" width="140" fixed="right">
+        <el-table-column prop="remark" label="备注" min-width="110" show-overflow-tooltip />
+        <el-table-column label="操作" width="115" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
             <el-button link type="danger" @click="onDelete(row)">删除</el-button>

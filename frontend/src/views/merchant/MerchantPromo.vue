@@ -26,52 +26,52 @@
       description="预览仍可打开默认宣传页；请稍后刷新重试。"
     />
 
-    <!-- 进店链接 -->
-    <el-card shadow="never" class="block-card">
-      <template #header><span class="block-title">进店链接</span></template>
-      <el-form label-width="90px" @submit.prevent>
-        <el-form-item label="链接地址">
-          <el-input
-            v-model="linkInput"
-            placeholder="https://你的店铺地址 或 weixin:// 商城小程序链接"
-            maxlength="500"
-            clearable
-          />
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" :loading="savingLink" :disabled="unavailable" @click="saveLink">保存链接</el-button>
-          <span class="meta">须以 http://、https:// 或 weixin:// 开头</span>
-        </el-form-item>
-      </el-form>
-      <p class="meta" v-if="updatedAt">最近更新：{{ formatTime(updatedAt) }}</p>
-    </el-card>
+    <!-- 进店链接 + 页尾二维码：两块短配置并排，避免各占一整行 -->
+    <div class="promo-grid">
+      <el-card shadow="never" class="block-card">
+        <template #header><span class="block-title">进店链接</span></template>
+        <el-form label-width="90px" @submit.prevent>
+          <el-form-item label="链接地址">
+            <el-input
+              v-model="linkInput"
+              placeholder="https://你的店铺地址 或 weixin:// 商城小程序链接"
+              maxlength="500"
+              clearable
+            />
+          </el-form-item>
+          <el-form-item>
+            <el-button type="primary" :loading="savingLink" :disabled="unavailable" @click="saveLink">保存链接</el-button>
+          </el-form-item>
+        </el-form>
+        <p class="meta link-hint">须以 http://、https:// 或 weixin:// 开头</p>
+        <p class="meta" v-if="updatedAt">最近更新：{{ formatTime(updatedAt) }}</p>
+      </el-card>
 
-    <!-- 页尾二维码 -->
-    <el-card shadow="never" class="block-card">
-      <template #header><span class="block-title">页尾二维码</span></template>
-      <div class="qr-row">
-        <div class="qr-preview">
-          <img v-if="qrUrl" :src="qrUrl" alt="宣传页页尾二维码" />
-          <div v-else class="qr-empty">
-            <p>暂未上传</p>
-            <p class="meta">页尾显示"二维码待替换"占位</p>
+      <el-card shadow="never" class="block-card">
+        <template #header><span class="block-title">页尾二维码</span></template>
+        <div class="qr-row">
+          <div class="qr-preview">
+            <img v-if="qrUrl" :src="qrUrl" alt="宣传页页尾二维码" />
+            <div v-else class="qr-empty">
+              <p>暂未上传</p>
+              <p class="meta">页尾显示"二维码待替换"占位</p>
+            </div>
+          </div>
+          <div class="qr-ops">
+            <el-upload
+              :show-file-list="false"
+              :http-request="uploadQr"
+              :disabled="unavailable"
+              accept="image/png,image/jpeg,image/webp"
+            >
+              <el-button type="primary" :loading="uploading" :disabled="unavailable">上传二维码</el-button>
+            </el-upload>
+            <el-button v-if="qrUrl" link type="danger" :disabled="unavailable" @click="onClearQr">清除二维码</el-button>
+            <p class="meta">PNG / JPG / WebP，≤2MB；建议白底方形码、边长 ≥ 300px。</p>
           </div>
         </div>
-        <div class="qr-ops">
-          <el-upload
-            :show-file-list="false"
-            :http-request="uploadQr"
-            :disabled="unavailable"
-            accept="image/png,image/jpeg,image/webp"
-          >
-            <el-button type="primary" :loading="uploading" :disabled="unavailable">上传二维码</el-button>
-          </el-upload>
-          <el-button v-if="qrUrl" link type="danger" :disabled="unavailable" @click="onClearQr">清除二维码</el-button>
-          <p class="meta">PNG / JPG / WebP，≤2MB；建议白底方形码、边长 ≥ 300px，手机长按可识别。</p>
-          <p class="meta">未上传时，访客在宣传页页尾看到占位框。</p>
-        </div>
-      </div>
-    </el-card>
+      </el-card>
+    </div>
 
     <!-- 页面图片：每店一版图文，替换默认素材 -->
     <el-card shadow="never" class="block-card">
@@ -270,6 +270,15 @@ onMounted(load)
 .page-title { margin: 0 0 6px; font-size: 17px; }
 .page-desc { margin: 0; color: var(--el-text-color-secondary); font-size: 13px; line-height: 1.7; max-width: 640px; }
 .block-card { margin-top: 14px; }
+.promo-grid {
+  margin-top: 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+.promo-grid .block-card { margin-top: 0; }
+.link-hint { margin-top: 0; }
 .block-title { font-weight: 600; }
 .meta { color: var(--el-text-color-secondary); font-size: 12px; margin: 6px 0 0; }
 .qr-row { display: flex; gap: 24px; align-items: flex-start; }
@@ -322,6 +331,7 @@ onMounted(load)
 .up-req { margin-top: 8px; line-height: 1.6; color: var(--el-text-color-secondary); }
 .slot-grid-req { margin: 0 0 4px; }
 @media (max-width: 900px) {
+  .promo-grid { grid-template-columns: 1fr; }
   .slot-grid { grid-template-columns: repeat(3, 1fr); }
 }
 </style>

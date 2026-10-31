@@ -267,7 +267,13 @@
               />
             </el-form-item>
             <el-form-item>
-              <el-button type="primary" :loading="savingHalfHour" @click="saveHalfHour">保存设置</el-button>
+              <el-button type="primary" :loading="savingHalfHour" :disabled="!halfHourDirty" @click="saveHalfHour">
+                保存设置
+              </el-button>
+              <el-button :disabled="!halfHourDirty || savingHalfHour" @click="resetHalfHour">撤销更改</el-button>
+              <el-tag v-if="halfHourDirty" size="small" type="warning" effect="plain" class="dirty-tag">
+                有未保存的更改
+              </el-tag>
             </el-form-item>
           </el-form>
         </el-card>
@@ -281,7 +287,7 @@
                 空闲 {{ capacity.idle }} / {{ capacity.total }} 人 · 在途 {{ capacity.inFlightOrders }} 单
                 <template v-if="capacitySaturated">（运力满载，新订单暂不挂骑手）</template>
               </span>
-              <el-button text type="primary" size="small" @click="loadCapacity">刷新</el-button>
+              <el-button text type="primary" size="small" :loading="capacityLoading" @click="loadCapacity">刷新运力</el-button>
             </div>
           </template>
           <el-table :data="capacity.riders" size="small" empty-text="本店暂无骑手运力记录">
@@ -379,6 +385,7 @@ const slaPending = ref(0)
 
 /* ---------- 骑手运力（论文 4.4：一名骑手同一时刻只承载一单） ---------- */
 const capacity = reactive({ total: 0, idle: 0, busy: 0, inFlightOrders: 0, note: '', riders: [] })
+const capacityLoading = ref(false)
 const capacityLoaded = ref(false)
 // 满载 = 有骑手池且已无空闲运力；此时新订单不再挂骑手，需商家自行调度
 const capacitySaturated = computed(() => capacity.total > 0 && capacity.idle === 0)
@@ -393,6 +400,7 @@ function riderStatusType(s) {
 }
 
 async function loadCapacity() {
+  capacityLoading.value = true
   try {
     const res = await riderCapacity()
     Object.assign(capacity, res.data || {})
@@ -400,6 +408,9 @@ async function loadCapacity() {
     capacityLoaded.value = true
   } catch (e) {
     // 可选接口：异常时保持默认值，不影响看板其余数据
+    ElMessage.warning('骑手运力加载失败，请稍后重试')
+  } finally {
+    capacityLoading.value = false
   }
 }
 
@@ -609,17 +620,35 @@ function normClock(v, fallback) {
 }
 
 const halfHourForm = reactive({ halfHourEnabled: false, businessStart: '08:00', businessEnd: '22:00' })
+// 服务端已生效值：判断有没有未保存改动，避免开关拨了没点保存、切走就静默丢失
+const halfHourSaved = reactive({ halfHourEnabled: false, businessStart: '08:00', businessEnd: '22:00' })
+const halfHourDirty = computed(
+  () =>
+    halfHourForm.halfHourEnabled !== halfHourSaved.halfHourEnabled ||
+    halfHourForm.businessStart !== halfHourSaved.businessStart ||
+    halfHourForm.businessEnd !== halfHourSaved.businessEnd
+)
 const savingHalfHour = ref(false)
 
 async function loadHalfHour() {
   try {
     const res = await deliverySettings()
-    halfHourForm.halfHourEnabled = !!res.data.halfHourEnabled
-    halfHourForm.businessStart = normClock(res.data.businessStart, '08:00')
-    halfHourForm.businessEnd = normClock(res.data.businessEnd, '22:00')
+    const next = {
+      halfHourEnabled: !!res.data.halfHourEnabled,
+      businessStart: normClock(res.data.businessStart, '08:00'),
+      businessEnd: normClock(res.data.businessEnd, '22:00')
+    }
+    Object.assign(halfHourForm, next)
+    Object.assign(halfHourSaved, next)
   } catch (e) {
     // 接口异常时保持默认值
   }
+}
+
+/** 撤销未保存的改动，回到服务端已生效值 */
+function resetHalfHour() {
+  Object.assign(halfHourForm, halfHourSaved)
+  ElMessage.info('已撤销未保存的更改')
 }
 
 async function saveHalfHour() {
@@ -638,7 +667,11 @@ async function saveHalfHour() {
       businessStart: halfHourForm.businessStart,
       businessEnd: halfHourForm.businessEnd
     })
-    ElMessage.success('设置已保存')
+    // 保存后回读一次，确认落库值（脏标记随之清空）
+    await loadHalfHour()
+    ElMessage.success(
+      `已保存并生效：半小时达${halfHourForm.halfHourEnabled ? '已开启' : '已关闭'}，营业时段 ${halfHourForm.businessStart}–${halfHourForm.businessEnd}`
+    )
   } finally {
     savingHalfHour.value = false
   }
@@ -773,6 +806,9 @@ onBeforeUnmount(() => {
   color: var(--brand-green);
 }
 
+.dirty-tag {
+  margin-left: 10px;
+}
 .half-hour-tip {
   margin-left: 12px;
   font-size: var(--fs-xs);

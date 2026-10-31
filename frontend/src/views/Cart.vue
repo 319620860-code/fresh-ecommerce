@@ -38,13 +38,15 @@
               </div>
             </template>
           </el-table-column>
-          <el-table-column label="单价" width="140">
+          <el-table-column label="单价" width="130">
             <template #default="{ row }">
-              <span class="price">¥{{ format(row.price) }}</span>
-              <del v-if="row.originalPrice" class="original">¥{{ format(row.originalPrice) }}</del>
+              <div class="price-cell">
+                <span class="price">¥{{ format(row.price) }}</span>
+                <del v-if="row.originalPrice" class="original">¥{{ format(row.originalPrice) }}</del>
+              </div>
             </template>
           </el-table-column>
-          <el-table-column label="数量" width="170">
+          <el-table-column label="数量" width="160">
             <template #default="{ row }">
               <el-input-number
                 size="small"
@@ -55,12 +57,12 @@
               />
             </template>
           </el-table-column>
-          <el-table-column label="小计" width="120">
+          <el-table-column label="小计" width="110">
             <template #default="{ row }">
               <span class="price subtotal">¥{{ format(row.subtotal) }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="80">
+          <el-table-column label="操作" width="90">
             <template #default="{ row }">
               <el-button type="danger" size="small" text @click="onRemove(row)">删除</el-button>
             </template>
@@ -96,7 +98,7 @@
           <div class="ff-head">
             <el-icon class="ff-icon"><Van /></el-icon>
             <span v-if="freeFreightReached"
-              >已享满 <b>¥{{ format(freeFreightThreshold) }}</b> 免运费</span
+              >已满 <b>¥{{ format(freeFreightThreshold) }}</b>，本单免运费</span
             >
             <span v-else
               >再买 <b>¥{{ format(freeFreightGap) }}</b> 即可免运费</span
@@ -503,10 +505,16 @@ onMounted(load)
   font-weight: 600;
 }
 
+/* 现价与划线价上下排，避免窄列里被挤断行 */
+.price-cell {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.35;
+}
+
 .original {
   font-size: var(--fs-xs);
   color: var(--text-4);
-  margin-left: 4px;
 }
 
 .subtotal {

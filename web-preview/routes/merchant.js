@@ -7,6 +7,7 @@ const { biz } = require('../lib/core');
 const R = require('../lib/refund');
 const RC = require('../lib/rider-capacity');
 const AM = require('../lib/amap');
+const FC = require('../lib/factors');
 const { probe } = require('../lib/imgsize');
 const fs = require('fs');
 const path = require('path');
@@ -66,16 +67,24 @@ function wmaBase(series) {
   return U.round2(base / wSum * (7 / Math.max(1, tail.length)));
 }
 
-/** 加权移动平均预测（近 7 天权重递减 × 外生因子） */
+/**
+ * 加权移动平均预测（近 7 天权重递减 × 外生因子）
+ * 因子与 Java 侧同口径：节令/周末为本地静态系数表，天气来自 wttr.in 实时源；
+ * 天气源不可用时自动只用节令因子，并由响应的 weatherEnabled 如实上报（前端据此改文案）。
+ */
 function wmaForecast(series, horizon) {
   const base = wmaBase(series);
   const out = [];
   for (let i = 0; i < horizon; i++) {
-    // 天气因子：按日期确定性生成 0.92~1.08
     const dayMs = U.startOfDayOffset(U.daysAfter(i + 1));
-    const seed = (dayMs / U.DAY) % 97;
-    const factor = U.round2(0.92 + ((seed * 37) % 16) / 100);
-    out.push({ value: U.round2(base * factor), factor });
+    const ymd = U.fmtDate(dayMs);
+    const holiday = FC.holidayFactor(ymd);
+    const weekend = FC.weekendFactor(new Date(dayMs));
+    const weather = FC.available() ? FC.weatherFactor(ymd) : 1;
+    const factor = U.round2(Math.max(0.8, Math.min(1.6, holiday * weekend * weather)));
+    const note = [FC.holidayNote(ymd), weekend > 1 ? '周末' : '', FC.available() ? FC.weatherNote(ymd) : '']
+      .filter(Boolean).join('·');
+    out.push({ value: U.round2(base * factor), factor, note });
   }
   return { base, points: out };
 }
@@ -192,6 +201,8 @@ function validateReportField(url, fieldName) {
 }
 
 module.exports = function register(app) {
+  // 天气因子：启动即异步拉一次，失败自动降级（预测页文案随之变为「未接入」）
+  FC.start();
   /* ================= 商品管理 ================= */
   app.get('/api/merchant/products', (ctx) => {
     const m = ctx.requireMerchant();
@@ -1153,7 +1164,7 @@ module.exports = function register(app) {
       lowerBounds.push(U.round2(pt.value * 0.85));
       upperBounds.push(U.round2(pt.value * 1.15));
       adjustFactors.push(pt.factor);
-      adjustNotes.push(pt.factor !== 1 ? `天气${pt.factor.toFixed(2)}` : '');
+      adjustNotes.push(pt.note || '');
     }
     // 补货建议
     const replenishment = [];
@@ -1184,7 +1195,8 @@ module.exports = function register(app) {
       horizonDays: horizon,
       historyDates: hist.map((h) => h.date), historyValues: series,
       forecastDates, forecastValues, lowerBounds, upperBounds, adjustFactors, adjustNotes,
-      weatherEnabled: true,
+      weatherEnabled: FC.available(),
+      holidayEnabled: true,
       backtest: bt,
       metrics: {
         model: '加权移动平均', mae, mape, rmse,

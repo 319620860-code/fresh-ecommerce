@@ -43,8 +43,12 @@ public class GeoController {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("address", text);
         data.put("formattedAddress", point.formattedAddress());
-        data.put("latitude", point.latitude());
-        data.put("longitude", point.longitude());
+        // 区县级结果没有可用坐标：如实返回 null，但结构化区县仍可用于前端校准
+        data.put("latitude", point.hasCoordinate() ? point.latitude() : null);
+        data.put("longitude", point.hasCoordinate() ? point.longitude() : null);
+        data.put("province", point.province());
+        data.put("city", point.city());
+        data.put("district", point.district());
         data.put("source", "amap");
         return Result.success(data);
     }

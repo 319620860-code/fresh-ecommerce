@@ -145,6 +145,8 @@ public class DemoDataInitializer implements CommandLineRunner {
     private SalesDailyMapper salesDailyMapper;
     @Autowired
     private TemperatureRecordMapper tempRecordMapper;
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(DemoDataInitializer.class);
+
     @Autowired
     private RiderMapper riderMapper;
     @Autowired
@@ -198,6 +200,52 @@ public class DemoDataInitializer implements CommandLineRunner {
         seedRiders();
         refreshExpiredDemoActivities();
         rearmDemoOrders();
+        rebalanceRiderLoad();
+    }
+
+    /**
+     * 骑手运力数据自愈：运力口径是「一名骑手同一时刻只承载一单」，但种子/历史数据里
+     * 多条占用中的订单都挂在同一个骑手，运力页会显示「一人挂多单」，与口径自相矛盾。
+     * 按订单 id 顺序把多余的占用单挪给没有在途单的骑手；都没有空位就解绑（发货时会重新就近挂单）。
+     * 与镜像 web-preview/lib/store.js 的 rebalanceRiderLoad 同口径。
+     */
+    private void rebalanceRiderLoad() {
+        List<com.fresh.entity.Rider> riders = riderMapper.selectList(null);
+        if (riders.isEmpty()) {
+            return;
+        }
+        List<com.fresh.entity.Order> orders = orderMapper.selectList(
+                new LambdaQueryWrapper<com.fresh.entity.Order>()
+                        .in(com.fresh.entity.Order::getStatus, "CREATED", "PAID", "SHIPPED", "DELIVERED")
+                        .isNotNull(com.fresh.entity.Order::getRiderId)
+                        .orderByAsc(com.fresh.entity.Order::getId));
+        Map<Long, Integer> load = new HashMap<>();
+        int moved = 0;
+        for (com.fresh.entity.Order o : orders) {
+            Long rid = o.getRiderId();
+            int cur = load.getOrDefault(rid, 0);
+            if (cur == 0) {
+                load.put(rid, 1);
+                continue;
+            }
+            com.fresh.entity.Rider free = riders.stream()
+                    .filter(r -> load.getOrDefault(r.getId(), 0) == 0)
+                    .findFirst().orElse(null);
+            if (free != null) {
+                o.setRiderId(free.getId());
+                o.setRiderName(free.getName());
+                load.put(free.getId(), 1);
+            } else {
+                o.setRiderId(null);
+                o.setRiderName(null);
+            }
+            load.put(rid, cur);
+            orderMapper.updateById(o);
+            moved++;
+        }
+        if (moved > 0) {
+            log.info("骑手运力已纠偏 {} 单（一人一单）", moved);
+        }
     }
 
     /**
@@ -522,6 +570,9 @@ public class DemoDataInitializer implements CommandLineRunner {
         rider("骑手小鲜", "13800000001", merchantId, "30.6000", "103.9800");
         rider("骑手阿冷", "13800000002", merchantId, "30.6200", "104.0200");
         rider("骑手老周", "13800000003", merchantId, "30.5700", "103.9300");
+        // 占用中的订单可能≥3 单，补两名骑手保证「一人一单」与「有可用运力」同时成立
+        rider("骑手阿速", "13700000001", merchantId, "30.6586", "104.0650");
+        rider("骑手小满", "13700000002", merchantId, "30.5500", "104.0000");
     }
 
     private void rider(String name, String phone, Long merchantId, String lat, String lng) {

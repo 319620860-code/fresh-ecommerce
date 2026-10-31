@@ -8,6 +8,32 @@ const RC = require('../lib/rider-capacity');
 const R = require('../lib/refund');
 const CK = require('../lib/cardkey');
 const DL = require('../lib/delivery');
+const EMAIL = require('../lib/email');
+
+/** 邮箱脱敏（只用于回显与日志，绝不回显完整地址） */
+function maskEmail(e) {
+  const s = String(e || '');
+  const at = s.indexOf('@');
+  if (at <= 0) return s ? s.slice(0, 1) + '***' : '';
+  return s.slice(0, 1) + '***' + s.slice(at);
+}
+
+/**
+ * 发票结果邮件送达：用户绑定了邮箱且 SMTP 已配置时真发一封（正文含票号/金额/下载入口）。
+ * 投递失败不改开票状态，只如实回传 sent=false，让管理员看得见「站内信已到、邮件未达」。
+ */
+async function mailInvoice(inv, subject, body) {
+  const u = db.state.users.find((x) => x.id === inv.userId);
+  if (!u || !u.email) return { skipped: '用户未绑定邮箱' };
+  if (!EMAIL.enabled()) return { skipped: '邮件通道未配置（EMAIL_PROVIDER≠smtp）' };
+  try {
+    await EMAIL.send(u.email, subject, body + '\n\n—— 鲜达生鲜（系统自动发送，请勿直接回复）');
+    return { sent: true, to: maskEmail(u.email) };
+  } catch (e) {
+    console.warn('[invoice] 邮件投递失败:', e.message);
+    return { sent: false, to: maskEmail(u.email), error: e.message };
+  }
+}
 
 const parseTime = (s) => new Date(String(s).replace(' ', 'T') + '+08:00').getTime();
 const compact = (d = Date.now()) => U.fmt(d).replace(/[-:]/g, '').replace(' ', '');
@@ -807,6 +833,12 @@ module.exports = function register(app) {
     w.status = approve ? 'PAID' : 'REJECTED';
     w.auditRemark = remark;
     w.auditTime = now;
+    // 打款凭证链：银行流水号 + 回单图片（平台是记账方，钱走线下银企，凭证必须可核对）
+    if (approve) {
+      w.bankSerialNo = String(ctx.body.bankSerialNo || '').trim().slice(0, 64) || null;
+      w.receiptUrl = String(ctx.body.receiptUrl || '').trim().slice(0, 300) || null;
+      w.paidAt = now;
+    }
     if (m) {
       const fund = D.fundOf(m);
       if (approve) {
@@ -830,7 +862,7 @@ module.exports = function register(app) {
     ctx.ok(list.map((i) => ({ ...i })));
   });
 
-  app.post('/api/admin/invoices/:id/issue', (ctx) => {
+  app.post('/api/admin/invoices/:id/issue', async (ctx) => {
     ctx.requireRole('ADMIN');
     const inv = db.state.invoices.find((x) => x.id === Number(ctx.params.id));
     if (!inv) throw biz('发票不存在');
@@ -847,11 +879,13 @@ module.exports = function register(app) {
     D.pushNotification(inv.userId, 'INVOICE', '发票已开具',
       `您的电子发票已开好（号码 ${inv.invoiceNo}，金额 ¥${Number(inv.amount).toFixed(2)}），前往「我的发票」查看下载`,
       '/invoices', `INV_ISSUED:${inv.id}`);
+    const mail = await mailInvoice(inv, `【鲜达生鲜】电子发票已开具 ${inv.invoiceNo}`,
+      `您的电子发票已开具：\n\n订单号：${inv.orderNo}\n发票号码：${inv.invoiceNo}\n开票金额：¥${Number(inv.amount).toFixed(2)}\n抬头：${inv.title || '个人'}\n\n请前往「我的发票」页面查看并下载票据图片。`);
     db.save();
-    ctx.ok({ ...inv });
+    ctx.ok({ ...inv, mail });
   });
 
-  app.post('/api/admin/invoices/:id/cancel', (ctx) => {
+  app.post('/api/admin/invoices/:id/cancel', async (ctx) => {
     ctx.requireRole('ADMIN');
     const inv = db.state.invoices.find((x) => x.id === Number(ctx.params.id));
     if (!inv) throw biz('发票不存在');
@@ -863,7 +897,9 @@ module.exports = function register(app) {
     D.pushNotification(inv.userId, 'INVOICE', '发票已作废',
       `订单 ${inv.orderNo} 的发票（号码 ${inv.invoiceNo || '无'}）已红冲作废${inv.remark ? '：' + inv.remark : ''}，如需开票请重新申请`,
       '/invoices', `INV_CANCEL:${inv.id}`);
+    const mail = await mailInvoice(inv, `【鲜达生鲜】电子发票已红冲 ${inv.invoiceNo || ''}`,
+      `订单 ${inv.orderNo} 的发票（号码 ${inv.invoiceNo || '无'}）已红冲作废${inv.remark ? '：' + inv.remark : ''}。如需开票请在「我的发票」重新申请。`);
     db.save();
-    ctx.ok(null);
+    ctx.ok({ mail });
   });
 };

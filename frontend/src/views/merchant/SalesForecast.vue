@@ -77,8 +77,8 @@
         </template>
         <div class="pane-body">
           <p class="adj-hint">
-            节假日/节令为本地静态系数表（零外部依赖）；天气因子{{
-              weatherEnabled ? '已接入实时天气（wttr.in）' : '默认关闭'
+            节假日/节令{{ holidayEnabled ? '为本地静态系数表（零外部依赖）' : '系数表未启用' }}；天气因子{{
+              weatherEnabled ? '已接入实时天气（wttr.in）' : '未接入（当前为演示系数）'
             }}。系数 &gt; 1 推高需求，&lt; 1 抑制需求。
           </p>
           <div v-if="hasAdjust" class="table-grow">
@@ -203,6 +203,9 @@ const forecastValues = ref([])
 const adjustFactors = ref([])
 const adjustNotes = ref([])
 const weatherEnabled = ref(false)
+// 后端未显式回传时按「有节假日系数表」处理（Java 侧内置 DemandFactors 节令表）；
+// Node 演示镜像会回传 false，避免把日期派生的演示系数说成真实外生因子
+const holidayEnabled = ref(true)
 
 const adjustRows = computed(() =>
   forecastDates.value.map((date, i) => ({
@@ -234,6 +237,7 @@ async function load() {
   adjustFactors.value = d.adjustFactors || []
   adjustNotes.value = d.adjustNotes || []
   weatherEnabled.value = !!d.weatherEnabled
+  holidayEnabled.value = d.holidayEnabled !== false
   backtest.value = d.backtest || null
   await nextTick()
   renderChart(d)

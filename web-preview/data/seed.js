@@ -236,7 +236,9 @@ function buildSeed() {
   st.riders.push(
     { id: 1, name: '骑手小鲜', phone: '13800000001', latitude: 30.6000, longitude: 103.9800, status: 'IDLE' },
     { id: 2, name: '骑手阿冷', phone: '13800000002', latitude: 30.6200, longitude: 104.0200, status: 'IDLE' },
-    { id: 3, name: '骑手老周', phone: '13800000003', latitude: 30.5700, longitude: 103.9300, status: 'IDLE' }
+    { id: 3, name: '骑手老周', phone: '13800000003', latitude: 30.5700, longitude: 103.9300, status: 'IDLE' },
+    { id: 4, name: '骑手阿速', phone: '13700000001', latitude: 30.6586, longitude: 104.0650, status: 'IDLE' },
+    { id: 5, name: '骑手小满', phone: '13700000002', latitude: 30.5500, longitude: 104.0000, status: 'IDLE' }
   );
 
   /* ---------- 收货地址（演示用户 3 个，均在冷链区） ---------- */

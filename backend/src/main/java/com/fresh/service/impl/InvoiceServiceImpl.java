@@ -37,6 +37,8 @@ public class InvoiceServiceImpl implements InvoiceService {
     private NotificationService notificationService;
     @Autowired
     private com.fresh.service.OrderService orderService;
+    @Autowired
+    private com.fresh.service.EmailService emailService;
 
     @Override
     @Transactional
@@ -169,6 +171,11 @@ public class InvoiceServiceImpl implements InvoiceService {
                 String.format("您的电子发票已开好（号码 %s，金额 ¥%s），前往「我的发票」查看下载",
                         invoiceNo, nz(inv.getAmount()).toPlainString()),
                 "INV_ISSUED:" + inv.getId(), "/invoices");
+        mailToUser(inv.getUserId(), "【鲜达生鲜】电子发票已开具 " + invoiceNo,
+                String.format("您的电子发票已开具：%n%n订单号：%s%n发票号码：%s%n开票金额：¥%s%n抬头：%s%n%n"
+                                + "请前往「我的发票」页面查看并下载票据图片。",
+                        inv.getOrderNo(), invoiceNo, nz(inv.getAmount()).toPlainString(),
+                        inv.getTitle() == null ? "个人" : inv.getTitle()));
         return invoiceMapper.selectById(invoiceId);
     }
 
@@ -197,6 +204,28 @@ public class InvoiceServiceImpl implements InvoiceService {
                         inv.getOrderNo(), inv.getInvoiceNo() == null ? "无" : inv.getInvoiceNo(),
                         reason == null || reason.isBlank() ? "" : "：" + reason.trim()),
                 "INV_CANCEL:" + inv.getId(), "/invoices");
+        mailToUser(inv.getUserId(), "【鲜达生鲜】电子发票已红冲 " + (inv.getInvoiceNo() == null ? "" : inv.getInvoiceNo()),
+                String.format("订单 %s 的发票（号码 %s）已红冲作废%s。如需开票请在「我的发票」重新申请。",
+                        inv.getOrderNo(), inv.getInvoiceNo() == null ? "无" : inv.getInvoiceNo(),
+                        reason == null || reason.isBlank() ? "" : "：" + reason.trim()));
+    }
+
+    /**
+     * 发票结果邮件送达：用户绑定了邮箱才发；投递失败只记日志，绝不影响开票状态
+     * （站内信是必达通道，邮件是增强通道，与演示镜像 routes/admin.js 同一口径）。
+     */
+    private void mailToUser(Long userId, String subject, String content) {
+        try {
+            User user = userId == null ? null : userMapper.selectById(userId);
+            if (user == null || user.getEmail() == null || user.getEmail().isBlank()) {
+                return;
+            }
+            emailService.send(user.getEmail(), subject,
+                    content + "\n\n—— 鲜达生鲜（系统自动发送，请勿直接回复）");
+        } catch (Exception e) {
+            org.slf4j.LoggerFactory.getLogger(InvoiceServiceImpl.class)
+                    .warn("发票邮件投递失败 userId={}: {}", userId, e.getMessage());
+        }
     }
 
     private static BigDecimal nz(BigDecimal v) {

@@ -626,9 +626,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ok(temps.json.data.length > 0 && temps.json.data[0].status === 'OK', '温度记录');
     const breach = await api('POST', '/api/cold-chain/simulate-breach?productId=3', { token: global.shopToken });
     ok(breach.json.code === 200, '注入超温记录');
-    const shipBreach = await api('POST', '/api/orders/FDEMO0004RFAP/ship', { token: global.shopToken });
-    // FDEMO0004RFAP 无冷链商品，应正常发货；这里主要验证非冷链不被拦截
-    ok(shipBreach.json.code === 200, '非冷链订单发货不受超温影响');
+    // 用「无冷链、无退款」的固定演示单 FDEMO0008GREEN：FDEMO0004RFAP 会被退款流程改成部分退款，
+    // 发货现在会被「退款在审不得履约」拦掉，不能拿来验温控
+    const shipBreach = await api('POST', '/api/orders/FDEMO0008GREEN/ship', { token: global.shopToken });
+    ok(shipBreach.json.code === 200, '非冷链订单发货不受超温影响',
+      shipBreach.json.message || '');
 
     const sa = await api('GET', '/api/stock-alerts?page=1&size=5', { token: global.shopToken });
     ok(sa.json.data.records.length > 0 && sa.json.data.records[0].alertTypeText, '库存预警列表');

@@ -23,10 +23,61 @@
             </div>
             <div class="profile-sub">账号：{{ userStore.userInfo?.username }}</div>
           </div>
+          <div class="profile-quick">
+            <div class="pq-item">
+              <b>{{ addresses.length }}</b>
+              <span>收货地址</span>
+            </div>
+            <div class="pq-item">
+              <b>{{ claimable.length }}</b>
+              <span>可领优惠券</span>
+            </div>
+            <div class="pq-item">
+              <b>{{ memberData?.points ?? '—' }}</b>
+              <span>积分</span>
+            </div>
+          </div>
+        </div>
+      </el-card>
+
+      <!-- 常用功能 -->
+      <el-card class="custom-card">
+        <h3 class="section-title">常用功能</h3>
+        <div class="entry-grid">
+          <div class="entry-item" @click="$router.push('/orders')">
+            <span class="entry-icon"><el-icon :size="20"><Tickets /></el-icon></span>
+            <span class="entry-label">我的订单</span>
+          </div>
+          <div class="entry-item" @click="$router.push('/cart')">
+            <span class="entry-icon"><el-icon :size="20"><ShoppingCart /></el-icon></span>
+            <span class="entry-label">购物车</span>
+          </div>
+          <div class="entry-item" @click="$router.push('/products')">
+            <span class="entry-icon"><el-icon :size="20"><Apple /></el-icon></span>
+            <span class="entry-label">继续购物</span>
+          </div>
+          <div class="entry-item" @click="$router.push('/promotion?type=seckill')">
+            <span class="entry-icon"><el-icon :size="20"><AlarmClock /></el-icon></span>
+            <span class="entry-label">限时秒杀</span>
+          </div>
+          <div class="entry-item" @click="$router.push('/invoices')">
+            <span class="entry-icon"><el-icon :size="20"><Document /></el-icon></span>
+            <span class="entry-label">我的发票</span>
+          </div>
+          <div v-if="userStore.role === 'MERCHANT'" class="entry-item" @click="$router.push('/merchant/dashboard')">
+            <span class="entry-icon"><el-icon :size="20"><Shop /></el-icon></span>
+            <span class="entry-label">商家中心</span>
+          </div>
+          <div v-if="userStore.role === 'ADMIN'" class="entry-item" @click="$router.push('/admin/dashboard')">
+            <span class="entry-icon"><el-icon :size="20"><Setting /></el-icon></span>
+            <span class="entry-label">管理后台</span>
+          </div>
         </div>
       </el-card>
 
       <!-- 会员中心：品牌会员卡 -->
+      <el-tabs v-model="profileTab" class="profile-tabs">
+        <el-tab-pane label="会员与优惠券" name="benefits">
       <section class="member-card" v-if="memberData">
         <div class="mc-main">
           <div class="mc-tier">
@@ -170,37 +221,8 @@
         </div>
       </el-card>
 
-      <!-- 常用功能 -->
-      <el-card class="custom-card">
-        <h3 class="section-title">常用功能</h3>
-        <div class="entry-grid">
-          <div class="entry-item" @click="$router.push('/orders')">
-            <span class="entry-icon"><el-icon :size="20"><Tickets /></el-icon></span>
-            <span class="entry-label">我的订单</span>
-          </div>
-          <div class="entry-item" @click="$router.push('/cart')">
-            <span class="entry-icon"><el-icon :size="20"><ShoppingCart /></el-icon></span>
-            <span class="entry-label">购物车</span>
-          </div>
-          <div class="entry-item" @click="$router.push('/products')">
-            <span class="entry-icon"><el-icon :size="20"><Apple /></el-icon></span>
-            <span class="entry-label">继续购物</span>
-          </div>
-          <div class="entry-item" @click="$router.push('/promotion?type=seckill')">
-            <span class="entry-icon"><el-icon :size="20"><AlarmClock /></el-icon></span>
-            <span class="entry-label">限时秒杀</span>
-          </div>
-          <div v-if="userStore.role === 'MERCHANT'" class="entry-item" @click="$router.push('/merchant/dashboard')">
-            <span class="entry-icon"><el-icon :size="20"><Shop /></el-icon></span>
-            <span class="entry-label">商家中心</span>
-          </div>
-          <div v-if="userStore.role === 'ADMIN'" class="entry-item" @click="$router.push('/admin/dashboard')">
-            <span class="entry-icon"><el-icon :size="20"><Setting /></el-icon></span>
-            <span class="entry-label">管理后台</span>
-          </div>
-        </div>
-      </el-card>
-
+        </el-tab-pane>
+        <el-tab-pane label="收货地址" name="address">
       <!-- 收货地址 -->
       <el-card class="custom-card addr-section">
         <div class="section-head">
@@ -235,6 +257,8 @@
         </div>
       </el-card>
 
+        </el-tab-pane>
+        <el-tab-pane label="账号与安全" name="account">
       <!-- 手机绑定 -->
       <el-card class="custom-card">
         <h3 class="section-title">手机绑定</h3>
@@ -294,6 +318,9 @@
           <el-button type="danger" plain @click="onDeactivate">注销账号</el-button>
         </div>
       </el-card>
+
+        </el-tab-pane>
+      </el-tabs>
 
       <!-- 新增/编辑地址弹窗 -->
       <el-dialog
@@ -611,6 +638,9 @@ import { couponClaimable, couponClaim, myCoupons } from '@/api/coupon'
 const router = useRouter()
 const route = useRoute()
 const userStore = useUserStore()
+
+// 个人中心模块分层：权益 / 地址 / 账号安全，避免一张长页从头滚到尾
+const profileTab = ref('benefits')
 
 const roleText = computed(() => {
   if (userStore.role === 'MERCHANT') return '商家'
@@ -1400,6 +1430,17 @@ async function onDeactivate() {
   margin-bottom: 16px;
 }
 
+/* 页签容器：会员与优惠券 / 收货地址 / 账号与安全 */
+.profile-tabs {
+  margin-top: 16px;
+}
+.profile-tabs :deep(.el-tabs__header) {
+  margin-bottom: 16px;
+}
+.profile-tabs :deep(.el-tabs__content) {
+  overflow: visible;
+}
+
 /* 卡片间距 */
 .profile-page :deep(.el-card) + :deep(.el-card) {
   margin-top: 16px;
@@ -1429,6 +1470,35 @@ async function onDeactivate() {
   margin-top: 6px;
   font-size: var(--fs-sm);
   color: var(--text-4);
+}
+
+/* 资料卡右侧概览：地址 / 可领券 / 积分，填满半屏空白 */
+.profile-quick {
+  margin-left: auto;
+  display: flex;
+  gap: 40px;
+  padding-right: 12px;
+}
+.pq-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.pq-item b {
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  color: var(--brand-green);
+  line-height: 1.2;
+}
+.pq-item span {
+  font-size: var(--fs-xs);
+  color: var(--text-4);
+}
+@media (max-width: 760px) {
+  .profile-quick {
+    display: none;
+  }
 }
 
 .section-title {

@@ -39,5 +39,14 @@ public class MerchantWithdrawal {
 
     private LocalDateTime auditTime;
 
+    /** 银行流水号（平台打款凭证，商家侧可见） */
+    private String bankSerialNo;
+
+    /** 银行回单图片 URL */
+    private String receiptUrl;
+
+    /** 实际打款时间 */
+    private LocalDateTime paidAt;
+
     private LocalDateTime createdAt;
 }

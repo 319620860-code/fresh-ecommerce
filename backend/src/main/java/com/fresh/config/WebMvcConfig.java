@@ -80,6 +80,9 @@ public class WebMvcConfig implements WebMvcConfigurer {
                         "/api/auth/captcha",            // 图形验证码（登录前公开获取）
                         "/api/payments/alipay/notify",  // 支付宝异步通知（支付宝服务器 POST，验签鉴权）
                         "/api/payments/alipay/return",  // 支付宝同步回跳结果页（GET，验签+查询）
+                        // 设备上报通道：骑手端 H5 与车载温控探针无账号体系，凭订单级 HMAC 令牌放行
+                        "/api/delivery/**",
+                        "/api/cold-chain/report",
                         "/api/categories",      // 分类树（公开浏览）
                         "/api/categories/**",
                         "/api/products",        // 商品列表（公开浏览）

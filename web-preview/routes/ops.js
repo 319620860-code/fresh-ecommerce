@@ -7,6 +7,7 @@ const { biz, unauth } = require('../lib/core');
 const imgsize = require('../lib/imgsize');
 const removebg = require('../lib/removebg');
 const EMAIL = require('../lib/email');
+const JWT = require('../lib/jwt');
 const fs = require('fs');
 const path = require('path');
 
@@ -85,6 +86,39 @@ module.exports = function register(app) {
     });
     db.save();
     ctx.ok({ productId: p.id, result: '已注入超温记录，下次发货将被冷链拦截' });
+  });
+
+  /* ---------- 冷链温度真实上报（车载探针 / 骑手端：订单级 HMAC 令牌，无账号体系） ----------
+   * 与 IOT_MOCK 随机采样的区别：这是外部设备真推进来的数，来源标 REPORT，
+   * 超温同样落 WARN 记录，因此发货/继续配送的温控拦截按同一套规则生效。
+   */
+  app.post('/api/cold-chain/report', (ctx) => {
+    const b = ctx.body || {};
+    const o = db.state.orders.find((x) => x.orderNo === String(b.orderNo || '').trim());
+    if (!o) throw biz('订单不存在');
+    if (!JWT.verifyDeviceToken('delivery-report', o.orderNo, b.token)) throw biz('上报令牌无效');
+    const temp = Number(b.temp);
+    if (!Number.isFinite(temp) || temp < -60 || temp > 80) throw biz('温度值超出可上报范围（-60~80℃）');
+    const itemIds = db.state.orderItems.filter((i) => i.orderId === o.id).map((i) => i.productId);
+    const p = db.state.products.find((x) => itemIds.includes(x.id) && x.coldChainRequired === 1);
+    if (!p) throw biz('该订单没有需要温控上报的冷链商品');
+    const range = ZONE_RANGE[p.tempZone] || ZONE_RANGE.NORMAL;
+    const status = temp > range[1] || temp < range[0] ? 'WARN' : 'OK';
+    if (!o.waybillNo) o.waybillNo = `CC${o.orderNo}`;
+    const now = U.fmt(Date.now());
+    db.state.temperatureRecords.push({
+      id: db.nextId('temperatureRecords'), productId: p.id, merchantId: p.merchantId,
+      zone: p.tempZone, temp: U.round2(temp), source: 'REPORT',
+      sensorId: String(b.sensorId || '').slice(0, 40) || null,
+      orderId: o.id, waybillNo: o.waybillNo, status, recordedAt: now, createdAt: now
+    });
+    db.save();
+    ctx.ok({
+      productId: p.id, temp: U.round2(temp), allowedRange: [range[0], range[1]], status,
+      message: status === 'WARN'
+        ? `超温已记录（合规 ${range[0]}~${range[1]}℃），该单温控拦截按同一规则生效`
+        : '温度合规，已作为真实上报点入库'
+    });
   });
 
   /* ---------- 周期采样（对齐 Spring @Scheduled mockSample）：每 60s 为冷链商品补一条合规采样 ---------- */

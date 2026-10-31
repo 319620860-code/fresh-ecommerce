@@ -66,3 +66,7 @@ cookies*.txt
 
 # 线上运行时配置文件（随包上传，内含真实密钥，绝不入库）
 runtime.env
+
+# 走查截图（单张 ~200KB、共 18MB，只本地留证；判据看同目录 report.json / result.json）
+tests/ui_walk/*.png
+tests/ui_walk_ia/*.png

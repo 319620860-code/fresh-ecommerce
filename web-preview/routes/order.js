@@ -14,6 +14,7 @@ const IVN = require('../lib/invite');
 const AM = require('../lib/amap');
 const ALI = require('../lib/alipay');
 const DL = require('../lib/delivery');
+const JWT = require('../lib/jwt');
 const { biz } = require('../lib/core');
 
 const parseTime = (s) => new Date(String(s).replace(' ', 'T') + '+08:00').getTime();
@@ -152,6 +153,80 @@ function coldChainCovered(addr) {
   return DL.evaluate(addr.city, addr.district).covered;
 }
 
+function pendingAlipayOf(order) {
+  if (!ALI.enabled()) return null;
+  return db.state.payments.find(
+    (p) => p.orderId === order.id && p.channel === 'ALIPAY' && p.status === 'PENDING'
+  ) || null;
+}
+
+function cancelExpiredOrder(o, now) {
+  o.status = 'CANCELLED';
+  o.cancelReason = '支付超时自动取消';
+  o.updatedAt = U.fmt(now);
+  RC.release(o.riderId);
+  // 与手动取消同一套资产回退：券、积分、库存流水、秒杀/预售参与名额。
+  // 旧实现只回补库存，超时单会把券/积分/活动名额永久吃掉，与 Java 侧 systemCancel 不一致。
+  restoreOrderAssets(o, '支付超时回补库存');
+  for (const pay of db.state.payments) {
+    if (pay.orderId === o.id && pay.status === 'PENDING') pay.status = 'FAILED';
+  }
+}
+
+/** 配送节点流（商家「推进配送」与骑手端上报共用同一份定义，避免两套状态机） */
+function deliveryFlow(o) {
+  return o.deliveryMode === 'HALF_HOUR'
+    ? [['配送中', '骑手正在为您配送'], ['已送达', '订单已送达，请确认收货']]
+    : [['运输中', '冷链运输中，车厢温度正常'], ['已到达配送站', '包裹已到达配送站'],
+       ['派送中', '骑手正在为您派送'], ['已签收', '订单已签收']];
+}
+
+/**
+ * 推进配送节点：toLast=true 一路推到终态（骑手点「已送达」）。
+ * source 记在轨迹里没有意义，只用于返回体区分是谁推的。
+ */
+function advanceDelivery(o, { toLast = false, source = 'SIMULATE' } = {}) {
+  if (o.status !== 'SHIPPED') throw biz('订单未发货，暂无法推进配送');
+  const flow = deliveryFlow(o);
+  const done = new Set(db.state.traces.filter((t) => t.orderId === o.id).map((t) => t.node));
+  const pending = flow.filter(([node]) => !done.has(node));
+  if (!pending.length) throw biz('配送流程已完结');
+  const targets = toLast ? [pending[pending.length - 1]] : [pending[0]];
+  const cold = o.deliveryType === 'COLD_CHAIN' ? 2.8 : null;
+  const now = U.fmt(Date.now());
+  let last = null;
+  for (const [node, detail] of targets) {
+    addTrace(o, node, detail, node === '已签收' || node === '已送达' ? o.receiverAddress : null, cold);
+    last = node;
+  }
+  const terminal = last === flow[flow.length - 1][0];
+  if (terminal) {
+    o.status = 'DELIVERED';
+    o.receiveTime = now;
+    o.slaStatus = o.expectedArrivalTime && now > o.expectedArrivalTime ? 'LATE' : 'ON_TIME';
+    o.delayMinutes = o.expectedArrivalTime && now > o.expectedArrivalTime
+      ? Math.round((parseTime(now) - parseTime(o.expectedArrivalTime)) / 60e3) : 0;
+    o.updatedAt = now;
+    D.pushNotification(o.userId, 'ORDER', o.deliveryMode === 'HALF_HOUR' ? '订单已送达' : '订单已签收',
+      `订单 ${o.orderNo} 已${o.deliveryMode === 'HALF_HOUR' ? '送达' : '签收'}，请确认收货`,
+      `/orders?orderNo=${o.orderNo}`, `DELIVERED:${o.orderNo}`);
+  }
+  db.save();
+  return { node: last, terminal, source };
+}
+
+/** 骑手位置：有真实路径时按「已发货时长 ÷ 预计时长」沿路径插值，没有路径才回落到种子坐标 */
+function liveRiderPosition(o, route, rider) {
+  const seed = { latitude: rider.latitude, longitude: rider.longitude, progress: 0, positionSource: 'seed' };
+  const line = route && Array.isArray(route.polyline) ? route.polyline : null;
+  if (!line || !line.length || !o.shipTime) return seed;
+  const eta = Math.max(1, Number(o.etaMinutes) || Number(route.durationMinutes) || 30);
+  const ratio = Math.max(0, Math.min(1, (Date.now() - parseTime(o.shipTime)) / 60000 / eta));
+  const p = AM.interpolate(line, ratio);
+  if (!p) return seed;
+  return { latitude: p.latitude, longitude: p.longitude, progress: Math.round(ratio * 100) / 100, positionSource: 'route' };
+}
+
 /** 支付超时（30 分钟）懒取消 */
 function expireOrders() {
   const now = Date.now();
@@ -161,22 +236,45 @@ function expireOrders() {
     // FDEMO 前缀是剧本化演示单，与 Java 侧 OrderTimeoutTask 同一放行口径：
     // 种子按固定单号判存，被懒取消吃掉后「待支付/去支付」这屏就长期空白。
     if (String(o.orderNo || '').startsWith('FDEMO')) continue;
-    if (now - parseTime(o.createdAt) > 30 * 60e3) {
-      o.status = 'CANCELLED';
-      o.cancelReason = '支付超时自动取消';
-      o.updatedAt = U.fmt(now);
-      RC.release(o.riderId);
-      // 与手动取消同一套资产回退：券、积分、库存流水、秒杀/预售参与名额。
-      // 旧实现只回补库存，超时单会把券/积分/活动名额永久吃掉，与 Java 侧 systemCancel 不一致。
-      restoreOrderAssets(o, '支付超时回补库存');
-      for (const pay of db.state.payments) {
-        if (pay.orderId === o.id && pay.status === 'PENDING') pay.status = 'FAILED';
-      }
-      expired += 1;
-    }
+    if (now - parseTime(o.createdAt) <= 30 * 60e3) continue;
+    // 真实支付宝单：先让对账扫描查过网关再决定取消，否则「钱已扣、单被取消」无人兜底
+    if (pendingAlipayOf(o) && !o.reconcileCheckedAt) continue;
+    cancelExpiredOrder(o, now);
+    expired += 1;
   }
   if (expired) db.save();
   return expired;
+}
+
+/**
+ * 支付宝待支付单对账（真实通道专属）：查网关 → 已支付就入账，未支付打对账时间戳；
+ * 超 30 分钟仍未支付的走与懒取消同一套回退。线上在 sharecode 网关后收不到异步通知，
+ * 「用户付完直接关页面」只能靠这里兜住，否则就是钱扣了、单被超时取消、库存回补。
+ */
+async function reconcileAlipayPending() {
+  const now = Date.now();
+  const out = { enabled: ALI.enabled(), checked: 0, settled: 0, cancelled: 0 };
+  if (!out.enabled) return out;
+  for (const o of db.state.orders) {
+    if (o.status !== 'CREATED') continue;
+    const pay = pendingAlipayOf(o);
+    if (!pay) continue;
+    const u = db.state.users.find((x) => x.id === o.userId);
+    if (!u) continue;
+    const r = await syncAlipayPaid(pay, o, u);
+    out.checked += 1;
+    if (r && r.paid) {
+      out.settled += 1;
+      continue;
+    }
+    o.reconcileCheckedAt = U.fmt(now);
+    if (now - parseTime(o.createdAt) > 30 * 60e3) {
+      cancelExpiredOrder(o, now);
+      out.cancelled += 1;
+    }
+  }
+  if (out.checked) db.save();
+  return out;
 }
 
 /**
@@ -539,7 +637,10 @@ module.exports = function register(app) {
     if (!o) throw biz('订单不存在');
     const m = db.state.merchants.find((x) => x.id === o.merchantId);
     const addr = db.state.addresses.find((a) => a.id === o.addressId);
-    const rider = db.state.riders.find((r) => r.id === o.riderId);
+    // 骑手位置只在该单真正出发后才给前端：付款后只是「已调度」，货还在店里备着，
+    // 提前画骑手会让人以为货已上路（地图与订单进度自相矛盾）
+    const shipped = ['SHIPPED', 'DELIVERED', 'COMPLETED'].includes(o.status);
+    const rider = shipped ? db.state.riders.find((r) => r.id === o.riderId) : null;
     let route = null;
     if (m && m.latitude != null && m.longitude != null && addr && addr.latitude != null && addr.longitude != null) {
       route = await AM.driving(m.longitude, m.latitude, addr.longitude, addr.latitude);
@@ -548,7 +649,9 @@ module.exports = function register(app) {
       distanceKm: o.deliveryDistanceKm, etaMinutes: o.etaMinutes,
       merchant: m ? { name: m.shopName, latitude: m.latitude, longitude: m.longitude, radiusKm: m.deliveryRadiusKm } : null,
       address: addr ? { text: `${addr.province}${addr.city}${addr.district}${addr.detail}`, latitude: addr.latitude, longitude: addr.longitude } : null,
-      rider: rider ? { name: rider.name, latitude: rider.latitude, longitude: rider.longitude, status: rider.status } : null,
+      rider: rider
+        ? { name: rider.name, status: rider.status, ...liveRiderPosition(o, route, rider) }
+        : null,
       route: route || null
     });
   });
@@ -572,6 +675,8 @@ module.exports = function register(app) {
       return;
     }
     if (o.status === 'PAID' && !o.shipTime && !o.pickingStarted) {
+      // 已有退款在审时不得再开第二笔（remainingRefundable 不扣待审核退款，会重复退）
+      if (['APPLIED', 'APPROVED'].includes(o.refundStatus)) throw biz('退款申请正在审核中，请勿重复申请');
       // R-01：取消即退款的金额按「剩余可退」封顶——同一订单可能先做过部分退款，
       // 再按全量实付退一次会累计超出实付（T17 双倍退款资损）。无剩余可退则拒绝取消。
       const remaining = R.remainingRefundable(o);
@@ -753,6 +858,7 @@ module.exports = function register(app) {
       throw biz('无权执行该操作');
     }
     if (o.status !== 'PAID') throw biz('仅已支付订单可发货');
+    if (['APPLIED', 'APPROVED'].includes(o.refundStatus)) throw biz('退款申请正在审核中，请先处理退款再发货');
     const productIds = db.state.orderItems.filter((i) => i.orderId === o.id).map((i) => i.productId);
     const breach = D.coldChainBreach(productIds);
     if (breach) {
@@ -789,6 +895,7 @@ module.exports = function register(app) {
       if (!m || m.id !== o.merchantId) throw biz('无权操作该订单');
     } else if (u.role !== 'ADMIN') throw biz('无权执行该操作');
     if (o.status !== 'PAID') throw biz('仅已支付订单可拣货');
+    if (['APPLIED', 'APPROVED'].includes(o.refundStatus)) throw biz('退款申请正在审核中，请先处理退款再拣货');
     if (o.pickingStarted) throw biz('订单已开始拣货');
     o.pickingStarted = 1;
     o.updatedAt = U.fmt(Date.now());
@@ -807,8 +914,11 @@ module.exports = function register(app) {
       if (!m || m.id !== o.merchantId) throw biz('无权操作该订单');
     } else if (u.role !== 'ADMIN') throw biz('无权执行该操作');
     if (o.status !== 'PAID') throw biz('仅已支付订单可完成拣货');
+    if (['APPLIED', 'APPROVED'].includes(o.refundStatus)) throw biz('退款申请正在审核中，请先处理退款再打包');
     if (!o.pickingStarted) throw biz('请先开始拣货');
+    if (o.packed === 1) throw biz('订单已完成拣货打包，请直接发货');
     o.pickingStarted = 1;
+    o.packed = 1;
     o.updatedAt = U.fmt(Date.now());
     const cold = o.deliveryType === 'COLD_CHAIN' ? 3.2 : null;
     addTrace(o, '已打包', '商品已完成分拣打包', null, cold);
@@ -828,27 +938,49 @@ module.exports = function register(app) {
       throw biz('仅商家或平台管理员可执行模拟配送');
     }
     if (o.status !== 'SHIPPED') throw biz('订单未发货，暂无法推进配送');
-    const done = new Set(db.state.traces.filter((t) => t.orderId === o.id).map((t) => t.node));
-    const cold = o.deliveryType === 'COLD_CHAIN' ? 2.8 : null;
-    const flow = o.deliveryMode === 'HALF_HOUR'
-      ? [['配送中', '骑手正在为您配送'], ['已送达', '订单已送达，请确认收货']]
-      : [['运输中', '冷链运输中，车厢温度正常'], ['已到达配送站', '包裹已到达配送站'], ['派送中', '骑手正在为您派送'], ['已签收', '订单已签收']];
-    const next = flow.find(([node]) => !done.has(node));
-    if (!next) throw biz('配送流程已完结');
-    const now = U.fmt(Date.now());
-    addTrace(o, next[0], next[1], next[0] === '已签收' || next[0] === '已送达' ? o.receiverAddress : null, cold);
-    const isLast = flow[flow.length - 1][0] === next[0];
-    if (isLast) {
-      o.status = 'DELIVERED';
-      o.receiveTime = now;
-      o.slaStatus = o.expectedArrivalTime && now > o.expectedArrivalTime ? 'LATE' : 'ON_TIME';
-      o.delayMinutes = o.expectedArrivalTime && now > o.expectedArrivalTime
-        ? Math.round((parseTime(now) - parseTime(o.expectedArrivalTime)) / 60e3) : 0;
-      o.updatedAt = now;
-      D.pushNotification(o.userId, 'ORDER', o.deliveryMode === 'HALF_HOUR' ? '订单已送达' : '订单已签收', `订单 ${o.orderNo} 已${o.deliveryMode === 'HALF_HOUR' ? '送达' : '签收'}，请确认收货`, `/orders?orderNo=${o.orderNo}`, `DELIVERED:${o.orderNo}`);
-    }
-    db.save();
+    advanceDelivery(o, { source: 'SIMULATE' });
     ctx.ok(null);
+  });
+
+  /* ---------- 骑手端配送上报（无账号体系：订单级 HMAC 令牌，商家在订单页取链接） ---------- */
+  app.get('/api/merchant/orders/:orderNo/report-link', (ctx) => {
+    const u = ctx.requireUser();
+    const o = db.state.orders.find((x) => x.orderNo === ctx.params.orderNo);
+    if (!o) throw biz('订单不存在');
+    if (u.role === 'ADMIN') { /* 平台可查全部 */ } else {
+      const m = db.state.merchants.find((x) => x.userId === u.id);
+      if (!m || m.id !== o.merchantId) throw biz('无权操作该订单');
+    }
+    const token = JWT.deviceToken('delivery-report', o.orderNo);
+    ctx.ok({ orderNo: o.orderNo, token, path: `/delivery-report?orderNo=${o.orderNo}&token=${token}` });
+  });
+
+  app.get('/api/delivery/:orderNo/report-info', (ctx) => {
+    const o = db.state.orders.find((x) => x.orderNo === ctx.params.orderNo);
+    if (!o) throw biz('订单不存在');
+    if (!JWT.verifyDeviceToken('delivery-report', o.orderNo, ctx.q('token'))) throw biz('上报令牌无效或已过期');
+    const m = db.state.merchants.find((x) => x.id === o.merchantId);
+    const rider = db.state.riders.find((r) => r.id === o.riderId);
+    const flow = deliveryFlow(o);
+    ctx.ok({
+      orderNo: o.orderNo,
+      shopName: m ? m.shopName : '',
+      riderName: rider ? rider.name : '',
+      status: o.status,
+      receiverName: String(o.receiverName || '').slice(0, 1) + '**',
+      addressText: o.receiverAddress || '',
+      expectedArrivalTime: o.expectedArrivalTime || null,
+      flow: flow.map(([node]) => node),
+      done: db.state.traces.filter((t) => t.orderId === o.id).map((t) => t.node)
+    });
+  });
+
+  app.post('/api/delivery/:orderNo/report', (ctx) => {
+    const o = db.state.orders.find((x) => x.orderNo === ctx.params.orderNo);
+    if (!o) throw biz('订单不存在');
+    const b = ctx.body || {};
+    if (!JWT.verifyDeviceToken('delivery-report', o.orderNo, b.token)) throw biz('上报令牌无效或已过期');
+    ctx.ok(advanceDelivery(o, { toLast: b.event === 'DELIVERED', source: 'RIDER' }));
   });
 
   /* ---------- 支付 ---------- */
@@ -943,21 +1075,6 @@ module.exports = function register(app) {
     ctx.res.end();
   });
 
-  /* 支付宝同步回跳：不信任回跳参数，只用它定位支付单；是否入账以网关查询验签结果为准 */
-  app.get('/api/payments/alipay/return', async (ctx) => {
-    const payNo = String(ctx.query.out_trade_no || '').trim();
-    const sc = String(ctx.query.sharecode || '').trim();
-    const back = `/orders${sc ? `?sharecode=${encodeURIComponent(sc)}` : ''}`;
-    const pay = payNo ? db.state.payments.find((p) => p.payNo === payNo) : null;
-    if (pay && pay.channel === 'ALIPAY' && pay.status === 'PENDING' && ALI.enabled()) {
-      const o = db.state.orders.find((x) => x.id === pay.orderId);
-      const owner = o && db.state.users.find((x) => x.id === o.userId);
-      if (o && owner) await syncAlipayPaid(pay, o, owner);
-    }
-    ctx.res.writeHead(302, { Location: back });
-    ctx.res.end();
-  });
-
   app.get('/api/payments/:payNo', async (ctx) => {
     const u = ctx.requireUser();
     const pay = db.state.payments.find((p) => p.payNo === ctx.params.payNo);
@@ -972,15 +1089,18 @@ module.exports = function register(app) {
     ctx.ok(paymentVO(pay));
   });
 
-  /* ---------- 支付方式管理（演示口径：偏好存进程内存，重启重置，不落库） ---------- */
-  const PAY_PREFS = new Map();
+  /* ---------- 支付方式管理（偏好写在用户记录上，随 state 落盘，重启不丢） ---------- */
   const PAY_CHANNELS = [
     { code: 'ALIPAY', name: '支付宝', desc: ALI.enabled() ? '真实通道：alipay.trade.page.pay 网页收款' : '需应用签约，演示环境未开通', enabled: ALI.enabled(), demo: false },
     { code: 'WECHAT', name: '微信支付（演示）', desc: '演示通道：不发起真实扣款，仅用于流程展示', enabled: true, demo: true },
     { code: 'UNIONPAY', name: '云闪付（演示）', desc: '演示通道：不发起真实扣款，仅用于流程展示', enabled: true, demo: true }
   ];
   const firstEnabled = () => (PAY_CHANNELS.find((c) => c.enabled) || PAY_CHANNELS[0]).code;
-  const prefOf = (uid) => PAY_PREFS.get(uid) || { channel: firstEnabled(), autoPay: false };
+  const prefOf = (uid) => {
+    const u = db.state.users.find((x) => x.id === uid);
+    const p = (u && u.paymentPref) || {};
+    return { channel: p.channel || firstEnabled(), autoPay: p.autoPay === true };
+  };
 
   app.get('/api/payments/channels', (ctx) => {
     const u = ctx.requireUser();
@@ -999,7 +1119,8 @@ module.exports = function register(app) {
     const ch = PAY_CHANNELS.find((c) => c.code === body.channel);
     if (!ch || !ch.enabled) throw biz('该支付方式未开通，请选择已开通的渠道');
     const pref = { channel: body.channel, autoPay: body.autoPay === true };
-    PAY_PREFS.set(u.id, pref);
+    u.paymentPref = pref;
+    db.save();
     ctx.ok(pref);
   });
 
@@ -1277,4 +1398,17 @@ module.exports = function register(app) {
     ctx.requireRole('ADMIN');
     ctx.ok(expireOrders());
   });
+
+  /* 手动触发一轮支付宝待支付单对账：查网关决定入账或取消（异步通知进不来时的替代通道） */
+  app.post('/api/admin/payment-reconcile/scan', async (ctx) => {
+    ctx.requireRole('ADMIN');
+    ctx.ok(await reconcileAlipayPending());
+  });
+
+  // 真实支付宝通道下每分钟自动对账一轮；未配置密钥时不建定时器（对账本身也会直接返回 enabled=false）
+  if (ALI.enabled()) {
+    setInterval(() => {
+      reconcileAlipayPending().catch((e) => console.warn('[reconcile] 对账扫描失败:', e.message));
+    }, 60000);
+  }
 };

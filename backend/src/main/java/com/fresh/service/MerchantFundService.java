@@ -46,4 +46,13 @@ public interface MerchantFundService {
 
     /** 管理端：提现审核（PAID 扣冻结额 / REJECTED 解冻退回余额） */
     void auditWithdrawal(Long withdrawalId, boolean approve, String remark);
+
+    /**
+     * 管理端：提现审核并登记打款凭证。
+     *
+     * @param bankSerialNo 银行流水号（平台是记账方、钱走线下银企，凭证让这笔支出可被核对）
+     * @param receiptUrl   银行回单图片 URL（可空）
+     */
+    void auditWithdrawal(Long withdrawalId, boolean approve, String remark,
+                         String bankSerialNo, String receiptUrl);
 }

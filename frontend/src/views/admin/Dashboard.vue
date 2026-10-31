@@ -9,76 +9,67 @@
       style="margin-bottom: 16px"
     />
     <template v-else>
-    <el-row :gutter="16">
-      <el-col :span="6"
-        ><el-card shadow="hover" class="stat-card">
-          <div class="stat-icon"><el-icon :size="22"><User /></el-icon></div>
-          <div class="stat-body">
-            <div class="stat-label">平台用户</div>
-            <div class="stat-value">{{ ov.totalUsers || 0 }}</div>
+    <div class="kpi-grid">
+      <el-card shadow="hover" class="stat-card">
+        <div class="stat-icon"><el-icon :size="22"><User /></el-icon></div>
+        <div class="stat-body">
+          <div class="stat-label">平台用户</div>
+          <div class="stat-value">{{ ov.totalUsers || 0 }}</div>
+        </div>
+      </el-card>
+      <el-card shadow="hover" class="stat-card warn">
+        <div class="stat-icon"><el-icon :size="22"><Shop /></el-icon></div>
+        <div class="stat-body">
+          <div class="stat-label">商家总数</div>
+          <div class="stat-value">
+            {{ ov.totalMerchants || 0 }}<span class="stat-sub">/ 待审 {{ ov.pendingMerchants || 0 }}</span>
           </div>
-        </el-card></el-col
-      >
-      <el-col :span="6"
-        ><el-card shadow="hover" class="stat-card warn">
-          <div class="stat-icon"><el-icon :size="22"><Shop /></el-icon></div>
-          <div class="stat-body">
-            <div class="stat-label">商家总数</div>
-            <div class="stat-value">
-              {{ ov.totalMerchants || 0 }}<span class="stat-sub">/ 待审 {{ ov.pendingMerchants || 0 }}</span>
-            </div>
+        </div>
+      </el-card>
+      <el-card shadow="hover" class="stat-card">
+        <div class="stat-icon"><el-icon :size="22"><Goods /></el-icon></div>
+        <div class="stat-body">
+          <div class="stat-label">在售商品</div>
+          <div class="stat-value">{{ ov.totalProducts || 0 }}</div>
+        </div>
+      </el-card>
+      <el-card shadow="hover" class="stat-card">
+        <div class="stat-icon"><el-icon :size="22"><Tickets /></el-icon></div>
+        <div class="stat-body">
+          <div class="stat-label">累计订单</div>
+          <div class="stat-value">{{ ov.totalOrders || 0 }}</div>
+        </div>
+      </el-card>
+      <el-card shadow="hover" class="stat-card money">
+        <div class="stat-icon"><el-icon :size="22"><Wallet /></el-icon></div>
+        <div class="stat-body">
+          <div class="stat-label">累计销售额(元)</div>
+          <div class="stat-value money tabular-nums">{{ formatMoney(ov.totalSales) }}</div>
+        </div>
+      </el-card>
+      <el-card shadow="hover" class="stat-card money">
+        <div class="stat-icon"><el-icon :size="22"><Coin /></el-icon></div>
+        <div class="stat-body">
+          <div class="stat-label">今日销售额(元) · 今日订单</div>
+          <div class="stat-value money tabular-nums">
+            {{ formatMoney(ov.todaySales) }} <span class="stat-sub">/ {{ ov.todayOrders || 0 }} 单</span>
           </div>
-        </el-card></el-col
-      >
-      <el-col :span="6"
-        ><el-card shadow="hover" class="stat-card">
-          <div class="stat-icon"><el-icon :size="22"><Goods /></el-icon></div>
-          <div class="stat-body">
-            <div class="stat-label">在售商品</div>
-            <div class="stat-value">{{ ov.totalProducts || 0 }}</div>
-          </div>
-        </el-card></el-col
-      >
-      <el-col :span="6"
-        ><el-card shadow="hover" class="stat-card">
-          <div class="stat-icon"><el-icon :size="22"><Tickets /></el-icon></div>
-          <div class="stat-body">
-            <div class="stat-label">累计订单</div>
-            <div class="stat-value">{{ ov.totalOrders || 0 }}</div>
-          </div>
-        </el-card></el-col
-      >
-    </el-row>
-
-    <el-row :gutter="16" style="margin-top: 16px">
-      <el-col :span="12"
-        ><el-card shadow="hover" class="stat-card money">
-          <div class="stat-icon"><el-icon :size="22"><Wallet /></el-icon></div>
-          <div class="stat-body">
-            <div class="stat-label">累计销售额(元)</div>
-            <div class="stat-value money tabular-nums">{{ formatMoney(ov.totalSales) }}</div>
-          </div>
-        </el-card></el-col
-      >
-      <el-col :span="12"
-        ><el-card shadow="hover" class="stat-card money">
-          <div class="stat-icon"><el-icon :size="22"><Coin /></el-icon></div>
-          <div class="stat-body">
-            <div class="stat-label">今日销售额(元) · 今日订单</div>
-            <div class="stat-value money tabular-nums">
-              {{ formatMoney(ov.todaySales) }} <span class="stat-sub">/ {{ ov.todayOrders || 0 }} 单</span>
-            </div>
-          </div>
-        </el-card></el-col
-      >
-    </el-row>
+        </div>
+      </el-card>
+    </div>
     </template>
 
     <el-card shadow="never" style="margin-top: 16px" header="快捷入口">
-      <el-button type="primary" @click="$router.push('/admin/users')">用户管理</el-button>
-      <el-button type="warning" @click="$router.push('/admin/merchants')">
-        商家审核<span v-if="ov.pendingMerchants" class="badge">{{ ov.pendingMerchants }}</span>
-      </el-button>
+      <div class="quick-links">
+        <el-button type="primary" @click="$router.push('/admin/users')">用户管理</el-button>
+        <el-button type="warning" @click="$router.push('/admin/merchants')">
+          商家审核<span v-if="ov.pendingMerchants" class="badge">{{ ov.pendingMerchants }}</span>
+        </el-button>
+        <el-button @click="$router.push('/admin/delivery-zones')">配送区域</el-button>
+        <el-button @click="$router.push('/admin/finance')">资金与发票</el-button>
+        <el-button @click="$router.push('/admin/coupons')">优惠券</el-button>
+        <el-button @click="$router.push('/admin/analytics')">数据分析</el-button>
+      </div>
     </el-card>
 
     <el-card shadow="never" style="margin-top: 16px" header="运维操作">
@@ -119,6 +110,16 @@
             立即执行
           </el-button>
         </div>
+        <div class="ops-item">
+          <div class="ops-title">支付宝支付对账</div>
+          <div class="ops-desc">
+            每 60 秒自动执行：对待支付的支付宝单逐笔查网关，已支付即入账。线上收不到异步通知时，
+            这一路兜住「用户付完直接关页面」的钱货不一致
+          </div>
+          <el-button type="primary" plain :loading="reconciling" @click="runPaymentReconcile">
+            立即对账
+          </el-button>
+        </div>
       </div>
     </el-card>
   </div>
@@ -133,7 +134,8 @@ import {
   adminScanExpiryWriteOff,
   adminSampleColdChain,
   adminRunRepurchaseReminder,
-  adminScanOrderTimeout
+  adminScanOrderTimeout,
+  adminScanPaymentReconcile
 } from '@/api/admin'
 
 const ov = reactive({
@@ -158,6 +160,7 @@ const scanningExpiry = ref(false)
 const samplingCold = ref(false)
 const reminding = ref(false)
 const scanningTimeout = ref(false)
+const reconciling = ref(false)
 
 async function runRepurchaseReminder() {
   reminding.value = true
@@ -225,6 +228,26 @@ async function runOrderTimeoutScan() {
   }
 }
 
+/** 支付对账：真实通道下逐笔查支付宝网关，已支付即入账（兜住「付完没回跳」） */
+async function runPaymentReconcile() {
+  reconciling.value = true
+  try {
+    const res = await adminScanPaymentReconcile()
+    const d = res.data || {}
+    if (!d.enabled) {
+      ElMessage.warning('未配置支付宝真实通道，本轮未查询网关')
+    } else {
+      ElMessage.success(
+        `本轮对账 ${Number(d.checked) || 0} 笔待支付单，入账 ${Number(d.settled) || 0} 笔`
+      )
+    }
+  } catch (e) {
+    console.warn('[admin/Dashboard] 支付对账扫描失败', e)
+  } finally {
+    reconciling.value = false
+  }
+}
+
 onMounted(async () => {
   try {
     const res = await adminOverview()
@@ -237,6 +260,27 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+/* 6 张 KPI 等宽成 3×2，避免出现 4+2 两种卡宽 */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.quick-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+@media (max-width: 1200px) {
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 720px) {
+  .kpi-grid {
+    grid-template-columns: 1fr;
+  }
+}
 .stat-card :deep(.el-card__body) {
   display: flex;
   align-items: center;
@@ -298,7 +342,7 @@ onMounted(async () => {
 }
 .ops-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 16px;
 }
 .ops-item {

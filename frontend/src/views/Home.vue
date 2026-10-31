@@ -47,21 +47,6 @@
       </div>
     </section>
 
-    <!-- 服务保障带 -->
-    <section class="page-container">
-      <div class="service-strip custom-card card-accent-top">
-        <div class="service-item" v-for="s in services" :key="s.title">
-          <div class="service-icon" :style="{ background: s.bg }">
-            <el-icon :size="22" :color="s.color"><component :is="s.icon" /></el-icon>
-          </div>
-          <div class="service-text">
-            <strong>{{ s.title }}</strong>
-            <span>{{ s.desc }}</span>
-          </div>
-        </div>
-      </div>
-    </section>
-
     <!-- 盒马式金刚区：一级分类图标宫格 -->
     <section class="page-container" v-if="kingkong.length">
       <div class="kingkong custom-card card-accent-top">
@@ -111,26 +96,14 @@
             />
             <span class="flash-sold">{{ flashUpcoming ? '限量 ' + ((s.soldCount || 0) + (s.seckillStock || 0)) + ' 件' : '已抢 ' + s.progressPercent + '%' }}</span>
           </div>
+          <!-- 尾卡：商品不足一屏时补位，避免右侧整片留白 -->
+          <div class="flash-all" @click="$router.push('/promotion?type=seckill')">
+            <el-icon :size="24"><ArrowRight /></el-icon>
+            <strong>查看全部</strong>
+            <span>更多秒杀好货</span>
+          </div>
         </div>
       </div>
-    </section>
-
-    <!-- 登录用户欢迎卡 -->
-    <section class="page-container" v-if="userStore.isLoggedIn">
-      <el-card class="welcome-card custom-card">
-        <div class="welcome-inner">
-          <el-avatar :size="56" :src="userStore.userInfo?.avatar">
-            {{ (userStore.userInfo?.nickname || 'U').charAt(0) }}
-          </el-avatar>
-          <div class="welcome-text">
-            <h3>欢迎回来，{{ userStore.userInfo?.nickname }}</h3>
-            <p>时令好物每日上新，看看今天的新鲜货</p>
-          </div>
-          <el-button type="primary" round class="welcome-cta" @click="$router.push('/products')"
-            >去逛逛 →</el-button
-          >
-        </div>
-      </el-card>
     </section>
 
     <!-- 会员日提醒：会员日前一天 / 当天各一条，点击进入会员中心或加购 -->
@@ -232,7 +205,7 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { Timer, Sunny, Present, Bell, Van, Medal, Apple, Refrigerator, Shop, Star } from '@element-plus/icons-vue'
+import { Timer, Sunny, Present, Bell, Van, Shop } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
 import { productRecommend, invalidateProductCache } from '@/api/product'
 import { categoryTree } from '@/api/category'
@@ -427,38 +400,6 @@ const heroStats = [
   { value: '30 分钟', label: '最快从产地到餐桌' },
   { value: '3 级', label: '新鲜度透明分级' },
   { value: '全程', label: '冷链温控可追溯' }
-]
-
-// 服务保障带（配色统一登记自 utils/brandPalette 的 FEATURE_TINT）
-const services = [
-  {
-    icon: Apple,
-    title: '产地直采',
-    desc: '清晨采摘 · 傍晚上桌',
-    bg: FEATURE_TINT.green.bg,
-    color: FEATURE_TINT.green.text
-  },
-  {
-    icon: Refrigerator,
-    title: '全程冷链',
-    desc: '温控配送 · 轨迹可查',
-    bg: FEATURE_TINT.teal.bg,
-    color: FEATURE_TINT.teal.text
-  },
-  {
-    icon: Star,
-    title: '真实评价',
-    desc: '真实购买评价 · 帮你挑更新鲜的好货',
-    bg: FEATURE_TINT.amber.bg,
-    color: FEATURE_TINT.amber.text
-  },
-  {
-    icon: Medal,
-    title: '品质保障',
-    desc: '资质审核 · 坏果包赔',
-    bg: FEATURE_TINT.red.bg,
-    color: FEATURE_TINT.red.text
-  }
 ]
 
 // 特色功能网格：固定 6 项，md 三列 × 两行刚好铺满，不出现末行孤卡。
@@ -710,53 +651,6 @@ const features = [
   transform: rotate(10deg);
 }
 
-/* ===== 服务保障带 ===== */
-.service-strip {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  padding: 20px 8px;
-  margin-top: 24px;
-}
-
-.service-item {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 6px 18px;
-}
-
-.service-item + .service-item {
-  border-left: 1px dashed var(--border-1);
-}
-
-.service-icon {
-  width: 44px;
-  height: 44px;
-  border-radius: 14px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-}
-
-.service-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.service-text strong {
-  font-size: var(--fs-base);
-  color: var(--text-1);
-}
-
-.service-text span {
-  font-size: var(--fs-xs);
-  color: var(--text-4);
-  white-space: nowrap;
-}
-
 /* ===== 盒马式金刚区 ===== */
 .kingkong {
   display: grid;
@@ -888,6 +782,33 @@ const features = [
   flex: none;
   width: 132px;
   cursor: pointer;
+}
+
+/* 尾卡：秒杀商品不足一屏时补满剩余宽度，避免右侧整片空白 */
+.flash-all {
+  flex: 1 1 160px;
+  min-width: 160px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed rgba(245, 108, 108, 0.35);
+  background: linear-gradient(160deg, rgba(245, 108, 108, 0.08), rgba(230, 162, 60, 0.12));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: var(--brand-flash);
+  cursor: pointer;
+  transition: background var(--transition-fast);
+}
+.flash-all:hover {
+  background: linear-gradient(160deg, rgba(245, 108, 108, 0.16), rgba(230, 162, 60, 0.22));
+}
+.flash-all strong {
+  font-size: 15px;
+}
+.flash-all span {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
 }
 
 .flash-img {
@@ -1046,38 +967,6 @@ const features = [
   font-size: var(--fs-xs);
   font-weight: 600;
   color: var(--brand-green);
-}
-
-/* ===== 欢迎卡 ===== */
-.welcome-card {
-  margin-bottom: 4px;
-  margin-top: 8px;
-  background: linear-gradient(120deg, var(--brand-green-tint) 0%, var(--bg-card) 70%);
-}
-
-.welcome-inner {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-
-.welcome-text {
-  flex: 1;
-}
-
-.welcome-text h3 {
-  font-size: var(--fs-lg);
-  margin-bottom: 4px;
-  color: var(--text-1);
-}
-
-.welcome-text p {
-  font-size: var(--fs-sm);
-  color: var(--text-3);
-}
-
-.welcome-cta {
-  flex: none;
 }
 
 /* ===== 猜你喜欢 ===== */
@@ -1332,31 +1221,6 @@ const features = [
   .hero-stat:nth-child(3)::before,
   .hero-stat:nth-child(4)::before {
     display: none;
-  }
-  .service-strip {
-    grid-template-columns: repeat(2, 1fr);
-    gap: 14px 0;
-    padding: 16px 4px;
-  }
-  .service-item {
-    padding: 0 10px;
-    gap: 10px;
-  }
-  .service-item:nth-child(3) {
-    border-left: none;
-  }
-  .service-icon {
-    width: 38px;
-    height: 38px;
-    border-radius: 12px;
-  }
-  /* 小屏允许说明文字换行，避免 nowrap 撑破栅格 */
-  .service-text span {
-    white-space: normal;
-    line-height: 1.45;
-  }
-  .service-text strong {
-    font-size: var(--fs-sm);
   }
 }
 </style>

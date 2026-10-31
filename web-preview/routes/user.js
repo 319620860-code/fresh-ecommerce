@@ -49,6 +49,26 @@ function checkGeo(body) {
   return out;
 }
 
+/**
+ * 用高德结构化行政区校准省/市/区：用户手填「武侯」→ 权威的「武侯区」。
+ * 冷链与配送判定吃的是区县字符串，校准后不再依赖别名表兜底；
+ * 只在高德确实返回了值且与手填不同才改写，并记 regionSource 供前端标注。
+ */
+function calibrateRegion(addr, point) {
+  if (!point) return false;
+  const norm = (v) => String(v || '').replace(/\s/g, '');
+  let changed = false;
+  for (const key of ['province', 'city', 'district']) {
+    const v = point[key];
+    if (v && norm(v) !== norm(addr[key])) {
+      addr[key] = v;
+      changed = true;
+    }
+  }
+  if (changed) addr.regionSource = 'amap';
+  return changed;
+}
+
 module.exports = function register(app) {
   /* ---------- 收货地址 ---------- */
   /* 冷链覆盖判定（只读）：前端据此显示「是否在冷链配送范围内」，不再让用户自己勾 */
@@ -70,28 +90,27 @@ module.exports = function register(app) {
     if (!phone) throw biz('请填写联系电话');
     if (!detail) throw biz('请填写详细地址');
     const geo = checkGeo(ctx.body);
-    // 未带坐标时用高德地理编码补齐（失败不阻断，保持原有可手动填经纬度的路径）
-    if (geo.latitude == null || geo.longitude == null) {
-      const point = await AM.geocode([province, city, district, detail].filter(Boolean).join('').trim());
-      if (point) {
-        geo.latitude = point.latitude;
-        geo.longitude = point.longitude;
-      }
+    // 高德地理编码：既补坐标，也用结构化行政区校准省/市/区（结果带 24h 缓存，重复地址不重复出网）
+    const point = await AM.geocode([province, city, district, detail].filter(Boolean).join('').trim());
+    if (point && point.latitude != null && (geo.latitude == null || geo.longitude == null)) {
+      geo.latitude = point.latitude;
+      geo.longitude = point.longitude;
     }
     const first = !db.state.addresses.some((a) => a.userId === u.id);
     const makeDefault = first || U.toBool(isDefault);
     if (makeDefault) {
       for (const a of db.state.addresses) if (a.userId === u.id) a.isDefault = 0;
     }
-    // 冷链覆盖由系统判定，忽略请求里的 inColdZone（旧实现是用户自报 + 城市级校验）
-    const cold = DL.evaluate(city, district);
     const addr = {
       id: db.nextId('addresses'), userId: u.id, receiver, phone,
       province: province || '', city: city || '', district: district || '', detail,
-      isDefault: makeDefault ? 1 : 0, inColdZone: cold.covered ? 1 : 0,
+      isDefault: makeDefault ? 1 : 0,
       latitude: geo.latitude ?? null, longitude: geo.longitude ?? null,
       createdAt: Date.now(), updatedAt: Date.now()
     };
+    // 冷链覆盖由系统判定：先按高德校准后的区县判，再落 inColdZone（忽略请求里的自报值）
+    calibrateRegion(addr, point);
+    addr.inColdZone = DL.evaluate(addr.city, addr.district).covered ? 1 : 0;
     db.state.addresses.push(addr);
     db.save();
     ctx.ok(addr.id);
@@ -112,14 +131,13 @@ module.exports = function register(app) {
     // 坐标传了才改：不带经纬度的编辑请求不能把已有坐标清空（清空后该地址不再参与就近派单/半径校验）
     if (geo.latitude !== undefined) a.latitude = geo.latitude;
     if (geo.longitude !== undefined) a.longitude = geo.longitude;
-    if (a.latitude == null || a.longitude == null) {
-      const point = await AM.geocode([a.province, a.city, a.district, a.detail].filter(Boolean).join('').trim());
-      if (point) {
-        a.latitude = point.latitude;
-        a.longitude = point.longitude;
-      }
+    const point = await AM.geocode([a.province, a.city, a.district, a.detail].filter(Boolean).join('').trim());
+    if (point && point.latitude != null && (a.latitude == null || a.longitude == null)) {
+      a.latitude = point.latitude;
+      a.longitude = point.longitude;
     }
-    // 同上：冷链覆盖跟着城市/区县走，不接受调用方直接改 inColdZone
+    calibrateRegion(a, point);
+    // 同上：冷链覆盖跟着校准后的城市/区县走，不接受调用方直接改 inColdZone
     a.inColdZone = DL.evaluate(a.city, a.district).covered ? 1 : 0;
     if (isDefault !== undefined) {
       if (!U.toBool(isDefault) && a.isDefault === 1) {

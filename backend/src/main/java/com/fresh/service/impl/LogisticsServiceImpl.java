@@ -82,6 +82,10 @@ public class LogisticsServiceImpl implements LogisticsService {
         if (!"PAID".equals(order.getStatus())) {
             throw new BizException("仅已支付订单可发货");
         }
+        // 退款在审时不得继续履约：否则审核通过时会退掉一笔已发出的货
+        if ("APPLIED".equals(order.getRefundStatus()) || "APPROVED".equals(order.getRefundStatus())) {
+            throw new BizException("退款申请正在审核中，请先处理退款再发货");
+        }
         // R-02：预售订单未到预计发货时间不得发货（产地预售「到期统一发货」规则），
         // 避免商家在预售结束前提前发货，破坏「统一发货」业务语义。
         if ("PRESALE".equals(order.getOrderType())
@@ -168,6 +172,9 @@ public class LogisticsServiceImpl implements LogisticsService {
         if (!"PAID".equals(order.getStatus())) {
             throw new BizException("仅已支付订单可开始拣货");
         }
+        if ("APPLIED".equals(order.getRefundStatus()) || "APPROVED".equals(order.getRefundStatus())) {
+            throw new BizException("退款申请正在审核中，请先处理退款再拣货");
+        }
         // 冷链超温拦截（论文 4.3）：拣货即前置校验，脱冷商品不进入发货环节
         assertColdChain(order.getId());
         if (existingNodes(order.getId()).contains("拣货中")) {
@@ -191,6 +198,9 @@ public class LogisticsServiceImpl implements LogisticsService {
         assertOwnership(order, operatorUserId, operatorRole);
         if (!"PAID".equals(order.getStatus())) {
             throw new BizException("仅已支付订单可执行拣货完成");
+        }
+        if ("APPLIED".equals(order.getRefundStatus()) || "APPROVED".equals(order.getRefundStatus())) {
+            throw new BizException("退款申请正在审核中，请先处理退款再打包");
         }
         Set<String> nodes = existingNodes(order.getId());
         if (!nodes.contains("拣货中")) {

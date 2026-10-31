@@ -40,6 +40,9 @@ public class OrderTimeoutTask {
     @Autowired
     private OrderService orderService;
 
+    @Autowired
+    private com.fresh.service.PaymentService paymentService;
+
     @Value("${order.timeout.minutes:30}")
     private long timeoutMinutes;
 
@@ -55,6 +58,13 @@ public class OrderTimeoutTask {
      * 演示与回归不能靠「等一拍」来断言状态流转。
      */
     public int cancelTimeout() {
+        // 先对账再取消：支付宝真实通道下，用户付完直接关页面（没回跳、通知也进不来）时，
+        // 直接按超时取消会把「钱已扣」的单取消掉并回补库存。
+        java.util.Map<String, Object> rec = paymentService.reconcilePendingAlipay();
+        int settled = ((Number) rec.getOrDefault("settled", 0)).intValue();
+        if (settled > 0) {
+            log.info("超时扫描前对账入账 {} 笔（本轮查询 {} 笔）", settled, rec.getOrDefault("checked", 0));
+        }
         LocalDateTime deadline = LocalDateTime.now().minusMinutes(timeoutMinutes);
         List<Order> timeoutOrders = orderMapper.selectList(new LambdaQueryWrapper<Order>()
                 .eq(Order::getStatus, "CREATED")

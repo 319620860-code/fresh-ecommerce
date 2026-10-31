@@ -17,38 +17,38 @@
         </el-menu-item>
         <el-sub-menu index="g-goods">
           <template #title>
-            <el-icon><Goods /></el-icon><span>商品供应</span>
+            <el-icon><Goods /></el-icon><span>商品与库存</span>
           </template>
-          <el-menu-item index="/merchant/shop">店铺资料</el-menu-item>
           <el-menu-item index="/merchant/products">商品管理</el-menu-item>
           <el-menu-item index="/merchant/purchases">采购入库</el-menu-item>
           <el-menu-item index="/merchant/suppliers">供应商档案</el-menu-item>
+          <el-menu-item index="/merchant/stock-alerts">库存预警</el-menu-item>
+          <el-menu-item index="/merchant/stock-logs">库存流水</el-menu-item>
         </el-sub-menu>
         <el-sub-menu index="g-order">
           <template #title>
-            <el-icon><Van /></el-icon><span>订单履约</span>
+            <el-icon><Van /></el-icon><span>订单与履约</span>
           </template>
           <el-menu-item index="/merchant/orders">订单管理</el-menu-item>
-          <el-menu-item index="/merchant/funds">资金中心</el-menu-item>
           <el-menu-item index="/merchant/cold-chain">冷链监控</el-menu-item>
-          <el-menu-item index="/merchant/stock-alerts">库存预警</el-menu-item>
           <el-menu-item index="/merchant/sla-alerts">履约告警</el-menu-item>
-          <el-menu-item index="/merchant/stock-logs">库存流水</el-menu-item>
         </el-sub-menu>
-        <el-sub-menu index="g-marketing">
+        <el-sub-menu index="g-shop">
           <template #title>
-            <el-icon><Promotion /></el-icon><span>营销运营</span>
+            <el-icon><Shop /></el-icon><span>店铺与营销</span>
           </template>
-          <el-menu-item index="/merchant/marketing-templates">营销模板</el-menu-item>
+          <el-menu-item index="/merchant/shop">店铺资料</el-menu-item>
           <el-menu-item index="/merchant/promo">店铺宣传页</el-menu-item>
+          <el-menu-item index="/merchant/marketing-templates">营销模板</el-menu-item>
           <el-menu-item index="/merchant/activity-recommend">活动推荐</el-menu-item>
           <el-menu-item index="/merchant/activity-mine">我的活动</el-menu-item>
           <el-menu-item index="/merchant/reviews">评价管理</el-menu-item>
         </el-sub-menu>
-        <el-sub-menu index="g-intel">
+        <el-sub-menu index="g-fin">
           <template #title>
-            <el-icon><MagicStick /></el-icon><span>智能决策</span>
+            <el-icon><Wallet /></el-icon><span>资金与决策</span>
           </template>
+          <el-menu-item index="/merchant/funds">资金中心</el-menu-item>
           <el-menu-item index="/merchant/sales-forecast">销量预测</el-menu-item>
           <el-menu-item index="/merchant/dynamic-pricing">智能定价</el-menu-item>
         </el-sub-menu>
@@ -189,10 +189,10 @@ onMounted(loadShopStatus)
 // 之后跨组导航用暴露的 open(index) 命令式补齐，无需重挂载菜单
 const menuRef = ref(null)
 const GROUP_PREFIXES = {
-  'g-goods': ['/merchant/products', '/merchant/purchases', '/merchant/suppliers'],
-  'g-order': ['/merchant/orders', '/merchant/cold-chain', '/merchant/stock-alerts', '/merchant/stock-logs'],
-  'g-marketing': ['/merchant/marketing-templates', '/merchant/activity-recommend', '/merchant/activity-mine', '/merchant/reviews'],
-  'g-intel': ['/merchant/sales-forecast', '/merchant/dynamic-pricing']
+  'g-goods': ['/merchant/products', '/merchant/purchases', '/merchant/suppliers', '/merchant/stock-alerts', '/merchant/stock-logs'],
+  'g-order': ['/merchant/orders', '/merchant/cold-chain', '/merchant/sla-alerts'],
+  'g-shop': ['/merchant/shop', '/merchant/promo', '/merchant/marketing-templates', '/merchant/activity-recommend', '/merchant/activity-mine', '/merchant/reviews'],
+  'g-fin': ['/merchant/funds', '/merchant/sales-forecast', '/merchant/dynamic-pricing']
 }
 const activeGroup = computed(() => {
   const p = route.path
@@ -240,6 +240,8 @@ async function logout() {
 
 /* —— 侧边栏：品牌深绿渐变 —— */
 .console-aside {
+  /* 宽表会把侧栏当弹性项挤压，导致菜单文字被裁；侧栏宽度固定不参与收缩 */
+  flex: none;
   background: linear-gradient(180deg, var(--brand-green) 0%, var(--brand-green-deep) 55%, var(--brand-green-dark) 100%);
   color: var(--text-invert);
   position: relative;

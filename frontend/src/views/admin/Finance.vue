@@ -16,26 +16,35 @@
           </div>
 
           <el-table :data="withdrawals" v-loading="withdrawLoading" border stripe max-height="520">
-            <el-table-column prop="withdrawalNo" label="提现单号" width="220" />
-            <el-table-column label="商家 ID" width="100">
+            <el-table-column prop="withdrawalNo" label="提现单号" width="230" />
+            <el-table-column label="商家 ID" width="80">
               <template #default="{ row }">{{ row.merchantId }}</template>
             </el-table-column>
-            <el-table-column label="金额" width="120" align="right">
+            <el-table-column label="金额" width="100" align="right">
               <template #default="{ row }">¥{{ money(row.amount) }}</template>
             </el-table-column>
-            <el-table-column label="状态" width="110">
+            <el-table-column label="状态" width="90">
               <template #default="{ row }">
                 <el-tag :type="wdTagType(row.status)" size="small">{{
                   wdStatusText(row.status)
                 }}</el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="remark" label="收款备注" min-width="150" show-overflow-tooltip />
-            <el-table-column prop="auditRemark" label="审核备注" min-width="150" show-overflow-tooltip />
+            <el-table-column prop="remark" label="收款备注" min-width="100" show-overflow-tooltip />
+            <el-table-column prop="auditRemark" label="审核备注" min-width="100" show-overflow-tooltip />
+            <el-table-column label="打款凭证" min-width="150" show-overflow-tooltip>
+              <template #default="{ row }">
+                <div v-if="row.bankSerialNo">
+                  <div>{{ row.bankSerialNo }}</div>
+                  <div class="done">{{ shortTime(row.paidAt) }}</div>
+                </div>
+                <span v-else class="done">—</span>
+              </template>
+            </el-table-column>
             <el-table-column label="申请时间" width="170">
               <template #default="{ row }">{{ shortTime(row.applyTime) }}</template>
             </el-table-column>
-            <el-table-column label="操作" width="150" fixed="right">
+            <el-table-column label="操作" width="130" fixed="right">
               <template #default="{ row }">
                 <template v-if="row.status === 'APPLIED'">
                   <el-button link type="primary" @click="onAudit(row, true)">通过打款</el-button>
@@ -66,11 +75,11 @@
               <template #default="{ row }">{{ row.type === 'COMPANY' ? '企业' : '个人' }}</template>
             </el-table-column>
             <el-table-column prop="title" label="抬头" min-width="150" show-overflow-tooltip />
-            <el-table-column prop="taxNo" label="税号" min-width="160" show-overflow-tooltip />
+            <el-table-column prop="taxNo" label="税号" min-width="150" show-overflow-tooltip />
             <el-table-column label="金额" width="110" align="right">
               <template #default="{ row }">¥{{ money(row.amount) }}</template>
             </el-table-column>
-            <el-table-column label="发票号码" width="190">
+            <el-table-column label="发票号码" width="170">
               <template #default="{ row }">{{ row.invoiceNo || '待开票' }}</template>
             </el-table-column>
             <el-table-column label="状态" width="100">
@@ -183,11 +192,32 @@ function onTabChange(name) {
 }
 
 async function onAudit(row, approve) {
+  if (approve) {
+    // 打款凭证链：平台是记账方，钱走线下银企，流水号是这笔支出唯一可核对的证据
+    const { value: serial } = await ElMessageBox.prompt(
+      `确认已向商家 ${row.merchantId} 打款 ¥${money(row.amount)}？请填写银行流水号（必填，商家侧可见）`,
+      '提现通过 · 登记凭证',
+      {
+        confirmButtonText: '确认打款',
+        cancelButtonText: '取消',
+        inputPlaceholder: '如：B2026110112345678',
+        inputValidator: (v) => (String(v || '').trim().length >= 6 ? true : '银行流水号至少 6 位')
+      }
+    ).catch(() => ({ value: null }))
+    if (serial === null) return
+    const { value: remark } = await ElMessageBox.prompt('备注（可选，如收款账户后四位）', '提现通过', {
+      confirmButtonText: '提交',
+      cancelButtonText: '跳过',
+      inputPlaceholder: '备注（可选）'
+    }).catch(() => ({ value: '' }))
+    await auditWithdrawal(row.id, true, remark || '审核通过，已打款', { bankSerialNo: String(serial).trim() })
+    ElMessage.success('已通过并登记打款凭证')
+    await loadWithdrawals()
+    return
+  }
   const { value } = await ElMessageBox.prompt(
-    approve
-      ? `确认向商家 ${row.merchantId} 打款 ¥${money(row.amount)}？`
-      : `确认驳回提现单 ${row.withdrawalNo}？金额将解冻退回商家余额。`,
-    approve ? '提现通过' : '提现驳回',
+    `确认驳回提现单 ${row.withdrawalNo}？金额将解冻退回商家余额。`,
+    '提现驳回',
     {
       confirmButtonText: '确认',
       cancelButtonText: '取消',
@@ -195,8 +225,8 @@ async function onAudit(row, approve) {
     }
   ).catch(() => ({ value: null }))
   if (value === null) return
-  await auditWithdrawal(row.id, approve, value)
-  ElMessage.success(approve ? '已通过并打款' : '已驳回，金额已解冻')
+  await auditWithdrawal(row.id, false, value)
+  ElMessage.success('已驳回，金额已解冻')
   await loadWithdrawals()
 }
 

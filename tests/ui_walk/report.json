@@ -1,0 +1,1570 @@
+[
+ {
+  "role": "USER",
+  "name": "首页",
+  "path": "/home",
+  "url": "/home",
+  "textLen": 1453,
+  "overflow": -10,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [
+   {
+    "label": "搜索",
+    "click": "clicked",
+    "result": "跳转:/products"
+   },
+   {
+    "label": "标准",
+    "click": "clicked",
+    "result": "无反应"
+   },
+   {
+    "label": "开始购物",
+    "click": "clicked",
+    "result": "跳转:/products"
+   },
+   {
+    "label": "去秒杀",
+    "click": "clicked",
+    "result": "跳转:/promotion"
+   },
+   {
+    "label": "去逛逛→",
+    "click": "clicked",
+    "result": "跳转:/products"
+   },
+   {
+    "label": "一键复购",
+    "click": "clicked",
+    "result": "提示"
+   },
+   {
+    "label": "提醒我",
+    "click": "clicked",
+    "result": "提示"
+   },
+   {
+    "label": "首页",
+    "click": "clicked",
+    "result": "无反应"
+   }
+  ],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\USER-首页.png"
+ },
+ {
+  "role": "USER",
+  "name": "全部商品",
+  "path": "/products",
+  "url": "/products",
+  "textLen": 1237,
+  "overflow": -10,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [
+   {
+    "label": "搜索",
+    "click": "clicked",
+    "result": "无反应"
+   },
+   {
+    "label": "大字",
+    "click": "clicked",
+    "result": "无反应"
+   },
+   {
+    "label": "全部商品",
+    "click": "clicked",
+    "result": "无反应"
+   },
+   {
+    "label": "🍐苹果梨",
+    "click": "clicked",
+    "result": "无反应"
+   },
+   {
+    "label": "🫐浆果类",
+    "click": "clicked",
+    "result": "无反应"
+   },
+   {
+    "label": "🥭热带水果",
+    "click": "clicked",
+    "result": "无反应"
+   },
+   {
+    "label": "🥩牛排羊肉",
+    "click": "notfound_or_disabled",
+    "result": "无反应"
+   },
+   {
+    "label": "🐔禽类",
+    "click": "notfound_or_disabled",
+    "result": "无反应"
+   }
+  ],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\USER-全部商品.png"
+ },
+ {
+  "role": "USER",
+  "name": "商品详情",
+  "path": "/product/9",
+  "url": "/product/9",
+  "textLen": 1110,
+  "overflow": -10,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [
+   {
+    "label": "搜索",
+    "click": "clicked",
+    "result": "跳转:/products"
+   },
+   {
+    "label": "标准",
+    "click": "clicked",
+    "result": "无反应"
+   },
+   {
+    "label": "加入购物车",
+    "click": "clicked",
+    "result": "提示"
+   },
+   {
+    "label": "立即购买",
+    "click": "clicked",
+    "result": "跳转:/order/confirm"
+   },
+   {
+    "label": "问问AI",
+    "click": "clicked",
+    "result": "弹窗"
+   },
+   {
+    "label": "加入对比",
+    "click": "clicked",
+    "result": "提示"
+   },
+   {
+    "label": "首页",
+    "click": "clicked",
+    "result": "跳转:/home"
+   },
+   {
+    "label": "分类",
+    "click": "clicked",
+    "result": "跳转:/products"
+   }
+  ],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\USER-商品详情.png"
+ },
+ {
+  "role": "USER",
+  "name": "限时促销",
+  "path": "/promotion",
+  "url": "/promotion",
+  "textLen": 832,
+  "overflow": -10,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [
+   {
+    "label": "搜索",
+    "click": "clicked",
+    "result": "跳转:/products"
+   },
+   {
+    "label": "大字",
+    "click": "clicked",
+    "result": "无反应"
+   },
+   {
+    "label": "立即抢购",
+    "click": "clicked",
+    "result": "弹窗"
+   },
+   {
+    "label": "首页",
+    "click": "clicked",
+    "result": "跳转:/home"
+   },
+   {
+    "label": "分类",
+    "click": "clicked",
+    "result": "跳转:/products"
+   },
+   {
+    "label": "秒杀",
+    "click": "clicked",
+    "result": "无反应"
+   },
+   {
+    "label": "购物车",
+    "click": "clicked",
+    "result": "跳转:/cart"
+   },
+   {
+    "label": "我的",
+    "click": "clicked",
+    "result": "跳转:/profile"
+   }
+  ],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\USER-限时促销.png"
+ },
+ {
+  "role": "USER",
+  "name": "秒杀",
+  "path": "/seckill",
+  "url": "/promotion",
+  "textLen": 832,
+  "overflow": -10,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [
+   {
+    "label": "搜索",
+    "click": "clicked",
+    "result": "跳转:/products"
+   },
+   {
+    "label": "标准",
+    "click": "clicked",
+    "result": "无反应"
+   },
+   {
+    "label": "立即抢购",
+    "click": "clicked",
+    "result": "弹窗"
+   },
+   {
+    "label": "首页",
+    "click": "clicked",
+    "result": "跳转:/home"
+   },
+   {
+    "label": "分类",
+    "click": "clicked",
+    "result": "跳转:/products"
+   },
+   {
+    "label": "秒杀",
+    "click": "clicked",
+    "result": "无反应"
+   },
+   {
+    "label": "购物车",
+    "click": "clicked",
+    "result": "跳转:/cart"
+   },
+   {
+    "label": "我的",
+    "click": "clicked",
+    "result": "跳转:/profile"
+   }
+  ],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\USER-秒杀.png"
+ },
+ {
+  "role": "USER",
+  "name": "预售",
+  "path": "/presale",
+  "url": "/promotion",
+  "textLen": 728,
+  "overflow": -10,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [
+   {
+    "label": "搜索",
+    "click": "clicked",
+    "result": "跳转:/products"
+   },
+   {
+    "label": "大字",
+    "click": "clicked",
+    "result": "无反应"
+   },
+   {
+    "label": "立即预约",
+    "click": "clicked",
+    "result": "弹窗"
+   },
+   {
+    "label": "首页",
+    "click": "clicked",
+    "result": "跳转:/home"
+   },
+   {
+    "label": "分类",
+    "click": "clicked",
+    "result": "跳转:/products"
+   },
+   {
+    "label": "秒杀",
+    "click": "clicked",
+    "result": "无反应"
+   },
+   {
+    "label": "购物车",
+    "click": "clicked",
+    "result": "跳转:/cart"
+   },
+   {
+    "label": "我的",
+    "click": "clicked",
+    "result": "跳转:/profile"
+   }
+  ],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\USER-预售.png"
+ },
+ {
+  "role": "USER",
+  "name": "惜食盲盒",
+  "path": "/blind-box",
+  "url": "/blind-box",
+  "textLen": 578,
+  "overflow": -10,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [
+   {
+    "label": "搜索",
+    "click": "clicked",
+    "result": "跳转:/products"
+   },
+   {
+    "label": "标准",
+    "click": "clicked",
+    "result": "无反应"
+   },
+   {
+    "label": "立即开抢",
+    "click": "clicked",
+    "result": "跳转:/order/F20261101020828R8MYXD"
+   },
+   {
+    "label": "首页",
+    "click": "clicked",
+    "result": "跳转:/home"
+   },
+   {
+    "label": "分类",
+    "click": "clicked",
+    "result": "跳转:/products"
+   },
+   {
+    "label": "秒杀",
+    "click": "clicked",
+    "result": "跳转:/promotion"
+   },
+   {
+    "label": "购物车",
+    "click": "clicked",
+    "result": "跳转:/cart"
+   },
+   {
+    "label": "我的",
+    "click": "clicked",
+    "result": "跳转:/profile"
+   }
+  ],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\USER-惜食盲盒.png"
+ },
+ {
+  "role": "USER",
+  "name": "品牌馆",
+  "path": "/brand-hall",
+  "url": "/brand-hall",
+  "textLen": 463,
+  "overflow": -10,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [
+   {
+    "label": "搜索",
+    "click": "clicked",
+    "result": "跳转:/products"
+   },
+   {
+    "label": "大字",
+    "click": "clicked",
+    "result": "无反应"
+   },
+   {
+    "label": "看品牌故事→",
+    "click": "clicked",
+    "result": "无反应"
+   },
+   {
+    "label": "首页",
+    "click": "clicked",
+    "result": "跳转:/home"
+   },
+   {
+    "label": "分类",
+    "click": "clicked",
+    "result": "跳转:/products"
+   },
+   {
+    "label": "秒杀",
+    "click": "clicked",
+    "result": "跳转:/promotion"
+   },
+   {
+    "label": "购物车",
+    "click": "clicked",
+    "result": "跳转:/cart"
+   },
+   {
+    "label": "我的",
+    "click": "clicked",
+    "result": "跳转:/profile"
+   }
+  ],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\USER-品牌馆.png"
+ },
+ {
+  "role": "USER",
+  "name": "商品对比",
+  "path": "/compare",
+  "url": "/compare",
+  "textLen": 362,
+  "overflow": -10,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [
+   {
+    "label": "搜索",
+    "click": "clicked",
+    "result": "跳转:/products"
+   },
+   {
+    "label": "标准",
+    "click": "clicked",
+    "result": "无反应"
+   },
+   {
+    "label": "去挑选商品",
+    "click": "clicked",
+    "result": "跳转:/products"
+   },
+   {
+    "label": "首页",
+    "click": "clicked",
+    "result": "跳转:/home"
+   },
+   {
+    "label": "分类",
+    "click": "clicked",
+    "result": "跳转:/products"
+   },
+   {
+    "label": "秒杀",
+    "click": "clicked",
+    "result": "跳转:/promotion"
+   },
+   {
+    "label": "购物车",
+    "click": "clicked",
+    "result": "跳转:/cart"
+   },
+   {
+    "label": "我的",
+    "click": "clicked",
+    "result": "跳转:/profile"
+   }
+  ],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\USER-商品对比.png"
+ },
+ {
+  "role": "USER",
+  "name": "购物车",
+  "path": "/cart",
+  "url": "/cart",
+  "textLen": 949,
+  "overflow": -10,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [
+   {
+    "label": "搜索",
+    "click": "clicked",
+    "result": "跳转:/products"
+   },
+   {
+    "label": "大字",
+    "click": "clicked",
+    "result": "无反应"
+   },
+   {
+    "label": "去结算",
+    "click": "clicked",
+    "result": "跳转:/order/confirm"
+   },
+   {
+    "label": "加购",
+    "click": "clicked",
+    "result": "提示"
+   },
+   {
+    "label": "首页",
+    "click": "clicked",
+    "result": "跳转:/home"
+   },
+   {
+    "label": "分类",
+    "click": "clicked",
+    "result": "跳转:/products"
+   },
+   {
+    "label": "秒杀",
+    "click": "clicked",
+    "result": "跳转:/promotion"
+   },
+   {
+    "label": "购物车",
+    "click": "clicked",
+    "result": "无反应"
+   }
+  ],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\USER-购物车.png"
+ },
+ {
+  "role": "USER",
+  "name": "我的订单",
+  "path": "/orders",
+  "url": "/orders",
+  "textLen": 732,
+  "overflow": -10,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [
+   {
+    "label": "搜索",
+    "click": "clicked",
+    "result": "跳转:/products"
+   },
+   {
+    "label": "标准",
+    "click": "clicked",
+    "result": "无反应"
+   },
+   {
+    "label": "去支付",
+    "click": "clicked",
+    "result": "弹窗"
+   },
+   {
+    "label": "订单详情",
+    "click": "clicked",
+    "result": "跳转:/order/F20261101020828R8MYXD"
+   },
+   {
+    "label": "首页",
+    "click": "clicked",
+    "result": "跳转:/home"
+   },
+   {
+    "label": "分类",
+    "click": "clicked",
+    "result": "跳转:/products"
+   },
+   {
+    "label": "秒杀",
+    "click": "clicked",
+    "result": "跳转:/promotion"
+   },
+   {
+    "label": "购物车",
+    "click": "clicked",
+    "result": "跳转:/cart"
+   }
+  ],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\USER-我的订单.png"
+ },
+ {
+  "role": "USER",
+  "name": "我的发票",
+  "path": "/invoices",
+  "url": "/invoices",
+  "textLen": 464,
+  "overflow": -10,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [
+   {
+    "label": "搜索",
+    "click": "clicked",
+    "result": "跳转:/products"
+   },
+   {
+    "label": "大字",
+    "click": "clicked",
+    "result": "无反应"
+   },
+   {
+    "label": "去订单开票",
+    "click": "clicked",
+    "result": "跳转:/orders"
+   },
+   {
+    "label": "首页",
+    "click": "clicked",
+    "result": "跳转:/home"
+   },
+   {
+    "label": "分类",
+    "click": "clicked",
+    "result": "跳转:/products"
+   },
+   {
+    "label": "秒杀",
+    "click": "clicked",
+    "result": "跳转:/promotion"
+   },
+   {
+    "label": "购物车",
+    "click": "clicked",
+    "result": "跳转:/cart"
+   },
+   {
+    "label": "我的",
+    "click": "clicked",
+    "result": "跳转:/profile"
+   }
+  ],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\USER-我的发票.png"
+ },
+ {
+  "role": "USER",
+  "name": "个人中心",
+  "path": "/profile",
+  "url": "/profile",
+  "textLen": 1579,
+  "overflow": -10,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [
+   {
+    "label": "搜索",
+    "click": "clicked",
+    "result": "跳转:/products"
+   },
+   {
+    "label": "标准",
+    "click": "clicked",
+    "result": "无反应"
+   },
+   {
+    "label": "每日签到+5积分",
+    "click": "clicked",
+    "result": "提示"
+   },
+   {
+    "label": "会员卡",
+    "click": "clicked",
+    "result": "弹窗"
+   },
+   {
+    "label": "积分明细",
+    "click": "clicked",
+    "result": "弹窗"
+   },
+   {
+    "label": "支付方式",
+    "click": "clicked",
+    "result": "弹窗"
+   },
+   {
+    "label": "扫码购",
+    "click": "clicked",
+    "result": "跳转:/scan"
+   },
+   {
+    "label": "绿色账本",
+    "click": "clicked",
+    "result": "弹窗"
+   }
+  ],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\USER-个人中心.png"
+ },
+ {
+  "role": "USER",
+  "name": "扫码购",
+  "path": "/scan",
+  "url": "/scan",
+  "textLen": 401,
+  "overflow": -10,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [
+   {
+    "label": "搜索",
+    "click": "clicked",
+    "result": "跳转:/products"
+   },
+   {
+    "label": "大字",
+    "click": "clicked",
+    "result": "无反应"
+   },
+   {
+    "label": "查询",
+    "click": "clicked",
+    "result": "提示"
+   },
+   {
+    "label": "示例条码",
+    "click": "clicked",
+    "result": "无反应"
+   },
+   {
+    "label": "首页",
+    "click": "clicked",
+    "result": "跳转:/home"
+   },
+   {
+    "label": "分类",
+    "click": "clicked",
+    "result": "跳转:/products"
+   },
+   {
+    "label": "秒杀",
+    "click": "clicked",
+    "result": "跳转:/promotion"
+   },
+   {
+    "label": "购物车",
+    "click": "clicked",
+    "result": "跳转:/cart"
+   }
+  ],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\USER-扫码购.png"
+ },
+ {
+  "role": "MERCHANT",
+  "name": "商家-经营概览",
+  "path": "/merchant/dashboard",
+  "url": "/merchant/dashboard",
+  "textLen": 1082,
+  "overflow": 0,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [
+   {
+    "label": "去动态定价采纳›",
+    "click": "clicked",
+    "result": "跳转:/merchant/dynamic-pricing"
+   },
+   {
+    "label": "告警明细›",
+    "click": "clicked",
+    "result": "跳转:/merchant/sla-alerts"
+   },
+   {
+    "label": "保存设置",
+    "click": "notfound_or_disabled",
+    "result": "无反应"
+   },
+   {
+    "label": "撤销更改",
+    "click": "notfound_or_disabled",
+    "result": "无反应"
+   },
+   {
+    "label": "刷新运力",
+    "click": "clicked",
+    "result": "无反应"
+   }
+  ],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\MERCHANT-商家-经营概览.png"
+ },
+ {
+  "role": "MERCHANT",
+  "name": "商家-店铺资料",
+  "path": "/merchant/shop",
+  "url": "/merchant/shop",
+  "textLen": 300,
+  "overflow": 0,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [
+   {
+    "label": "根据地址自动定位",
+    "click": "clicked",
+    "result": "提示"
+   },
+   {
+    "label": "保存",
+    "click": "clicked",
+    "result": "提示"
+   },
+   {
+    "label": "撤销更改",
+    "click": "notfound_or_disabled",
+    "result": "无反应"
+   }
+  ],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\MERCHANT-商家-店铺资料.png"
+ },
+ {
+  "role": "MERCHANT",
+  "name": "商家-商品管理",
+  "path": "/merchant/products",
+  "url": "/merchant/products",
+  "textLen": 873,
+  "overflow": 0,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [
+   {
+    "label": "查询",
+    "click": "clicked",
+    "result": "无反应"
+   },
+   {
+    "label": "导出CSV",
+    "click": "clicked",
+    "result": "提示"
+   },
+   {
+    "label": "新建商品",
+    "click": "clicked",
+    "result": "弹窗"
+   },
+   {
+    "label": "编辑",
+    "click": "clicked",
+    "result": "无反应"
+   }
+  ],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\MERCHANT-商家-商品管理.png"
+ },
+ {
+  "role": "MERCHANT",
+  "name": "商家-订单管理",
+  "path": "/merchant/orders",
+  "url": "/merchant/orders",
+  "textLen": 1164,
+  "overflow": 0,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [
+   {
+    "label": "导出CSV",
+    "click": "clicked",
+    "result": "提示"
+   },
+   {
+    "label": "详情",
+    "click": "clicked",
+    "result": "无反应"
+   },
+   {
+    "label": "开始拣货",
+    "click": "clicked",
+    "result": "提示"
+   },
+   {
+    "label": "推进配送（演示）",
+    "click": "clicked",
+    "result": "提示"
+   }
+  ],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\MERCHANT-商家-订单管理.png"
+ },
+ {
+  "role": "MERCHANT",
+  "name": "商家-资金中心",
+  "path": "/merchant/funds",
+  "url": "/merchant/funds",
+  "textLen": 2452,
+  "overflow": 0,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [
+   {
+    "label": "申请提现",
+    "click": "clicked",
+    "result": "弹窗"
+   }
+  ],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\MERCHANT-商家-资金中心.png"
+ },
+ {
+  "role": "MERCHANT",
+  "name": "商家-冷链监控",
+  "path": "/merchant/cold-chain",
+  "url": "/merchant/cold-chain",
+  "textLen": 609,
+  "overflow": 0,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\MERCHANT-商家-冷链监控.png"
+ },
+ {
+  "role": "MERCHANT",
+  "name": "商家-库存预警",
+  "path": "/merchant/stock-alerts",
+  "url": "/merchant/stock-alerts",
+  "textLen": 876,
+  "overflow": 0,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [
+   {
+    "label": "导出CSV",
+    "click": "clicked",
+    "result": "提示"
+   },
+   {
+    "label": "去动态定价",
+    "click": "clicked",
+    "result": "跳转:/merchant/dynamic-pricing"
+   },
+   {
+    "label": "处理",
+    "click": "clicked",
+    "result": "弹窗"
+   },
+   {
+    "label": "去补货",
+    "click": "clicked",
+    "result": "跳转:/merchant/products"
+   },
+   {
+    "label": "一键补货",
+    "click": "clicked",
+    "result": "弹窗"
+   }
+  ],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\MERCHANT-商家-库存预警.png"
+ },
+ {
+  "role": "MERCHANT",
+  "name": "商家-履约告警",
+  "path": "/merchant/sla-alerts",
+  "url": "/merchant/sla-alerts",
+  "textLen": 579,
+  "overflow": 0,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [
+   {
+    "label": "FDEMO0001SHIP",
+    "click": "clicked",
+    "result": "跳转:/merchant/orders"
+   },
+   {
+    "label": "标记已处理",
+    "click": "clicked",
+    "result": "弹窗"
+   },
+   {
+    "label": "查看订单",
+    "click": "clicked",
+    "result": "跳转:/merchant/orders"
+   }
+  ],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\MERCHANT-商家-履约告警.png"
+ },
+ {
+  "role": "MERCHANT",
+  "name": "商家-销量预测",
+  "path": "/merchant/sales-forecast",
+  "url": "/merchant/sales-forecast",
+  "textLen": 760,
+  "overflow": 0,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\MERCHANT-商家-销量预测.png"
+ },
+ {
+  "role": "MERCHANT",
+  "name": "商家-智能定价",
+  "path": "/merchant/dynamic-pricing",
+  "url": "/merchant/dynamic-pricing",
+  "textLen": 464,
+  "overflow": 0,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [
+   {
+    "label": "一键采纳全部建议（6）",
+    "click": "clicked",
+    "result": "弹窗"
+   },
+   {
+    "label": "采纳",
+    "click": "clicked",
+    "result": "弹窗"
+   }
+  ],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\MERCHANT-商家-智能定价.png"
+ },
+ {
+  "role": "MERCHANT",
+  "name": "商家-营销模板",
+  "path": "/merchant/marketing-templates",
+  "url": "/merchant/marketing-templates",
+  "textLen": 507,
+  "overflow": 0,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [
+   {
+    "label": "下载海报PNG",
+    "click": "clicked",
+    "result": "提示"
+   }
+  ],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\MERCHANT-商家-营销模板.png"
+ },
+ {
+  "role": "MERCHANT",
+  "name": "商家-店铺宣传页",
+  "path": "/merchant/promo",
+  "url": "/merchant/promo",
+  "textLen": 669,
+  "overflow": 0,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [
+   {
+    "label": "预览宣传页",
+    "click": "clicked",
+    "result": "无反应"
+   },
+   {
+    "label": "保存链接",
+    "click": "clicked",
+    "result": "提示"
+   },
+   {
+    "label": "上传二维码",
+    "click": "clicked",
+    "result": "无反应"
+   },
+   {
+    "label": "上传主视觉",
+    "click": "clicked",
+    "result": "无反应"
+   },
+   {
+    "label": "上传",
+    "click": "clicked",
+    "result": "无反应"
+   }
+  ],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\MERCHANT-商家-店铺宣传页.png"
+ },
+ {
+  "role": "MERCHANT",
+  "name": "商家-活动推荐",
+  "path": "/merchant/activity-recommend",
+  "url": "/merchant/activity-recommend",
+  "textLen": 539,
+  "overflow": 0,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [
+   {
+    "label": "重新计算推荐",
+    "click": "clicked",
+    "result": "无反应"
+   },
+   {
+    "label": "查看详情",
+    "click": "clicked",
+    "result": "跳转:/merchant/activity-recommend/detail"
+   }
+  ],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\MERCHANT-商家-活动推荐.png"
+ },
+ {
+  "role": "MERCHANT",
+  "name": "商家-我的活动",
+  "path": "/merchant/activity-mine",
+  "url": "/merchant/activity-mine",
+  "textLen": 1322,
+  "overflow": 0,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [
+   {
+    "label": "去采纳推荐",
+    "click": "clicked",
+    "result": "跳转:/merchant/activity-recommend"
+   },
+   {
+    "label": "编辑",
+    "click": "clicked",
+    "result": "弹窗"
+   }
+  ],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\MERCHANT-商家-我的活动.png"
+ },
+ {
+  "role": "MERCHANT",
+  "name": "商家-盲盒管理",
+  "path": "/merchant/blind-boxes",
+  "url": "/merchant/activity-mine",
+  "textLen": 386,
+  "overflow": 0,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [
+   {
+    "label": "去采纳推荐",
+    "click": "clicked",
+    "result": "跳转:/merchant/activity-recommend"
+   },
+   {
+    "label": "新建盲盒",
+    "click": "clicked",
+    "result": "弹窗"
+   }
+  ],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\MERCHANT-商家-盲盒管理.png"
+ },
+ {
+  "role": "MERCHANT",
+  "name": "商家-评价管理",
+  "path": "/merchant/reviews",
+  "url": "/merchant/reviews",
+  "textLen": 835,
+  "overflow": 0,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [
+   {
+    "label": "导出CSV",
+    "click": "clicked",
+    "result": "提示"
+   },
+   {
+    "label": "回复",
+    "click": "clicked",
+    "result": "弹窗"
+   },
+   {
+    "label": "修改回复",
+    "click": "clicked",
+    "result": "无反应"
+   }
+  ],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\MERCHANT-商家-评价管理.png"
+ },
+ {
+  "role": "MERCHANT",
+  "name": "商家-采购入库",
+  "path": "/merchant/purchases",
+  "url": "/merchant/purchases",
+  "textLen": 1058,
+  "overflow": 0,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [
+   {
+    "label": "一键生成采购单",
+    "click": "clicked",
+    "result": "弹窗"
+   },
+   {
+    "label": "临期批次",
+    "click": "clicked",
+    "result": "弹窗"
+   },
+   {
+    "label": "新建采购单",
+    "click": "clicked",
+    "result": "弹窗"
+   },
+   {
+    "label": "改供应商",
+    "click": "clicked",
+    "result": "弹窗"
+   },
+   {
+    "label": "入库",
+    "click": "clicked",
+    "result": "弹窗"
+   }
+  ],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\MERCHANT-商家-采购入库.png"
+ },
+ {
+  "role": "MERCHANT",
+  "name": "商家-供应商档案",
+  "path": "/merchant/suppliers",
+  "url": "/merchant/suppliers",
+  "textLen": 447,
+  "overflow": 0,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [
+   {
+    "label": "新增供应商",
+    "click": "clicked",
+    "result": "弹窗"
+   },
+   {
+    "label": "编辑",
+    "click": "clicked",
+    "result": "无反应"
+   }
+  ],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\MERCHANT-商家-供应商档案.png"
+ },
+ {
+  "role": "MERCHANT",
+  "name": "商家-库存流水",
+  "path": "/merchant/stock-logs",
+  "url": "/merchant/stock-logs",
+  "textLen": 1307,
+  "overflow": 0,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [
+   {
+    "label": "查询",
+    "click": "clicked",
+    "result": "无反应"
+   },
+   {
+    "label": "登记损耗/报废",
+    "click": "clicked",
+    "result": "弹窗"
+   },
+   {
+    "label": "导出CSV",
+    "click": "clicked",
+    "result": "提示"
+   }
+  ],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\MERCHANT-商家-库存流水.png"
+ },
+ {
+  "role": "ADMIN",
+  "name": "平台-总览",
+  "path": "/admin/dashboard",
+  "url": "/admin/dashboard",
+  "textLen": 381,
+  "overflow": 0,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [
+   {
+    "label": "用户管理",
+    "click": "clicked",
+    "result": "跳转:/admin/users"
+   },
+   {
+    "label": "商家审核1",
+    "click": "clicked",
+    "result": "跳转:/admin/merchants"
+   },
+   {
+    "label": "立即执行",
+    "click": "clicked",
+    "result": "弹窗"
+   },
+   {
+    "label": "立即采样",
+    "click": "clicked",
+    "result": "提示"
+   },
+   {
+    "label": "立即触达",
+    "click": "clicked",
+    "result": "提示"
+   }
+  ],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\ADMIN-平台-总览.png"
+ },
+ {
+  "role": "ADMIN",
+  "name": "平台-用户管理",
+  "path": "/admin/users",
+  "url": "/admin/users",
+  "textLen": 867,
+  "overflow": 0,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [
+   {
+    "label": "查询",
+    "click": "clicked",
+    "result": "无反应"
+   },
+   {
+    "label": "导出CSV",
+    "click": "clicked",
+    "result": "提示"
+   },
+   {
+    "label": "禁用",
+    "click": "clicked",
+    "result": "弹窗"
+   }
+  ],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\ADMIN-平台-用户管理.png"
+ },
+ {
+  "role": "ADMIN",
+  "name": "平台-商家审核",
+  "path": "/admin/merchants",
+  "url": "/admin/merchants",
+  "textLen": 223,
+  "overflow": 0,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [
+   {
+    "label": "查询",
+    "click": "clicked",
+    "result": "无反应"
+   },
+   {
+    "label": "导出CSV",
+    "click": "clicked",
+    "result": "提示"
+   },
+   {
+    "label": "通过",
+    "click": "clicked",
+    "result": "弹窗"
+   }
+  ],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\ADMIN-平台-商家审核.png"
+ },
+ {
+  "role": "ADMIN",
+  "name": "平台-配送区域",
+  "path": "/admin/delivery-zones",
+  "url": "/admin/delivery-zones",
+  "textLen": 481,
+  "overflow": 0,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [
+   {
+    "label": "新增区域",
+    "click": "clicked",
+    "result": "弹窗"
+   },
+   {
+    "label": "编辑",
+    "click": "clicked",
+    "result": "无反应"
+   },
+   {
+    "label": "检查",
+    "click": "clicked",
+    "result": "提示"
+   }
+  ],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\ADMIN-平台-配送区域.png"
+ },
+ {
+  "role": "ADMIN",
+  "name": "平台-库存预警",
+  "path": "/admin/stock-alerts",
+  "url": "/admin/stock-alerts",
+  "textLen": 796,
+  "overflow": 0,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [
+   {
+    "label": "导出CSV",
+    "click": "clicked",
+    "result": "提示"
+   },
+   {
+    "label": "处理",
+    "click": "clicked",
+    "result": "弹窗"
+   }
+  ],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\ADMIN-平台-库存预警.png"
+ },
+ {
+  "role": "ADMIN",
+  "name": "平台-图片巡检",
+  "path": "/admin/image-audit",
+  "url": "/admin/image-audit",
+  "textLen": 419,
+  "overflow": 0,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [
+   {
+    "label": "一键提醒全部",
+    "click": "clicked",
+    "result": "弹窗"
+   },
+   {
+    "label": "重新巡检",
+    "click": "clicked",
+    "result": "无反应"
+   },
+   {
+    "label": "提醒整改",
+    "click": "clicked",
+    "result": "弹窗"
+   }
+  ],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\ADMIN-平台-图片巡检.png"
+ },
+ {
+  "role": "ADMIN",
+  "name": "平台-介入工单",
+  "path": "/admin/interventions",
+  "url": "/admin/interventions",
+  "textLen": 357,
+  "overflow": 0,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [
+   {
+    "label": "处理",
+    "click": "clicked",
+    "result": "弹窗"
+   },
+   {
+    "label": "立即扫描",
+    "click": "clicked",
+    "result": "提示"
+   }
+  ],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\ADMIN-平台-介入工单.png"
+ },
+ {
+  "role": "ADMIN",
+  "name": "平台-数据分析",
+  "path": "/admin/analytics",
+  "url": "/admin/analytics",
+  "textLen": 858,
+  "overflow": 0,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\ADMIN-平台-数据分析.png"
+ },
+ {
+  "role": "ADMIN",
+  "name": "平台-资金与发票",
+  "path": "/admin/finance",
+  "url": "/admin/finance",
+  "textLen": 301,
+  "overflow": 0,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [
+   {
+    "label": "通过打款",
+    "click": "clicked",
+    "result": "弹窗"
+   },
+   {
+    "label": "开具",
+    "click": "clicked",
+    "result": "弹窗"
+   }
+  ],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\ADMIN-平台-资金与发票.png"
+ },
+ {
+  "role": "ADMIN",
+  "name": "平台-优惠券",
+  "path": "/admin/coupons",
+  "url": "/admin/coupons",
+  "textLen": 759,
+  "overflow": 0,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [
+   {
+    "label": "新建优惠券",
+    "click": "clicked",
+    "result": "弹窗"
+   }
+  ],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\ADMIN-平台-优惠券.png"
+ },
+ {
+  "role": "ADMIN",
+  "name": "平台-卡密管理",
+  "path": "/admin/card-keys",
+  "url": "/admin/card-keys",
+  "textLen": 2340,
+  "overflow": 0,
+  "brokenImgs": 0,
+  "consoleErrors": [],
+  "failedReqs": [],
+  "buttons": [
+   {
+    "label": "新建批次",
+    "click": "clicked",
+    "result": "弹窗"
+   },
+   {
+    "label": "查看卡密",
+    "click": "clicked",
+    "result": "无反应"
+   },
+   {
+    "label": "复制",
+    "click": "clicked",
+    "result": "提示"
+   }
+  ],
+  "shot": "D:\\biyesheji\\fresh-ecommerce\\tests\\ui_walk\\ADMIN-平台-卡密管理.png"
+ }
+]

@@ -1,6 +1,7 @@
 package com.fresh.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.fresh.common.BizException;
 import com.fresh.common.PaymentEventPublisher;
 import com.fresh.dto.PaymentVO;
@@ -17,6 +18,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 @Service
 public class PaymentServiceImpl implements PaymentService {
@@ -151,5 +156,48 @@ public class PaymentServiceImpl implements PaymentService {
             }
         }
         return PaymentConfirmProcessor.toVO(payment, order.getOrderNo());
+    }
+
+    @Override
+    public Map<String, Object> reconcilePendingAlipay() {
+        Map<String, Object> out = new LinkedHashMap<>();
+        boolean enabled = alipayGatewayService.enabled();
+        out.put("enabled", enabled);
+        int checked = 0;
+        int settled = 0;
+        if (!enabled) {
+            out.put("checked", 0);
+            out.put("settled", 0);
+            return out;
+        }
+        List<Payment> pendings = paymentMapper.selectList(new LambdaQueryWrapper<Payment>()
+                .eq(Payment::getChannel, "ALIPAY")
+                .eq(Payment::getStatus, "PENDING"));
+        for (Payment p : pendings) {
+            Order order = orderMapper.selectById(p.getOrderId());
+            if (order == null || !"CREATED".equals(order.getStatus())) {
+                continue;
+            }
+            checked++;
+            AlipayGatewayService.QueryResult query = alipayGatewayService.query(p.getPayNo());
+            if (!query.paid()) {
+                continue;
+            }
+            paymentMapper.update(null, new LambdaUpdateWrapper<Payment>()
+                    .eq(Payment::getId, p.getId())
+                    .eq(Payment::getStatus, "PENDING")
+                    .set(Payment::getTransactionId,
+                            StringUtils.hasText(query.tradeNo()) ? query.tradeNo() : p.getTransactionId()));
+            try {
+                paymentEventPublisher.publishConfirmed(order.getUserId(), p.getPayNo());
+                settled++;
+                log.info("支付对账入账成功 payNo={} orderNo={} tradeNo={}", p.getPayNo(), order.getOrderNo(), query.tradeNo());
+            } catch (BizException e) {
+                log.error("支付对账查询已支付但本地确认失败 payNo={}: {}", p.getPayNo(), e.getMessage());
+            }
+        }
+        out.put("checked", checked);
+        out.put("settled", settled);
+        return out;
     }
 }

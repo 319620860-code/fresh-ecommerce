@@ -8,7 +8,58 @@ const U = require('./util');
 const GR = require('./green');
 const D = require('./domain');
 const RC = require('./rider-capacity');
+const ALI = require('./alipay');
 const { biz } = require('./core');
+
+/**
+ * 真实支付宝出金：本地台账先落，网关受理结果异步回填。
+ * 失败不静默——标 gatewayStatus 并给管理员发一条人工核对通知
+ * （与 Java 侧 OrderServiceImpl 退款段的 log.error + 退款查询确认同一口径）。
+ */
+function notifyGatewayReview(order, amount, refundNo, why) {
+  const admin = db.state.users.find((u) => u.role === 'ADMIN');
+  if (!admin) return;
+  D.pushNotification(admin.id, 'SYSTEM', '退款需人工核对',
+    `订单 ${order.orderNo} 业务侧已退款 ¥${Number(amount).toFixed(2)}（退款单 ${refundNo}），但支付宝未确认出金：${why}。请到支付宝商户平台核对后手工退款。`,
+    '/admin/finance', `REFUND_REVIEW:${refundNo}`);
+}
+
+function pushAlipayRefund(order, pay, amount, refundNo, reason) {
+  if (!pay || pay.channel !== 'ALIPAY' || !ALI.enabled()) return false;
+  pay.gateway = 'ALIPAY';
+  pay.gatewayStatus = 'PENDING';
+  pay.refundRequestNo = refundNo;
+  pay.mock = 0;
+  ALI.refund(pay.payNo, amount, refundNo, reason)
+    .then((r) => {
+      if (r.accepted && r.fundChange === 'Y') {
+        pay.gatewayStatus = 'SUCCESS';
+        pay.gatewayTradeNo = r.tradeNo || pay.gatewayTradeNo || null;
+        pay.gatewayFundChange = r.fundChange;
+        pay.gatewayRefundFee = r.refundFee;
+      } else if (r.accepted) {
+        // 受理但 fund_change 非 Y：必须再查一次退款状态，不能推断成功
+        return ALI.refundQuery(pay.payNo, refundNo).then((q) => {
+          pay.gatewayStatus = q.refunded ? 'SUCCESS' : 'UNKNOWN';
+          pay.gatewayTradeNo = q.tradeNo || pay.gatewayTradeNo || null;
+          if (!q.refunded) notifyGatewayReview(order, amount, refundNo, q.subMsg || '资金未确认变化');
+        });
+      } else {
+        pay.gatewayStatus = 'FAILED';
+        pay.gatewayError = `${r.subCode || r.code || ''} ${r.subMsg || ''}`.trim() || '网关未受理';
+        notifyGatewayReview(order, amount, refundNo, pay.gatewayError);
+      }
+    })
+    .catch((e) => {
+      pay.gatewayStatus = 'FAILED';
+      pay.gatewayError = e.message;
+      notifyGatewayReview(order, amount, refundNo, e.message);
+    })
+    .finally(() => {
+      try { db.save(); } catch (e) { console.warn('[refund] 对账状态落盘失败:', e.message); }
+    });
+  return true;
+}
 
 function nowStr() {
   return U.fmt(Date.now());
@@ -222,6 +273,7 @@ function executeApprovedRefund(order, refund, remark, opts = {}) {
       // 累计而非覆盖：先部分退款再整单退款时，覆盖会把退款总额写成最后一笔（T16）
       pay.refundAmount = U.round2((pay.refundAmount || 0) + refund.amount);
       pay.refundTime = now;
+      pushAlipayRefund(order, pay, refund.amount, refund.refundNo, remark || '整单退款');
     }
     restoreAssets(order);
     // 绿账本：整单退款回收绿积分与减碳记录（与路由取消路径共用实现）
@@ -247,6 +299,7 @@ function executeApprovedRefund(order, refund, remark, opts = {}) {
       pay.refundNo = refund.refundNo;
       pay.refundAmount = U.round2((pay.refundAmount || 0) + refund.amount);
       pay.refundTime = now;
+      pushAlipayRefund(order, pay, refund.amount, refund.refundNo, remark || '部分退款');
     }
     order.partialRefundAmount = U.round2((order.partialRefundAmount || 0) + refund.amount);
     order.refundStatus = 'PARTIAL_REFUNDED';
@@ -324,6 +377,7 @@ function compensate(order, amount, reason, opts = {}) {
   const now = nowStr();
   const refundNo = `RC${U.fmt(now).replace(/[-: ]/g, '')}${U.randCode(6)}`;
   const pay = db.state.payments.find((p) => p.orderId === order.id && ['SUCCESS', 'PARTIALLY_REFUNDED'].includes(p.status));
+  const realAlipay = !!pay && pay.channel === 'ALIPAY' && ALI.enabled();
   db.state.payments.push({
     id: db.nextId('payments'),
     payNo: `COMP${String(Date.now() % 10000000000)}`,
@@ -331,12 +385,13 @@ function compensate(order, amount, reason, opts = {}) {
     channel: pay ? pay.channel : 'MOCK',
     amount: amt,
     status: 'REFUNDED',
-    mock: 1,
+    mock: realAlipay ? 0 : 1,
     refundNo,
     refundAmount: amt,
     refundTime: now,
     createdAt: now
   });
+  pushAlipayRefund(order, pay, amt, refundNo, reason || '平台赔付');
   order.compensateAmount = U.round2((order.compensateAmount || 0) + amt);
   order.updatedAt = now;
   // 赔付改变净支付额，待开/已开发票金额失真，作废后按新净额重开（T14）

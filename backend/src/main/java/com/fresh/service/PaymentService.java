@@ -2,6 +2,8 @@ package com.fresh.service;
 
 import com.fresh.dto.PaymentVO;
 
+import java.util.Map;
+
 /**
  * 支付服务（支付宝为真实渠道，微信/云闪付为演示渠道；缺省渠道落演示渠道，避免漏参建出真实扣款单）。
  */
@@ -18,4 +20,12 @@ public interface PaymentService {
 
     /** 查询支付单状态 */
     PaymentVO getByPayNo(Long userId, String payNo);
+
+    /**
+     * 支付宝待支付单对账：逐笔查网关，已支付则走确认入账（幂等），未支付保持待支付。
+     * 线上收不到异步通知时，这是「钱已扣但没回跳」的唯一兜底通道。
+     *
+     * @return {enabled, checked, settled} —— 本轮查询笔数与入账笔数
+     */
+    Map<String, Object> reconcilePendingAlipay();
 }

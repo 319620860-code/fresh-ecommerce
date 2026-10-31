@@ -69,25 +69,45 @@ public class AmapWebService {
             JsonNode first = root.path("geocodes").path(0);
             String location = first.path("location").asText("");
             String[] ll = location.split(",");
+            // v3 正把省/市/区放在 geocode 顶层；兼容 regeo 的 addressComponent 包装
+            JsonNode comp = first.has("addressComponent") ? first.path("addressComponent") : first;
+            String province = textOf(comp.path("province"));
+            String city = textOf(comp.path("city"));
+            String district = textOf(comp.path("district"));
+            String formatted = first.path("formatted_address").asText(norm);
             if (ll.length != 2) {
-                return null;
+                return cacheRegion(norm, new GeoPoint(null, null, formatted, province, city, district));
             }
-            // 省/市/区县级只能给出行政区中心点，配送定位误差过大，按解析失败处理
+            // 省/市/区县级只能给出行政区中心点，配送定位误差过大：坐标视为不可信，
+            // 但结构化区县仍然有效，要留给调用方做地址校准
             String level = first.path("level").asText("");
             if (level.isEmpty() || "国家".equals(level) || "省".equals(level)
                     || "市".equals(level) || "区县".equals(level)
                     || "开发区".equals(level) || "未知".equals(level)) {
-                return null;
+                return cacheRegion(norm, new GeoPoint(null, null, formatted, province, city, district));
             }
             GeoPoint point = new GeoPoint(
                     Double.parseDouble(ll[0]), Double.parseDouble(ll[1]),
-                    first.path("formatted_address").asText(norm));
+                    formatted, province, city, district);
             writeCache(geoCache, norm, point, MAX_GEO_CACHE, Duration.ofHours(24).toMillis());
             return point;
         } catch (Exception e) {
             log.warn("高德地理编码失败: {}", e.getMessage());
             return null;
         }
+    }
+
+    private GeoPoint cacheRegion(String norm, GeoPoint point) {
+        writeCache(geoCache, norm, point, MAX_GEO_CACHE, Duration.ofHours(24).toMillis());
+        return point;
+    }
+
+    private static String textOf(JsonNode node) {
+        if (node == null || node.isNull() || node.isMissingNode()) {
+            return null;
+        }
+        String v = (node.isArray() ? node.path(0).asText("") : node.asText("")).trim();
+        return v.isEmpty() ? null : v;
     }
 
     public RouteResult driving(double fromLng, double fromLat, double toLng, double toLat) {
@@ -203,7 +223,58 @@ public class AmapWebService {
         cache.put(key, new CacheEntry<>(value, System.currentTimeMillis() + ttlMs));
     }
 
-    public record GeoPoint(double longitude, double latitude, String formattedAddress) {
+    /**
+     * 地理编码结果。坐标可能为空（区县级等粗粒度结果只给行政区中心点，不可用于配送定位），
+     * 但结构化的省/市/区仍然有效，可用于把手填的「武侯」校准成权威的「武侯区」。
+     */
+    /**
+     * 沿路径按比例取点：ratio∈[0,1]，相邻点用等距圆柱近似算距离（同城几公里内误差可忽略）。
+     * 返回 [longitude, latitude]，路径为空时返回 null。
+     */
+    public static double[] interpolate(List<double[]> polyline, double ratio) {
+        if (polyline == null || polyline.isEmpty()) {
+            return null;
+        }
+        double t = Math.max(0, Math.min(1, ratio));
+        if (polyline.size() == 1 || t == 0) {
+            return polyline.get(0);
+        }
+        if (t >= 1) {
+            return polyline.get(polyline.size() - 1);
+        }
+        double[] dists = new double[polyline.size() - 1];
+        double total = 0;
+        for (int i = 1; i < polyline.size(); i++) {
+            double[] a = polyline.get(i - 1);
+            double[] b = polyline.get(i);
+            double mid = Math.toRadians((a[1] + b[1]) / 2);
+            double dx = (b[0] - a[0]) * Math.cos(mid) * 111.32;
+            double dy = (b[1] - a[1]) * 110.57;
+            dists[i - 1] = Math.sqrt(dx * dx + dy * dy);
+            total += dists[i - 1];
+        }
+        if (total <= 0) {
+            return polyline.get(0);
+        }
+        double target = total * t;
+        for (int i = 0; i < dists.length; i++) {
+            if (target > dists[i]) {
+                target -= dists[i];
+                continue;
+            }
+            double k = dists[i] == 0 ? 0 : target / dists[i];
+            double[] a = polyline.get(i);
+            double[] b = polyline.get(i + 1);
+            return new double[]{a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k};
+        }
+        return polyline.get(polyline.size() - 1);
+    }
+
+    public record GeoPoint(Double longitude, Double latitude, String formattedAddress,
+                           String province, String city, String district) {
+        public boolean hasCoordinate() {
+            return longitude != null && latitude != null;
+        }
     }
 
     public record RouteResult(double distanceKm, int durationMinutes, List<double[]> polyline) {
