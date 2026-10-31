@@ -37,6 +37,15 @@ REM ---
 if not defined DB_PASSWORD set "DB_PASSWORD=123456"
 REM JWT_SECRETyml
 if not defined JWT_SECRET set "JWT_SECRET=%RANDOM%%RANDOM%%RANDOM%%RANDOM%%RANDOM%%RANDOM%%RANDOM%%RANDOM%"
+REM --- opt-in real integrations (OFF by default: everything falls back to mock) ---
+REM set REAL_INTEGRATIONS=1 to inject credentials from .secrets before launching
+REM inspect without launching: python packaging/run_with_secrets.py --check
+if defined REAL_INTEGRATIONS (
+  for /f "usebackq delims=" %%L in (`python "%~dp0packaging/run_with_secrets.py" --emit-cmd`) do %%L
+  echo   [secrets] env injected from .secrets
+)
+echo   [hint] default launch keeps sms/email/alipay/amap/ai in mock; use REAL_INTEGRATIONS=1 for real channels
+
 set "BACKEND_DIR=%~dp0backend"
 if exist "%BACKEND_DIR%\target\fresh-ecommerce-backend-0.0.1-SNAPSHOT.jar" (
     echo   检测到已构建 jar，使用 java -jar 启动（快速）。
