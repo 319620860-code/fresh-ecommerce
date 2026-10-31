@@ -18,6 +18,7 @@ import com.fresh.mapper.ProductMapper;
 import com.fresh.service.ColdChainService;
 import com.fresh.service.LogisticsService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -26,6 +27,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -63,6 +66,29 @@ public class DeliveryReportController {
     @Autowired
     private ColdChainService coldChainService;
 
+    @Value("${site.share-code:}")
+    private String shareCodeCfg;
+    @Value("${alipay.return-url:}")
+    private String alipayReturnUrl;
+
+    /**
+     * 线上站在 sharecode 分享网关后：换设备/换 IP 打开不带 sharecode 的外链会被网关判「链接不完整」403，
+     * 所以发给骑手的外链必须自带 sharecode。取值优先 site.share-code，否则复用 alipay.return-url 里那一份。
+     */
+    private String siteShareCode() {
+        if (shareCodeCfg != null && !shareCodeCfg.isBlank()) {
+            return shareCodeCfg.trim();
+        }
+        String url = alipayReturnUrl == null ? "" : alipayReturnUrl;
+        int at = url.indexOf("sharecode=");
+        if (at < 0) {
+            return "";
+        }
+        String value = url.substring(at + "sharecode=".length());
+        int amp = value.indexOf('&');
+        return amp >= 0 ? value.substring(0, amp) : value;
+    }
+
     private Order mustOrder(String orderNo) {
         Order order = orderMapper.selectOne(new LambdaQueryWrapper<Order>()
                 .eq(Order::getOrderNo, orderNo).last("limit 1"));
@@ -83,10 +109,13 @@ public class DeliveryReportController {
             throw new BizException("无权获取该订单的上报链接");
         }
         String token = tokens.token(SCOPE, orderNo);
+        String share = siteShareCode();
+        String qs = "orderNo=" + URLEncoder.encode(orderNo, StandardCharsets.UTF_8) + "&token=" + token
+                + (share.isEmpty() ? "" : "&sharecode=" + URLEncoder.encode(share, StandardCharsets.UTF_8));
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("orderNo", orderNo);
         out.put("token", token);
-        out.put("path", "/delivery-report?orderNo=" + orderNo + "&token=" + token);
+        out.put("path", "/delivery-report?" + qs);
         return Result.success(out);
     }
 

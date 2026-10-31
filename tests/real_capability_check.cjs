@@ -2,17 +2,43 @@
 /**
  * 「模拟 → 真实」落地能力回归探针（对隔离实例跑，默认 http://127.0.0.1:3121）
  *
- * 覆盖本轮落地的 6 项：
+ * 覆盖 12 项：
  *   1 地址区县由高德校准        2 支付宝待支付单对账        3 骑手端配送上报（令牌）
- *   4 冷链温度真实上报          5 提现打款凭证登记          6 支付偏好持久化 + 真实天气因子
+ *   3b 上报外链 sharecode       4 冷链温度真实上报          5 提现打款凭证登记
+ *   6 支付偏好持久化            7 真实天气与节令因子        8 支付宝真实通道在位
  *
- * 用法：
- *   node tests/_payload_env_run.cjs &        # 带发布载荷起隔离实例（真实密钥，PERSIST=0）
- *   node tests/real_capability_check.cjs
+ * 用法（探针与实例共用一份配置，且一个实例只跑一轮——第二轮会因提现单/冷链批次已消耗而假 FAIL）：
+ *   SMS_PROVIDER=mock PROBE_TARGET=web-online node tests/payload_env_run.cjs &
+ *   BASE=http://127.0.0.1:3121 node tests/real_capability_check.cjs
  * 判据：全部 PASS 才退出 0；任何一项 FAIL 打印实际响应片段。
  */
 const BASE = process.env.BASE || 'http://127.0.0.1:3121';
 const results = [];
+
+/**
+ * 被测实例可能是用 web-online/runtime.env 起的，探针自身进程却没有那份环境变量。
+ * 取配置按「进程环境变量 → 载荷 runtime.env」优先，保证期望值与服务端同源。
+ */
+const PAYLOAD_ENV = (() => {
+  try {
+    const text = require('fs').readFileSync(
+      require('path').resolve(__dirname, '..', 'web-online', 'runtime.env'), 'utf8'
+    ).replace(/\r/g, '');
+    const out = {};
+    for (const line of text.split('\n')) {
+      const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/);
+      if (m) out[m[1]] = m[2].trim().replace(/^"(.*)"$/, '$1');
+    }
+    return out;
+  } catch {
+    return {};
+  }
+})();
+function cfg(key) {
+  // 与实例启动脚本同一口径：显式定义（哪怕为空）优先于载荷文件，未定义才回落
+  const v = process.env[key] !== undefined ? process.env[key] : PAYLOAD_ENV[key];
+  return String(v || '').trim();
+}
 
 function rec(name, ok, detail) {
   results.push({ name, ok, detail });
@@ -110,6 +136,22 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       && badToken.json && badToken.json.code !== 200
       && rep.json && rep.json.code === 200 && !!rep.json.data.node,
     `token=${!!token} 越权拒绝=${badToken.json && badToken.json.message} 节点=${rep.json && rep.json.data && rep.json.data.node}`);
+
+  /* ---------- 3b 上报外链的 sharecode（线上网关要求，本地不该有） ---------- */
+  const wantShare = (() => {
+    const direct = cfg('PUBLIC_SHARE_CODE');
+    if (direct) return direct;
+    const m = cfg('ALIPAY_RETURN_URL').match(/[?&]sharecode=([^&]+)/);
+    return m ? decodeURIComponent(m[1]) : '';
+  })();
+  const gotShare = (() => {
+    const p = (link.json && link.json.data && link.json.data.path) || '';
+    const m = p.match(/sharecode=([^&]*)/);
+    return m ? decodeURIComponent(m[1]) : '';
+  })();
+  // 只报长度，不外泄 sharecode 原文
+  rec('上报外链 sharecode 跟随站点', gotShare === wantShare,
+    `站点要求=${wantShare ? `带(${wantShare.length}位)` : '不带'} 链接实际=${gotShare ? `带(${gotShare.length}位)` : '不带'}`);
 
   /* ---------- 4 冷链温度真实上报 ---------- */
   const coldAddr = (list.json.data || []).find((a) => a.inColdZone === 1) || {};

@@ -119,6 +119,11 @@ alipay.return-url: ${ALIPAY_RETURN_URL:}
 alipay.seller-id: ${ALIPAY_SELLER_ID:}
 alipay.seller-email: ${ALIPAY_SELLER_EMAIL:}
 
+# ---------- 站点外链 ----------
+# 线上站在 sharecode 分享网关后，发给站外的链接（骑手上报页）要自带 sharecode；
+# 未单独配置时从 alipay.return-url 中解析同一份，配一次两边都生效
+site.share-code: ${PUBLIC_SHARE_CODE:}
+
 # 日志配置
 logging.level.root: INFO
 logging.level.org.apache.ibatis: WARN

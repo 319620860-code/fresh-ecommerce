@@ -153,6 +153,17 @@ function coldChainCovered(addr) {
   return DL.evaluate(addr.city, addr.district).covered;
 }
 
+/**
+ * 线上站在 sharecode 分享网关后：换设备/换 IP 打开不带 sharecode 的外链会被网关判「链接不完整」403，
+ * 所以发给骑手的外链必须自带 sharecode。取值优先 PUBLIC_SHARE_CODE，否则复用 ALIPAY_RETURN_URL 里那一份。
+ */
+function siteShareCode() {
+  const direct = String(process.env.PUBLIC_SHARE_CODE || '').trim();
+  if (direct) return direct;
+  const m = String(process.env.ALIPAY_RETURN_URL || '').match(/[?&]sharecode=([^&]+)/);
+  return m ? decodeURIComponent(m[1]) : '';
+}
+
 function pendingAlipayOf(order) {
   if (!ALI.enabled()) return null;
   return db.state.payments.find(
@@ -952,7 +963,10 @@ module.exports = function register(app) {
       if (!m || m.id !== o.merchantId) throw biz('无权操作该订单');
     }
     const token = JWT.deviceToken('delivery-report', o.orderNo);
-    ctx.ok({ orderNo: o.orderNo, token, path: `/delivery-report?orderNo=${o.orderNo}&token=${token}` });
+    const sc = siteShareCode();
+    const qs = `orderNo=${encodeURIComponent(o.orderNo)}&token=${token}` +
+      (sc ? `&sharecode=${encodeURIComponent(sc)}` : '');
+    ctx.ok({ orderNo: o.orderNo, token, path: `/delivery-report?${qs}` });
   });
 
   app.get('/api/delivery/:orderNo/report-info', (ctx) => {

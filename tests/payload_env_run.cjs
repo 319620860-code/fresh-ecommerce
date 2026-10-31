@@ -1,4 +1,5 @@
-// 临时探针：用发布载荷里的 runtime.env 起镜像（真实支付宝/高德/SMTP/天气源）
+// 临时探针：用发布载荷里的 runtime.env 起隔离实例（真实支付宝/高德/SMTP/天气源）
+// PROBE_TARGET=web-online 起的是待发布载荷本体，web-preview（默认）起的是源目录
 const fs = require('fs')
 const path = require('path')
 
@@ -18,4 +19,5 @@ for (const line of text.split('\n')) {
 console.log('[probe] 注入配置项数（只报数量）:', injected)
 process.env.PORT = String(Number(process.env.PROBE_PORT || 3121))
 process.env.PERSIST = process.env.PROBE_PERSIST || '0'
-require(path.resolve(__dirname, '..', 'web-preview', 'server.js'))
+// PROBE_TARGET=web-online 起的是发布载荷本体（不是源目录），用于发布前自检
+require(path.resolve(__dirname, '..', process.env.PROBE_TARGET || 'web-preview', 'server.js'))
