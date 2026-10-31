@@ -4,6 +4,8 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.fresh.entity.Address;
 import com.fresh.entity.Banner;
+import com.fresh.entity.BlindBox;
+import com.fresh.entity.BlindBoxItem;
 import com.fresh.entity.CardKey;
 import com.fresh.entity.CardKeyBatch;
 import com.fresh.entity.CartItem;
@@ -11,6 +13,8 @@ import com.fresh.entity.Category;
 import com.fresh.entity.CouponTemplate;
 import com.fresh.entity.DeliveryZone;
 import com.fresh.entity.DiscountReminder;
+import com.fresh.entity.GreenLedger;
+import com.fresh.entity.InviteRecord;
 import com.fresh.entity.MemberLevel;
 import com.fresh.entity.Merchant;
 import com.fresh.entity.Notification;
@@ -33,11 +37,15 @@ import com.fresh.entity.User;
 import com.fresh.entity.UserCoupon;
 import com.fresh.mapper.AddressMapper;
 import com.fresh.mapper.BannerMapper;
+import com.fresh.mapper.BlindBoxItemMapper;
+import com.fresh.mapper.BlindBoxMapper;
 import com.fresh.mapper.CartItemMapper;
 import com.fresh.mapper.CategoryMapper;
 import com.fresh.mapper.CouponTemplateMapper;
 import com.fresh.mapper.DeliveryZoneMapper;
 import com.fresh.mapper.DiscountReminderMapper;
+import com.fresh.mapper.GreenLedgerMapper;
+import com.fresh.mapper.InviteRecordMapper;
 import com.fresh.mapper.MemberLevelMapper;
 import com.fresh.mapper.MerchantMapper;
 import com.fresh.mapper.NotificationMapper;
@@ -67,6 +75,7 @@ import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -85,6 +94,10 @@ public class DemoDataInitializer implements CommandLineRunner {
     private static final String DEMO_SHIPPED_ORDER_NO = "FDEMO0001SHIP";
     /** 评价锚单：已签收演示单，种子第 6 节与纯 Java 冷启补种共用这一单号 */
     private static final String DEMO_REVIEW_ORDER_NO = "FDEMO0007REVK";
+    /** 绿色账本锚单：按临期折扣价成交的已支付演示单，账本行只挂在这一单上 */
+    private static final String DEMO_GREEN_ORDER_NO = "FDEMO0008GREEN";
+    /** 锚单买几件——账本行的件数、减碳量、绿积分都由它推，两处必须同一个数 */
+    private static final int GREEN_SEED_QTY = 2;
 
     @Autowired
     private UserMapper userMapper;
@@ -148,6 +161,14 @@ public class DemoDataInitializer implements CommandLineRunner {
     private com.fresh.mapper.CardKeyBatchMapper cardKeyBatchMapper;
     @Autowired
     private com.fresh.mapper.CardKeyMapper cardKeyMapper;
+    @Autowired
+    private BlindBoxMapper blindBoxMapper;
+    @Autowired
+    private BlindBoxItemMapper blindBoxItemMapper;
+    @Autowired
+    private GreenLedgerMapper greenLedgerMapper;
+    @Autowired
+    private InviteRecordMapper inviteRecordMapper;
 
     @Override
     public void run(String... args) {
@@ -155,6 +176,7 @@ public class DemoDataInitializer implements CommandLineRunner {
         Map<String, Long> categoryIds = initCategories();
         initProducts(merchantId, categoryIds);
         healCategoryStructure();
+        initProductSpecs();
         initDeliveryZones();
         initBanners();
         initDiscountReminder(categoryIds);
@@ -166,6 +188,9 @@ public class DemoDataInitializer implements CommandLineRunner {
         initSalesDaily();
         initMemberAndCoupons();
         initCardKeys();
+        initBlindBoxes();
+        initGreenLedger();
+        initInviteRecords();
         backfillTempZone();
         seedInitialTemperatures();
         backfillMerchantCoords();
@@ -1091,6 +1116,426 @@ public class DemoDataInitializer implements CommandLineRunner {
             cardKeyMapper.insert(key);
         }
         System.out.println("[DemoDataInitializer] 已补种卡密演示批次: " + batchNo + " (" + quantity + " 个码)");
+    }
+
+    /**
+     * 商品竞争力字段（标重 / 允许偏差 / 份量标签 / 质检报告）。镜像那批 D2/D3/D6 优化给
+     * 12 件商品播了标重、4 件播了质检报告，Java 侧一直没补：主库这三列全 NULL，
+     * 「缺重申诉」「一人份 / 家庭装」「质检报告」三个入口在自己的主后端上是空的，
+     * 绿色账本的减碳也只能按 500g/件兜底（算出 1.000kg，与镜像按 1440g 标重算出的 2.880kg 对不上）。
+     * 按名字匹配（目录重灌后 id 会漂），且只填 NULL——商家自己改过的值不覆盖。
+     */
+    private void initProductSpecs() {
+        try {
+            int filled = 0;
+            filled += fillSpec("苹果", 5000, "0.05", "FAMILY", null, null);
+            filled += fillSpec("草莓", 500, "0.08", "SMALL",
+                    "2026-10 批次农残检测报告（丹东 99 草莓）", "/products/strawberry.jpg");
+            filled += fillSpec("蓝莓", 1440, "0.06", "FAMILY", null, null);
+            filled += fillSpec("香梨", 5000, "0.05", "FAMILY", null, null);
+            filled += fillSpec("羔羊腿", 2000, "0.05", "FAMILY", null, null);
+            filled += fillSpec("土鸡蛋", 1650, "0.06", "FAMILY", null, null);
+            filled += fillSpec("清远鸡", 1100, "0.08", "SMALL", null, null);
+            filled += fillSpec("白虾", 2000, "0.04", "FAMILY",
+                    "2026-Q4 出入境检验检疫报告（冻白虾）", "/products/shrimp.jpg");
+            filled += fillSpec("虾饺", 480, "0.06", "FAMILY", null, null);
+            filled += fillSpec("菠菜", 300, "0.08", "SMALL",
+                    "有机产品认证与农残检测报告（菠菜）", "/products/spinach.jpg");
+            filled += fillSpec("西红柿", 2000, "0.06", "FAMILY", null, null);
+            filled += fillSpec("鲜牛奶", 1956, "0.03", "FAMILY",
+                    "乳品蛋白质与微生物检测报告（鲜牛奶）", "/products/milk.jpg");
+            if (filled > 0) {
+                System.out.println("[DemoDataInitializer] 商品标重/质检报告已补齐 " + filled + " 件");
+            }
+        } catch (Exception e) {
+            System.out.println("[DemoDataInitializer] 商品竞争力字段补齐失败（不阻断启动）: " + e.getMessage());
+        }
+    }
+
+    private int fillSpec(String keyword, int grams, String tolerance, String servingTag,
+                         String reportName, String reportUrl) {
+        Product p = productMapper.selectOne(new LambdaQueryWrapper<Product>()
+                .like(Product::getName, keyword).orderByAsc(Product::getId).last("limit 1"));
+        if (p == null) {
+            return 0;
+        }
+        boolean needSpec = p.getSpecWeight() == null;
+        boolean needReport = reportName != null && p.getQualityReportName() == null;
+        if (!needSpec && !needReport) {
+            return 0;
+        }
+        LambdaUpdateWrapper<Product> up = new LambdaUpdateWrapper<Product>().eq(Product::getId, p.getId());
+        if (needSpec) {
+            up.set(Product::getSpecWeight, grams)
+                    .set(Product::getWeightTolerance, new BigDecimal(tolerance))
+                    .set(Product::getServingTag, servingTag);
+        }
+        if (needReport) {
+            up.set(Product::getQualityReportName, reportName)
+                    .set(Product::getQualityReportUrl, reportUrl);
+        }
+        productMapper.update(null, up);
+        return 1;
+    }
+
+    /**
+     * 惜食盲盒演示盒。此前只有镜像侧有种子（store.js 补 2 个盒），Java 侧一块没有：
+     * 主库 blind_box 0 行，而 publicList() 过滤「status=1 且 stock>0」，用 Java 后端时
+     * 买家「惜食盲盒」整页「暂无在售盲盒」——毕设的自主创新点在自己的主后端上打不开。
+     * 盒按 title 判存、内含明细按 (box_id, product_id) 判存；商品按名字取而不是按 id，
+     * 目录重灌后 id 会重新分配（临期折扣行漂移那次同因）。
+     * 盒里只放常温/生鲜品：含冷链品时，买家默认地址不在冷链覆盖区会被下单拦下，
+     * 演示当场变成「能看不能买」。
+     */
+    private void initBlindBoxes() {
+        try {
+            int seeded = 0;
+            seeded += blindBox("临期蔬菜惜食盒", "当日分拣的临期蔬菜蛋品组合（随机 2 样），卖完即止",
+                    new String[]{"菠菜", "土鸡蛋"}, 10);
+            seeded += blindBox("鲜果惜食盒", "颜值稍逊但风味不打折的临期水果组合（随机 2 样）",
+                    new String[]{"草莓", "蓝莓"}, 6);
+            if (seeded > 0) {
+                System.out.println("[DemoDataInitializer] 惜食盲盒已补种 " + seeded + " 个");
+            }
+        } catch (Exception e) {
+            System.out.println("[DemoDataInitializer] 惜食盲盒补种失败（不阻断启动）: " + e.getMessage());
+        }
+    }
+
+    /** @return 1 表示这次补了一个盒；0 表示已有，或凑不出两样同店可卖商品 */
+    private int blindBox(String title, String description, String[] keywords, int stock) {
+        if (blindBoxMapper.selectCount(new LambdaQueryWrapper<BlindBox>()
+                .eq(BlindBox::getTitle, title)) > 0) {
+            return 0;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        List<Product> picked = new ArrayList<>();
+        Long merchantId = null;
+        for (String keyword : keywords) {
+            Product p = productMapper.selectOne(new LambdaQueryWrapper<Product>()
+                    .eq(Product::getStatus, 1)
+                    .like(Product::getName, keyword)
+                    .orderByAsc(Product::getId)
+                    .last("limit 1"));
+            if (p == null || p.getPrice() == null || p.getStock() == null || p.getStock() < 1) {
+                continue;
+            }
+            // 预售中的商品走普通下单链路会被拦，放进盲盒就是「能建不能买」（与 create() 同一道校验）
+            if (presaleActivityMapper.selectCount(new LambdaQueryWrapper<PresaleActivity>()
+                    .eq(PresaleActivity::getProductId, p.getId())
+                    .eq(PresaleActivity::getStatus, 1)
+                    .le(PresaleActivity::getStartTime, now)
+                    .ge(PresaleActivity::getEndTime, now)) > 0) {
+                continue;
+            }
+            // 商家侧列表按 merchant_id 过滤，跨店组盒会让商家自己看不见这个盒
+            if (merchantId != null && !merchantId.equals(p.getMerchantId())) {
+                continue;
+            }
+            merchantId = p.getMerchantId();
+            picked.add(p);
+        }
+        if (picked.size() < 2 || merchantId == null) {
+            return 0;
+        }
+        BigDecimal original = picked.stream().map(Product::getPrice)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, java.math.RoundingMode.HALF_UP);
+        // 盒价 = 内含原价合计的 65 折，向下取整保证严格低于原价合计（create() 里也是这条硬规则）
+        BigDecimal price = original.multiply(new BigDecimal("0.65"))
+                .setScale(2, java.math.RoundingMode.DOWN);
+        if (price.compareTo(BigDecimal.ZERO) <= 0) {
+            return 0;
+        }
+        BlindBox box = newDemoBox(merchantId, title, description, price, original, stock,
+                picked.get(0).getMainImage(), now.minusDays(3));
+        blindBoxMapper.insert(box);
+        for (Product p : picked) {
+            blindBoxItemMapper.insert(newDemoBoxItem(box.getId(), p));
+        }
+        return 1;
+    }
+
+    private BlindBox newDemoBox(Long merchantId, String title, String description, BigDecimal price,
+                                BigDecimal originalTotal, int stock, String coverImage, LocalDateTime createdAt) {
+        BlindBox box = new BlindBox();
+        box.setMerchantId(merchantId);
+        box.setTitle(title);
+        box.setDescription(description);
+        box.setPrice(price);
+        box.setOriginalTotal(originalTotal);
+        box.setStock(stock);
+        box.setCoverImage(coverImage);
+        box.setStatus(1);
+        box.setCreatedAt(createdAt);
+        box.setUpdatedAt(createdAt);
+        return box;
+    }
+
+    /** 内含商品记下单时的名称与售价快照（同 order_item 口径），件数固定 1 */
+    private BlindBoxItem newDemoBoxItem(Long boxId, Product p) {
+        BlindBoxItem item = new BlindBoxItem();
+        item.setBoxId(boxId);
+        item.setProductId(p.getId());
+        item.setProductName(p.getName());
+        item.setPrice(p.getPrice());
+        item.setQuantity(1);
+        return item;
+    }
+
+    /**
+     * 绿色账本演示行。两侧都只在「支付时成交价命中生效中的临期折扣」时当场记账，
+     * 冷启库里因此一条也没有，个人中心「绿色账本」整页空。这里按 GreenService 的同一口径
+     * 补一笔真实成交：自建一笔只买那件折扣商品的已支付单（成交价取 discount_price 而非原价），
+     * 减碳与绿积分用它的常量算，并把积分流水与账号积分一起落——
+     * 只补账本行会让「惜食减碳 10 分」在积分明细里查无此事，正是评价无主行那一类矛盾。
+     * 库里没有生效中的折扣时直接跳过：没有依据的减碳数字就是造数。
+     */
+    private void initGreenLedger() {
+        try {
+            User demo = userMapper.selectOne(new LambdaQueryWrapper<User>()
+                    .eq(User::getUsername, "user").last("limit 1"));
+            LocalDateTime now = LocalDateTime.now();
+            DiscountReminder dr = discountReminderMapper.selectOne(new LambdaQueryWrapper<DiscountReminder>()
+                    .eq(DiscountReminder::getStatus, 1)
+                    .le(DiscountReminder::getStartTime, now)
+                    .ge(DiscountReminder::getEndTime, now)
+                    .orderByAsc(DiscountReminder::getId)
+                    .last("limit 1"));
+            if (demo == null || dr == null || dr.getProductId() == null || dr.getDiscountPrice() == null) {
+                return;
+            }
+            Product p = productMapper.selectById(dr.getProductId());
+            if (p == null || !Integer.valueOf(1).equals(p.getStatus())) {
+                return;
+            }
+            if (greenLedgerMapper.selectCount(new LambdaQueryWrapper<GreenLedger>()
+                    .eq(GreenLedger::getOrderNo, DEMO_GREEN_ORDER_NO)) > 0) {
+                return;
+            }
+            Order anchor = ensureGreenAnchorOrder(demo, p, dr);
+            if (anchor == null) {
+                return;
+            }
+            // 以下三个常量与 GreenService.awardForOrder 一致：无标重 500g/件、2.5 kgCO₂e/kg、5 分/件
+            BigDecimal unitKg = p.getSpecWeight() != null && p.getSpecWeight() > 0
+                    ? BigDecimal.valueOf(p.getSpecWeight())
+                        .divide(BigDecimal.valueOf(1000), 3, java.math.RoundingMode.HALF_UP)
+                    : new BigDecimal("0.500");
+            BigDecimal weight = unitKg.multiply(BigDecimal.valueOf(GREEN_SEED_QTY))
+                    .setScale(3, java.math.RoundingMode.HALF_UP);
+            BigDecimal co2 = weight.multiply(new BigDecimal("2.5"))
+                    .setScale(3, java.math.RoundingMode.HALF_UP);
+            int points = GREEN_SEED_QTY * 5;
+            greenLedgerMapper.insert(newGreenRow(demo.getId(), anchor, p.getMerchantId(),
+                    weight, co2, points, anchor.getPayTime()));
+            awardPoints(demo.getId(), "GREEN:" + DEMO_GREEN_ORDER_NO,
+                    "惜食减碳奖励（" + GREEN_SEED_QTY + " 件临期好物）", points, null);
+            System.out.println("[DemoDataInitializer] 绿色账本已补种: " + DEMO_GREEN_ORDER_NO
+                    + "（" + p.getName() + " × " + GREEN_SEED_QTY + "，减碳 " + co2 + " kgCO₂e，"
+                    + points + " 绿积分）");
+        } catch (Exception e) {
+            System.out.println("[DemoDataInitializer] 绿色账本补种失败（不阻断启动）: " + e.getMessage());
+        }
+    }
+
+    /** 锚单已存在就复用（SQL 第 17 节播过同一单号），不改动它的状态与金额 */
+    private Order ensureGreenAnchorOrder(User demo, Product p, DiscountReminder dr) {
+        Order exist = orderMapper.selectOne(new LambdaQueryWrapper<Order>()
+                .eq(Order::getOrderNo, DEMO_GREEN_ORDER_NO).last("limit 1"));
+        if (exist != null) {
+            return exist;
+        }
+        Address addr = addressMapper.selectOne(new LambdaQueryWrapper<Address>()
+                .eq(Address::getUserId, demo.getId())
+                .orderByDesc(Address::getIsDefault)
+                .orderByAsc(Address::getId)
+                .last("limit 1"));
+        if (addr == null) {
+            return null;
+        }
+        LocalDateTime paidAt = LocalDateTime.now().minusDays(1);
+        BigDecimal goods = dr.getDiscountPrice().multiply(BigDecimal.valueOf(GREEN_SEED_QTY))
+                .setScale(2, java.math.RoundingMode.HALF_UP);
+        BigDecimal freight = new BigDecimal("6.00");
+        Order anchor = newGreenOrder(demo, addr, p, goods, freight, paidAt);
+        orderMapper.insert(anchor);
+        orderItemMapper.insert(newGreenItem(anchor.getId(), p, dr.getDiscountPrice(), paidAt));
+        paymentMapper.insert(newGreenPayment(anchor, demo.getId(), paidAt));
+        trace(anchor.getId(), "PAID", "订单支付成功，等待商家备货", paidAt);
+        System.out.println("[DemoDataInitializer] 绿色账本锚单已补种: " + DEMO_GREEN_ORDER_NO);
+        return anchor;
+    }
+
+    private Order newGreenOrder(User demo, Address addr, Product p, BigDecimal goods,
+                                BigDecimal freight, LocalDateTime paidAt) {
+        Order anchor = new Order();
+        anchor.setOrderNo(DEMO_GREEN_ORDER_NO);
+        anchor.setUserId(demo.getId());
+        anchor.setMerchantId(p.getMerchantId());
+        anchor.setAddressId(addr.getId());
+        anchor.setTotalAmount(goods);
+        anchor.setFreightAmount(freight);
+        anchor.setPayAmount(goods.add(freight));
+        anchor.setStatus("PAID");
+        anchor.setOrderType("NORMAL");
+        anchor.setDeliveryType("NORMAL");
+        anchor.setDeliveryMode("STANDARD");
+        anchor.setReceiverName(addr.getReceiver());
+        anchor.setReceiverPhone(addr.getPhone());
+        anchor.setReceiverAddress(addr.getProvince() + addr.getCity() + addr.getDistrict() + addr.getDetail());
+        anchor.setRemark("临期折扣成交 · 绿色账本锚单");
+        anchor.setPayTime(paidAt);
+        anchor.setCreatedAt(paidAt);
+        anchor.setUpdatedAt(paidAt);
+        return anchor;
+    }
+
+    /** 成交价必须是折扣价：账本口径按「成交价 == 生效折扣价」认临期成交，写原价这条账就不成立 */
+    private OrderItem newGreenItem(Long orderId, Product p, BigDecimal dealPrice, LocalDateTime paidAt) {
+        OrderItem item = new OrderItem();
+        item.setOrderId(orderId);
+        item.setProductId(p.getId());
+        item.setProductName(p.getName());
+        item.setProductImage(p.getMainImage());
+        item.setPrice(dealPrice);
+        item.setQuantity(GREEN_SEED_QTY);
+        item.setFreshnessLevel(p.getFreshnessLevel());
+        item.setCreatedAt(paidAt);
+        return item;
+    }
+
+    private Payment newGreenPayment(Order anchor, Long userId, LocalDateTime paidAt) {
+        Payment payment = new Payment();
+        payment.setPayNo("PDEMO0004GREEN");
+        payment.setOrderId(anchor.getId());
+        payment.setUserId(userId);
+        payment.setChannel("ALIPAY");
+        payment.setAmount(anchor.getPayAmount());
+        payment.setStatus("SUCCESS");
+        payment.setMock(1);
+        payment.setTransactionId("MOCKDEMO0004GREENTX");
+        payment.setCodeUrl("mockpay://pay/PDEMO0004GREEN");
+        payment.setCreatedAt(paidAt);
+        payment.setPaidAt(paidAt);
+        return payment;
+    }
+
+    private GreenLedger newGreenRow(Long userId, Order anchor, Long merchantId, BigDecimal weight,
+                                    BigDecimal co2, int points, LocalDateTime at) {
+        GreenLedger g = new GreenLedger();
+        g.setUserId(userId);
+        g.setOrderId(anchor.getId());
+        g.setOrderNo(anchor.getOrderNo());
+        g.setMerchantId(merchantId);
+        g.setItemsCount(GREEN_SEED_QTY);
+        g.setWeightKg(weight);
+        g.setCo2Kg(co2);
+        g.setPoints(points);
+        g.setCreatedAt(at);
+        return g;
+    }
+
+    /**
+     * 邀请有礼演示关系：GET /api/invite/my 数的是「我邀请了几个人」，冷启库 0 行 →
+     * 个人中心只显示 0 人 0 分，这个拉新闭环在本地演示时看不出效果。
+     * rewarded=1（奖励已发）只在被邀请人确实有已支付订单时才给——否则页面那句
+     * 「好友已完成首单」就是假话；给了就按 InviteService 口径把双向 50 分同时写进账号积分与流水。
+     * 判存用唯一键 invitee_id（一人只能被邀请一次），重复启动零增长。
+     * 候选里跳过 qa_/e2e_/rt 前缀，那是测试套件的一次性账号，不该出现在演示账上。
+     */
+    private void initInviteRecords() {
+        try {
+            User inviter = userMapper.selectOne(new LambdaQueryWrapper<User>()
+                    .eq(User::getUsername, "user").last("limit 1"));
+            if (inviter == null) {
+                return;
+            }
+            String code = com.fresh.service.InviteService.codeOf(inviter.getId());
+            List<User> candidates = userMapper.selectList(new LambdaQueryWrapper<User>()
+                    .eq(User::getRole, "USER")
+                    .ne(User::getId, inviter.getId())
+                    .orderByAsc(User::getId)
+                    .last("limit 20"));
+            int seeded = 0;
+            for (User invitee : candidates) {
+                if (seeded >= 2) {
+                    break;
+                }
+                String name = invitee.getUsername() == null ? "" : invitee.getUsername();
+                if (name.startsWith("qa_") || name.startsWith("e2e_") || name.startsWith("rt")) {
+                    continue;
+                }
+                if (inviteRecordMapper.selectCount(new LambdaQueryWrapper<InviteRecord>()
+                        .eq(InviteRecord::getInviteeId, invitee.getId())) > 0) {
+                    continue;
+                }
+                // 这里用列名而不是 lambda：MP 的 lambda→列名解析依赖 TableInfo 注册表，
+                // 纯单测里没有 MyBatis 上下文，`in(Order::getStatus, …)` 会在造 wrapper 时抛
+                // 「can not find lambda cache for this entity」，把这块种子整段吞进 catch。
+                Long paidOrders = orderMapper.selectCount(new com.baomidou.mybatisplus.core.conditions
+                        .query.QueryWrapper<Order>()
+                        .eq("user_id", invitee.getId())
+                        .in("status", "PAID", "SHIPPED", "COMPLETED"));
+                boolean rewarded = paidOrders != null && paidOrders > 0;
+                LocalDateTime at = LocalDateTime.now().minusDays(seeded == 0 ? 7 : 2);
+                inviteRecordMapper.insert(newInviteRow(inviter.getId(), invitee.getId(), code, rewarded, at));
+                if (rewarded) {
+                    awardPoints(inviter.getId(), "INVITE:" + invitee.getId(), "邀请新用户奖励", 50,
+                            at.plusDays(365));
+                    awardPoints(invitee.getId(), "INVITED:" + invitee.getId(), "接受邀请新人奖励", 50,
+                            at.plusDays(365));
+                }
+                seeded++;
+            }
+            if (seeded > 0) {
+                System.out.println("[DemoDataInitializer] 邀请关系已补种 " + seeded + " 条（邀请码 " + code + "）");
+            }
+        } catch (Exception e) {
+            System.out.println("[DemoDataInitializer] 邀请关系补种失败（不阻断启动）: " + e.getMessage());
+        }
+    }
+
+    private InviteRecord newInviteRow(Long inviterId, Long inviteeId, String code, boolean rewarded,
+                                      LocalDateTime at) {
+        InviteRecord record = new InviteRecord();
+        record.setInviterId(inviterId);
+        record.setInviteeId(inviteeId);
+        record.setCode(code);
+        record.setRewarded(rewarded ? 1 : 0);
+        record.setCreatedAt(at);
+        return record;
+    }
+
+    /**
+     * 加积分与写流水必须一起做：只写流水，个人中心余额不变、明细多一条对不上的记录；
+     * 只加积分，明细里查无此事。bizNo 判存，重复启动既不加第二遍分也不插第二行。
+     */
+    private void awardPoints(Long userId, String bizNo, String remark, int points, LocalDateTime expireAt) {
+        if (pointsLedgerMapper.selectCount(new LambdaQueryWrapper<PointsLedger>()
+                .eq(PointsLedger::getBizNo, bizNo)) > 0) {
+            return;
+        }
+        userMapper.update(null, new LambdaUpdateWrapper<User>()
+                .eq(User::getId, userId)
+                .setSql("points = COALESCE(points,0) + " + points));
+        User after = userMapper.selectById(userId);
+        pointsLedgerMapper.insert(newPointsRow(userId, bizNo, remark, points,
+                after == null || after.getPoints() == null ? 0 : (int) (long) after.getPoints(), expireAt));
+    }
+
+    private PointsLedger newPointsRow(Long userId, String bizNo, String remark, int points,
+                                      int balance, LocalDateTime expireAt) {
+        PointsLedger ledger = new PointsLedger();
+        ledger.setUserId(userId);
+        ledger.setChangeType("EARN");
+        ledger.setPoints(points);
+        ledger.setBalance(balance);
+        ledger.setBizNo(bizNo);
+        ledger.setRemark(remark);
+        ledger.setExpired(0);
+        ledger.setExpireAt(expireAt);
+        return ledger;
     }
 
     private void notification(Long userId, String type, String title, String content,

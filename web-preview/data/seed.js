@@ -20,6 +20,8 @@ function buildSeed() {
   T('memberLevels'); T('salesDaily'); T('pointsLogs'); T('slaAlerts'); T('aftersaleTickets');
   T('platformTickets');
   T('captchas'); T('smsCodes');
+  // 后加功能（惜食盲盒 / 绿色账本 / 邀请关系）的集合先建空表，行由 lib/demo-extras.js 统一补
+  T('blindBoxes'); T('blindBoxItems'); T('greenLedger'); T('inviteRecords');
 
   /* ---------- 用户 ---------- */
   const mkUser = (username, nickname, role, phone, extra = {}) => {
@@ -1056,6 +1058,11 @@ function buildSeed() {
       });
     }
   }
+
+  /* ---------- 后加功能的演示行（惜食盲盒 / 绿色账本 / 邀请关系） ---------- */
+  // 与 lib/store.js 载入老状态时调的是同一个实现：新播种与老库升级共用一份逻辑，
+  // 也让离线跑 buildSeed 的覆盖度体检真正看得见这几张表（写在 store.js 里它看不见）。
+  require('../lib/demo-extras').apply(st, nid);
 
   return st;
 }

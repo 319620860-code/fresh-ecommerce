@@ -44,12 +44,20 @@ FEATURES = [
     ("临期折扣提醒", {"discount_reminder": 1}),
     ("行为推荐与报表", {"user_behavior": 1, "sales_daily": 1}),
     ("站内通知", {"notification": 1}),
+    # 2026-10-29 之后新上的四个功能原先一条都不在这张清单里：体检跑出「GAP 0」是假绿，
+    # 主库实际 blind_box / green_ledger / invite_record 全 0 行，页面整页空。
+    # 新增功能表必须同时登记到这里，否则「补齐了」没人看得住。
+    ("惜食盲盒", {"blind_box": 1, "blind_box_item": 1}),
+    ("绿色账本", {"green_ledger": 1}),
+    ("邀请有礼", {"invite_record": 1}),
+    ("卡密核销", {"card_key_batch": 1, "card_key": 1}),
 ]
 
 # 有表、有写入方，但没有任何读接口或页面：为了 GAP 数字去播数据就是造假数据。
 # 这类表按 SKIP 单列报出（与 tests/seed_coverage_mirror.cjs 的 SKIP 口径一致），不计入 GAP。
 NON_VISIBLE = {
     "冷链温控与 SLA 告警": {"alert_dispatch_log": "仅 AlertDispatcher 写入，无读接口与页面"},
+    "支付回调留痕": {"payment_notify_event": "仅支付宝回调去重写入，无读接口与页面"},
 }
 
 # 引用完整性：光「表里有行」不够，行还得挂得住。
@@ -71,6 +79,43 @@ CONSISTENCY = [
     ("演示订单金额不自洽（实付 ≠ 货款 + 运费）",
      "SELECT COUNT(*) FROM `order` WHERE order_no LIKE 'FDEMO%' "
      "AND ABS(COALESCE(pay_amount,0) - COALESCE(total_amount,0) - COALESCE(freight_amount,0)) > 0.01"),
+    # 下面几条盯的都是「新功能的种子会不会自相矛盾」，与评价无主行同一类：行数够不代表页面成立。
+    ("在售盲盒没有内含商品（买家看得见、点进去买不了）",
+     "SELECT COUNT(*) FROM blind_box b WHERE b.status = 1 AND b.stock > 0 "
+     "AND NOT EXISTS (SELECT 1 FROM blind_box_item x WHERE x.box_id = b.id)"),
+    ("盲盒盒价不低于内含原价合计（省不出钱就不叫惜食）",
+     "SELECT COUNT(*) FROM blind_box b "
+     "JOIN (SELECT box_id, SUM(price * quantity) s FROM blind_box_item GROUP BY box_id) i ON i.box_id = b.id "
+     "WHERE b.price >= i.s"),
+    ("盲盒内含商品已下架或不属于本店（create() 拦的，种子不能自己违反）",
+     "SELECT COUNT(*) FROM blind_box_item x JOIN blind_box b ON b.id = x.box_id "
+     "LEFT JOIN product p ON p.id = x.product_id "
+     "WHERE p.id IS NULL OR p.status <> 1 OR p.merchant_id <> b.merchant_id"),
+    ("绿色账本有行但积分明细查无此事（只补账本不加流水）",
+     "SELECT COUNT(*) FROM green_ledger g "
+     "WHERE NOT EXISTS (SELECT 1 FROM points_ledger p WHERE p.biz_no = CONCAT('GREEN:', g.order_no))"),
+    ("邀请标了已发奖但没有双向积分流水",
+     "SELECT COUNT(*) FROM invite_record r WHERE r.rewarded = 1 "
+     "AND NOT EXISTS (SELECT 1 FROM points_ledger p WHERE p.biz_no = CONCAT('INVITE:', r.invitee_id))"),
+    ("邀请标了已发奖但被邀请人根本没有已支付订单（好友完成首单是假话）",
+     "SELECT COUNT(*) FROM invite_record r WHERE r.rewarded = 1 "
+     "AND NOT EXISTS (SELECT 1 FROM `order` o WHERE o.user_id = r.invitee_id "
+     "AND o.status IN ('PAID','SHIPPED','COMPLETED'))"),
+    ("邀请关系挂在不存在的账号上",
+     "SELECT COUNT(*) FROM invite_record r LEFT JOIN user u ON u.id = r.invitee_id "
+     "WHERE u.id IS NULL"),
+    # 列级判据：这几列是「新功能的字段」而不是新表，行数体检看不见。镜像 2026-10 那批
+    # D2/D3/D6 播过值、Java 侧一直没补，主库全 NULL → 缺重申诉/份量标签/质检报告三个入口
+    # 在自己的主后端上是空的，绿色账本的减碳也只能按 500g/件兜底，两侧数字对不上。
+    ("演示在售商品缺标重（缺重申诉/份量标签/减碳估算失去依据）",
+     "SELECT COUNT(*) FROM product p WHERE p.status = 1 AND p.spec_weight IS NULL "
+     "AND (p.name LIKE '%苹果%' OR p.name LIKE '%草莓%' OR p.name LIKE '%蓝莓%' "
+     "OR p.name LIKE '%香梨%' OR p.name LIKE '%羔羊腿%' OR p.name LIKE '%土鸡蛋%' "
+     "OR p.name LIKE '%清远鸡%' OR p.name LIKE '%白虾%' OR p.name LIKE '%虾饺%' "
+     "OR p.name LIKE '%菠菜%' OR p.name LIKE '%西红柿%' OR p.name LIKE '%鲜牛奶%')"),
+    ("演示商品缺质检报告（草莓/白虾/菠菜/鲜牛奶四件应有）",
+     "SELECT COUNT(*) FROM product p WHERE p.status = 1 AND p.quality_report_name IS NULL "
+     "AND (p.name LIKE '%草莓%' OR p.name LIKE '%白虾%' OR p.name LIKE '%菠菜%' OR p.name LIKE '%鲜牛奶%')"),
 ]
 
 

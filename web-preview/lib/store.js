@@ -44,7 +44,7 @@ if (!chosenDir) chosenDir = CANDIDATES[CANDIDATES.length - 1];
 const STATE_FILE = process.env.STATE_FILE || path.join(chosenDir, 'state.json');
 const PERSIST = process.env.PERSIST !== '0';
 /** 种子结构版本：调整种子/表结构时 +1，启动时自动重播种子（旧状态不匹配即丢弃重建） */
-const SEED_VERSION = 14;
+const SEED_VERSION = 15;
 
 /** 落盘健康状况（供 /api/system/diag 观测，写入失败不再只是静默 warn） */
 const persistStats = {
@@ -272,32 +272,18 @@ syncSeq();
   }
 })();
 
-/** 惜食盲盒：老状态判存补行（演示两份：临期蔬菜盒 / 鲜果盒），不重建整表 */
-(function ensureBlindBoxes() {
-  if (!Array.isArray(state.blindBoxes) || !Array.isArray(state.blindBoxItems)) return;
-  if (state.blindBoxes.length) return;
-  const shop = state.merchants.find((m) => (m.shopName || '').includes('优选')) || state.merchants[0];
-  if (!shop) return;
-  const r2 = (x) => Math.round(x * 100) / 100;
-  const mk = (title, description, pairs, price, stock) => {
-    const items = pairs.map(([pid, q]) => {
-      const pr = state.products.find((x) => x.id === pid);
-      return { productId: pid, productName: pr ? pr.name : '商品' + pid, price: pr ? pr.price : 0, quantity: q };
-    });
-    const originalTotal = r2(items.reduce((s, i) => s + i.price * i.quantity, 0));
-    const first = state.products.find((x) => x.id === pairs[0][0]);
-    const box = {
-      id: nextId('blindBoxes'), merchantId: shop.id, title, description, price,
-      originalTotal, stock, coverImage: first ? first.mainImage : null, status: 1,
-      createdAt: U.fmt(U.daysAgo(1)), updatedAt: U.fmt(Date.now())
-    };
-    state.blindBoxes.push(box);
-    items.forEach((i) => state.blindBoxItems.push(Object.assign({ id: nextId('blindBoxItems'), boxId: box.id }, i)));
-  };
-  mk('临期蔬菜惜食盒', '当日分拣的临期蔬菜蛋品组合（随机 2-3 样），性价比高，卖完即止', [[12, 1], [13, 1], [7, 1]], 29.9, 10);
-  mk('鲜果惜食盒', '颜值稍逊但风味不打折的临期水果组合（随机 2 样）', [[3, 1], [4, 1]], 39.9, 6);
+/**
+ * 后加功能的演示行（惜食盲盒 / 绿色账本 / 邀请关系）：实现放在 lib/demo-extras.js——
+ * `data/seed.js` 播种时调的是同一个函数，而体检脚本（tests/seed_coverage_mirror.cjs）离线只跑 buildSeed，
+ * 逻辑只写在这里它看不见，等于给新功能留一个假绿。老状态在这一步按行级判存补行，不重建整表。
+ */
+(function applyDemoExtras() {
+  const added = require('./demo-extras').apply(state, nextId);
+  if (!added.boxes && !added.green && !added.invite) return;
   try { flush(); } catch (e) { /* 保存失败不阻断启动 */ }
-  console.log('[store] 已补种 2 个惜食盲盒（演示）');
+  if (added.boxes) console.log('[store] 已补种 ' + added.boxes + ' 个惜食盲盒（演示）');
+  if (added.green) console.log('[store] 已补种绿色账本演示行（临期折扣成交 2 件）');
+  if (added.invite) console.log('[store] 已补种邀请关系 ' + added.invite + ' 条');
 })();
 
 let saveTimer = null;

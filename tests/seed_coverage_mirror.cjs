@@ -32,6 +32,11 @@ const GROUPS = [
   ['秒杀', ['seckills', 'seckillOrders']],
   ['行为推荐与报表', ['behaviors', 'salesDaily']],
   ['站内通知', ['notifications']],
+  // 2026-10-31 补：这三个功能原先只有 store.js 载入时补行，离线 buildSeed 不产，
+  // 体检看不见 → 「OK 19 / GAP 0」对新功能是假绿。实现已收进 lib/demo-extras.js，两处共用。
+  ['惜食盲盒', ['blindBoxes', 'blindBoxItems']],
+  ['绿色账本', ['greenLedger']],
+  ['邀请有礼', ['inviteRecords']],
   // 镜像没有 discountReminder 集合：临期折扣直接落在 products.discountPrice 上（routes/catalog.js 按该字段筛选/打标）
   ['临期折扣提醒（按字段）', [], [], (s) => {
     const n = s.products.filter((p) => p.discountPrice != null).length
