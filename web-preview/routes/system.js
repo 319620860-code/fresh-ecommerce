@@ -7,8 +7,51 @@
  *  - GET  /api/system/export  管理员，导出完整状态对象（即 state.json 内容）
  *  - POST /api/system/import  管理员，覆盖式导入状态对象
  */
+const net = require('net');
+const https = require('https');
 const db = require('../lib/store');
 const { biz } = require('../lib/core');
+
+/**
+ * 出网能力探针的固定目标表。
+ * 刻意写死、不接受调用方传 URL：否则这个端点就成了让人借它探测任意主机的跳板（SSRF）。
+ * 判定只看「能否拿到 HTTP 响应 / TCP 能否连通」，任何状态码都算通——
+ * 要区分的是网络可达性，不是业务对错。
+ */
+const EGRESS_TARGETS = [
+  { name: 'alipay-gateway', kind: 'https', host: 'openapi-sandbox.dl.alipaydev.com', path: '/gateway.do' },
+  { name: 'amap-restapi', kind: 'https', host: 'restapi.amap.com', path: '/v3/geocode/geo' },
+  { name: 'cloud-sms', kind: 'https', host: 'fresh-ecommerce.app.workbuddy.host', path: '/.cloud/auth/v1/verification' },
+  { name: 'smtp-qq-465', kind: 'tcp', host: 'smtp.qq.com', port: 465 },
+];
+
+const EGRESS_TIMEOUT_MS = 8000;
+
+function probeHttps(t) {
+  return new Promise((resolve) => {
+    const started = Date.now();
+    const req = https.request({ host: t.host, path: t.path, method: 'GET', timeout: EGRESS_TIMEOUT_MS }, (res) => {
+      res.resume();
+      res.on('end', () => resolve({ name: t.name, kind: 'https', reachable: true,
+        httpStatus: res.statusCode, ms: Date.now() - started }));
+    });
+    req.on('timeout', () => req.destroy(new Error('timeout')));
+    req.on('error', (e) => resolve({ name: t.name, kind: 'https', reachable: false,
+      error: e.code || e.message, ms: Date.now() - started }));
+    req.end();
+  });
+}
+
+function probeTcp(t) {
+  return new Promise((resolve) => {
+    const started = Date.now();
+    const sock = net.connect({ host: t.host, port: t.port, timeout: EGRESS_TIMEOUT_MS });
+    const done = (r) => { sock.destroy(); resolve(Object.assign({ name: t.name, kind: 'tcp' }, r)); };
+    sock.on('connect', () => done({ reachable: true, ms: Date.now() - started }));
+    sock.on('timeout', () => done({ reachable: false, error: 'timeout', ms: Date.now() - started }));
+    sock.on('error', (e) => done({ reachable: false, error: e.code || e.message, ms: Date.now() - started }));
+  });
+}
 
 module.exports = function register(app) {
   app.get('/api/system/diag', (ctx) => {
@@ -29,6 +72,23 @@ module.exports = function register(app) {
         exists: p.exists,
         fileStat: p.fileStat
       }
+    });
+  });
+
+  /* 出网能力探针：管理员专用。云端沙箱是否允许容器主动连公网，决定了服务端短信、
+     邮件投递、支付宝交易查询能否工作——不测就只能靠猜。 */
+  app.get('/api/system/egress-probe', async (ctx) => {
+    ctx.requireRole('ADMIN');
+    const targets = [];
+    for (const t of EGRESS_TARGETS) {
+      targets.push(t.kind === 'tcp' ? await probeTcp(t) : await probeHttps(t));
+    }
+    const reachable = targets.filter((x) => x.reachable).length;
+    ctx.ok({
+      outboundAllowed: reachable === targets.length,
+      reachableCount: reachable + '/' + targets.length,
+      nodeVersion: process.version,
+      targets
     });
   });
 
