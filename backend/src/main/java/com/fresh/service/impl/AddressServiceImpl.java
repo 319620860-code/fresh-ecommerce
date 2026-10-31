@@ -7,6 +7,7 @@ import com.fresh.entity.Address;
 import com.fresh.mapper.AddressMapper;
 import com.fresh.service.AddressService;
 import com.fresh.service.AmapWebService;
+import com.fresh.service.ColdChainZoneService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +25,9 @@ public class AddressServiceImpl implements AddressService {
 
     @Autowired
     private AmapWebService amapWebService;
+
+    @Autowired
+    private ColdChainZoneService coldChainZoneService;
 
     @Override
     public List<Address> listByUser(Long userId) {
@@ -47,7 +51,8 @@ public class AddressServiceImpl implements AddressService {
         address.setCity(form.getCity());
         address.setDistrict(form.getDistrict());
         address.setDetail(form.getDetail());
-        address.setInColdZone(form.getInColdZone() == null ? 0 : form.getInColdZone());
+        // 冷链覆盖由系统判定，忽略表单里的 inColdZone
+        address.setInColdZone(coldChainZoneService.evaluate(form.getCity(), form.getDistrict()).covered() ? 1 : 0);
         address.setIsDefault(first || Integer.valueOf(1).equals(form.getIsDefault()) ? 1 : 0);
         address.setLatitude(form.getLatitude());
         address.setLongitude(form.getLongitude());
@@ -70,9 +75,8 @@ public class AddressServiceImpl implements AddressService {
         exist.setCity(form.getCity());
         exist.setDistrict(form.getDistrict());
         exist.setDetail(form.getDetail());
-        if (form.getInColdZone() != null) {
-            exist.setInColdZone(form.getInColdZone());
-        }
+        // 同上：冷链覆盖跟着城市/区县走，不接受调用方直接改 inColdZone
+        exist.setInColdZone(coldChainZoneService.evaluate(exist.getCity(), exist.getDistrict()).covered() ? 1 : 0);
         // 坐标按「传了才改」处理：地址编辑表单不带经纬度时，不能把已有坐标抹成 NULL，
         // 否则该地址会静默失去就近派单与配送半径校验能力
         if (form.getLatitude() != null) {

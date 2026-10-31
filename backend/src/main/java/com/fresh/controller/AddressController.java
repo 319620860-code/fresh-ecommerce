@@ -5,6 +5,7 @@ import com.fresh.common.Result;
 import com.fresh.common.UserContext;
 import com.fresh.entity.Address;
 import com.fresh.service.AddressService;
+import com.fresh.service.ColdChainZoneService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
@@ -26,6 +27,16 @@ public class AddressController {
     @Autowired
     private AddressService addressService;
 
+    @Autowired
+    private ColdChainZoneService coldChainZoneService;
+
+    /** 冷链覆盖判定（只读）：前端据此显示是否在冷链配送范围内，不再让用户自己勾 */
+    @GetMapping("/cold-chain")
+    public Result<ColdChainZoneService.Coverage> coldChain(@RequestParam(required = false) String city,
+                                                      @RequestParam(required = false) String district) {
+        return Result.success(coldChainZoneService.evaluate(city, district));
+    }
+
     /** 我的地址列表 */
     @GetMapping
     public Result<List<Address>> list() {
@@ -42,10 +53,10 @@ public class AddressController {
         address.setCity(form.getCity());
         address.setDistrict(form.getDistrict());
         address.setDetail(form.getDetail());
-        address.setInColdZone(form.getInColdZone());
         address.setIsDefault(form.getIsDefault());
         address.setLatitude(form.getLatitude());
         address.setLongitude(form.getLongitude());
+        // 冷链覆盖由 service 按城市+区县判定，忽略 form.inColdZone
         return Result.success(addressService.add(currentUserId(), address));
     }
 
@@ -59,7 +70,6 @@ public class AddressController {
         address.setCity(form.getCity());
         address.setDistrict(form.getDistrict());
         address.setDetail(form.getDetail());
-        address.setInColdZone(form.getInColdZone());
         address.setIsDefault(form.getIsDefault());
         address.setLatitude(form.getLatitude());
         address.setLongitude(form.getLongitude());

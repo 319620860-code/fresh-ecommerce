@@ -28,6 +28,8 @@ import com.fresh.entity.Product;
 import com.fresh.entity.Rider;
 import com.fresh.entity.SalesDaily;
 import com.fresh.mapper.AddressMapper;
+import com.fresh.service.ColdChainService;
+import com.fresh.service.ColdChainZoneService;
 import com.fresh.mapper.CartItemMapper;
 import com.fresh.mapper.DeliveryZoneMapper;
 import com.fresh.mapper.DiscountReminderMapper;
@@ -90,6 +92,9 @@ public class OrderServiceImpl implements OrderService {
 
     @Autowired
     private OrderMapper orderMapper;
+
+    @Autowired
+    private ColdChainZoneService coldChainZoneService;
     @Autowired
     private PresaleActivityMapper presaleActivityMapper;
     @Autowired
@@ -306,23 +311,15 @@ public class OrderServiceImpl implements OrderService {
     }
 
     /**
-     * 冷链覆盖判定：地址自报 inColdZone=1 只是用户声明，还要城市在配送区域表中存在才算覆盖。
-     * 否则把城市填成任意字符串（如「火星市」）+ 勾选冷链区，就能把冷链商品下单到未覆盖区域（第十一轮红队实证）。
-     * 城市按去掉末尾「市」归一化比较：种子区域存「成都」，用户地址常填「成都市」。
+     * 冷链覆盖判定：由城市 + 区县对照配送区域表算出（ColdChainService），不再采信 inColdZone。
+     * 旧实现只校验「地址勾了 + 城市在表里」，于是 coldChainSupported=0 的区县（如成都近郊）
+     * 照样能下冷链单；现在区县未命中任何区域一律按不覆盖处理。
      */
     private boolean coldChainCovered(Address address) {
-        if (address == null || !Integer.valueOf(1).equals(address.getInColdZone())) {
+        if (address == null) {
             return false;
         }
-        String city = address.getCity() == null ? "" : address.getCity().trim().replaceAll("市$", "");
-        if (city.isEmpty()) {
-            return false;
-        }
-        return deliveryZoneMapper.selectList(null).stream()
-                .map(DeliveryZone::getCity)
-                .filter(Objects::nonNull)
-                .map(c -> c.trim().replaceAll("市$", ""))
-                .anyMatch(city::equals);
+        return coldChainZoneService.evaluate(address.getCity(), address.getDistrict()).covered();
     }
 
     @Override

@@ -242,9 +242,9 @@
           <el-input v-model="addressForm.detail" type="textarea" :rows="2" maxlength="100" />
         </el-form-item>
         <el-form-item label="冷链配送">
-          <el-checkbox v-model="addressForm.inColdZone" :true-label="1" :false-label="0"
-            >该地址位于冷链配送覆盖区域</el-checkbox
-          >
+          <span class="cold-hint" :class="coldInfo.covered ? 'is-ok' : 'is-no'">
+            {{ coldText }}
+          </span>
         </el-form-item>
         <el-form-item label="默认地址">
           <el-checkbox v-model="addressForm.isDefault" :true-label="1" :false-label="0"
@@ -292,12 +292,12 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { PROVINCES } from '@/utils/regions'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useUserStore } from '@/stores/user'
-import { addressList, addressAdd, deliveryZoneList } from '@/api/address'
+import { addressList, addressAdd, deliveryZoneList, coldChainCheck } from '@/api/address'
 import { cartList } from '@/api/cart'
 import { productDetail, productColdChain, productArrivalReminder } from '@/api/product'
 import { orderCreate, configFreight } from '@/api/order'
@@ -440,6 +440,42 @@ const regionValidator = (rule, value, cb) => {
   if (!addressForm.district) return cb(new Error('请填写区/县'))
   cb()
 }
+
+// 冷链覆盖由系统判定（城市 + 区县对照配送区域表），用户不再自己勾
+const coldInfo = reactive({ checked: false, covered: false, zoneName: '', reason: '' })
+const coldText = computed(() => {
+  if (!coldInfo.checked) return '填写城市与区/县后自动判定'
+  return coldInfo.covered ? `在冷链配送范围内（${coldInfo.zoneName}）` : `不在冷链配送范围内：${coldInfo.reason}`
+})
+let coldTimer = null
+async function refreshColdChain() {
+  clearTimeout(coldTimer)
+  coldTimer = setTimeout(async () => {
+    const city = (addressForm.city || '').trim()
+    const district = (addressForm.district || '').trim()
+    if (!city || !district) {
+      coldInfo.checked = false
+      coldInfo.covered = false
+      coldInfo.zoneName = ''
+      coldInfo.reason = ''
+      addressForm.inColdZone = 0
+      return
+    }
+    try {
+      const res = await coldChainCheck(city, district)
+      const d = res.data || {}
+      coldInfo.checked = true
+      coldInfo.covered = !!d.covered
+      coldInfo.zoneName = d.zoneName || ''
+      coldInfo.reason = d.reason || ''
+      addressForm.inColdZone = d.covered ? 1 : 0
+    } catch (e) {
+      coldInfo.checked = false
+      addressForm.inColdZone = 0
+    }
+  }, 250)
+}
+watch(() => [addressForm.city, addressForm.district], refreshColdChain)
 
 const addressRules = {
   receiver: [{ required: true, message: '请填写收货人', trigger: 'blur' }],
@@ -806,6 +842,17 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.cold-hint {
+  font-size: 13px;
+  color: #909399;
+}
+.cold-hint.is-ok {
+  color: #18a058;
+}
+.cold-hint.is-no {
+  color: #e6a23c;
+}
+
 .page-title {
   font-size: var(--fs-xl);
   margin-bottom: 16px;

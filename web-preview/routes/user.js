@@ -4,6 +4,7 @@ const db = require('../lib/store');
 const U = require('../lib/util');
 const D = require('../lib/domain');
 const AM = require('../lib/amap');
+const DL = require('../lib/delivery');
 const { biz } = require('../lib/core');
 
 const parseTime = (s) => new Date(String(s).replace(' ', 'T') + '+08:00').getTime();
@@ -50,6 +51,11 @@ function checkGeo(body) {
 
 module.exports = function register(app) {
   /* ---------- 收货地址 ---------- */
+  /* 冷链覆盖判定（只读）：前端据此显示「是否在冷链配送范围内」，不再让用户自己勾 */
+  app.get('/api/addresses/cold-chain', (ctx) => {
+    ctx.ok(DL.evaluate(ctx.query.city, ctx.query.district));
+  });
+
   app.get('/api/addresses', (ctx) => {
     const u = ctx.requireUser();
     const list = db.state.addresses.filter((a) => a.userId === u.id)
@@ -77,10 +83,12 @@ module.exports = function register(app) {
     if (makeDefault) {
       for (const a of db.state.addresses) if (a.userId === u.id) a.isDefault = 0;
     }
+    // 冷链覆盖由系统判定，忽略请求里的 inColdZone（旧实现是用户自报 + 城市级校验）
+    const cold = DL.evaluate(city, district);
     const addr = {
       id: db.nextId('addresses'), userId: u.id, receiver, phone,
       province: province || '', city: city || '', district: district || '', detail,
-      isDefault: makeDefault ? 1 : 0, inColdZone: U.toBool(inColdZone) ? 1 : 0,
+      isDefault: makeDefault ? 1 : 0, inColdZone: cold.covered ? 1 : 0,
       latitude: geo.latitude ?? null, longitude: geo.longitude ?? null,
       createdAt: Date.now(), updatedAt: Date.now()
     };
@@ -111,7 +119,8 @@ module.exports = function register(app) {
         a.longitude = point.longitude;
       }
     }
-    if (inColdZone !== undefined) a.inColdZone = U.toBool(inColdZone) ? 1 : 0;
+    // 同上：冷链覆盖跟着城市/区县走，不接受调用方直接改 inColdZone
+    a.inColdZone = DL.evaluate(a.city, a.district).covered ? 1 : 0;
     if (isDefault !== undefined) {
       if (!U.toBool(isDefault) && a.isDefault === 1) {
         const others = db.state.addresses.filter((x) => x.userId === u.id && x.id !== a.id);

@@ -13,6 +13,7 @@ const GR = require('../lib/green');
 const IVN = require('../lib/invite');
 const AM = require('../lib/amap');
 const ALI = require('../lib/alipay');
+const DL = require('../lib/delivery');
 const { biz } = require('../lib/core');
 
 const parseTime = (s) => new Date(String(s).replace(' ', 'T') + '+08:00').getTime();
@@ -142,15 +143,13 @@ function ticketStatusText(status) {
 }
 
 /**
- * 冷链覆盖判定（对齐 Java）：inColdZone=1 只是用户声明，城市还必须存在于配送区域表。
- * 否则城市随便填（如「火星市」）+ 勾选冷链区即可把冷链商品下单到未覆盖区域（第十一轮红队实证）。
- * 城市比较按去掉末尾「市」归一化：种子区域存「成都」，地址常填「成都市」。
+ * 冷链覆盖判定（对齐 Java）：由城市 + 区县对照配送区域表算出，不再采信地址上的 inColdZone。
+ * 旧实现只校验「用户勾了 + 城市在表里」，于是「成都市近郊（双流/温江/郫都）」这种
+ * coldChainSupported=0 的区域照样能下冷链单；区县未命中任何区域也按不覆盖处理。
  */
 function coldChainCovered(addr) {
-  if (!addr || addr.inColdZone !== 1) return false;
-  const city = String(addr.city || '').trim().replace(/市$/, '');
-  if (!city) return false;
-  return db.state.deliveryZones.some((z) => String(z.city || '').trim().replace(/市$/, '') === city);
+  if (!addr) return false;
+  return DL.evaluate(addr.city, addr.district).covered;
 }
 
 /** 支付超时（30 分钟）懒取消 */

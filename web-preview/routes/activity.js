@@ -2,6 +2,7 @@
 /** 营销活动：秒杀 / 产地预售 */
 const db = require('../lib/store');
 const U = require('../lib/util');
+const DL = require('../lib/delivery');
 const D = require('../lib/domain');
 const RC = require('../lib/rider-capacity');
 const { biz } = require('../lib/core');
@@ -57,7 +58,8 @@ function createActivityOrder(ctx, u, activity, product, price, orderType, expect
     : db.state.addresses.find((a) => a.userId === u.id && a.isDefault === 1);
   if (!addr) throw biz('暂无收货地址，请先在个人中心添加');
 
-  if (product.coldChainRequired === 1 && addr.inColdZone !== 1) {
+  // 与订单主链路同一套判定：城市 + 区县对照配送区域表，不采信地址上的 inColdZone
+  if (product.coldChainRequired === 1 && !DL.evaluate(addr.city, addr.district).covered) {
     throw biz('收货地址不在冷链配送区域，请更换支持冷链的地址');
   }
   if (product.stock < 1) throw biz('商品库存不足');
