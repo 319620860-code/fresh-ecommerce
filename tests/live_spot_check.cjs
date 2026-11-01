@@ -1,9 +1,9 @@
-const B = 'https://fresh-ecommerce.app.workbuddy.host';
+const B = process.env.LIVE_URL || 'https://xianda-fresh-37800.app.workbuddy.host';
 async function api(method, path, token, body) {
   const h = { 'Content-Type': 'application/json' };
   if (token) h['X-Auth-Token'] = token;
   const sep = path.includes('?') ? '&' : '?';
-  const r = await fetch(B + path + sep + require('./lib/live-site').scParam(), { method, headers: h, body: body ? JSON.stringify(body) : undefined });
+  const r = await fetch(B + path + sep + require('./lib/live-site.cjs').scParam(), { method, headers: h, body: body ? JSON.stringify(body) : undefined });
   let j = null;
   try { j = await r.json(); } catch (e) {}
   return j;

@@ -1,5 +1,5 @@
-const B = 'https://fresh-ecommerce.app.workbuddy.host';
-const SC = require('./lib/live-site').scParam();
+const B = process.env.LIVE_URL || 'https://xianda-fresh-37800.app.workbuddy.host';
+const SC = require('./lib/live-site.cjs').scParam();
 let pass = 0, fail = 0;
 function ok(c, name, extra) { if (c) { pass++; console.log('  ✔ ' + name); } else { fail++; console.log('  ✘ ' + name + (extra ? ' | ' + extra : '')); } }
 async function api(method, path, opts = {}) {

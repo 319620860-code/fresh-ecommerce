@@ -7,7 +7,7 @@ const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 (async () => {
   const browser = await chromium.launch({ executablePath: EDGE, headless: true });
   const page = await browser.newPage({ viewport: { width: 1080, height: 700 } });
-  await page.goto(BASE + '/home?' + require('./lib/live-site').scParam(), { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await page.goto(BASE + '/home?' + require('./lib/live-site.cjs').scParam(), { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForTimeout(2500);
 
   // 开启大字模式
