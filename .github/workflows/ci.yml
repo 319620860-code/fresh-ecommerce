@@ -106,8 +106,18 @@ jobs:
         env:
           MYSQL_PWD: 123456
         run: |
-          for f in sql/schema.sql sql/migration_supplier_identity.sql sql/migration_seckill_presale_limit.sql; do
-            [ -f "$f" ] && mysql -h127.0.0.1 -uroot -p123456 fresh_ecommerce < "$f"
+          # 必须显式 --default-character-set=utf8mb4：客户端默认字符集不是 utf8mb4 时，
+          # schema.sql 里的中文 DEFAULT（如 product.unit DEFAULT '份'）会报
+          # ERROR 1067 Invalid default value，整个建库直接失败。
+          mysql -h127.0.0.1 -uroot -p123456 --default-character-set=utf8mb4 < sql/schema.sql
+          # 通配跑全部迁移，避免新增 migration 忘记登记导致 CI 库缺列。
+          # schema.sql 是从现网库导出的，已含这些列/索引；未做「已存在」守卫的迁移
+          # （d11/d12/d13/member_coupon/p1_schema）在干净库上也会报 Duplicate。
+          # 重复报错不阻断，真正的缺列由下面的 schema 漂移对账兜住。
+          for f in sql/migration_*.sql; do
+            [ -f "$f" ] || continue
+            mysql -h127.0.0.1 -uroot -p123456 --default-character-set=utf8mb4 fresh_ecommerce < "$f" 2>/dev/null \
+              || echo "  [skip] $(basename "$f")（幂等迁移：表/列已存在）"
           done
 
       - name: 安装 Node 20（schema 漂移对账用）

@@ -491,7 +491,9 @@ public class MemberServiceImpl implements MemberService {
         if (u == null) {
             return;
         }
-        MemberLevel level = memberLevelMapper.selectById(u.getMemberLevelId() == null ? 1L : u.getMemberLevelId());
+        // 生效等级（付费会员优先），与折扣/领券同口径：卡密激活的金卡会员若按成长值等级算，
+        // 会拿 1.0 倍率入账，权益在下单返积分这一环静默失效。
+        MemberLevel level = memberLevelMapper.selectById(MemberLevelRule.effectiveLevelId(u));
         BigDecimal rate = level != null && level.getPointsRate() != null ? level.getPointsRate() : BigDecimal.ONE;
         // 实付金额（含运费）按倍率转积分，向下取整
         BigDecimal base = order.getPayAmount() == null ? BigDecimal.ZERO : order.getPayAmount();

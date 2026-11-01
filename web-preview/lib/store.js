@@ -390,8 +390,9 @@ syncSeq();
   const added = require('./demo-extras').apply(state, nextId);
   if (!added.boxes && !added.green && !added.invite && !added.lossRows && !added.supplierReturns
     && !added.slaTemplate && !added.returnRepaired && !added.temp && !added.card && !added.dropship
-    && !added.cardBatches && !added.cardRepaired) return;
+    && !added.cardBatches && !added.cardRepaired && !added.activities) return;
   try { flush(); } catch (e) { /* 保存失败不阻断启动 */ }
+  if (added.activities) console.log('[store] 已重锚 ' + added.activities + ' 场已结束/过期的秒杀·预售·临期折扣（演示窗口钉回当前时刻）');
   if (added.boxes) console.log('[store] 已补种 ' + added.boxes + ' 个惜食盲盒（演示）');
   if (added.green) console.log('[store] 已补种绿色账本演示行（临期折扣成交 2 件）');
   if (added.invite) console.log('[store] 已补种邀请关系 ' + added.invite + ' 条');

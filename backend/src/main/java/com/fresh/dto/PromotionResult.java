@@ -36,4 +36,9 @@ public class PromotionResult {
 
     /** 当前订单可用的用户券列表（供前端选择器） */
     private java.util.List<UserCouponVO> availableCoupons;
+
+    /** 结算商家（首个商品所属商家）自设营业开始 "HH:mm"（R-14 对齐：供前端非营业时段提示） */
+    private String merchantBusinessStart;
+    /** 结算商家自设营业结束 "HH:mm" */
+    private String merchantBusinessEnd;
 }

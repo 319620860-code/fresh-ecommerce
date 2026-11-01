@@ -190,7 +190,9 @@
         <div v-if="halfHourPreview" class="arrival-hint half-hour">
           <el-icon><Zap /></el-icon> 预计 30 分钟内送达（{{ arrivalPreviewTime }} 前）
         </div>
-        <div v-else-if="matchedZone" class="arrival-hint">标准配送，下单后尽快发出</div>
+        <div v-else-if="matchedZone" class="arrival-hint">
+          标准配送{{ outOfHours ? '（当前为非营业时段，商家将于恢复营业后尽快发货）' : '，下单后尽快发出' }}
+        </div>
         <div class="amount-row total">
           <span>实付款</span>
           <span class="total-price">¥{{ format(payAmount) }}</span>
@@ -408,11 +410,25 @@ const payAmount = computed(() => {
 })
 const canSubmit = computed(() => selectedAddressId.value && items.value.length > 0)
 
-// 半小时达预判：收货地址在门店覆盖区（half_hour_supported）且当前处于营业时段（8:00-22:00）
+// 商家自设营业时间（随优惠试算返回，不同店铺不同；未配置时 08:00-22:00 兜底，与后端一致）
+const merchantHours = computed(() => ({
+  start: promotion.value?.merchantBusinessStart || '08:00',
+  end: promotion.value?.merchantBusinessEnd || '22:00'
+}))
+function clockNow() {
+  const d = new Date()
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+// 半小时达预判：收货地址在门店覆盖区（half_hour_supported）且当前处于商家自设营业时段内
 const halfHourPreview = computed(() => {
   if (!matchedZone.value || matchedZone.value.halfHourSupported !== 1) return false
-  const h = new Date().getHours()
-  return h >= 8 && h < 22
+  const clock = clockNow()
+  return clock >= merchantHours.value.start && clock <= merchantHours.value.end
+})
+// R-14：非营业时段提示（与后端标准单 ETA 顺延到营业开始的口径一致，营业时间取商家自设值）
+const outOfHours = computed(() => {
+  const clock = clockNow()
+  return clock < merchantHours.value.start || clock > merchantHours.value.end
 })
 const arrivalPreviewTime = computed(() => {
   const t = new Date(Date.now() + 30 * 60 * 1000)

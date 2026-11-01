@@ -9,12 +9,14 @@ import com.fresh.dto.UserCouponVO;
 import com.fresh.entity.CouponTemplate;
 import com.fresh.entity.DiscountReminder;
 import com.fresh.entity.MemberLevel;
+import com.fresh.entity.Merchant;
 import com.fresh.entity.Product;
 import com.fresh.entity.User;
 import com.fresh.entity.UserCoupon;
 import com.fresh.mapper.CouponTemplateMapper;
 import com.fresh.mapper.DiscountReminderMapper;
 import com.fresh.mapper.MemberLevelMapper;
+import com.fresh.mapper.MerchantMapper;
 import com.fresh.mapper.ProductMapper;
 import com.fresh.mapper.UserCouponMapper;
 import com.fresh.mapper.UserMapper;
@@ -66,6 +68,8 @@ public class PromotionServiceImpl implements PromotionService {
     private CouponTemplateMapper couponTemplateMapper;
     @Autowired
     private MemberLevelMapper memberLevelMapper;
+    @Autowired
+    private MerchantMapper merchantMapper;
 
     private static final BigDecimal ZERO = BigDecimal.ZERO;
     /** 积分抵扣比例：100 积分 = 1 元 */
@@ -216,6 +220,18 @@ public class PromotionServiceImpl implements PromotionService {
         result.setUsedCoupon(usedCoupons.isEmpty() ? null : usedCoupons.get(0));
         result.setUsedCoupons(usedCoupons);
         result.setAvailableCoupons(availableCoupons(userId, lines, productMap, perItemPrice));
+        // R-14 对齐：营业时间是商家自设的（商家控制台可改，不同店铺不同），不能让前端硬编码
+        // 08:00-22:00。随试算捎带「结算商家」（首个商品所属商家，与 OrderServiceImpl:458 口径
+        // 一致）的营业时间，供前端结算页做非营业时段提示；未配置时兜底 08:00/22:00。
+        Product firstProduct = productMap.get(lines.get(0).getProductId());
+        if (firstProduct != null && firstProduct.getMerchantId() != null) {
+            Merchant m = merchantMapper.selectById(firstProduct.getMerchantId());
+            java.time.format.DateTimeFormatter hhmm = java.time.format.DateTimeFormatter.ofPattern("HH:mm");
+            result.setMerchantBusinessStart(
+                    m == null || m.getBusinessStart() == null ? "08:00" : hhmm.format(m.getBusinessStart()));
+            result.setMerchantBusinessEnd(
+                    m == null || m.getBusinessEnd() == null ? "22:00" : hhmm.format(m.getBusinessEnd()));
+        }
         return result;
     }
 

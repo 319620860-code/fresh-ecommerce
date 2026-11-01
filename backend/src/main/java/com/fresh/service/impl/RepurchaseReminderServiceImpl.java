@@ -1,6 +1,7 @@
 package com.fresh.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.fresh.common.MemberLevelRule;
 import com.fresh.entity.Category;
 import com.fresh.entity.Notification;
 import com.fresh.entity.Order;
@@ -159,7 +160,9 @@ public class RepurchaseReminderServiceImpl implements RepurchaseReminderService 
             }
             Category cat = categoryMapper.selectById(best.getKey());
             String catName = cat == null ? "常买好物" : cat.getName();
-            boolean paidMember = u.getMemberLevelId() != null && u.getMemberLevelId() > 1;
+            // 会员身份按「生效等级」判：卡密激活的付费会员成长值可能还在普通档，用成长值会漏认
+            long effectiveLevel = MemberLevelRule.effectiveLevelId(u);
+            boolean paidMember = effectiveLevel > 1;
             StringBuilder content = new StringBuilder();
             content.append("你常买的「").append(catName).append("」已经 ").append(days)
                     .append(" 天没有回购了（近 90 天买过 ").append(best.getValue()[0]).append(" 件），");

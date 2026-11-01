@@ -1,11 +1,15 @@
 package com.fresh.task;
 
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.fresh.entity.LogisticsTrace;
 import com.fresh.entity.Order;
 import com.fresh.mapper.LogisticsTraceMapper;
 import com.fresh.mapper.OrderMapper;
 import com.fresh.service.OrderService;
 import com.fresh.service.impl.LogisticsServiceImpl;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -49,6 +53,16 @@ class DemoOrderTimerExemptionTest {
     private OrderTimeoutTask orderTimeoutTask;
     @InjectMocks
     private LogisticsServiceImpl logisticsService;
+
+    /**
+     * autoProgress 用 LambdaUpdateWrapper 按方法引用解析列名，依赖 MyBatis-Plus 的全局 TableInfo 缓存。
+     * 纯 Mockito 用例没有 Spring 容器，缓存恰好被别的测试类先灌满时才会绿 —— 显式初始化，去掉这种执行顺序依赖。
+     */
+    @BeforeEach
+    void initTableInfo() {
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), Order.class);
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), LogisticsTrace.class);
+    }
 
     private Order order(String orderNo, String status, LocalDateTime when) {
         Order o = new Order();

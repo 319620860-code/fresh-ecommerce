@@ -102,6 +102,22 @@ export function alphaColor(rgb, alpha) {
 export const MAP_ROUTE = '#0f766e'
 export const MAP_PIN_ADDRESS = '#b45309'
 
+/** 物流地图收货地址标记色（浅色瓦片上的图钉，与店=绿 / 骑手=琥珀 区分） */
+export const MAP_PIN_RECEIVER = '#e5484d'
+
+/**
+ * 订单状态色点（商家工作台状态行）：待支付=琥珀 / 已支付=蓝 / 已发货=青 /
+ * 已收货=紫 / 已完成=绿 / 已取消=中性灰。登记在色板里，页面不得即兴取色。
+ */
+export const STATUS_DOT = {
+  CREATED: STATUS.warning,
+  PAID: COLD.text,
+  SHIPPED: MAP_ROUTE,
+  DELIVERED: FEATURE_TINT.purple.text,
+  COMPLETED: STATUS.success,
+  CANCELLED: STATUS.info
+}
+
 /** 支付二维码配色（深色码点 / 浅色背景，保证扫码识别率） */
 export const QR_DARK = '#1f2329'
 export const QR_LIGHT = '#ffffff'

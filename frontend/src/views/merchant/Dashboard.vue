@@ -392,7 +392,7 @@ import {
   riderCapacity,
   merchantLossBrief
 } from '@/api/merchant'
-import { STATUS } from '@/utils/brandPalette'
+import { STATUS, STATUS_DOT } from '@/utils/brandPalette'
 
 const overview = reactive({
   todayOrderCount: 0,
@@ -505,15 +505,7 @@ const statusJumpMap = {
   COMPLETED: '/merchant/orders?status=COMPLETED',
   CANCELLED: '/merchant/orders?status=CANCELLED'
 }
-// 各状态色点：与全站语义色板对齐（待支付=琥珀 / 已支付=蓝 / 已发货=青 / 已收货=紫 / 已完成=绿 / 已取消=中性灰）
-const STATUS_DOT = {
-  CREATED: '#b45309',
-  PAID: '#1e40af',
-  SHIPPED: '#0f766e',
-  DELIVERED: '#5b21b6',
-  COMPLETED: '#0d8036',
-  CANCELLED: '#5f6b64'
-}
+// 各状态色点：语义色表已登记在 utils/brandPalette 的 STATUS_DOT（页面不得即兴取色）
 const statusRows = computed(() => {
   const entries = Object.entries(overview.statusCounts || {})
   const total = entries.reduce((s, [, v]) => s + (Number(v) || 0), 0)
@@ -524,7 +516,7 @@ const statusRows = computed(() => {
       statusText: statusTextMap[k] || k,
       count: c,
       ratio: total ? Math.round((c / total) * 100) : 0,
-      dot: STATUS_DOT[k] || '#5f6b64',
+      dot: STATUS_DOT[k] || STATUS.info,
       to: statusJumpMap[k] || ''
     }
   })

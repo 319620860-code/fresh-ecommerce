@@ -355,11 +355,18 @@ function approveRefund(order, refund, remark, opts = {}) {
   return refund;
 }
 
-/** 订单剩余可退/可赔金额（扣除已部分退款与已赔付） */
+/**
+ * 订单剩余可退/可赔金额：实付 - 该订单全部支付流水的已退累计。
+ * 单源取流水（与 Java OrderServiceImpl#compensableRemaining 同口径）。
+ * 旧实现只减 order.partialRefundAmount + order.compensateAmount，而整单退款既不写这两个字段、
+ * 只写 pay.refundAmount 与 order.refundAmount，于是「先开售后工单、再整单退款、最后商家处理工单」
+ * 这条路能在全额退款之后又赔一笔（累计退款超出实付）。
+ */
 function remainingRefundable(order) {
-  return U.round2(Math.max(0,
-    (order.payAmount || 0) - (order.partialRefundAmount || 0) - (order.compensateAmount || 0)
-  ));
+  const refunded = (db.state.payments || [])
+    .filter((p) => p.orderId === order.id)
+    .reduce((s, p) => s + (Number(p.refundAmount) || 0), 0);
+  return U.round2(Math.max(0, Number(order.payAmount || 0) - refunded));
 }
 
 /**
@@ -382,7 +389,8 @@ function compensate(order, amount, reason, opts = {}) {
   const realAlipay = !!pay && pay.channel === 'ALIPAY' && ALI.enabled();
   db.state.payments.push({
     id: db.nextId('payments'),
-    payNo: `COMP${String(Date.now() % 10000000000)}`,
+    // 纯时间戳单号并发必撞（同毫秒两笔赔付合成一条流水，对账无从拆分）
+    payNo: `COMP${String(Date.now() % 10000000000)}${U.randCode(6)}`,
     orderId: order.id,
     channel: pay ? pay.channel : 'MOCK',
     amount: amt,
@@ -408,5 +416,5 @@ function compensate(order, amount, reason, opts = {}) {
 
 module.exports = {
   restoreAssets, redFlushInvoice, executeApprovedRefund, approveRefund, remainingRefundable, compensate,
-  refundPointsUsed, revokeEarnedPoints, earnOf, reverseSettlementOnRefund
+  refundPointsUsed, revokeEarnedPoints, earnOf, reverseSettlementOnRefund, refundedQtyByItem
 };

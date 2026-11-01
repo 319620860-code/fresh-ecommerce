@@ -177,6 +177,8 @@ function userCouponVO(uc) {
   return {
     id: uc.id, templateId: uc.templateId, name: t.name, type: t.type, threshold: t.threshold,
     amount: t.amount, discountRate: t.discountRate, discountCap: t.discountCap,
+    // 与 Java UserCouponVO 同字段：下单页要按范围提示「限指定商品」，缺了就一律显示成全场通用
+    scope: t.scope || 'ALL', scopeIds: t.scopeIds || null,
     status: uc.status, couponCode: uc.couponCode,
     claimedAt: uc.claimedAt, expireAt: uc.expireAt
   };

@@ -93,13 +93,33 @@ function settlePaid(pay, o, u, transactionId) {
   u.growth = Math.round((u.growth || 0) + o.payAmount);
   D.checkMemberUpgrade(u);
   D.pushNotification(u.id, 'ORDER', '支付成功', `订单 ${o.orderNo} 支付成功 ¥${o.payAmount.toFixed(2)}，获得 ${earn} 积分`, `/orders?orderNo=${o.orderNo}`, `PAID:${o.orderNo}`);
-  // 半小时达：支付即自动拣货
-  if (o.deliveryMode === 'HALF_HOUR' && o.status === 'PAID' && !o.pickingStarted) {
-    o.pickingStarted = 1;
-    o.packed = 1; // 与手动「完成拣货」幂等口径一致，避免后续重复追加「已打包」
-    const cold = o.deliveryType === 'COLD_CHAIN' ? 3.5 : null;
-    addTrace(o, '拣货中', '半小时达订单自动进入拣货', null, cold);
-    addTrace(o, '已打包', '商品已完成分拣打包', null, o.deliveryType === 'COLD_CHAIN' ? 3.2 : null);
+  // 半小时达：支付即自动拣货。
+  // R-07 对齐（与 Java OrderServiceImpl 一致）：资格仅在下单时判定过，支付可能已跨过营业时段
+  // （21:59 下单、22:30 支付），此处复判一次；不再满足（超时段/商家关闭/区域变更）则降级
+  // 标准配送并通知用户，避免超时段仍自动拣货、承诺 30 分钟送达却必然违约。
+  if (o.deliveryMode === 'HALF_HOUR' && o.status === 'PAID') {
+    const m2 = db.state.merchants.find((x) => x.id === o.merchantId);
+    const addr2 = db.state.addresses.find((a) => a.id === o.addressId);
+    const zone2 = addr2 ? (db.state.deliveryZones || []).find((z) => z.city
+      && (addr2.city.includes(z.city) || z.city.includes(addr2.city))) : null;
+    const stillEligible = m2 && m2.halfHourEnabled === 1 && zone2
+      && zone2.halfHourSupported === 1 && inBusinessHours(m2);
+    if (stillEligible) {
+      if (!o.pickingStarted) {
+        o.pickingStarted = 1;
+        o.packed = 1; // 与手动「完成拣货」幂等口径一致，避免后续重复追加「已打包」
+        const cold = o.deliveryType === 'COLD_CHAIN' ? 3.5 : null;
+        addTrace(o, '拣货中', '半小时达订单自动进入拣货', null, cold);
+        addTrace(o, '已打包', '商品已完成分拣打包', null, o.deliveryType === 'COLD_CHAIN' ? 3.2 : null);
+      }
+    } else {
+      o.deliveryMode = 'STANDARD';
+      o.expectedArrivalTime = null;
+      o.etaMinutes = null;
+      D.pushNotification(o.userId, 'ORDER', '配送方式调整',
+        `订单 ${o.orderNo} 因超出半小时达服务时段，已为您调整为标准配送，我们会尽快为您发货。`,
+        `/order/${o.orderNo}`, `DELIVERY_DOWNGRADE:${o.orderNo}`);
+    }
   }
   // 绿色账本：临期折扣成交的减碳记录与绿积分（订单号幂等）
   GR.awardForOrder(o);
@@ -456,6 +476,24 @@ module.exports = function register(app) {
     const dist = merchant && merchant.latitude != null && addr.latitude != null
       ? U.distanceKm(merchant.latitude, merchant.longitude, addr.latitude, addr.longitude) : 3.5;
     const etaMinutes = halfHour ? 30 : Math.min(90, Math.max(20, Math.round(dist / 20 * 60) + 15));
+    // R-14 营业时段顺延（与 Java OrderServiceImpl 一致）：商家打烊时标准单不能按「即时拣配」
+    // 承诺——非营业时段下单，基准点顺延到下一营业开始（早于开始→当日 start，晚于结束→次日 start），
+    // 否则 SLA/D4 会在商家次日发货后按绝对 expectedArrivalTime 立即判超时自动赔付。
+    let etaBaseMs = now;
+    if (!halfHour) {
+      const openStart = (merchant && merchant.businessStart) || '08:00';
+      const openEnd = (merchant && merchant.businessEnd) || '22:00';
+      const nowClock = U.fmtClock(now);
+      const clockMs = (dayOffset) => {
+        const d = new Date(now);
+        d.setDate(d.getDate() + dayOffset);
+        const [hh, mm] = openStart.split(':').map(Number);
+        d.setHours(hh, mm, 0, 0);
+        return d.getTime();
+      };
+      if (nowClock < openStart) etaBaseMs = clockMs(0);
+      else if (nowClock > openEnd) etaBaseMs = clockMs(1);
+    }
 
     const orderNo = `F${compact(now)}${U.randCode(6)}`;
     const orderId = db.nextId('orders');
@@ -466,7 +504,7 @@ module.exports = function register(app) {
       orderType: 'NORMAL', expectedDeliveryTime: null,
       deliveryType: coldChain ? 'COLD_CHAIN' : 'NORMAL', deliveryMode: halfHour ? 'HALF_HOUR' : 'STANDARD',
       fulfillmentMode: anyDropship ? 'DROPSHIP' : 'HOLD',
-      expectedArrivalTime: U.fmt(now + etaMinutes * 60e3), deliveryDistanceKm: U.round2(dist), etaMinutes,
+      expectedArrivalTime: U.fmt(etaBaseMs + etaMinutes * 60e3), deliveryDistanceKm: U.round2(dist), etaMinutes,
       riderId: null, riderName: null,
       receiverName: addr.receiver, receiverPhone: addr.phone,
       receiverAddress: `${addr.province}${addr.city}${addr.district}${addr.detail}`,
@@ -755,6 +793,10 @@ module.exports = function register(app) {
     if (!reason) throw biz('请填写退款原因');
 
     const items = db.state.orderItems.filter((i) => i.orderId === o.id);
+    // 已退件数只认「真退到账」的退款明细（REFUNDED）。
+    // 原先无条件累计：商家驳回一次后那笔明细仍占着额度，用户永远「最多可退 0 件」无法再申请。
+    // 在审申请单的防重由上面的 refundStatus 门负责，与 Java refundedQtyByItem 同口径（同一实现，不另写一份）
+    const refundedQty = R.refundedQtyByItem(o.id);
     let amount;
     let kind = 'FULL';
     const refundItems = [];
@@ -776,9 +818,7 @@ module.exports = function register(app) {
       for (const [itemId, q] of qtyByItem) {
         const item = items.find((i) => i.id === itemId);
         // 已退数量（按订单项累计），防止同一商品重复退、套现多退
-        const alreadyRefunded = db.state.refundItems
-          .filter((ri) => ri.orderItemId === item.id)
-          .reduce((s, ri) => s + (ri.quantity || 0), 0);
+        const alreadyRefunded = refundedQty[item.id] || 0;
         const maxQ = Math.max(0, item.quantity - alreadyRefunded);
         if (q > maxQ) throw biz(`「${item.productName}」最多可退 ${maxQ} 件`);
         const lineAmount = U.round2(item.price * q * ratio);
@@ -802,12 +842,8 @@ module.exports = function register(app) {
       }
       // 全额判定（对齐 Java OrderServiceImpl:1032）：本次退完所有剩余商品 → 转 FULL 走
       // 「退款即取消」链路；否则净额归零后订单仍停在 PAID，还能发货/开 ¥0 票（T33）
-      const remainingGoods = items.reduce((s, it) => {
-        const refunded = db.state.refundItems
-          .filter((ri) => ri.orderItemId === it.id)
-          .reduce((x, ri) => x + (ri.quantity || 0), 0);
-        return s + (it.price || 0) * Math.max(0, (it.quantity || 0) - refunded);
-      }, 0);
+      const remainingGoods = items.reduce((s, it) =>
+        s + (it.price || 0) * Math.max(0, (it.quantity || 0) - (refundedQty[it.id] || 0)), 0);
       const lineGoods = refundItems.reduce((s, ri) => s + (ri.price || 0) * (ri.quantity || 0), 0);
       if (remainingGoods <= 0 || lineGoods >= remainingGoods - 1e-9) {
         kind = 'FULL';
@@ -1319,11 +1355,16 @@ module.exports = function register(app) {
     if (!Array.isArray(lines) || !lines.length) throw biz('请选择要试算的商品');
     const ids = Array.isArray(couponIds) && couponIds.length ? couponIds.map(Number) : (couponId ? [Number(couponId)] : []);
     const promo = D.computePromotion(u, lines, ids, U.toBool(usePoints));
+    // R-14 对齐：捎带结算商家（首个商品所属商家）自设营业时间，供前端非营业时段提示
+    const prod = db.state.products.find((p) => p.id === Number(lines[0].productId));
+    const m = prod && db.state.merchants.find((x) => x.id === prod.merchantId);
     ctx.ok({
       productTotal: promo.productTotal, memberDiscount: promo.memberDiscount,
       couponDiscount: promo.couponDiscount, pointsUsed: promo.pointsUsed, pointsDiscount: promo.pointsDiscount,
       payable: promo.payable, memberRate: promo.memberRate, perItemPrice: promo.perItemPrice,
-      usedCoupon: promo.usedCoupon, usedCoupons: promo.usedCoupons, availableCoupons: promo.availableCoupons
+      usedCoupon: promo.usedCoupon, usedCoupons: promo.usedCoupons, availableCoupons: promo.availableCoupons,
+      merchantBusinessStart: (m && m.businessStart) || '08:00',
+      merchantBusinessEnd: (m && m.businessEnd) || '22:00'
     });
   });
 
@@ -1437,7 +1478,9 @@ module.exports = function register(app) {
         throw biz('订单尚未发货，缺重核验请在收货后申请');
       }
       const specTotal = p.specWeight * qty;
-      const tol = p.weightTolerance != null ? Number(p.weightTolerance) : 0.05;
+      // 未配置允许偏差时按 0 处理（任何缺口都补），与 Java AfterSaleServiceImpl 的
+      // missingToleranceTreatsAsZero 同口径；镜像此前自作主张兜了个 5%，同一场景两端赔付额不同。
+      const tol = p.weightTolerance != null ? Number(p.weightTolerance) : 0;
       const reported = Number(actualWeight);
       if (!reported || reported <= 0) throw biz('缺重少称需填写实测实重');
       // 交叉核验：商家拣货已称重则以其记录为准（用户自报不可单独作为赔付依据）；

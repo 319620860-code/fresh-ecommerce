@@ -459,6 +459,7 @@ module.exports = function register(app) {
           threshold: t.threshold, amount: t.amount, discountRate: t.discountRate, discountCap: t.discountCap,
           perLimit: t.perLimit, totalCount: t.totalCount, claimedCount: t.claimedCount,
           validDays: t.validDays, startTime: t.startTime, endTime: t.endTime,
+          scope: t.scope || 'ALL', scopeIds: t.scopeIds || null,
           memberLevelId: requiredLevel, levelLocked, claimedByMe,
           claimableLeft: Math.max(0, Math.min(Math.max(0, (t.perLimit || 1) - claimedByMe), t.totalCount <= 0 ? 999 : Math.max(0, t.totalCount - t.claimedCount)))
         };

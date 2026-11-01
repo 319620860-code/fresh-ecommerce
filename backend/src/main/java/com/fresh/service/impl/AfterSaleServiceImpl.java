@@ -219,8 +219,11 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                     throw new BizException("请填写实测实重（克）后再提交缺重工单");
                 }
                 BigDecimal tol = prod.getWeightTolerance() == null ? BigDecimal.ZERO : prod.getWeightTolerance();
+                // 实重是「整行」读数（用户实测与商家拣货称重都记在 order_item.actual_weight 一个数上），
+                // 所以阈值与缺重比例的分母都必须是 标重×件数；按单件标重算，两件装几乎永远不会被判缺重。
+                long specTotal = (long) prod.getSpecWeight() * quantity;
                 int threshold = (int) Math.floor(
-                        prod.getSpecWeight() * BigDecimal.ONE.subtract(tol).doubleValue());
+                        specTotal * BigDecimal.ONE.subtract(tol).doubleValue());
                 usedSpecWeight = prod.getSpecWeight();
                 usedActualWeight = actual;
                 if (weightDisputed) {
@@ -239,7 +242,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                     // 仅补偿超出容忍的部分重量
                     BigDecimal shortage = BigDecimal.valueOf(threshold - actual);
                     BigDecimal rate = shortage.divide(
-                            BigDecimal.valueOf(prod.getSpecWeight()), 4, RoundingMode.HALF_UP);
+                            BigDecimal.valueOf(specTotal), 4, RoundingMode.HALF_UP);
                     refundDiff = nz(item.getPrice())
                             .multiply(rate)
                             .multiply(BigDecimal.valueOf(quantity))

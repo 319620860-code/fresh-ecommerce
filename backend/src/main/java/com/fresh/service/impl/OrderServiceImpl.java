@@ -500,8 +500,24 @@ public class OrderServiceImpl implements OrderService {
                 riderName = claimed.rider().getName();
             }
             if (!halfHour) {
-                // 标准配送：用估算 ETA 给出预计送达时间（半小时达沿用 30 分钟规则）
-                expectedArrivalTime = LocalDateTime.now().plusMinutes(etaMinutes);
+                // 标准配送：用估算 ETA 给出预计送达时间（半小时达沿用 30 分钟规则）。
+                // R-14 营业时段顺延：商家打烊时标准单不能按「即时拣配」承诺——
+                // 深夜单若仍按 now+ETA 承诺，商家次日营业后才发货，SLA/D4 扫描会用绝对
+                // expected_arrival_time 立即判超时并自动赔付（夜间单变「稳赔单」）。
+                // 故非营业时段下单时，基准点顺延到下一营业开始时间（早于开始→当日 start，
+                // 晚于结束→次日 start），ETA 从该基准起算，承诺真实可达。
+                LocalDateTime base = LocalDateTime.now();
+                LocalTime openStart = merchant == null || merchant.getBusinessStart() == null
+                        ? LocalTime.of(8, 0) : merchant.getBusinessStart();
+                LocalTime openEnd = merchant == null || merchant.getBusinessEnd() == null
+                        ? LocalTime.of(22, 0) : merchant.getBusinessEnd();
+                LocalTime nowClock = base.toLocalTime();
+                if (nowClock.isBefore(openStart)) {
+                    base = base.toLocalDate().atTime(openStart);
+                } else if (nowClock.isAfter(openEnd)) {
+                    base = base.toLocalDate().plusDays(1).atTime(openStart);
+                }
+                expectedArrivalTime = base.plusMinutes(etaMinutes);
             }
         }
         // 预售订单：预计送达时间取活动「发货时间」，不显示普通配送 ETA（R-02 一致性）

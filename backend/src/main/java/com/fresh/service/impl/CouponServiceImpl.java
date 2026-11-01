@@ -127,9 +127,14 @@ public class CouponServiceImpl implements CouponService {
                 throw new BizException(scope.equals("CATEGORY") ? "请选择适用的商品分类" : "请选择适用的商品");
             }
             try {
-                java.util.Arrays.stream(scopeIds.split(","))
-                        .map(String::trim).filter(s -> !s.isEmpty())
-                        .forEach(Long::parseLong);
+                java.util.List<Long> parsed = java.util.Arrays.stream(scopeIds.split(","))
+                        .map(String::trim).filter(s -> !s.isEmpty()).map(Long::parseLong).toList();
+                if (parsed.isEmpty()) {
+                    throw new NumberFormatException();
+                }
+                // 落库前归一为「逗号紧贴」形态：读侧 split 时会 trim 所以功能等价，
+                // 但存 "3, 4" 这种带空白的脏串会让后台回显与两侧对账多一种形态（镜像侧同规则）。
+                scopeIds = parsed.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(","));
             } catch (NumberFormatException e) {
                 throw new BizException("适用范围 id 不合法");
             }

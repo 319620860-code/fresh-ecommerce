@@ -108,7 +108,11 @@ function check(name, ok, detail) {
 
   // D. 无可赔额度时：关闭而不是挂着
   const d = mkTicket(49, 'NOCAP');
-  d.o.compensateAmount = d.o.payAmount;   // 制造「已赔满」
+  d.o.compensateAmount = d.o.payAmount;   // 订单侧累计（展示口径）
+  // 赔付天花板已改为从支付流水单源推导（对齐 Java compensableRemaining），
+  // 只写 order 字段不再能制造「已赔满」——夹具必须把这笔赔付落到流水上。
+  const dPay = db.state.payments.find((p) => p.orderId === d.o.id && ['SUCCESS', 'PARTIALLY_REFUNDED'].includes(p.status));
+  if (dPay) { dPay.refundAmount = Number(d.o.payAmount); dPay.status = 'PARTIALLY_REFUNDED'; }
   await post('/api/admin/refund-audit/scan', {}, at);
   check('D1 无剩余可赔额度 → 自动关闭并给用户交代（不静默挂起）',
     d.t.status === 'REJECTED' && /无剩余可赔额度/.test(d.t.handleRemark || ''),

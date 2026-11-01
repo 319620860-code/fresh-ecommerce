@@ -101,6 +101,7 @@
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { amapConfig } from '@/api/config'
+import { BRAND_ACCENT, BRAND_GREEN, MAP_PIN_RECEIVER, WHITE } from '@/utils/brandPalette'
 
 const props = defineProps({
   /** 订单状态：CREATED/PAID/SHIPPED/DELIVERED/COMPLETED/CANCELLED */
@@ -197,27 +198,27 @@ async function initAmap() {
     if (shop && shop.latitude && shop.longitude) {
       amapObjects.push(new AMap.Marker({
         position: [Number(shop.longitude), Number(shop.latitude)],
-        content: markerChip('店', '#0d8036', shop.name)
+        content: markerChip('店', BRAND_GREEN, shop.name)
       }))
       if (shop.radiusKm) {
         amapObjects.push(new AMap.Circle({
           center: [Number(shop.longitude), Number(shop.latitude)],
           radius: Number(shop.radiusKm) * 1000,
-          strokeColor: '#0d8036', strokeOpacity: 0.5, strokeWeight: 1,
-          fillColor: '#0d8036', fillOpacity: 0.06
+          strokeColor: BRAND_GREEN, strokeOpacity: 0.5, strokeWeight: 1,
+          fillColor: BRAND_GREEN, fillOpacity: 0.06
         }))
       }
     }
     if (addr && addr.latitude && addr.longitude) {
       amapObjects.push(new AMap.Marker({
         position: [Number(addr.longitude), Number(addr.latitude)],
-        content: markerChip('收', '#e5484d', addr.text ? String(addr.text).slice(0, 24) : '收货地址')
+        content: markerChip('收', MAP_PIN_RECEIVER, addr.text ? String(addr.text).slice(0, 24) : '收货地址')
       }))
     }
     if (rider && rider.latitude && rider.longitude) {
       amapObjects.push(new AMap.Marker({
         position: [Number(rider.longitude), Number(rider.latitude)],
-        content: markerChip('骑', '#f59e0b', rider.name)
+        content: markerChip('骑', BRAND_ACCENT, rider.name)
       }))
     }
     // 高德 Web 服务返回的真实驾车路径（实线）；无路网数据时回退原来的虚线直线
@@ -229,21 +230,21 @@ async function initAmap() {
       : []
     if (routePts.length >= 2) {
       amapObjects.push(new AMap.Polyline({
-        path: routePts, strokeColor: '#0d8036', strokeWeight: 5, strokeOpacity: 0.9,
-        lineJoin: 'round', isOutline: true, outlineColor: '#ffffff', borderWeight: 2
+        path: routePts, strokeColor: BRAND_GREEN, strokeWeight: 5, strokeOpacity: 0.9,
+        lineJoin: 'round', isOutline: true, outlineColor: WHITE, borderWeight: 2
       }))
     }
     if (rider && rider.latitude && addr && addr.latitude) {
       amapObjects.push(new AMap.Polyline({
         path: [[Number(rider.longitude), Number(rider.latitude)], [Number(addr.longitude), Number(addr.latitude)]],
-        strokeColor: '#f59e0b', strokeWeight: 3, strokeOpacity: 0.9,
-        strokeDasharray: [6, 6], isOutline: true, outlineColor: '#ffffff', borderWeight: 1
+        strokeColor: BRAND_ACCENT, strokeWeight: 3, strokeOpacity: 0.9,
+        strokeDasharray: [6, 6], isOutline: true, outlineColor: WHITE, borderWeight: 1
       }))
     } else if (!routePts.length && shop && shop.latitude && addr && addr.latitude) {
       amapObjects.push(new AMap.Polyline({
         path: [[Number(shop.longitude), Number(shop.latitude)], [Number(addr.longitude), Number(addr.latitude)]],
-        strokeColor: '#0d8036', strokeWeight: 4, strokeOpacity: 0.85,
-        strokeDasharray: [8, 6], isOutline: true, outlineColor: '#ffffff', borderWeight: 2
+        strokeColor: BRAND_GREEN, strokeWeight: 4, strokeOpacity: 0.85,
+        strokeDasharray: [8, 6], isOutline: true, outlineColor: WHITE, borderWeight: 2
       }))
     }
     if (amapEl.value) amapEl.value.setAttribute('data-route-points', String(routePts.length))

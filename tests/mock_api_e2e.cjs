@@ -736,6 +736,24 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const adminSelf = await api('PUT', `/api/admin/users/1/status?status=0`, { token: global.adminToken });
     ok(adminSelf.json.code === 500, '不能禁用管理员/自己');
 
+
+    // 审核门（必须在下面这道「过审」动作之前跑）：未过审商家（shop2 / merchant.auditStatus=PENDING）
+    // 不得用任何商家侧功能。盲盒三个入口以前用「名下有商家记录」当门，绕过了 core.js 的
+    // requireMerchant，实测 shop2 打 /api/merchant/overview 被拦、打 /api/merchant/blind-boxes 却 200。
+    // 顺序敏感：本套件随后会把第一个 PENDING 商家过审，放到后面就变成假阴性（夹具自己吃掉前置）。
+    const s2 = (await api('POST', '/api/auth/login', { body: { username: 'shop2', password: '123456' } })).json.data;
+    if (s2 && s2.token) {
+      const bl = await api('GET', '/api/merchant/blind-boxes', { token: s2.token });
+      ok(bl.json.code === 500 && /审核/.test(bl.json.message || ''),
+        '未过审商家读盲盒被拒：' + bl.json.message);
+      const bc = await api('POST', '/api/merchant/blind-boxes', {
+        token: s2.token, body: { title: '越权门探测盒', price: 9.9, stock: 3, description: '探测', itemIds: [] }
+      });
+      ok(bc.json.code === 500 && /审核/.test(bc.json.message || ''),
+        '未过审商家建盲盒被拒：' + bc.json.message);
+    } else {
+      ok(false, '未过审商家用例无法执行：shop2 登录失败');
+    }
     const merchants = await api('GET', '/api/admin/merchants?auditStatus=PENDING', { token: global.adminToken });
     ok(merchants.json.data.records.length >= 1, '待审核商家');
     const audit = await api('PUT', `/api/admin/merchants/${merchants.json.data.records[0].id}/audit?action=approve&remark=${encodeURIComponent('资质齐全')}`, { token: global.adminToken });
@@ -916,6 +934,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ok(userToAdmin.json.code === 500, '消费者访问平台接口被拒');
     const merchantToAdmin = await api('GET', '/api/admin/users', { token: global.shopToken });
     ok(merchantToAdmin.json.code === 500, '商家访问平台接口被拒');
+
   }
 
   /* ========== 系统诊断脱敏 ========== */

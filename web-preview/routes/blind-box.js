@@ -9,11 +9,6 @@ const parseTime = (s) => new Date(String(s).replace(' ', 'T') + '+08:00').getTim
 const D = require('../lib/domain');
 const { biz } = require('../lib/core');
 
-function merchantOf(u) {
-  const m = db.state.merchants.find((x) => x.userId === u.id);
-  if (!m) throw biz('请先完成商家入驻');
-  return m;
-}
 function itemsOf(boxId) {
   return db.state.blindBoxItems.filter((i) => i.boxId === boxId).sort((a, b) => a.id - b.id);
 }
@@ -122,7 +117,7 @@ module.exports = function register(app) {
 
   /* ---------- 商家侧 ---------- */
   app.get('/api/merchant/blind-boxes', (ctx) => {
-    const m = merchantOf(ctx.requireUser());
+    const m = ctx.requireMerchant();
     ctx.ok(db.state.blindBoxes
       .filter((b) => b.merchantId === m.id)
       .sort((a, b) => b.id - a.id)
@@ -130,7 +125,7 @@ module.exports = function register(app) {
   });
 
   app.post('/api/merchant/blind-boxes', (ctx) => {
-    const m = merchantOf(ctx.requireUser());
+    const m = ctx.requireMerchant();
     const body = ctx.body || {};
     const title = String(body.title || '').trim();
     if (!title) throw biz('请填写盲盒名称');
@@ -181,7 +176,7 @@ module.exports = function register(app) {
   });
 
   app.put('/api/merchant/blind-boxes/:id/status', (ctx) => {
-    const m = merchantOf(ctx.requireUser());
+    const m = ctx.requireMerchant();
     const b = db.state.blindBoxes.find((x) => x.id === Number(ctx.params.id));
     if (!b || b.merchantId !== m.id) throw biz('盲盒不存在');
     b.status = Number(ctx.q('status')) === 0 ? 0 : 1;

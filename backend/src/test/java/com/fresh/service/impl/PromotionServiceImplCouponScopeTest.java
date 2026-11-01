@@ -51,6 +51,16 @@ class PromotionServiceImplCouponScopeTest {
 
     @BeforeEach
     void setUp() {
+        // 单测不启动 Spring，MyBatis-Plus 的 Lambda 列名解析依赖 TableInfoHelper 的全局缓存；
+        // 不显式初始化的话，本套件单独跑（-Dtest=… 或 CI 分片）会全部报
+        // 「can not find lambda cache for this entity [DiscountReminder]」——
+        // 全量跑时却被别的测试顺手建好缓存而变绿，等于测试对执行顺序有依赖。
+        initTableInfo(com.fresh.entity.Product.class);
+        initTableInfo(com.fresh.entity.DiscountReminder.class);
+        initTableInfo(CouponTemplate.class);
+        initTableInfo(UserCoupon.class);
+        initTableInfo(MemberLevel.class);
+        initTableInfo(User.class);
         service = new PromotionServiceImpl();
         inject(service, "productMapper", productMapper);
         inject(service, "discountReminderMapper", discountReminderMapper);
@@ -58,6 +68,13 @@ class PromotionServiceImplCouponScopeTest {
         inject(service, "userCouponMapper", userCouponMapper);
         inject(service, "couponTemplateMapper", couponTemplateMapper);
         inject(service, "memberLevelMapper", memberLevelMapper);
+    }
+
+    private static void initTableInfo(Class<?> entity) {
+        com.baomidou.mybatisplus.core.metadata.TableInfoHelper.initTableInfo(
+                new org.apache.ibatis.builder.MapperBuilderAssistant(
+                        new com.baomidou.mybatisplus.core.MybatisConfiguration(), ""),
+                entity);
     }
 
     private void inject(Object target, String field, Object value) {

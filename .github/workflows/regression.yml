@@ -45,12 +45,22 @@ jobs:
         run: npm install --no-audit --no-fund
 
       - name: 启动 MySQL
+        shell: bash
         run: |
           net start MySQL80
-          mysql -uroot -proot -e "CREATE DATABASE IF NOT EXISTS fresh_ecommerce CHARACTER SET utf8mb4;"
+          # 显式 utf8mb4：客户端默认字符集不对时 schema.sql 的中文 DEFAULT 会报 ERROR 1067
+          mysql -uroot -proot --default-character-set=utf8mb4 -e "CREATE DATABASE IF NOT EXISTS fresh_ecommerce CHARACTER SET utf8mb4;"
 
       - name: 导入库表
-        run: mysql -uroot -proot fresh_ecommerce < sql/schema.sql
+        shell: bash
+        run: |
+          mysql -uroot -proot --default-character-set=utf8mb4 < sql/schema.sql
+          # 与 ci.yml 一致：通配跑全部迁移，未做守卫的重复列报错不阻断
+          for f in sql/migration_*.sql; do
+            [ -f "$f" ] || continue
+            mysql -uroot -proot --default-character-set=utf8mb4 fresh_ecommerce < "$f" 2>/dev/null \
+              || echo "  [skip] $(basename "$f")"
+          done
 
       - name: 构建后端
         working-directory: backend

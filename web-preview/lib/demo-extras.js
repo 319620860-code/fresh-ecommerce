@@ -445,6 +445,70 @@ function ensureCardKeys(state, nextId) {
 }
 
 /** 一次性补齐这几张后加表的演示行，返回各表新增行数供调用方打印 */
+/**
+ * 秒杀 / 预售场次时间窗自愈（与后端 DemoDataInitializer#refreshExpiredDemoActivities 同口径）。
+ * 演示站把 state 落盘后，种子里「按启动时刻算」的窗口就冻结在上一次重灌种子那天：
+ * 白天打开时三场整点场永远已结束、凌晨打开时早市又还没开始，秒杀页整块空转。
+ * 只重钉已结束的场次；昨晚 22 点两场（菠菜 / 羔羊腿）故意不动——那是「已结束」态的演示样本。
+ * 判存按 title 关键字（镜像商品 id 固定，但活动 title 是唯一不被重灌挪动的业务键）。
+ */
+const SECKILL_WINDOWS = [
+  ['草莓', 'hour'], ['蓝莓', 'hour'], ['白虾', 'hour'],
+  ['大闸蟹', 'soon'], ['鲜牛奶', 'soon'], ['土鸡蛋', 'soon'],
+  ['苹果', 'early'], ['香梨', 'early'], ['虾饺', 'early']
+];
+
+function rearmActivities(state) {
+  const now = Date.now();
+  const shifted = U.shift8(now);
+  const hourFloor = now - (shifted.getUTCMinutes() * 60 + shifted.getUTCSeconds()) * 1000;
+  const dayStart1 = U.startOfDayOffset(U.daysAfter(1));
+  const dayStart2 = U.startOfDayOffset(U.daysAfter(2));
+  const HOUR = 3600e3;
+  const DAY = 24 * HOUR;
+  const win = {
+    hour: [hourFloor, hourFloor + 2 * HOUR],
+    soon: [hourFloor + 2 * HOUR, hourFloor + 6 * HOUR],
+    early: [dayStart1 + 10 * HOUR, dayStart1 + 14 * HOUR]
+  };
+  // 预售窗口与 Java 逐条对齐：预订中两场窗口必须包住当前时刻
+  const presaleWin = {
+    榴莲: [now - 2 * HOUR, now + 3 * DAY, now + 3 * DAY],
+    西红柿: [now - 2 * HOUR, now + 3 * DAY, now + 3 * DAY],
+    羔羊腿: [dayStart1 + 14 * HOUR, dayStart1 + 14 * HOUR + 5 * DAY, dayStart1 + 14 * HOUR + 6 * DAY],
+    清远鸡: [dayStart2 + 10 * HOUR, dayStart2 + 10 * HOUR + 5 * DAY, dayStart2 + 10 * HOUR + 6 * DAY]
+  };
+  const endedBeforeNow = (t) => t && new Date(String(t).replace(' ', 'T') + '+08:00').getTime() < now;
+  let rearmed = 0;
+
+  for (const [keyword, bucket] of SECKILL_WINDOWS) {
+    const a = (state.seckills || []).find((x) => (x.title || '').includes(keyword));
+    if (!a || !endedBeforeNow(a.endTime)) continue;
+    a.startTime = U.fmt(win[bucket][0]);
+    a.endTime = U.fmt(win[bucket][1]);
+    a.status = 1;
+    rearmed += 1;
+  }
+  for (const [keyword, range] of Object.entries(presaleWin)) {
+    const a = (state.presales || []).find((x) => (x.title || '').includes(keyword));
+    if (!a || !endedBeforeNow(a.endTime)) continue;
+    a.startTime = U.fmt(range[0]);
+    a.endTime = U.fmt(range[1]);
+    a.deliveryTime = U.fmt(range[2]);
+    a.status = 1;
+    rearmed += 1;
+  }
+
+  // 临期折扣：镜像把它建模在商品行上（discountPrice/discountRate/discountExpireAt），
+  // 到期就续一天窗口，与 Java 段「蓝莓七折过期续期」同口径
+  for (const p of state.products || []) {
+    if (!endedBeforeNow(p.discountExpireAt)) continue;
+    p.discountExpireAt = U.fmt(now + 2 * DAY);
+    rearmed += 1;
+  }
+  return rearmed;
+}
+
 function apply(state, nextId) {
   // 卡密批次必须先于核销记录：核销要挑一个该批次里的未兑换码
   const cardKeys = ensureCardKeys(state, nextId);
@@ -456,8 +520,9 @@ function apply(state, nextId) {
   const temp = ensureOrderTemperatureTraces(state, nextId);
   const card = ensureCardKeyRedeem(state, nextId);
   const dropship = ensureDropshipOrder(state, nextId);
+  const activities = rearmActivities(state);
   return {
-    boxes, green, invite, slaTemplate, temp, card, dropship,
+    boxes, green, invite, slaTemplate, temp, card, dropship, activities,
     cardBatches: cardKeys.batches, cardRepaired: cardKeys.repaired,
     lossRows: loop.lossRows, supplierReturns: loop.supplierReturns, returnRepaired: loop.returnRepaired
   };
@@ -485,6 +550,6 @@ function ensureSlaCompTemplate(state, nextId) {
 module.exports = {
   apply, ensureBlindBoxes, ensureGreenLedger, ensureInviteRecords, ensureSlaCompTemplate,
   ensureLossAndSupplierFixtures, ensureOrderTemperatureTraces, ensureCardKeyRedeem, ensureDropshipOrder,
-  ensureCardKeys,
+  ensureCardKeys, rearmActivities,
   GREEN_ORDER_NO, DROPSHIP_ORDER_NO, LOSS_FIXTURES
 };

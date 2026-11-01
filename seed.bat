@@ -53,30 +53,12 @@ if errorlevel 1 (
 )
 
 REM ---------- Step 2: migrations (all idempotent, safe to re-run) ----------
+REM 用通配而不是逐条列举：新增 sql\migration_*.sql 时不必记得回头登记，
+REM 否则老库永远缺列（曾经漏掉 d2~d17 共 21 个迁移，表现为运行期 Unknown column）。
 echo.
 echo [2/3] 同步数据库结构 sql\migration_*.sql ...
-call :runsql "sql\migration_promotion.sql"
-call :runsql "sql\migration_promotion_coupon_ids.sql"
-call :runsql "sql\migration_presale_stock_logistics.sql"
-call :runsql "sql\migration_seckill_presale_limit.sql"
-call :runsql "sql\migration_delivery_slot.sql"
-call :runsql "sql\migration_dispatch_map.sql"
-call :runsql "sql\migration_sales_daily.sql"
-call :runsql "sql\migration_behavior.sql"
-call :runsql "sql\migration_notification.sql"
-call :runsql "sql\migration_alert_channel.sql"
-call :runsql "sql\migration_sla_alert.sql"
-call :runsql "sql\migration_forecast_coldchain_fulfillment.sql"
-call :runsql "sql\migration_order_composite_indexes.sql"
-call :runsql "sql\migration_fulltext.sql"
-call :runsql "sql\migration_refund.sql"
-call :runsql "sql\migration_member_points_lifecycle.sql"
-call :runsql "sql\migration_p3_capability.sql"
-call :runsql "sql\migration_batch_stock.sql"
-call :runsql "sql\migration_supplier_qualification.sql"
-call :runsql "sql\migration_coldchain_order_binding.sql"
+for %%F in (sql\migration_*.sql) do call :runsql "%%F"
 call :runsql "sql\migrate_product_images.sql"
-call :runsql "sql\migration_p0p1_ops.sql"
 
 REM ---------- Step 3: demo data ----------
 echo.

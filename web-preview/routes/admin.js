@@ -119,6 +119,8 @@ module.exports = function register(app) {
         id: t.id, templateCode: t.templateCode, name: t.name, type: t.type,
         threshold: t.threshold, amount: t.amount, discountRate: t.discountRate, discountCap: t.discountCap,
         perLimit: t.perLimit, totalCount: t.totalCount, claimedCount: t.claimedCount, validDays: t.validDays,
+        // 适用范围必须回显：不输出时后台列表把定向券一律显示成「全场通用」，运营看不出自己建错了
+        scope: t.scope || 'ALL', scopeIds: t.scopeIds || null,
         memberLevelId: t.memberLevelId || 0, status: t.status,
         startTime: t.startTime, endTime: t.endTime
       }));
@@ -138,6 +140,21 @@ module.exports = function register(app) {
     const discountRate = type === 'DISCOUNT' ? Math.min(0.99, Math.max(0.5, Number(b.discountRate) || 0.9)) : null;
     const discountCap = type === 'DISCOUNT' ? U.round2(Number(b.discountCap) || 30) : null;
     const memberLevelId = [0, 2, 3].includes(Number(b.memberLevelId)) ? Number(b.memberLevelId) : 0;
+    // R-05 适用范围：以前这里一律写死 'ALL' 且完全不读入参，管理员在后台选的「指定分类/商品」
+    // 会被静默存成全场通用券，而 lib/domain.js scopeSubtotal 按 ALL 走全单小计判门槛与折扣基数
+    // ——一件定向商品就能带全单打折，正是该函数注释里警告的超付资损。校验规则与 Java
+    // CouponServiceImpl#createTemplate 同口径（含「定向券必须给 id」「id 必须是数字」两条）。
+    const scope = String(b.scope || '').trim().toUpperCase() || 'ALL';
+    if (!['ALL', 'CATEGORY', 'PRODUCT'].includes(scope)) throw biz('适用范围不合法');
+    let scopeIds = b.scopeIds == null ? '' : String(b.scopeIds).trim();
+    if (scope === 'ALL') {
+      scopeIds = '';
+    } else {
+      if (!scopeIds) throw biz(scope === 'CATEGORY' ? '请选择适用的商品分类' : '请选择适用的商品');
+      const ids = scopeIds.split(',').map((s) => s.trim()).filter((s) => s !== '');
+      if (!ids.length || ids.some((s) => !/^\d+$/.test(s))) throw biz('适用范围 id 不合法');
+      scopeIds = ids.join(',');
+    }
     const perLimit = Math.min(10, Math.max(1, parseInt(b.perLimit, 10) || 1));
     const totalCount = Math.min(99999, Math.max(1, parseInt(b.totalCount, 10) || 1000));
     const validDays = Math.min(365, Math.max(1, parseInt(b.validDays, 10) || 30));
@@ -146,7 +163,7 @@ module.exports = function register(app) {
       id: db.nextId('couponTemplates'),
       templateCode: `ADM-${Date.now() % 100000}`,
       name, type, threshold, amount, discountRate, discountCap,
-      scope: 'ALL', perLimit, totalCount, claimedCount: 0, validDays,
+      scope, scopeIds: scopeIds || null, perLimit, totalCount, claimedCount: 0, validDays,
       memberLevelId, status: 1,
       startTime: U.fmt(now), endTime: U.fmt(now + 90 * U.DAY)
     });

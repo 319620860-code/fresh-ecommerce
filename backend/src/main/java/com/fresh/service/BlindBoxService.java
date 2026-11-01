@@ -302,11 +302,20 @@ public class BlindBoxService {
         return list;
     }
 
+    /**
+     * 商家侧三个入口（列表 / 创建 / 上下架）共用的归属解析。
+     * 必须校验审核状态：只查「名下有商家记录」的话，入驻中（PENDING）或被驳回的账号
+     * 就能建盒上架售卖，而同一账号打商家中心其它接口会被拦（ColdChainController#resolveMerchant
+     * 等 6 处都查 APPROVED）——同一角色两套门，等于没有门。镜像同规则见 routes/blind-box.js。
+     */
     private Long merchantIdOf(Long userId) {
         Merchant m = merchantMapper.selectOne(new LambdaQueryWrapper<Merchant>()
                 .eq(Merchant::getUserId, userId).last("limit 1"));
         if (m == null) {
             throw new BizException("请先完成商家入驻");
+        }
+        if (!"APPROVED".equals(m.getAuditStatus())) {
+            throw new BizException("商家店铺尚未通过平台审核，暂无法使用商家中心");
         }
         return m.getId();
     }

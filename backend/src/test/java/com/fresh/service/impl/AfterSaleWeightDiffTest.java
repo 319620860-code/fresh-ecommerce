@@ -232,6 +232,29 @@ class AfterSaleWeightDiffTest {
         assertEquals(new BigDecimal("0.50"), vo.getRefundDiff());
     }
 
+    /**
+     * 两件装：实重读数记的是整行（2×600g 标重、实测 1100g）。
+     * 基准若是单件标重，阈值只有 600g，1100g 直接判「不缺重」——多件订单永远拿不到补差。
+     * 正确口径：阈值 = 600×2 = 1200g，缺 100g → 30×2 × 100/1200 = ¥5.00。
+     */
+    @Test
+    void multiPieceLineUsesSpecTimesQuantityAsBase() {
+        Order o = order();
+        OrderItem two = item();
+        two.setQuantity(2);
+        stubBase(o, two, product(600, null));
+        when(ticketMapper.selectList(any())).thenReturn(List.of());
+        when(orderService.compensate(eq(1L), eq("O20261024002"), anyString(),
+                any(BigDecimal.class))).thenReturn("RCOMP003");
+
+        AfterSaleApplyForm f = form(1100, List.of("/evidence/w_multi.jpg"));
+        f.setQuantity(2);
+        AfterSaleTicketVO vo = service.apply(1L, f);
+
+        assertEquals("REFUNDED", vo.getStatus());
+        assertEquals(new BigDecimal("5.00"), vo.getRefundDiff());
+    }
+
     /** 单价 ¥2000：补差 = 2000 × 30/600 = ¥100 > 上限 50 → 转人工。 */
     @Test
     void compensationOverLimitGoesManual() {
