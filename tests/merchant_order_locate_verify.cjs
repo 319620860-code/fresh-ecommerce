@@ -84,7 +84,7 @@ async function main() {
   await page.goto(BASE + '/login', { waitUntil: 'networkidle' })
   await page.evaluate(() => localStorage.clear())
   await page.reload({ waitUntil: 'networkidle' })
-  await page.fill('input[placeholder="用户名 / 手机号"]', 'shop')
+  await page.fill('input[placeholder^="用户名"]', 'shop')
   await page.fill('input[placeholder="密码"]', '123456')
   await page.click('button.submit-btn')
   await page.waitForTimeout(1800)
@@ -110,15 +110,15 @@ async function main() {
   log('再次点同一通知：定位提示仍在', await banner.isVisible().catch(() => false))
   await page.screenshot({ path: path.join(OUT, '02-relocate.png') })
 
-  // 已发货单的「模拟配送」
-  const simBtn = page.locator('tr.order-locate button', { hasText: '模拟配送' }).first()
-  log('已发货单展示「模拟配送」', await simBtn.isVisible().catch(() => false))
+  // 已发货单的「推进配送（演示）」（历史上这个按钮叫「模拟配送」，文案随履约阶段化改造改过名）
+  const simBtn = page.locator('tr.order-locate button', { hasText: '推进配送' }).first()
+  log('已发货单展示「推进配送（演示）」', await simBtn.isVisible().catch(() => false))
   await simBtn.click()
   await page.waitForTimeout(1400)
   const toasts = await page.locator('.el-message').allInnerTexts()
   const joined = toasts.join(' | ')
-  log('模拟配送未报「订单不存在」', !/订单不存在/.test(joined), joined.replace(/\s+/g, ' ').slice(0, 80))
-  log('模拟配送成功推进节点', /已推进一个配送节点/.test(joined), joined.replace(/\s+/g, ' ').slice(0, 80))
+  log('推进配送未报「订单不存在」', !/订单不存在/.test(joined), joined.replace(/\s+/g, ' ').slice(0, 80))
+  log('推进配送成功推进节点', /已推进一个配送节点/.test(joined), joined.replace(/\s+/g, ' ').slice(0, 80))
   await page.screenshot({ path: path.join(OUT, '03-simulate.png') })
 
   log('无前端运行时报错', errors.length === 0, errors.slice(0, 2).join(' | '))

@@ -184,7 +184,7 @@ const PUBLIC_PATTERNS = [
   'GET /api/products/:id/cold-chain',
   'GET /api/reviews/product/:productId',
   'GET /api/config/freight', 'GET /api/config/amap', 'GET /api/delivery-zones',
-  'GET /api/seckills', 'GET /api/seckills/:id',
+  'GET /api/seckills', 'GET /api/seckills/:id', 'GET /api/seckills/solar-term',
   'GET /api/presales', 'GET /api/presales/:id',
   'GET /api/blind-boxes', 'GET /api/blind-boxes/:id',
   'POST /api/behaviors',           // 后端语义：未登录静默忽略

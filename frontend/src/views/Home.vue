@@ -70,6 +70,7 @@
             <i>{{ flashCountdown.h }}</i>:<i>{{ flashCountdown.m }}</i>:<i>{{ flashCountdown.s }}</i>
           </div>
           <span class="flash-more">{{ flashUpcoming ? '好货即将开抢 &gt;' : '全场好货一元起 &gt;' }}</span>
+          <span class="flash-solar" v-if="hasSolarSeckill" @click.stop="$router.push('/solar-term')">节气专场 ›</span>
         </div>
         <div class="flash-track">
           <div
@@ -82,6 +83,7 @@
               <LazyImg :src="s.productImage" alt="" />
               <span class="flash-badge hot" v-if="!flashUpcoming && s.progressPercent >= 60">抢手</span>
               <span class="flash-badge soon" v-else-if="flashUpcoming">即将开始</span>
+              <span class="flash-badge solar" v-if="s.source === 'solar-term'">节气</span>
             </div>
             <div class="flash-price">
               <span class="fp-now"><i>¥</i>{{ fmtPrice(s.seckillPrice) }}</span>
@@ -318,6 +320,8 @@ function goCategory(cat) {
 const seckills = ref([])
 const flashRemain = ref(0)
 const flashUpcoming = ref(false)
+// 秒杀楼层里有采纳「节气推荐」生成的场次时，给专场页留一个入口（按活动行的 source 判定，不看标题）
+const hasSolarSeckill = computed(() => seckills.value.some((s) => s.source === 'solar-term'))
 let flashTimer = null
 
 async function loadSeckills() {
@@ -742,6 +746,24 @@ const features = [
 
 .flash-badge.soon {
   background: #e6a23c;
+}
+
+/* 节气角标落在右上角：与左上角的「抢手/即将开始」错开，两个标记都能看全 */
+.flash-badge.solar {
+  left: auto;
+  right: 6px;
+  background: var(--brand-accent-deep);
+}
+
+.flash-solar {
+  margin-top: 6px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--brand-accent-deep);
+}
+
+.flash-side:hover .flash-solar {
+  text-decoration: underline;
 }
 
 .flash-count i {

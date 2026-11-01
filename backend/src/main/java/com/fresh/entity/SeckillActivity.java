@@ -42,6 +42,9 @@ public class SeckillActivity {
     /** 状态：1-启用 0-停用 */
     private Integer status;
 
+    /** 活动来源：solar-term-节气推荐采纳；NULL-商家自建或演示种子 */
+    private String source;
+
     private LocalDateTime createdAt;
 
     private LocalDateTime updatedAt;

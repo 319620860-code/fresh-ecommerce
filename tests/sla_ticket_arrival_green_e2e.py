@@ -143,22 +143,34 @@ def provision_orders(tok, addr_id, merchant_id, n):
     got = []
     raw = db("SELECT id FROM product WHERE merchant_id=%s AND status=1 AND stock>=5 "
              "AND cold_chain_required<>1 AND price BETWEEN 20 AND 60 "
-             "AND id NOT IN (SELECT product_id FROM presale_activity) ORDER BY id" % merchant_id).split("\n")
+             "AND id NOT IN (SELECT product_id FROM presale_activity) "
+             "AND NOT %s ORDER BY id" % (merchant_id, fx.FIXTURE_WHERE)).split("\n")
     picks = [int(x) for x in raw if x.strip().isdigit()]
     if not picks:
         return got
     for i in range(n):
-        prod_id = picks[i % len(picks)]
         oid = no = None
-        r = {}
-        for _ in range(5):
+        alt = 0            # 换到候选池里的第 alt 件商品
+        waits = 0          # 同一件商品已等过的频控窗口数
+        # 拒因要分两类处理：频控是「等一会儿就好」，业务门控（低于区域起送价、库存、限购）
+        # 是「这件永远不行」。旧写法对同一件商品死等 5 轮再整段 break，于是池子里混进
+        # 一件 25 元残留夹具就能把 5 笔压成 2 笔（实测：应 5 实得 2，46 条断言塌成 4 条）。
+        while no is None and alt < len(picks) and waits <= 5:
+            prod_id = picks[(i + alt) % len(picks)]
             r = req("POST", "/orders", tok, {"addressId": addr_id, "productId": prod_id,
                                              "quantity": 1, "remark": "超时处置回归夹具单%d" % (i + 1)})
             if r.get("code") == 200:
                 oid = (r.get("data") or {}).get("id")
                 no = (r.get("data") or {}).get("orderNo")
                 break
-            time.sleep(11)
+            msg = str(r.get("message") or "")
+            if "频繁" in msg and waits < 5:
+                waits += 1
+                time.sleep(11)
+                continue
+            print("    [换商品] id=%s 被拒：%s" % (prod_id, msg[:60]))
+            alt += 1
+            waits = 0
         if not no:
             break
         pay = req("POST", "/payments/create", tok, {"orderId": oid})

@@ -5,6 +5,11 @@ export function seckillList() {
   return request.get('/seckills')
 }
 
+/** 节气秒杀专场：当前节气上下文 + 来源为 solar-term 的场次 */
+export function solarTermSeckill() {
+  return request.get('/seckills/solar-term')
+}
+
 /** 秒杀活动详情 */
 export function seckillDetail(id) {
   return request.get(`/seckills/${id}`)

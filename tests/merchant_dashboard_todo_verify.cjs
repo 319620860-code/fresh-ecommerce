@@ -29,7 +29,7 @@ async function login(page, username) {
   await page.goto(withCode(BASE + '/login'), { waitUntil: 'networkidle' })
   if (SC) {
     // 线上：分享网关覆盖 Authorization 头，只能走表单登录（登录后由 token cookie 承接）
-    await page.fill('input[placeholder="用户名 / 手机号"]', username)
+    await page.fill('input[placeholder^="用户名"]', username)
     await page.fill('input[placeholder="密码"]', '123456')
     await page.click('button.submit-btn')
     await page.waitForTimeout(2500)

@@ -15,8 +15,8 @@ const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
   // 登录 shop，从页面上下文发 API（自动带 token）
   await page.evaluate(() => { try { localStorage.clear() } catch (e) {} })
   await page.goto(`${BASE}/login`, { waitUntil: 'domcontentloaded' })
-  await page.waitForSelector('input[placeholder="用户名"]', { timeout: 30000 })
-  await page.fill('input[placeholder="用户名"]', 'shop')
+  await page.waitForSelector('input[placeholder^="用户名"]', { timeout: 30000 })
+  await page.fill('input[placeholder^="用户名"]', 'shop')
   await page.fill('input[placeholder="密码"]', '123456')
   await page.click('.submit-btn')
   await page.waitForTimeout(2000)

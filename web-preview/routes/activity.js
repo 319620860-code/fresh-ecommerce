@@ -5,6 +5,7 @@ const U = require('../lib/util');
 const DL = require('../lib/delivery');
 const D = require('../lib/domain');
 const RC = require('../lib/rider-capacity');
+const ST = require('../lib/solar-term');
 const { biz } = require('../lib/core');
 
 const parseTime = (s) => new Date(String(s).replace(' ', 'T') + '+08:00').getTime();
@@ -30,6 +31,7 @@ function seckillVO(sk, user) {
     progressPercent: sk.seckillStock > 0 ? Math.round((sk.soldCount / sk.seckillStock) * 100) : 0,
     limitPerUser: sk.limitPerUser, startTime: sk.startTime, endTime: sk.endTime,
     ...w, freshnessLevel: p ? p.freshnessLevel : null, coldChainRequired: p ? p.coldChainRequired : 0,
+    source: sk.source || null,
     myKilledCount: user ? db.state.seckillOrders.filter((s) => s.activityId === sk.id && s.userId === user.id).length : 0
   };
 }
@@ -124,13 +126,34 @@ module.exports = function register(app) {
   /* ---------- 秒杀 ---------- */
   app.get('/api/seckills', (ctx) => {
     const user = ctx.user;
-    const list = [...db.state.seckills].sort((a, b) => (a.startTime < b.startTime ? 1 : -1));
+    // status===1 与 Java 的 SeckillServiceImpl#listActivities 同口径：商家在「我的活动」里
+    // 停用（软删）的场次不能再出现在前台。此前镜像漏了这道过滤，演示站会多出 Java 上没有的场次。
+    const list = db.state.seckills.filter((sk) => sk.status === 1)
+      .sort((a, b) => (a.startTime < b.startTime ? 1 : -1));
     ctx.ok(list.map((sk) => seckillVO(sk, user)));
+  });
+
+  // 必须注册在 '/api/seckills/:id' 之前：本仓库路由器按声明顺序匹配，
+  // 否则 'solar-term' 会被当 :id 吃掉（Number('solar-term')=NaN → 查无此行）。
+  // 形态与 Java 的 SolarTermSeckillVO 逐字段一致。
+  app.get('/api/seckills/solar-term', (ctx) => {
+    const t = ST.currentTerm(Date.now());
+    const items = db.state.seckills
+      .filter((sk) => sk.status === 1 && (sk.source || null) === 'solar-term')
+      .sort((a, b) => (a.startTime < b.startTime ? 1 : -1))
+      .map((sk) => seckillVO(sk, ctx.user))
+      .filter((x) => x.activityStatus !== 'ENDED');
+    ctx.ok({
+      termName: t.name, season: t.season, seasonLabel: t.seasonLabel,
+      theme: t.theme, tip: t.tip, nextTermName: t.nextName,
+      displayName: `${t.name} · ${t.theme}`,
+      items, matchedCount: items.length
+    });
   });
 
   app.get('/api/seckills/:id', (ctx) => {
     const sk = db.state.seckills.find((x) => x.id === Number(ctx.params.id));
-    if (!sk) throw biz('秒杀活动不存在');
+    if (!sk || sk.status !== 1) throw biz('秒杀活动不存在或已停用');
     ctx.ok(seckillVO(sk, ctx.user));
   });
 

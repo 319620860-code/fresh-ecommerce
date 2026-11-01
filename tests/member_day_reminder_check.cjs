@@ -32,4 +32,6 @@ const key = `MEMBER_DAY_REMINDER:3:${day}:TODAY`;
 const dup = `MEMBER_DAY_REMINDER:3:${day}:TODAY`;
 console.log(`[${key === dup ? 'PASS' : 'FAIL'}] bizNo 幂等键稳定 :: ${key}`);
 
-process.exit(failed ? 1 : 0);
+  // 推迟一拍再退：镜像 store 里天气因子等 keep-alive 句柄还没关，
+  // 立刻 process.exit() 会撞上 Windows libuv 断言并以 127 / 0xC0000409 退出（全绿也被判红）。
+setTimeout(() => process.exit(failed ? 1 : 0), 250);

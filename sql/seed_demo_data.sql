@@ -165,8 +165,34 @@ UPDATE seckill_activity
        status     = 1
  WHERE title IN ('晚间秒杀 · 有机菠菜300g', '晚间秒杀 · 草原羔羊腿2kg');
 
--- 2.3 补建缺失的预售活动（标题判重 + 商品名模糊匹配）
-INSERT INTO presale_activity
+-- 2.2b 节气秒杀专场三场（进行中，来源标记 solar-term）
+--   与 Java 侧 DemoDataInitializer.initSeckillActivities 末尾三行、镜像侧
+--   lib/demo-extras.js 的 SOLAR_SECKILL_DEFS 用同一组标题/窗口/来源值：
+--   消费者端「节气秒杀专场」页与卡片角标只认 source 字段，不靠标题里出现「节气」二字判类
+--   （标题是商家可改字段，据此判类会随改名漂移）。
+INSERT INTO seckill_activity
+  (title, product_id, seckill_price, seckill_stock, limit_per_user, start_time, end_time, status, source)
+SELECT d.title,
+       (SELECT p.id FROM product p WHERE p.status = 1 AND p.name LIKE CONCAT('%', d.kw, '%') ORDER BY p.id LIMIT 1),
+       d.price, d.stock, 1, @sk_now_start, DATE_ADD(@sk_now_start, INTERVAL 2 HOUR), 1, 'solar-term'
+  FROM (
+        SELECT '节气专场 · 秋果红富士苹果礼盒'  AS title, '苹果' AS kw, 29.90 AS price, 60 AS stock
+  UNION SELECT '节气专场 · 冬储厄瓜多尔白虾40/50',    '白虾',          89.00,          40
+  UNION SELECT '节气专场 · 温补草原羔羊腿2kg',        '羔羊腿',        89.00,          30
+       ) d
+ WHERE NOT EXISTS (SELECT 1 FROM seckill_activity a WHERE a.title = d.title)
+   AND EXISTS (SELECT 1 FROM product p WHERE p.status = 1 AND p.name LIKE CONCAT('%', d.kw, '%'));
+
+-- 已存在则把窗口续回「今天整点场」（只动时间，不动商家采纳时写入的来源与余量）
+UPDATE seckill_activity
+   SET start_time = @sk_now_start,
+       end_time   = DATE_ADD(@sk_now_start, INTERVAL 2 HOUR),
+       status     = 1
+ WHERE title IN ('节气专场 · 秋果红富士苹果礼盒', '节气专场 · 冬储厄瓜多尔白虾40/50',
+                 '节气专场 · 温补草原羔羊腿2kg')
+   AND end_time < NOW();
+
+-- 2.3 补建缺失的预售活动（标题判重 + 商品名模糊匹配）INSERT INTO presale_activity
   (title, product_id, presale_price, presale_stock, limit_per_user, start_time, end_time, delivery_time, status)
 SELECT d.title,
        (SELECT p.id FROM product p WHERE p.status = 1 AND p.name LIKE CONCAT('%', d.kw, '%') ORDER BY p.id LIMIT 1),

@@ -19,7 +19,7 @@ const summary = { steps: [], consoleErrors: [] }
 
 async function login(page, username, land) {
   await page.goto(BASE + '/login', { waitUntil: 'networkidle' })
-  await page.fill('input[placeholder="用户名"]', username)
+  await page.fill('input[placeholder^="用户名"]', username)
   await page.fill('input[placeholder="密码"]', '123456')
   await page.click('button.submit-btn')
   await page.waitForURL(land, { timeout: 15000 })

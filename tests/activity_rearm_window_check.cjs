@@ -73,7 +73,11 @@ check('1 秒杀有进行中场次（整点场被重钉回当前小时）', live(
   `进行中=${live(db.state.seckills).length} 即将开始=${upcoming(db.state.seckills).length} 已结束=${ended(db.state.seckills).length}`);
 check('2 秒杀有即将开始场次（+2 小时场、明天早市场）', upcoming(db.state.seckills).length >= 6,
   `即将开始=${db.state.seckills.filter((a) => parsed(a.startTime) > now).map((a) => a.title.slice(0, 12)).join('、')}`);
-const stillEnded = (db.state.seckills || []).filter((a) => /菠菜|草原羔羊腿/.test(a.title || ''));
+// 只认「晚间秒杀 · 有机菠菜 / 晚间秒杀 · 草原羔羊腿」这两条普通样本：
+// 节气专场也会带同名商品（如「节气专场 · 温补草原羔羊腿2kg」），那是启动时按节气新建的
+// 进行中场次，本来就不该等于 400 天前的标记，混进来会把断言 3 变成假红。
+const stillEnded = (db.state.seckills || []).filter((a) => /菠菜|草原羔羊腿/.test(a.title || '')
+  && !/节气专场/.test(a.title || ''));
 const U = require(path.join(ROOT, 'lib', 'util'));
 const marker = U.fmt(FROZEN + 86400e3);
 check('3 「已结束」演示样本不被续期，且确实是从冻结状态文件恢复的（非重灌种子）',

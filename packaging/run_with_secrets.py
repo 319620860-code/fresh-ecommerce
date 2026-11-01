@@ -30,6 +30,10 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SECRETS_DIR = os.path.join(ROOT, '.secrets')
+# 线上载荷那份运行时配置（gitignore，只在本机存在）：里面是「站点侧」变量——
+# ALIPAY_GATEWAY / ALIPAY_RETURN_URL（带 sharecode）等。不读它就会起出「密钥是真、
+# 网关与回跳是默认」的半真实例，且发给骑手的外链不随站点带 sharecode。
+RUNTIME_ENV = os.path.join(ROOT, 'web-online', 'runtime.env')
 
 # 判定语义三种：
 #   need      —— 这些变量必须全部有值
@@ -122,14 +126,35 @@ def secrets_env():
     return env, files
 
 
+def runtime_env():
+    """读 web-online/runtime.env（线上载荷那份配置的本机副本），缺文件即空。"""
+    if not os.path.exists(RUNTIME_ENV):
+        return {}
+    with open(RUNTIME_ENV, 'rb') as f:
+        text = f.read().decode('utf-8-sig', 'replace')
+    env = {}
+    for line in text.splitlines():
+        s = line.strip()
+        if not s or s.startswith('#') or '=' not in s:
+            continue
+        k, v = s.split('=', 1)
+        k, v = k.strip(), v.strip().strip('"').strip("'")
+        if k and v:
+            env[k] = v
+    return env
+
+
 def build_layers():
-    """三层取值来源，优先级：.secrets > 用户级注册表 > 当前进程环境。"""
+    """四层取值来源，优先级：.secrets > 用户级注册表 > 当前进程环境 > 线上载荷 runtime.env。
+
+    列表按「后写覆盖先写」排，所以最低优先级的 runtime.env 排在最前。"""
     reg = registry_user_env()
     sec, sec_files = secrets_env()
     proc = dict(os.environ)
     merged = {}
     source = {}
-    for layer_name, layer in (('进程环境', proc), ('用户级', reg), ('.secrets', sec)):
+    for layer_name, layer in (('runtime.env', runtime_env()), ('进程环境', proc),
+                              ('用户级', reg), ('.secrets', sec)):
         for k, v in layer.items():
             if v:
                 merged[k] = v
@@ -227,7 +252,9 @@ def main():
             print(f'set "{k}={v}"')
         return 0
 
-    print(f'== 取值来源：进程环境 {len(os.environ)} 项 / 用户级 {len(reg)} 项 / .secrets {len(sec_files)} 个文件（{", ".join(sec_files) or "无"}）==')
+    print(f'== 取值来源：进程环境 {len(os.environ)} 项 / 用户级 {len(reg)} 项 / '
+          f'.secrets {len(sec_files)} 个文件（{", ".join(sec_files) or "无"}） / '
+          f'runtime.env {len(runtime_env())} 项==')
     if only:
         print(f'   仅关注能力：{", ".join(sorted(only))}')
     for r in rows:

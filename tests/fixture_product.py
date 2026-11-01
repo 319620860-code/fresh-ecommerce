@@ -38,7 +38,18 @@ def _db(db, sql):
 
 
 FIXTURE_NAME_TAGS = ("回归夹具商品", "运力回归商品", "生命周期回归商品", "缺口回归商品",
-                     "能力回归商品", "布尔容错回归商品", "并发回归商品")
+                     "能力回归商品", "布尔容错回归商品", "并发回归商品",
+                     "效期回归商品", "评分回归商品", "到货提醒回归商品")
+# 名字标签要人手登记，漏登记就等于「这行不是夹具」：2026-11-02 那轮 sla_ticket 就是从
+# 现售目录里选中了别家套件漏回收的「效期回归商品」（25 元，低于区域起送价），
+# 连续 5 次重试同一件被拒的商品后整段夹具失败（应 5 笔实得 2 笔），46 条断言塌成 4 条。
+# 所以判据再加一条不依赖登记的：provision() 一定会写 FIXTURE_SUBTITLE。
+FIXTURE_WHERE = "(subtitle='%s'" % FIXTURE_SUBTITLE + "".join(
+    " OR name LIKE '%s %%'" % t for t in FIXTURE_NAME_TAGS) + ")"
+
+
+def _exclude_sql():
+    return " AND NOT " + FIXTURE_WHERE
 
 
 def pick(db, merchant_id=None, min_price=0, min_stock=1, allow_cold=False,
@@ -50,8 +61,7 @@ def pick(db, merchant_id=None, min_price=0, min_stock=1, allow_cold=False,
     """
     sql = ("SELECT id FROM product WHERE status=1 AND stock>=%d AND price>=%g"
            % (min_stock, min_price))
-    for tag in FIXTURE_NAME_TAGS:
-        sql += " AND name NOT LIKE '%s %%'" % tag
+    sql += _exclude_sql()
     if merchant_id:
         sql += " AND merchant_id=%s" % _text(merchant_id)
     if not allow_cold:
@@ -82,6 +92,37 @@ def provision(db, merchant_id=None, price=45.00, stock=200, name="回归夹具�
     return _id(db("SELECT id FROM product WHERE name='%s'" % tag))
 
 
+_CHILD_TABLES_CACHE = []
+
+
+def product_child_tables(db):
+    """所有用 product_id 挂在商品下的表（`product` 自身除外），从 information_schema 现取。
+
+    删商品行前必须问这一圈：本仓库对 product 没有外键，只看 order_item 会漏掉
+    stock_log / product_batch / sales_daily / stock_alert —— 2026-11-02 手工清残留夹具时
+    就按「订单无引用」删了行，损耗结构表的 Top 商品随即读出一行 productName=null。
+    """
+    if _CHILD_TABLES_CACHE:
+        return _CHILD_TABLES_CACHE
+    got = _text(db("SELECT GROUP_CONCAT(TABLE_NAME) FROM information_schema.COLUMNS "
+                   "WHERE COLUMN_NAME='product_id' AND TABLE_SCHEMA=DATABASE()"))
+    tables = [t for t in got.split(",") if t and t.lower() != "product"]
+    if tables:
+        _CHILD_TABLES_CACHE.extend(tables)
+    return tables
+
+
+def child_refs(db, product_id):
+    """该商品在子表里的引用总数（含 order_item），带表名返回便于红的时候看清是谁挂着。"""
+    pid = int(product_id)
+    hits = []
+    for t in product_child_tables(db):
+        n = _id(_db(db, "SELECT COUNT(*) FROM `%s` WHERE product_id=%d" % (t, pid))) or 0
+        if n:
+            hits.append("%s=%d" % (t, n))
+    return hits
+
+
 def retire(db, product_id):
     """下架自备夹具，让前台/搜索/商家看板都不再显示。
 
@@ -103,17 +144,16 @@ def dispose(db, product_id):
     if not product_id:
         return ("none", True)
     pid = int(product_id)
-    refs = _db(db, "SELECT COUNT(*) FROM order_item WHERE product_id=%d" % pid)
-    if refs in ("0", ""):
+    refs = child_refs(db, pid)
+    if not refs:
         db("DELETE FROM product WHERE id=%d" % pid)
         return ("删行", _db(db, "SELECT COUNT(*) FROM product WHERE id=%d" % pid) == "0")
-    return ("下架", not retire(db, pid))
+    return ("下架(%s)" % ",".join(refs[:3]), not retire(db, pid))
 
 
 def residue(db):
     """库里残留的夹具行数（已下架也算），供套件收尾与体检核对。"""
-    where = " WHERE " + " OR ".join("name LIKE '%s %%'" % t for t in FIXTURE_NAME_TAGS)
-    return _id(_db(db, "SELECT COUNT(*) FROM product" + where)) or 0
+    return _id(_db(db, "SELECT COUNT(*) FROM product WHERE " + FIXTURE_WHERE)) or 0
 
 
 def candidates(db, merchant_id=None, min_price=0):

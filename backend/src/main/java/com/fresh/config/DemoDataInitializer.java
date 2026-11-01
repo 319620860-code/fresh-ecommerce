@@ -2,6 +2,7 @@ package com.fresh.config;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.fresh.algorithm.SolarTerm;
 import com.fresh.entity.Address;
 import com.fresh.entity.Banner;
 import com.fresh.entity.BlindBox;
@@ -409,6 +410,11 @@ public class DemoDataInitializer implements CommandLineRunner {
             rearmSeckill("苹果", tomorrow10, tomorrow10.plusHours(4));
             rearmSeckill("香梨", tomorrow10, tomorrow10.plusHours(4));
             rearmSeckill("虾饺", tomorrow10, tomorrow10.plusHours(4));
+            // 节气专场三场：与消费者端「节气秒杀专场」页同生死——页头按当天算节气，
+            // 场次若过期不续期，专场页就会退化成空屏。
+            rearmSeckill("秋果", hourStart, hourStart.plusHours(2));
+            rearmSeckill("冬储", hourStart, hourStart.plusHours(2));
+            rearmSeckill("温补", hourStart, hourStart.plusHours(2));
             // 预售：榴莲/西红柿(预订中，窗口必须包住当前时刻) / 羔羊腿(明天14点) / 清远鸡(后天10点)
             rearmPresale("榴莲", now.minusHours(2), now.plusDays(3), now.plusDays(3));
             rearmPresale("西红柿", now.minusHours(2), now.plusDays(3), now.plusDays(3));
@@ -982,10 +988,25 @@ public class DemoDataInitializer implements CommandLineRunner {
                 yesterday22, yesterday22.plusHours(1));
         seckill("晚间秒杀 · 草原羔羊腿2kg", "羔羊腿", "99.00", 20, 1,
                 yesterday22, yesterday22.plusHours(1));
+        // 节气专场三场（进行中）：与「商家在活动推荐里采纳节气推荐」落库的形态一致——
+        // 同一条 source='solar-term' 标记，消费者端「节气秒杀专场」页与卡片角标都只认这个字段。
+        // 标题各带一个唯一令牌（秋果/冬储/温补），时间窗自愈按令牌精确命中，
+        // 不会误伤同名商品的普通场次（例如「早市秒杀 · 红富士苹果礼盒」）。
+        seckill("节气专场 · 秋果红富士苹果礼盒", "苹果", "29.90", 60, 1,
+                hourStart, hourStart.plusHours(2), SolarTerm.SOURCE_SOLAR_TERM);
+        seckill("节气专场 · 冬储厄瓜多尔白虾40/50", "白虾", "89.00", 40, 1,
+                hourStart, hourStart.plusHours(2), SolarTerm.SOURCE_SOLAR_TERM);
+        seckill("节气专场 · 温补草原羔羊腿2kg", "羔羊腿", "89.00", 30, 1,
+                hourStart, hourStart.plusHours(2), SolarTerm.SOURCE_SOLAR_TERM);
     }
 
     private void seckill(String title, String productKeyword, String price,
                          int stock, int limit, LocalDateTime start, LocalDateTime end) {
+        seckill(title, productKeyword, price, stock, limit, start, end, null);
+    }
+
+    private void seckill(String title, String productKeyword, String price,
+                         int stock, int limit, LocalDateTime start, LocalDateTime end, String source) {
         if (seckillActivityMapper.selectCount(new LambdaQueryWrapper<SeckillActivity>()
                 .eq(SeckillActivity::getTitle, title)) > 0) {
             return;
@@ -1006,6 +1027,7 @@ public class DemoDataInitializer implements CommandLineRunner {
         activity.setStartTime(start);
         activity.setEndTime(end);
         activity.setStatus(1);
+        activity.setSource(source);
         seckillActivityMapper.insert(activity);
     }
 

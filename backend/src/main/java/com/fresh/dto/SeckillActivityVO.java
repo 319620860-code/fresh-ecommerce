@@ -62,4 +62,13 @@ public class SeckillActivityVO {
 
     /** 当前用户已抢数量（未登录为 0；只统计未取消订单） */
     private Integer myKilledCount;
+
+    /**
+     * 活动来源：solar-term-商家采纳「节气推荐」生成，NULL-商家自建或演示种子。
+     *
+     * <p>C 端要能认出「这是节气专场」——卡片角标与专场页都按这个字段判，
+     * 不猜标题里有没有节气名（标题商家可改，据此判类会随改名漂移）。
+     * 与演示镜像 {@code routes/activity.js} 的 {@code source} 同口径。</p>
+     */
+    private String source;
 }

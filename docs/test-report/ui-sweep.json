@@ -1,5 +1,5 @@
 {
-  "base": "http://127.0.0.1:8088",
+  "base": "http://127.0.0.1:8090",
   "pages": [
     {
       "role": "anonymous",
@@ -17,11 +17,12 @@
       "name": "home",
       "url": "/home",
       "title": "鲜达生鲜",
-      "interactive": 13,
-      "clicked": 12,
-      "skipped": 1,
+      "interactive": 18,
+      "clicked": 14,
+      "skipped": 4,
       "skipKinds": {
-        "(节点已重建)": 1
+        "(节点已重建)": 1,
+        "(破坏性)": 3
       },
       "failed": [],
       "pageErrors": [],
@@ -32,11 +33,12 @@
       "name": "products",
       "url": "/products",
       "title": "鲜达生鲜",
-      "interactive": 31,
+      "interactive": 33,
       "clicked": 22,
-      "skipped": 9,
+      "skipped": 11,
       "skipKinds": {
-        "(节点已重建)": 9
+        "(节点已重建)": 10,
+        "(disabled)": 1
       },
       "failed": [],
       "pageErrors": [],
@@ -47,8 +49,24 @@
       "name": "detail",
       "url": "/product/1",
       "title": "鲜达生鲜",
-      "interactive": 14,
-      "clicked": 12,
+      "interactive": 16,
+      "clicked": 13,
+      "skipped": 3,
+      "skipKinds": {
+        "(节点已重建)": 1,
+        "(disabled)": 2
+      },
+      "failed": [],
+      "pageErrors": [],
+      "emptyPage": false
+    },
+    {
+      "role": "user",
+      "name": "cart",
+      "url": "/cart",
+      "title": "鲜达生鲜",
+      "interactive": 16,
+      "clicked": 14,
       "skipped": 2,
       "skipKinds": {
         "(节点已重建)": 1,
@@ -60,28 +78,11 @@
     },
     {
       "role": "user",
-      "name": "cart",
-      "url": "/cart",
-      "title": "鲜达生鲜",
-      "interactive": 20,
-      "clicked": 16,
-      "skipped": 4,
-      "skipKinds": {
-        "(节点已重建)": 1,
-        "(破坏性)": 2,
-        "(disabled)": 1
-      },
-      "failed": [],
-      "pageErrors": [],
-      "emptyPage": false
-    },
-    {
-      "role": "user",
       "name": "promotion",
       "url": "/promotion",
       "title": "鲜达生鲜",
-      "interactive": 13,
-      "clicked": 12,
+      "interactive": 20,
+      "clicked": 19,
       "skipped": 1,
       "skipKinds": {
         "(节点已重建)": 1
@@ -110,13 +111,12 @@
       "name": "profile",
       "url": "/profile",
       "title": "鲜达生鲜",
-      "interactive": 28,
-      "clicked": 16,
-      "skipped": 12,
+      "interactive": 30,
+      "clicked": 12,
+      "skipped": 18,
       "skipKinds": {
-        "(节点已重建)": 1,
-        "(disabled)": 8,
-        "(破坏性)": 3
+        "(节点已重建)": 14,
+        "(disabled)": 4
       },
       "failed": [],
       "pageErrors": [],
@@ -127,12 +127,12 @@
       "name": "orders",
       "url": "/orders",
       "title": "鲜达生鲜",
-      "interactive": 26,
-      "clicked": 21,
-      "skipped": 5,
+      "interactive": 31,
+      "clicked": 24,
+      "skipped": 7,
       "skipKinds": {
         "(节点已重建)": 2,
-        "(破坏性)": 2,
+        "(破坏性)": 4,
         "(disabled)": 1
       },
       "failed": [],
@@ -144,8 +144,8 @@
       "name": "invoices",
       "url": "/invoices",
       "title": "鲜达生鲜",
-      "interactive": 12,
-      "clicked": 11,
+      "interactive": 13,
+      "clicked": 12,
       "skipped": 1,
       "skipKinds": {
         "(节点已重建)": 1
@@ -159,12 +159,12 @@
       "name": "merchant-dashboard",
       "url": "/merchant/dashboard",
       "title": "鲜达生鲜",
-      "interactive": 8,
+      "interactive": 10,
       "clicked": 6,
-      "skipped": 2,
+      "skipped": 4,
       "skipKinds": {
         "(破坏性)": 1,
-        "(节点已重建)": 1
+        "(节点已重建)": 3
       },
       "failed": [],
       "pageErrors": [],
@@ -175,12 +175,12 @@
       "name": "merchant-products",
       "url": "/merchant/products",
       "title": "鲜达生鲜",
-      "interactive": 24,
-      "clicked": 15,
-      "skipped": 9,
+      "interactive": 54,
+      "clicked": 34,
+      "skipped": 20,
       "skipKinds": {
-        "(破坏性)": 7,
-        "(disabled)": 2
+        "(破坏性)": 19,
+        "(disabled)": 1
       },
       "failed": [],
       "pageErrors": [],
@@ -191,12 +191,12 @@
       "name": "merchant-orders",
       "url": "/merchant/orders",
       "title": "鲜达生鲜",
-      "interactive": 32,
-      "clicked": 27,
-      "skipped": 5,
+      "interactive": 39,
+      "clicked": 25,
+      "skipped": 14,
       "skipKinds": {
-        "(破坏性)": 2,
-        "(节点已重建)": 2,
+        "(破坏性)": 8,
+        "(节点已重建)": 5,
         "(disabled)": 1
       },
       "failed": [],
@@ -208,8 +208,8 @@
       "name": "merchant-funds",
       "url": "/merchant/funds",
       "title": "鲜达生鲜",
-      "interactive": 13,
-      "clicked": 12,
+      "interactive": 10,
+      "clicked": 9,
       "skipped": 1,
       "skipKinds": {
         "(破坏性)": 1
@@ -223,8 +223,8 @@
       "name": "merchant-cold-chain",
       "url": "/merchant/cold-chain",
       "title": "鲜达生鲜",
-      "interactive": 11,
-      "clicked": 10,
+      "interactive": 15,
+      "clicked": 14,
       "skipped": 1,
       "skipKinds": {
         "(破坏性)": 1
@@ -238,12 +238,12 @@
       "name": "merchant-stock-alerts",
       "url": "/merchant/stock-alerts",
       "title": "鲜达生鲜",
-      "interactive": 22,
-      "clicked": 19,
-      "skipped": 3,
+      "interactive": 45,
+      "clicked": 35,
+      "skipped": 10,
       "skipKinds": {
-        "(破坏性)": 1,
-        "(disabled)": 2
+        "(破坏性)": 9,
+        "(disabled)": 1
       },
       "failed": [],
       "pageErrors": [],
@@ -254,8 +254,8 @@
       "name": "merchant-sales-forecast",
       "url": "/merchant/sales-forecast",
       "title": "鲜达生鲜",
-      "interactive": 11,
-      "clicked": 10,
+      "interactive": 12,
+      "clicked": 11,
       "skipped": 1,
       "skipKinds": {
         "(破坏性)": 1
@@ -269,8 +269,8 @@
       "name": "merchant-dynamic-pricing",
       "url": "/merchant/dynamic-pricing",
       "title": "鲜达生鲜",
-      "interactive": 19,
-      "clicked": 17,
+      "interactive": 35,
+      "clicked": 33,
       "skipped": 2,
       "skipKinds": {
         "(破坏性)": 2
@@ -284,8 +284,8 @@
       "name": "merchant-reviews",
       "url": "/merchant/reviews",
       "title": "鲜达生鲜",
-      "interactive": 18,
-      "clicked": 14,
+      "interactive": 23,
+      "clicked": 19,
       "skipped": 4,
       "skipKinds": {
         "(破坏性)": 1,
@@ -300,11 +300,12 @@
       "name": "merchant-purchases",
       "url": "/merchant/purchases",
       "title": "鲜达生鲜",
-      "interactive": 19,
-      "clicked": 15,
-      "skipped": 4,
+      "interactive": 27,
+      "clicked": 19,
+      "skipped": 8,
       "skipKinds": {
-        "(破坏性)": 2,
+        "(破坏性)": 5,
+        "(节点已重建)": 1,
         "(disabled)": 2
       },
       "failed": [],
@@ -316,11 +317,11 @@
       "name": "merchant-suppliers",
       "url": "/merchant/suppliers",
       "title": "鲜达生鲜",
-      "interactive": 16,
-      "clicked": 10,
-      "skipped": 6,
+      "interactive": 20,
+      "clicked": 13,
+      "skipped": 7,
       "skipKinds": {
-        "(破坏性)": 4,
+        "(破坏性)": 5,
         "(disabled)": 2
       },
       "failed": [],
@@ -332,8 +333,8 @@
       "name": "merchant-stock-logs",
       "url": "/merchant/stock-logs",
       "title": "鲜达生鲜",
-      "interactive": 15,
-      "clicked": 13,
+      "interactive": 17,
+      "clicked": 15,
       "skipped": 2,
       "skipKinds": {
         "(破坏性)": 1,
@@ -348,8 +349,8 @@
       "name": "merchant-marketing",
       "url": "/merchant/marketing-templates",
       "title": "鲜达生鲜",
-      "interactive": 16,
-      "clicked": 13,
+      "interactive": 17,
+      "clicked": 14,
       "skipped": 3,
       "skipKinds": {
         "(破坏性)": 1,
@@ -364,8 +365,8 @@
       "name": "admin-dashboard",
       "url": "/admin/dashboard",
       "title": "鲜达生鲜",
-      "interactive": 9,
-      "clicked": 8,
+      "interactive": 15,
+      "clicked": 14,
       "skipped": 1,
       "skipKinds": {
         "(破坏性)": 1
@@ -411,12 +412,12 @@
       "name": "admin-stock-alerts",
       "url": "/admin/stock-alerts",
       "title": "鲜达生鲜",
-      "interactive": 17,
-      "clicked": 14,
-      "skipped": 3,
+      "interactive": 24,
+      "clicked": 22,
+      "skipped": 2,
       "skipKinds": {
         "(破坏性)": 1,
-        "(disabled)": 2
+        "(disabled)": 1
       },
       "failed": [],
       "pageErrors": [],
@@ -427,8 +428,8 @@
       "name": "admin-analytics",
       "url": "/admin/analytics",
       "title": "鲜达生鲜",
-      "interactive": 12,
-      "clicked": 11,
+      "interactive": 9,
+      "clicked": 8,
       "skipped": 1,
       "skipKinds": {
         "(破坏性)": 1
@@ -442,8 +443,8 @@
       "name": "admin-finance",
       "url": "/admin/finance",
       "title": "鲜达生鲜",
-      "interactive": 15,
-      "clicked": 11,
+      "interactive": 12,
+      "clicked": 8,
       "skipped": 4,
       "skipKinds": {
         "(破坏性)": 2,
@@ -459,9 +460,9 @@
     "pages": 29,
     "warn": 0,
     "softFailed": 0,
-    "totalInteractive": 486,
-    "totalClicked": 381,
-    "rebuilt": 23,
+    "totalInteractive": 613,
+    "totalClicked": 463,
+    "rebuilt": 43,
     "crashed": null
   },
   "crashed": null

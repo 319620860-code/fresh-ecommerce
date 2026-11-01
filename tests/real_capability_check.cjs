@@ -239,5 +239,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function finish() {
   const failed = results.filter((r) => !r.ok);
   console.log(`\n合计 ${results.length} 项，PASS ${results.length - failed.length}，FAIL ${failed.length}`);
-  process.exit(failed.length ? 1 : 0);
+    // 推迟一拍再退：镜像 store 里天气因子等 keep-alive 句柄还没关，
+    // 立刻 process.exit() 会撞上 Windows libuv 断言并以 127 / 0xC0000409 退出（全绿也被判红）。
+  setTimeout(() => process.exit(failed.length ? 1 : 0), 250);
 }

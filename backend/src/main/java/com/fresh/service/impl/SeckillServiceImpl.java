@@ -2,11 +2,13 @@ package com.fresh.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.fresh.algorithm.SolarTerm;
 import com.fresh.common.BizException;
 import com.fresh.common.UserContext;
 import com.fresh.dto.OrderLine;
 import com.fresh.dto.OrderVO;
 import com.fresh.dto.SeckillActivityVO;
+import com.fresh.dto.SolarTermSeckillVO;
 import com.fresh.entity.Address;
 import com.fresh.entity.Order;
 import com.fresh.entity.Product;
@@ -79,6 +81,28 @@ public class SeckillServiceImpl implements SeckillService {
             int myKilled = userId == null ? 0 : countMyActive(userId, a.getId());
             return toVO(a, p, soldMap.getOrDefault(a.getId(), 0L).intValue(), now, myKilled);
         }).toList();
+    }
+
+    @Override
+    public SolarTermSeckillVO solarTermPage() {
+        SolarTerm.Current c = SolarTerm.current(java.time.LocalDate.now());
+        SolarTermSeckillVO vo = new SolarTermSeckillVO();
+        vo.setTermName(c.term().name());
+        vo.setSeason(c.term().season());
+        vo.setSeasonLabel(c.term().seasonLabel());
+        vo.setTheme(c.term().theme());
+        vo.setTip(c.term().tip());
+        vo.setNextTermName(c.nextName());
+        vo.setDisplayName(SolarTerm.displayName(c));
+        // 专场只收「采纳时带来源标记」的场次，且剔除已结束：把过期场次放进专场，
+        // 会让页头的当季节气与卡片节令自相矛盾。
+        List<SeckillActivityVO> items = listActivities().stream()
+                .filter(a -> SolarTerm.SOURCE_SOLAR_TERM.equals(a.getSource()))
+                .filter(a -> !"ENDED".equals(a.getActivityStatus()))
+                .toList();
+        vo.setItems(items);
+        vo.setMatchedCount(items.size());
+        return vo;
     }
 
     @Override
@@ -225,6 +249,7 @@ public class SeckillServiceImpl implements SeckillService {
         }
         vo.setSeckillPrice(a.getSeckillPrice());
         vo.setMyKilledCount(myKilledCount);
+        vo.setSource(a.getSource());
         vo.setSoldCount(soldCount);
         vo.setSeckillStock(a.getSeckillStock());
         int total = soldCount + (a.getSeckillStock() == null ? 0 : a.getSeckillStock());

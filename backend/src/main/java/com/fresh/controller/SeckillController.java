@@ -5,6 +5,7 @@ import com.fresh.common.Result;
 import com.fresh.common.UserContext;
 import com.fresh.dto.OrderVO;
 import com.fresh.dto.SeckillActivityVO;
+import com.fresh.dto.SolarTermSeckillVO;
 import com.fresh.service.SeckillService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
@@ -25,6 +26,12 @@ public class SeckillController {
     @GetMapping
     public Result<List<SeckillActivityVO>> list() {
         return Result.success(seckillService.listActivities());
+    }
+
+    /** 节气秒杀专场：当前节气上下文 + 来源为 solar-term 的场次（公开浏览，无需登录） */
+    @GetMapping("/solar-term")
+    public Result<SolarTermSeckillVO> solarTerm() {
+        return Result.success(seckillService.solarTermPage());
     }
 
     /** 活动详情 */

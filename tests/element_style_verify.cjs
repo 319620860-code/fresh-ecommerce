@@ -48,7 +48,7 @@ async function main() {
   log('Element 基础变量已注入', /^#[0-9a-f]{6}$/i.test(primary), `--el-color-primary=${primary || '(空)'}`)
 
   // 函数式 ElMessage：错误口令触发接口层 toast
-  await page.fill('input[placeholder="用户名 / 手机号"]', 'user')
+  await page.fill('input[placeholder^="用户名"]', 'user')
   await page.fill('input[placeholder="密码"]', 'wrong-password')
   await page.click('button.submit-btn')
   const toast = page.locator('.el-message--error').first()
@@ -63,7 +63,7 @@ async function main() {
 
   // 正常登录商家
   await page.reload({ waitUntil: 'networkidle' })
-  await page.fill('input[placeholder="用户名 / 手机号"]', 'shop')
+  await page.fill('input[placeholder^="用户名"]', 'shop')
   await page.fill('input[placeholder="密码"]', '123456')
   await page.click('button.submit-btn')
   await page.waitForURL(/\/merchant\/dashboard/, { timeout: 15000 }).catch(() => {})

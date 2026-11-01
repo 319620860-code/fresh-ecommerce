@@ -1,0 +1,484 @@
+<template>
+  <div class="solar-page">
+    <!-- ===== 页头：当前节气上下文（由后端按公历当天算出，与演示镜像同一张节气表） ===== -->
+    <section class="page-container">
+      <div class="solar-hero custom-card" :class="'season-' + (data.season || 'AUTUMN')">
+        <div class="hero-main">
+          <div class="hero-kicker">
+            <el-tag size="small" effect="plain" round>鲜达 · 时令专场</el-tag>
+            <span class="hero-season">{{ data.seasonLabel }}令 · 下一个节气 {{ data.nextTermName }}</span>
+          </div>
+          <h1 class="hero-title">{{ data.displayName || '节气秒杀专场' }}</h1>
+          <p class="hero-tip">{{ data.tip }}</p>
+        </div>
+        <div class="hero-side">
+          <div class="hero-count-label">{{ anyOngoing ? '本场距结束' : '开抢倒计时' }}</div>
+          <div class="hero-count">
+            <i>{{ clock.h }}</i><em>:</em><i>{{ clock.m }}</i><em>:</em><i>{{ clock.s }}</i>
+          </div>
+          <div class="hero-meta">共 {{ items.length }} 场 · 每人限购 {{ limitText }}</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== 专场场次 ===== -->
+    <section class="page-container">
+      <el-card class="custom-card list-card" shadow="never" v-loading="loading">
+        <template #header>
+          <div class="list-head">
+            <span class="list-title">{{ data.termName || '当季' }} · 时令直降</span>
+            <span class="list-sub">这些场次由商家采纳「活动推荐 · 节气推荐」生成，按 {{ data.termName || '当季' }} 的时令品类投放</span>
+          </div>
+        </template>
+
+        <el-row :gutter="16" class="solar-grid" v-if="items.length">
+          <el-col v-for="item in items" :key="item.id" :xs="24" :sm="12" :md="8">
+            <el-card class="solar-card custom-card" shadow="hover" :class="{ ended: item.activityStatus === 'ENDED' }">
+              <div class="card-image" @click="goDetail(item)">
+                <LazyImg :src="item.productImage" class="prod-img" alt="" />
+                <el-tag class="solar-tag" size="small" effect="dark" round>节气</el-tag>
+                <el-tag v-if="item.coldChainRequired === 1" class="cold-tag" size="small" effect="plain" round>冷链</el-tag>
+              </div>
+              <div class="card-body">
+                <div class="card-title" @click="goDetail(item)">
+                  {{ item.productName }}
+                  <el-tag v-if="item.myKilledCount > 0" size="small" type="danger" effect="plain" round class="mine-tag">
+                    我已抢 {{ item.myKilledCount }} 件
+                  </el-tag>
+                </div>
+                <div class="card-sub">{{ item.title }}</div>
+                <div class="price-row">
+                  <span class="solar-price">¥{{ fmt(item.seckillPrice) }}</span>
+                  <del class="original-price">¥{{ fmt(item.originalPrice) }}</del>
+                  <el-tag type="danger" size="small" effect="dark" round>
+                    直降 {{ fmt(Math.max(0, Number(item.originalPrice || 0) - Number(item.seckillPrice || 0))) }} 元
+                  </el-tag>
+                </div>
+                <div class="progress-row">
+                  <el-progress :percentage="item.progressPercent" :stroke-width="12" :color="STATUS.danger" :show-text="false" />
+                  <span class="progress-text">
+                    已抢 {{ item.progressPercent }}% · 限量 {{ (item.soldCount || 0) + (item.seckillStock || 0) }} 件
+                  </span>
+                </div>
+                <div class="card-foot">
+                  <div class="countdown">
+                    <template v-if="item.activityStatus === 'ONGOING'">距结束 <span>{{ fmtCountdown(item.remainSeconds) }}</span></template>
+                    <template v-else-if="item.activityStatus === 'UPCOMING'">距开始 <span>{{ fmtCountdown(item.remainSeconds) }}</span></template>
+                    <template v-else>活动已结束</template>
+                  </div>
+                  <el-button v-if="item.activityStatus === 'ONGOING'" type="danger" round :loading="killingId === item.id" @click="onKill(item)">
+                    立即抢购
+                  </el-button>
+                  <el-button v-else-if="item.activityStatus === 'UPCOMING'" type="warning" round @click="goDetail(item)">抢先看</el-button>
+                  <el-button v-else disabled round>已结束</el-button>
+                </div>
+              </div>
+            </el-card>
+          </el-col>
+        </el-row>
+
+        <el-empty v-else-if="!loading" description="这一季还没有商家上架时令场次">
+          <template #description>
+            <p class="empty-title">当前节气：{{ data.displayName || '—' }}</p>
+            <p class="empty-sub">商家在「活动推荐 · 节气推荐」里采纳后，场次会自动出现在这里并带上「节气」角标</p>
+          </template>
+          <el-button type="primary" round @click="$router.push('/promotion?type=seckill')">去看全部秒杀</el-button>
+        </el-empty>
+      </el-card>
+    </section>
+
+    <!-- 参与前选择收货地址（与限时促销页同流程） -->
+    <el-dialog v-model="addrDialogVisible" title="选择收货地址" width="480px">
+      <el-radio-group v-model="selectedAddrId" style="width: 100%">
+        <div v-for="a in addresses" :key="a.id" class="addr-option">
+          <el-radio :value="a.id">
+            <span class="addr-name">{{ a.receiver }}</span>
+            <span class="addr-phone">{{ maskPhone(a.phone) }}</span>
+            <el-tag v-if="Number(a.isDefault) === 1" size="small" type="success" style="margin-left: 6px">默认</el-tag>
+            <div class="addr-detail">{{ a.province }}{{ a.city }}{{ a.district }}{{ a.detail }}</div>
+          </el-radio>
+        </div>
+      </el-radio-group>
+      <template #footer>
+        <el-button @click="addrDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="confirmAddress">确定</el-button>
+      </template>
+    </el-dialog>
+
+    <PaymentDialog v-model="payDialogVisible" :order="createdOrder" @paid="onPaid" />
+  </div>
+</template>
+
+<script setup>
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { solarTermSeckill, seckillKill } from '@/api/seckill'
+import { addressList } from '@/api/address'
+import { useUserStore } from '@/stores/user'
+import PaymentDialog from '@/components/PaymentDialog.vue'
+import LazyImg from '@/components/LazyImg.vue'
+import { STATUS } from '@/utils/brandPalette'
+import { maskPhone } from '@/utils/phone'
+
+const router = useRouter()
+const route = useRoute()
+const userStore = useUserStore()
+
+const data = ref({})
+const items = computed(() => data.value.items || [])
+const loading = ref(false)
+const killingId = ref(null)
+const payDialogVisible = ref(false)
+const createdOrder = ref(null)
+const addrDialogVisible = ref(false)
+const addresses = ref([])
+const selectedAddrId = ref(null)
+const pendingItem = ref(null)
+
+let timer = null
+const clock = ref({ h: '00', m: '00', s: '00' })
+
+const anyOngoing = computed(() => items.value.some((x) => x.activityStatus === 'ONGOING'))
+const limitText = computed(() => {
+  const set = [...new Set(items.value.map((x) => x.limitPerUser).filter((v) => Number(v) > 0))]
+  return set.length === 1 ? `${set[0]} 件` : `${set.join(' / ') || 1} 件`
+})
+/** 页头倒计时盯最早结束的进行中场次，没有进行中的就盯最近一场将开始 */
+const tickerTarget = computed(() => {
+  const ongoing = items.value.filter((x) => x.activityStatus === 'ONGOING').sort((a, b) => a.remainSeconds - b.remainSeconds)
+  if (ongoing.length) return ongoing[0]
+  const upcoming = items.value.filter((x) => x.activityStatus === 'UPCOMING').sort((a, b) => a.remainSeconds - b.remainSeconds)
+  return upcoming.length ? upcoming[0] : null
+})
+
+async function load() {
+  loading.value = true
+  try {
+    const res = await solarTermSeckill()
+    data.value = res.data || {}
+  } catch (e) {
+    data.value = {}
+  } finally {
+    loading.value = false
+    tick()
+  }
+}
+
+function tick() {
+  const sec = tickerTarget.value ? Number(tickerTarget.value.remainSeconds || 0) : 0
+  const pad = (n) => String(n).padStart(2, '0')
+  clock.value = { h: pad(Math.floor(sec / 3600)), m: pad(Math.floor((sec % 3600) / 60)), s: pad(sec % 60) }
+  // 秒级递减：接口给的 remainSeconds 是取回时刻的快照，本地往下走，跨过 0 时重新拉一次
+  if (tickerTarget.value) {
+    tickerTarget.value.remainSeconds = Math.max(0, sec - 1)
+    if (sec <= 0) load()
+  }
+}
+
+function fmt(v) {
+  return v == null ? '0.00' : Number(v).toFixed(2)
+}
+
+function fmtCountdown(sec) {
+  if (!sec || sec <= 0) return '00:00'
+  if (sec >= 86400) {
+    const d = Math.floor(sec / 86400)
+    const h = Math.floor((sec % 86400) / 3600)
+    return `${d}天${h}小时`
+  }
+  const h = Math.floor(sec / 3600)
+  const m = Math.floor((sec % 3600) / 60)
+  const s = sec % 60
+  const pad = (n) => String(n).padStart(2, '0')
+  return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`
+}
+
+function goDetail(item) {
+  router.push(`/product/${item.productId}`)
+}
+
+async function onKill(item) {
+  if (!userStore.isLoggedIn) {
+    ElMessage.warning('请先登录')
+    router.push({ path: '/login', query: { redirect: route.fullPath } })
+    return
+  }
+  let addrs = []
+  try {
+    addrs = (await addressList()).data || []
+  } catch (e) {
+    // 地址接口异常时不阻塞，走后端默认地址逻辑
+  }
+  if (addrs.length === 0) {
+    try {
+      await ElMessageBox.confirm('还没有收货地址，秒杀下单需要使用收货地址，是否现在去添加？', '提示', {
+        type: 'warning',
+        confirmButtonText: '去添加',
+        cancelButtonText: '取消'
+      })
+      router.push({ path: '/profile', query: { addAddress: '1', from: route.fullPath } })
+    } catch (e) {
+      // 用户取消：不参与
+    }
+    return
+  }
+  if (addrs.length > 1) {
+    addresses.value = addrs
+    selectedAddrId.value = (addrs.find((a) => Number(a.isDefault) === 1) || addrs[0]).id
+    pendingItem.value = item
+    addrDialogVisible.value = true
+    return
+  }
+  executeKill(item, addrs[0].id)
+}
+
+function confirmAddress() {
+  const item = pendingItem.value
+  const addressId = selectedAddrId.value
+  addrDialogVisible.value = false
+  pendingItem.value = null
+  if (item && addressId) executeKill(item, addressId)
+}
+
+async function executeKill(item, addressId) {
+  killingId.value = item.id
+  try {
+    const res = await seckillKill(item.id, addressId)
+    createdOrder.value = res.data
+    payDialogVisible.value = true
+    await load()
+  } catch (e) {
+    // 限购/售罄/冷链门槛等错误由拦截器统一提示
+  } finally {
+    killingId.value = null
+  }
+}
+
+function onPaid() {
+  payDialogVisible.value = false
+  ElMessage.success('抢购并支付成功')
+  router.push('/orders')
+}
+
+onMounted(() => {
+  load()
+  timer = setInterval(tick, 1000)
+})
+onUnmounted(() => clearInterval(timer))
+</script>
+
+<style scoped>
+.solar-page {
+  padding-bottom: 24px;
+}
+
+/* ===== 页头 ===== */
+.solar-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 24px;
+  color: var(--text-invert);
+  flex-wrap: wrap;
+  /* 四季节令各给一段品牌内已有色值的渐变，不新增色板（与 promo-banner 同写法） */
+  background: linear-gradient(135deg, var(--green-mid) 0%, var(--brand-green-deep) 60%, var(--brand-green-dark) 100%);
+}
+.solar-hero.season-SUMMER {
+  background: linear-gradient(135deg, var(--teal-600) 0%, var(--brand-green-deep) 60%, var(--brand-green-dark) 100%);
+}
+.solar-hero.season-AUTUMN {
+  background: linear-gradient(135deg, var(--brand-accent) 0%, var(--brand-accent-deep) 60%, var(--brand-accent-text) 100%);
+}
+.solar-hero.season-WINTER {
+  background: linear-gradient(135deg, var(--brand-green-identity) 0%, var(--brand-green-deep) 60%, var(--brand-green-dark) 100%);
+}
+.hero-kicker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.hero-kicker :deep(.el-tag) {
+  background: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.4);
+  color: var(--text-invert);
+}
+.hero-season {
+  font-size: var(--fs-sm);
+  opacity: 0.92;
+}
+.hero-title {
+  margin: 0;
+  font-size: var(--fs-3xl);
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+.hero-tip {
+  margin: 8px 0 0;
+  font-size: var(--fs-sm);
+  opacity: 0.9;
+}
+.hero-side {
+  text-align: right;
+}
+.hero-count-label {
+  font-size: var(--fs-sm);
+  opacity: 0.9;
+}
+.hero-count {
+  font-size: var(--fs-2xl);
+  font-weight: 700;
+  margin: 4px 0;
+}
+.hero-count i {
+  font-style: normal;
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.22);
+  text-align: center;
+}
+.hero-count em {
+  font-style: normal;
+  margin: 0 2px;
+}
+.hero-meta {
+  font-size: var(--fs-xs);
+  opacity: 0.88;
+}
+
+/* ===== 列表 ===== */
+.list-card {
+  margin-top: 16px;
+}
+.list-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.list-title {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+}
+.list-sub {
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+}
+.solar-grid {
+  margin-top: 8px;
+}
+.solar-card {
+  margin-bottom: 16px;
+}
+.solar-card.ended {
+  opacity: 0.62;
+}
+.card-image {
+  position: relative;
+  height: 180px;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  cursor: pointer;
+}
+.prod-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.solar-tag {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  background: var(--brand-accent-deep);
+  border-color: var(--brand-accent-deep);
+}
+.cold-tag {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+.card-body {
+  padding-top: 8px;
+}
+.card-title {
+  font-size: var(--fs-base);
+  font-weight: 600;
+  cursor: pointer;
+}
+.mine-tag {
+  margin-left: 6px;
+}
+.card-sub {
+  margin: 4px 0 8px;
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+}
+.price-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.solar-price {
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  color: var(--brand-price);
+}
+.original-price {
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+}
+.progress-row {
+  margin: 12px 0;
+}
+.progress-text {
+  display: block;
+  margin-top: 4px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+.card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.countdown {
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+}
+.countdown span {
+  font-weight: 700;
+  color: var(--brand-price);
+}
+.empty-title {
+  font-size: var(--fs-base);
+  font-weight: 600;
+}
+.empty-sub {
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+}
+
+/* ===== 地址选择 ===== */
+.addr-option {
+  padding: 8px 0;
+  border-bottom: 1px dashed var(--border-1);
+}
+.addr-name {
+  font-weight: 600;
+  margin-right: 8px;
+}
+.addr-phone {
+  color: var(--text-3);
+}
+.addr-detail {
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+  margin-top: 2px;
+}
+</style>

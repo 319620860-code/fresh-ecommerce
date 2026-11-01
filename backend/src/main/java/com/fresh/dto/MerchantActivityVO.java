@@ -31,5 +31,7 @@ public class MerchantActivityVO {
     private Integer status;
     /** 进行中 / 即将开始 / 已结束（由时间实时计算） */
     private String activityStatus;
+    /** 活动来源：solar-term-节气推荐采纳（前端据此显示「节气」角标与 SOLAR 筛选）；NULL-自建/种子 */
+    private String source;
     private LocalDateTime createdAt;
 }

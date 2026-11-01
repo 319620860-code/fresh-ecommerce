@@ -45,7 +45,7 @@ async function uiLogin(page, username) {
   await page.goto(BASE + '/login', { waitUntil: 'networkidle' });
   await page.evaluate(() => localStorage.clear());
   await page.goto(BASE + '/login', { waitUntil: 'networkidle' });
-  await page.fill('input[placeholder="用户名 / 手机号"]', username);
+  await page.fill('input[placeholder^="用户名"]', username);
   await page.fill('input[placeholder="密码"]', '123456');
   await page.click('button.submit-btn');
   await page.waitForTimeout(1800);

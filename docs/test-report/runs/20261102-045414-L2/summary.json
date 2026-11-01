@@ -1,0 +1,65 @@
+{
+  "tier": "L2",
+  "started_at": "2026-11-02T04:54:15",
+  "finished_at": "2026-11-02T04:55:51",
+  "duration_sec": 96.9,
+  "base": "http://127.0.0.1:8091",
+  "throttle_seconds": null,
+  "suites": [
+    {
+      "name": "sla_ticket_arrival_green_e2e",
+      "path": "tests/sla_ticket_arrival_green_e2e.py",
+      "kind": "python",
+      "exit_code": 0,
+      "pass_count": 49,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 85.4,
+      "log": "sla_ticket_arrival_green_e2e.log"
+    },
+    {
+      "name": "supplier_loss_expiry_e2e",
+      "path": "tests/supplier_loss_expiry_e2e.py",
+      "kind": "python",
+      "exit_code": 1,
+      "pass_count": 44,
+      "fail_count": 1,
+      "extra": {},
+      "verdict": "FAIL",
+      "duration_sec": 7.2,
+      "log": "supplier_loss_expiry_e2e.log"
+    },
+    {
+      "name": "solar_term_seckill_e2e",
+      "path": "tests/solar_term_seckill_e2e.py",
+      "kind": "python",
+      "exit_code": 0,
+      "pass_count": 46,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 2.4,
+      "log": "solar_term_seckill_e2e.log"
+    },
+    {
+      "name": "solar_term_source_check",
+      "path": "tests/solar_term_source_check.cjs",
+      "kind": "node",
+      "exit_code": 0,
+      "pass_count": 22,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 1.9,
+      "log": "solar_term_source_check.log"
+    }
+  ],
+  "total_pass": 161,
+  "total_fail": 1,
+  "failed_suites": [
+    "supplier_loss_expiry_e2e"
+  ],
+  "verdict": "FAIL",
+  "report_dir": "docs\\test-report\\runs\\20261102-045414-L2"
+}

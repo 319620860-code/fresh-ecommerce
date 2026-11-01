@@ -1543,24 +1543,29 @@ module.exports = function register(app) {
     const start = parseTime(b.startTime);
     const end = parseTime(b.endTime);
     if (!(start < end)) throw biz('活动开始时间须早于结束时间');
+    // 来源取值域与 Java 侧 normalizeSource 同口径：只认 solar-term，留空＝商家自建。
+    // 列本身是 varchar(20)，所以先卡长度再卡取值，报错顺序也与 Java 的 @Size → service 一致。
+    const source = (b.source || '').trim();
+    if (source.length > 20) throw biz('活动来源过长');
+    if (source && source !== 'solar-term') throw biz('活动来源仅支持 solar-term（节气推荐采纳），自建活动请留空');
     const now = Date.now();
     const common = {
       productId: p.id, title: b.title || `${p.name} · ${type === 'SECKILL' ? '秒杀' : '预售'}`,
       price: U.round2(Number(b.price)), stock: U.toInt(b.stock, 0),
       limitPerUser: U.toInt(b.limitPerUser, type === 'SECKILL' ? 1 : 2),
       startTime: U.fmt(start), endTime: U.fmt(end), status: 1, createdAt: now,
-      source: b.source || null
+      source: source || null
     };
     if (type === 'SECKILL') {
       const sk = { id: db.nextId('seckills'), seckillPrice: common.price, seckillStock: common.stock, soldCount: 0, ...common };
       db.state.seckills.push(sk);
       db.save();
-      ctx.ok({ id: sk.id, type: 'SECKILL', productId: sk.productId, productName: p.name, productImage: p.mainImage, title: sk.title, price: sk.seckillPrice, stock: sk.seckillStock, limitPerUser: sk.limitPerUser, startTime: sk.startTime, endTime: sk.endTime, deliveryTime: null, status: 1, activityStatus: 'UPCOMING', createdAt: U.fmt(now) });
+      ctx.ok({ id: sk.id, type: 'SECKILL', productId: sk.productId, productName: p.name, productImage: p.mainImage, title: sk.title, price: sk.seckillPrice, stock: sk.seckillStock, limitPerUser: sk.limitPerUser, startTime: sk.startTime, endTime: sk.endTime, deliveryTime: null, status: 1, activityStatus: 'UPCOMING', createdAt: U.fmt(now), source: sk.source || null });
     } else {
       const ps = { id: db.nextId('presales'), presalePrice: common.price, presaleStock: common.stock, soldCount: 0, deliveryTime: U.fmt(parseTime(b.deliveryTime)), ...common };
       db.state.presales.push(ps);
       db.save();
-      ctx.ok({ id: ps.id, type: 'PRESALE', productId: ps.productId, productName: p.name, productImage: p.mainImage, title: ps.title, price: ps.presalePrice, stock: ps.presaleStock, limitPerUser: ps.limitPerUser, startTime: ps.startTime, endTime: ps.endTime, deliveryTime: ps.deliveryTime, status: 1, activityStatus: 'UPCOMING', createdAt: U.fmt(now) });
+      ctx.ok({ id: ps.id, type: 'PRESALE', productId: ps.productId, productName: p.name, productImage: p.mainImage, title: ps.title, price: ps.presalePrice, stock: ps.presaleStock, limitPerUser: ps.limitPerUser, startTime: ps.startTime, endTime: ps.endTime, deliveryTime: ps.deliveryTime, status: 1, activityStatus: 'UPCOMING', createdAt: U.fmt(now), source: ps.source || null });
     }
   });
 
@@ -1581,7 +1586,7 @@ module.exports = function register(app) {
       if (b.endTime) sk.endTime = U.fmt(parseTime(b.endTime));
       const p = D.P(sk.productId);
       db.save();
-      ctx.ok({ id: sk.id, type: 'SECKILL', productId: sk.productId, productName: p.name, productImage: p.mainImage, title: sk.title, price: sk.seckillPrice, stock: sk.seckillStock, limitPerUser: sk.limitPerUser, startTime: sk.startTime, endTime: sk.endTime, deliveryTime: null, status: sk.status, activityStatus: 'UPCOMING', createdAt: U.fmt(sk.createdAt) });
+      ctx.ok({ id: sk.id, type: 'SECKILL', productId: sk.productId, productName: p.name, productImage: p.mainImage, title: sk.title, price: sk.seckillPrice, stock: sk.seckillStock, limitPerUser: sk.limitPerUser, startTime: sk.startTime, endTime: sk.endTime, deliveryTime: null, status: sk.status, activityStatus: 'UPCOMING', createdAt: U.fmt(sk.createdAt), source: sk.source || null });
     } else {
       const ps = db.state.presales.find((x) => x.id === id);
       if (!ps || !productIds.has(ps.productId)) throw biz('活动不存在或不属于本店');
@@ -1594,7 +1599,7 @@ module.exports = function register(app) {
       if (b.deliveryTime) ps.deliveryTime = U.fmt(parseTime(b.deliveryTime));
       const p = D.P(ps.productId);
       db.save();
-      ctx.ok({ id: ps.id, type: 'PRESALE', productId: ps.productId, productName: p.name, productImage: p.mainImage, title: ps.title, price: ps.presalePrice, stock: ps.presaleStock, limitPerUser: ps.limitPerUser, startTime: ps.startTime, endTime: ps.endTime, deliveryTime: ps.deliveryTime, status: ps.status, activityStatus: 'UPCOMING', createdAt: U.fmt(ps.createdAt) });
+      ctx.ok({ id: ps.id, type: 'PRESALE', productId: ps.productId, productName: p.name, productImage: p.mainImage, title: ps.title, price: ps.presalePrice, stock: ps.presaleStock, limitPerUser: ps.limitPerUser, startTime: ps.startTime, endTime: ps.endTime, deliveryTime: ps.deliveryTime, status: ps.status, activityStatus: 'UPCOMING', createdAt: U.fmt(ps.createdAt), source: ps.source || null });
     }
   });
 

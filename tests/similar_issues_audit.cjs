@@ -14,7 +14,7 @@ async function login(page, username) {
   await page.evaluate(() => { try { localStorage.clear() } catch (e) {} })
   await page.goto(`${BASE}/login`, { waitUntil: 'domcontentloaded' })
   try {
-    await page.waitForSelector('input[placeholder="用户名"]', { timeout: 30000 })
+    await page.waitForSelector('input[placeholder^="用户名"]', { timeout: 30000 })
   } catch (e) {
     const dump = await page.evaluate(() => ({
       url: location.href,
@@ -25,7 +25,7 @@ async function login(page, username) {
     console.error('LOGIN-DUMP', JSON.stringify(dump))
     throw e
   }
-  await page.fill('input[placeholder="用户名"]', username)
+  await page.fill('input[placeholder^="用户名"]', username)
   await page.fill('input[placeholder="密码"]', '123456')
   await page.click('.submit-btn')
   await page.waitForTimeout(2000)

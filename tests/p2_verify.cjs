@@ -25,7 +25,7 @@ async function main() {
 
   // 1. 登录商家账号
   await page.goto(BASE + '/login')
-  await page.fill('input[placeholder="用户名"]', 'shop')
+  await page.fill('input[placeholder^="用户名"]', 'shop')
   await page.fill('input[placeholder="密码"]', '123456')
   await page.click('button.submit-btn')
   await page.waitForURL('**/home', { timeout: 8000 }).catch(() => {})

@@ -1,6 +1,7 @@
 package com.fresh.service;
 
 import com.fresh.dto.SeckillActivityVO;
+import com.fresh.dto.SolarTermSeckillVO;
 
 import java.util.List;
 
@@ -11,6 +12,13 @@ public interface SeckillService {
 
     /** 秒杀活动列表（含商品信息、进度、倒计时；按开始时间倒序） */
     List<SeckillActivityVO> listActivities();
+
+    /**
+     * 节气秒杀专场（消费者端）：当前节气上下文 + 来源标记为 solar-term 的进行中/即将开始场次。
+     *
+     * <p>只认活动行的 {@code source} 字段，不用标题猜——标题商家可改。</p>
+     */
+    SolarTermSeckillVO solarTermPage();
 
     /** 活动详情 */
     SeckillActivityVO detail(Long activityId);

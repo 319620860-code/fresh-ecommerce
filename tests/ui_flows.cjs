@@ -19,7 +19,7 @@ async function login(page, u, p) {
   await page.goto(BASE + '/login', { waitUntil: 'networkidle' })
   await page.evaluate(() => localStorage.clear())
   await page.goto(BASE + '/login', { waitUntil: 'networkidle' })
-  await page.fill('input[placeholder="用户名 / 手机号"]', u)
+  await page.fill('input[placeholder^="用户名"]', u)
   await page.fill('input[placeholder="密码"]', p)
   await page.click('button.submit-btn')
   await page.waitForTimeout(1800)
@@ -165,29 +165,34 @@ async function main() {
   log('订单列表可访问', listText.length > 0)
   await shot(page, '07-orders')
 
-  // 8) 商家发货 / 推进物流（半小时达订单支付后会自动发货，此时改用「模拟配送」推进）
+  // 8) 商家履约：按阶段点「下一步」（开始拣货 → 拣货完成 → 发货 → 推进配送）
+  //    商家列表按 id 倒序，首行即本次下单；旧口径直接点「发货」，加了拣货环节、
+  //    「模拟配送」改名「推进配送（演示）」后就 0 命中，表现为假红。
   await login(page, 'shop', '123456')
   await page.goto(BASE + '/merchant/orders', { waitUntil: 'networkidle' })
   await page.waitForTimeout(1500)
-  const shipBtn = page.locator('button:has-text("发货")').first()
-  const shipCnt = await shipBtn.count()
-  if (shipCnt) {
-    await shipBtn.click()
-    await page.waitForTimeout(1000)
+  const row = page.locator('.el-table__body tbody tr').first()
+  const steps = []
+  for (let i = 0; i < 12; i++) {
+    let hit = ''
+    for (const label of ['开始拣货', '拣货完成', '发货', '推进配送']) {
+      const btn = row.locator(`button:not([disabled]):has-text("${label}")`).first()
+      if (await btn.count()) {
+        await btn.click({ timeout: 5000 }).catch(() => {})
+        hit = label
+        break
+      }
+    }
+    if (!hit) break
+    steps.push(hit)
+    await page.waitForTimeout(900)
     const confirmBtn = page.locator('.el-message-box button:has-text("确认发货"), .el-message-box button:has-text("确定")').first()
-    if (await confirmBtn.count()) await confirmBtn.click()
-    await page.waitForTimeout(1500)
+    if (await confirmBtn.count()) await confirmBtn.click({ timeout: 5000 }).catch(() => {})
+    await page.waitForTimeout(1300)
   }
-  // 物流推进到「已送达」，供用户确认收货
-  let simCount = 0
-  for (let i = 0; i < 5; i++) {
-    const sim = page.locator('button:has-text("模拟配送")').first()
-    if (!(await sim.count())) break
-    await sim.click()
-    simCount++
-    await page.waitForTimeout(1000)
-  }
-  log('商家发货/物流推进可执行', shipCnt > 0 || simCount > 0, `发货按钮=${shipCnt} 模拟配送=${simCount}`)
+  const simCount = steps.filter((s) => s === '推进配送').length
+  log('商家发货/物流推进可执行', steps.includes('发货') || simCount > 0,
+      `点击序列=${steps.join('→') || '无（首行无履约按钮）'}`)
   await shot(page, '08-merchant-orders')
 
   // 9) 用户确认收货

@@ -1,0 +1,113 @@
+{
+  "tier": "L1",
+  "started_at": "2026-11-02T04:50:22",
+  "finished_at": "2026-11-02T04:52:46",
+  "duration_sec": 144.2,
+  "base": "http://127.0.0.1:8091",
+  "throttle_seconds": null,
+  "suites": [
+    {
+      "name": "api_e2e",
+      "path": "tests/api_e2e.py",
+      "kind": "python",
+      "exit_code": 0,
+      "pass_count": 52,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 2.4,
+      "log": "api_e2e.log"
+    },
+    {
+      "name": "scenario_business",
+      "path": "tests/scenario_business.py",
+      "kind": "python",
+      "exit_code": 2,
+      "pass_count": 70,
+      "fail_count": 1,
+      "extra": {},
+      "verdict": "FAIL",
+      "duration_sec": 37.2,
+      "log": "scenario_business.log"
+    },
+    {
+      "name": "auth_register_captcha",
+      "path": "tests/auth_register_captcha.py",
+      "kind": "python",
+      "exit_code": 0,
+      "pass_count": 43,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 2.0,
+      "log": "auth_register_captcha.log"
+    },
+    {
+      "name": "refund_e2e",
+      "path": "tests/refund_e2e.py",
+      "kind": "python",
+      "exit_code": 0,
+      "pass_count": 49,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 18.6,
+      "log": "refund_e2e.log"
+    },
+    {
+      "name": "p1_lifecycle_e2e",
+      "path": "tests/p1_lifecycle_e2e.py",
+      "kind": "python",
+      "exit_code": 0,
+      "pass_count": 52,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 62.8,
+      "log": "p1_lifecycle_e2e.log"
+    },
+    {
+      "name": "p10_card_key_e2e",
+      "path": "tests/p10_card_key_e2e.py",
+      "kind": "python",
+      "exit_code": 0,
+      "pass_count": 26,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 8.3,
+      "log": "p10_card_key_e2e.log"
+    },
+    {
+      "name": "scenario_throttle",
+      "path": "tests/scenario_throttle.py",
+      "kind": "python",
+      "exit_code": 0,
+      "pass_count": 2,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 1.1,
+      "log": "scenario_throttle.log"
+    },
+    {
+      "name": "probe_cancel_rollback",
+      "path": "tests/probe_cancel_rollback.py",
+      "kind": "python",
+      "exit_code": 0,
+      "pass_count": 1,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 11.8,
+      "log": "probe_cancel_rollback.log"
+    }
+  ],
+  "total_pass": 295,
+  "total_fail": 1,
+  "failed_suites": [
+    "scenario_business"
+  ],
+  "verdict": "FAIL",
+  "report_dir": "docs\\test-report\\runs\\20261102-045022-L1"
+}

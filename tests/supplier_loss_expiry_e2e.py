@@ -45,6 +45,9 @@ CODES = ["INCOMING_QUALITY", "STORAGE", "SLOW_SHELF", "OVER_ORDER", "CUSTOMER"]
 PASS = FAIL = 0
 SKIPPED = []            # 前置不足导致整组没跑：必须显式登记并让退出码非 0（静默 return 就是假绿）
 CLEAN_SQL = []          # 收尾按登记顺序反向执行，把夹具改动的行还原
+FIXTURE_PIDS = []       # 自建商品行：CLEAN_SQL 只清了批次/采购单，商品行漏登记会把夹具
+                        # 永久留在现售目录（实测残留 6 行「评分/效期回归商品」，其中 25 元
+                        # 那两件低于区域起送价，后来把 sla_ticket 的选品池整个带崩）。
 
 
 def req(method, path, token=None, body=None):
@@ -129,7 +132,7 @@ def main():
         SKIPPED.append("E/F 两组（供应商或商品夹具未建起来）")
         return 1
     pid = int(pid)
-    CLEAN_SQL.append("UPDATE product SET status=0 WHERE id=%d" % pid)
+    FIXTURE_PIDS.append(pid)
 
     pc = req("POST", "/merchant/purchases", shop_tok,
              {"productId": pid, "quantity": 20, "supplierId": sup, "unitPrice": 10.00,
@@ -268,6 +271,7 @@ def main():
         SKIPPED.append("G 组（效期商品夹具未建起来）")
         return 1
     pid2 = int(pid2)
+    FIXTURE_PIDS.append(pid2)
     db("UPDATE product SET expiry_date=CURDATE() WHERE id=%d" % pid2)
     CLEAN_SQL.append("DELETE FROM stock_alert WHERE product_id=%d" % pid2)
     CLEAN_SQL.append("DELETE FROM notification WHERE biz_no IN "
@@ -302,7 +306,8 @@ def main():
     group("H 降权不禁止：补货建议仍给出供应商，只是带提示")
     # 反证「降权不禁止」需要一个「有履约污点、且正好在补货建议里」的供应商。
     # 实测 rt14 里建议涉及的供应商都没有在库采购单（评分整列空），所以先替它建一单再注入退货证据。
-    # 只动 returned_qty，不动 available_qty，避免破坏 SUM(批次余量)=商品库存 不变式。
+    # 注入只动 returned_qty；后面为把商品压回建议池会动 available_qty，动完按批次合计重算库存，
+    # SUM(批次余量)=商品库存 不变式（batch_stock_e2e 的 B1e）在本组内闭环。
     sug = req("GET", "/stock-alerts/restock-suggestions", shop_tok)
     srows = sug.get("data") or []
     check("补货建议接口可用", sug.get("code") == 200 and len(srows) > 0, "返回 %d 条建议" % len(srows))
@@ -311,6 +316,11 @@ def main():
         SKIPPED.append("H 组（建议里没有带供应商归属的行）")
     else:
         sid, spid = int(probe["supplierId"]), int(probe["productId"])
+        # 收尾第 0 步先注册「按批次合计重算库存」：CLEAN_SQL 逆序执行 ⇒ 它最后跑，
+        # 本组下面怎么动批次，退场时库存都会回到自洽值，不给 batch_stock_e2e 的 B1e 留 drift。
+        CLEAN_SQL.append("UPDATE product p SET p.stock=(SELECT COALESCE(SUM(b.available_qty),0) "
+                         "FROM product_batch b WHERE b.product_id=p.id AND b.status=1) "
+                         "WHERE p.id=%d" % spid)
         pois = [v for v in db("SELECT id FROM purchase_order WHERE supplier_id=%d "
                               "AND status='STOCKED' AND merchant_id=%s ORDER BY id"
                               % (sid, mid)).split() if v.strip().isdigit()]
@@ -322,9 +332,7 @@ def main():
             if mk.get("code") == 200 and mk_id:
                 req("POST", "/merchant/purchases/%s/receive" % mk_id, shop_tok)
                 pois = [str(mk_id)]
-                # 收尾：删掉这单与它生成的批次，并把入库加上去的库存等量减回，保持库存=批次合计
                 CLEAN_SQL.append("DELETE FROM product_batch WHERE purchase_id=%s" % mk_id)
-                CLEAN_SQL.append("UPDATE product SET stock=GREATEST(stock-20,0) WHERE id=%d" % spid)
                 CLEAN_SQL.append("DELETE FROM purchase_order WHERE id=%s" % mk_id)
         if not pois:
             SKIPPED.append("H 组（为该供应商建在库采购单失败）")
@@ -341,6 +349,18 @@ def main():
                   row2.get("watch") is True and (row2.get("returnRate") or 0) > 0.1,
                   "score=%s grade=%s 退货率=%s" % (row2.get("score"), row2.get("grade"),
                                                   row2.get("returnRate")))
+            # 夹具自消耗护栏（2026-11-02 隔离库实测到「建议=None 分」假红）：本轮 receive 把 20 件
+            # 加回库存、或上一轮残留抬高库存，都会让这个商品跌出补货建议池，row3 取不到行。
+            # 把它的全部在效批次压到 1 件并按同量对齐库存（批次合计=商品库存，不变式不破），
+            # 原始余量登记在案，退场时先还原再重算库存。
+            b_before = [r for r in db("SELECT CONCAT(id,'=',available_qty) FROM product_batch "
+                                      "WHERE product_id=%d AND status=1" % spid).split() if "=" in r]
+            if b_before:
+                db("UPDATE product_batch SET available_qty=1 WHERE product_id=%d AND status=1" % spid)
+                db("UPDATE product SET stock=%d WHERE id=%d" % (len(b_before), spid))
+            for _kv in b_before:
+                _bid, _qty = _kv.split("=")
+                CLEAN_SQL.append("UPDATE product_batch SET available_qty=%s WHERE id=%s" % (_qty, _bid))
             sug2 = req("GET", "/stock-alerts/restock-suggestions", shop_tok).get("data") or []
             check("降权不禁止：所有建议行都保留供应商归属（没有一行被置空）",
                   len(sug2) > 0 and all(x.get("supplierId") is not None for x in sug2),
@@ -381,6 +401,10 @@ if __name__ == "__main__":
                 db(sql)
             except Exception as e:
                 check("夹具清理语句执行（%s…）" % sql[:28], False, str(e)[:70])
+        # 商品行排在 CLEAN_SQL 之后收：那时本轮测试订单已删，dispose 才能删行而不是只下架
+        for fpid in FIXTURE_PIDS:
+            mode, clean = fx.dispose(db, fpid)
+            check("自备夹具商品已回收（id=%s→%s）" % (fpid, mode), clean)
         if SKIPPED:
             print("\033[31m[未执行组]\033[0m %s" % "、".join(SKIPPED))
         ok = FAIL == 0 and not SKIPPED

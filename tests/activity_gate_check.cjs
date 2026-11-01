@@ -91,8 +91,8 @@ function check(name, ok, detail) {
   if (nonCold) {
     const stockN = nonCold.p.stock;
     const rc = await post(`/api/seckills/${nonCold.s.id}/kill?addressId=${farCityAddr}`, {}, bt);
-    check('1b 非冷链活动单同样被「配送范围」门拦下（证明通用区域校验已生效）',
-      rc.code !== 200 && /不在配送范围/.test(String(rc.message || '')) && nonCold.p.stock === stockN,
+    check('1b 非冷链活动单同样被区域/半径门拦下（证明通用校验已生效，且不再先扣库存）',
+      rc.code !== 200 && /(不在配送范围|超出商家配送范围)/.test(String(rc.message || '')) && nonCold.p.stock === stockN,
       `${nonCold.p.name} ${rc.code} ${(rc.message || '').slice(0, 46)} 库存 ${stockN}→${nonCold.p.stock}`);
   }
   check('2 被拒的抢购不消耗商品库存与场次名额',

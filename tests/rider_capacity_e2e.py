@@ -359,7 +359,9 @@ def main():
     # 目录里选不出来时自建夹具商品，而不是把库存门槛继续往下压：回归库的同店商品会被
     # 整轮套件逐单扣减、被别的套件下架、或本就该处在预售/冷链态（实测 iso 库三个候选
     # 分别是库存 1、预售中、冷链，常温非预售池已空）。商品夹具与自备骑手同理。
-    pid = fx.pick(db, merchant_id=mid, min_price=39.5)
+    # min_stock 要盖住本组要下的 4 单：回归库里演示商品会被前序套件逐单扣到只剩 1~4 件，
+    # 只按「有货」选就会在第 2 单撞上「库存不足」，后面三条断言一起连带红（2026-11-02 隔离库实测）。
+    pid = fx.pick(db, merchant_id=mid, min_price=39.5, min_stock=8)
     if not pid:
         pid = provision_product(mid)
     near = fx.candidates(db, merchant_id=mid, min_price=39.5)

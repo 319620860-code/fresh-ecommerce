@@ -38,7 +38,7 @@ async function uiLogin(page, username) {
   await go(page, '/login');
   await page.evaluate(() => localStorage.clear());
   await go(page, '/login');
-  await page.fill('input[placeholder="用户名 / 手机号"]', username);
+  await page.fill('input[placeholder^="用户名"]', username);
   await page.fill('input[placeholder="密码"]', '123456');
   await page.click('button.submit-btn');
   await page.waitForTimeout(2200);
@@ -193,15 +193,15 @@ async function apiLogin(username) {
   log('C2 同订单二次点通知仍重新高亮定位', highlighted2 && /_locate=/.test(page.url()), page.url());
   await shot(page, 'live-06-merchant-order-locate-2.png');
 
-  const simBtn = page.getByRole('button', { name: '模拟配送' }).first();
+  const simBtn = page.getByRole('button', { name: '推进配送' }).first();
   if (await simBtn.isVisible().catch(() => false)) {
     await simBtn.click();
     await page.waitForTimeout(1200);
     const toast = (await page.locator('.el-message').textContent().catch(() => '')) || '';
-    log('C3 模拟配送推进节点且不报订单不存在', /推进|成功/.test(toast) && !/不存在/.test(toast), toast.trim());
+    log('C3 推进配送节点且不报订单不存在', /推进|成功/.test(toast) && !/不存在/.test(toast), toast.trim());
     await shot(page, 'live-07-simulate-delivery.png');
   } else {
-    log('C3 模拟配送按钮可见', false, '未找到按钮');
+    log('C3 推进配送按钮可见', false, '未找到按钮');
   }
 
   /* ================= 用户：C1/E1 平台介入与通知二次点击 ================= */

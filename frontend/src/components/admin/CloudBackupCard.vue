@@ -22,11 +22,20 @@
 
     <!-- 已登录：备份 / 快照列表 / 恢复 -->
     <template v-else>
+      <el-alert
+        v-if="backendUnsupported"
+        class="cb-warn"
+        type="warning"
+        :closable="false"
+        show-icon
+        title="当前后端未提供整库快照接口"
+        description="/api/system/export 与 /api/system/import 只在演示镜像（Node 内存态）上实现；Spring Boot + MySQL 后端请用 sql/ 目录下的导出与重建脚本备份。"
+      />
       <div class="cb-session">
         <span class="cb-user">{{ session.user?.name || 'WorkBuddy 用户' }}</span>
         <el-button link type="primary" @click="refreshList">刷新</el-button>
         <el-button link type="info" @click="signOut">退出云登录</el-button>
-        <el-button type="primary" :loading="backing" @click="backupNow">备份当前数据到云端</el-button>
+        <el-button type="primary" :loading="backing" :disabled="backendUnsupported" @click="backupNow">备份当前数据到云端</el-button>
       </div>
 
       <el-table :data="snapshots" size="small" style="width: 100%; margin-top: 12px" empty-text="暂无云端快照，点击上方按钮创建第一份备份">
@@ -43,7 +52,7 @@
         </el-table-column>
         <el-table-column label="操作" width="150" fixed="right">
           <template #default="{ row }">
-            <el-button size="small" type="warning" plain :loading="restoringId === row.id" @click="restore(row)">
+            <el-button size="small" type="warning" plain :disabled="backendUnsupported" :loading="restoringId === row.id" @click="restore(row)">
               恢复
             </el-button>
             <el-button size="small" type="danger" plain :loading="deletingId === row.id" @click="removeSnapshot(row)">
@@ -68,6 +77,14 @@ const logging = ref(false)
 const backing = ref(false)
 const restoringId = ref(null)
 const deletingId = ref(null)
+// 整库快照是镜像专有接口（Spring Boot + MySQL 后端没有 /api/system/export|import）
+const backendUnsupported = ref(false)
+
+/** 401/404 = 这条路由在当前后端不存在，与「真的没权限/真的失败」要分开表述 */
+function isMissingRoute(e) {
+  const s = e?.response?.status
+  return s === 401 || s === 404
+}
 
 onMounted(async () => {
   // 登录回调成功回到本页时给出提示
@@ -120,7 +137,9 @@ async function refreshList() {
 async function backupNow() {
   backing.value = true
   try {
-    const res = await request.get('/system/export', { timeout: 60000 })
+    // silent：Spring Boot 后端没有这条路由会回 401，非 silent 的 401 会清掉本地会话，
+    // 把正在备份的管理员踢到登录页——降级成「本后端不支持」的提示，而不是断登录。
+    const res = await request.get('/system/export', { timeout: 60000, silent: true })
     const state = res && res.data ? res.data : null
     if (!state) throw new Error('导出结果为空')
     const json = JSON.stringify(state)
@@ -136,7 +155,12 @@ async function backupNow() {
     ElMessage.success('已备份到云端')
     await refreshList()
   } catch (e) {
-    ElMessage.error(e?.message || '备份失败，请稍后重试')
+    if (isMissingRoute(e)) {
+      backendUnsupported.value = true
+      ElMessage.warning('当前后端未提供整库快照接口，请用 sql/ 目录的导出与重建脚本备份')
+    } else {
+      ElMessage.error(e?.message || '备份失败，请稍后重试')
+    }
   } finally {
     backing.value = false
   }
@@ -162,11 +186,16 @@ async function restore(row) {
       .maybeSingle()
     if (error) throw error
     if (!data || !data.payload) throw new Error('快照不存在或无权读取')
-    const res = await request.post('/system/import', data.payload, { timeout: 120000 })
+    const res = await request.post('/system/import', data.payload, { timeout: 120000, silent: true })
     const tables = res?.data?.tables
     ElMessage.success(`恢复完成${tables != null ? `（${tables} 张表）` : ''}`)
   } catch (e) {
-    ElMessage.error(e?.message || '恢复失败，请稍后重试')
+    if (isMissingRoute(e)) {
+      backendUnsupported.value = true
+      ElMessage.warning('当前后端未提供整库导入接口，无法覆盖式恢复')
+    } else {
+      ElMessage.error(e?.message || '恢复失败，请稍后重试')
+    }
   } finally {
     restoringId.value = null
   }
@@ -222,6 +251,9 @@ function formatTime(ts) {
 </script>
 
 <style scoped>
+.cb-warn {
+  margin-bottom: 12px;
+}
 .cb-head {
   display: flex;
   align-items: baseline;

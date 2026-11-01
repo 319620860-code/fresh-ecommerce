@@ -76,19 +76,6 @@ CREATE TABLE `merchant` (
   KEY `idx_audit_status` (`audit_status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='商家/店铺表';
 
--- ---------- 2b. 店铺宣传页配置 ----------
-DROP TABLE IF EXISTS `merchant_promo`;
-CREATE TABLE `merchant_promo` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
-  `merchant_id` bigint NOT NULL COMMENT '商家 merchant.id',
-  `link` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '进店链接（http/https/weixin）',
-  `qr_file` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '页尾二维码文件名（upload.dir/promo 下）',
-  `imgs_json` text COLLATE utf8mb4_unicode_ci COMMENT '分槽宣传图 JSON：slot -> {file, updatedAt}',
-  `updated_at` datetime DEFAULT NULL COMMENT '最近更新时间',
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_merchant_promo_merchant` (`merchant_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='店铺宣传页配置';
-
 -- ---------- 3. 商品分类表 ----------
 DROP TABLE IF EXISTS `category`;
 CREATE TABLE `category` (
@@ -132,10 +119,10 @@ CREATE TABLE `product` (
   `alert_threshold` int NOT NULL DEFAULT '10' COMMENT '库存预警阈值：库存低于该值触发预警',
   `spec_weight` int DEFAULT NULL COMMENT '规格重量（克）',
   `weight_tolerance` decimal(5,4) DEFAULT NULL COMMENT '允许偏差率（如0.05=5%），缺重在该范围内视为正常损耗，无需补差',
-  `quality_report_url` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '质检报告图片 URL（D3 品质可视化）',
-  `quality_report_name` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '质检报告名称',
-  `serving_tag` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '份量标签（D6）：SMALL-一人份 FAMILY-家庭装',
-  `fulfillment_mode` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'HOLD' COMMENT '履约模式：HOLD-平台持库 DROPSHIP-产地直发（零库存现采现发，下单即向供应商下发采购单）',
+  `quality_report_url` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '质检报告图片 URL（D3 品质可视化）',
+  `quality_report_name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '质检报告名称',
+  `serving_tag` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '份量标签（D6）：SMALL-一人份 FAMILY-家庭装',
+  `fulfillment_mode` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'HOLD' COMMENT '履约模式：HOLD-平台持库 DROPSHIP-产地直发（零库存现采现发，下单即向供应商下发采购单）',
   PRIMARY KEY (`id`),
   KEY `idx_category` (`category_id`),
   KEY `idx_merchant` (`merchant_id`),
@@ -244,8 +231,8 @@ CREATE TABLE `order` (
   `refund_audit_remark` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '商家审核备注',
   `partial_refund_amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '已部分退款累计额',
   `refund_apply_time` datetime DEFAULT NULL COMMENT '退款申请时间',
-  `waybill_no` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '冷链运单号（仅冷链订单）',
-  `fulfillment_mode` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'HOLD' COMMENT '履约模式：HOLD-持库（本地现货/半小时达） DROPSHIP-产地直发（跳过平台库存扣减）',
+  `waybill_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '冷链运单号（仅冷链订单）',
+  `fulfillment_mode` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'HOLD' COMMENT '履约模式：HOLD-持库（本地现货/半小时达） DROPSHIP-产地直发（跳过平台库存扣减）',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_order_no` (`order_no`),
   KEY `idx_user` (`user_id`),
@@ -310,6 +297,7 @@ CREATE TABLE `seckill_activity` (
   `start_time` datetime NOT NULL COMMENT '开始时间',
   `end_time` datetime NOT NULL COMMENT '结束时间',
   `status` tinyint NOT NULL DEFAULT '1' COMMENT '状态：1-启用 0-停用',
+  `source` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '活动来源：solar-term-节气推荐采纳；NULL-商家自建或种子',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
@@ -344,6 +332,7 @@ CREATE TABLE `presale_activity` (
   `end_time` datetime NOT NULL COMMENT '结束时间',
   `delivery_time` datetime NOT NULL COMMENT '预计发货时间',
   `status` tinyint NOT NULL DEFAULT '1' COMMENT '状态：1-启用 0-停用',
+  `source` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '活动来源：solar-term-节气推荐采纳；NULL-商家自建或种子',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
@@ -375,14 +364,14 @@ CREATE TABLE `supplier` (
   `phone` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `remark` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `credit_code` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '缁熶竴绀句細淇＄敤浠ｇ爜',
-  `legal_representative` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '娉曞畾浠ｈ〃浜',
-  `bank_name` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '寮?埛琛岋紙渚涘簲鍟嗕富浣撲竴鑷存?鏍搁獙鍥涜?绱犱箣浜岋級',
-  `license_no` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '钀ヤ笟鎵х収缂栧彿',
+  `credit_code` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '缁熶竴绀句細淇＄敤浠ｇ爜',
+  `legal_representative` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '娉曞畾浠ｈ〃浜',
+  `bank_name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '寮?埛琛岋紙渚涘簲鍟嗕富浣撲竴鑷存?鏍搁獙鍥涜?绱犱箣浜岋級',
+  `license_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '钀ヤ笟鎵х収缂栧彿',
   `license_expiry` date DEFAULT NULL COMMENT '钀ヤ笟鎵х収鏈夋晥鏈',
-  `food_license_no` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '椋熷搧缁忚惀璁稿彲璇佺紪鍙',
+  `food_license_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '椋熷搧缁忚惀璁稿彲璇佺紪鍙',
   `food_license_expiry` date DEFAULT NULL COMMENT '椋熷搧缁忚惀璁稿彲璇佹湁鏁堟湡',
-  `qualification_status` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'UNVERIFIED' COMMENT '璧勮川鐘舵?锛歎NVERIFIED-寰呭畬鍠?VERIFIED-宸叉牳楠?EXPIRED-宸茶繃鏈',
+  `qualification_status` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'UNVERIFIED' COMMENT '璧勮川鐘舵?锛歎NVERIFIED-寰呭畬鍠?VERIFIED-宸叉牳楠?EXPIRED-宸茶繃鏈',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_merchant_name` (`merchant_id`,`name`),
   KEY `idx_merchant` (`merchant_id`)
@@ -480,13 +469,14 @@ CREATE TABLE `stock_log` (
   `biz_type` varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'ORDER_RESERVE-下单预占 ORDER_CANCEL-取消回补 PURCHASE_IN-采购入库 MANUAL-后台调整',
   `biz_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '业务单号',
   `remark` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `reason_code` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '报损原因码：INCOMING_QUALITY-来货质量 STORAGE-仓储问题 SLOW_SHELF-陈列滞销 OVER_ORDER-订货过量 CUSTOMER-顾客损耗；NULL=历史流水未标注',
+  `reason_code` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '报损原因码：INCOMING_QUALITY-来货质量 STORAGE-仓储问题 SLOW_SHELF-陈列滞销 OVER_ORDER-订货过量 CUSTOMER-顾客损耗；NULL=历史流水未标注',
   `operator_id` bigint DEFAULT NULL,
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `idx_product` (`product_id`),
   KEY `idx_merchant` (`merchant_id`),
-  KEY `idx_biz` (`biz_type`)
+  KEY `idx_biz` (`biz_type`),
+  KEY `idx_loss_scan` (`merchant_id`,`biz_type`,`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='库存流水表';
 
 -- ---------- 16. 临期折扣提醒表（生鲜特色） ----------
@@ -549,7 +539,7 @@ CREATE TABLE `temperature_record` (
   `recorded_at` datetime NOT NULL COMMENT '閲囨牱鏃堕棿',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `order_id` bigint DEFAULT NULL COMMENT '绑定订单 order.id（在途采样/追溯用，仓储级采样为空）',
-  `waybill_no` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '冷链运单号（与 order.waybill_no 对齐）',
+  `waybill_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '冷链运单号（与 order.waybill_no 对齐）',
   PRIMARY KEY (`id`),
   KEY `idx_product` (`product_id`),
   KEY `idx_merchant` (`merchant_id`),
@@ -562,21 +552,21 @@ CREATE TABLE `temperature_record` (
 DROP TABLE IF EXISTS `rider`;
 CREATE TABLE `rider` (
   `id` bigint NOT NULL AUTO_INCREMENT,
-  `merchant_id` bigint NOT NULL COMMENT '所属商家 merchant.id（运力归属）',
-  `name` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '骑手姓名',
-  `phone` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '联系电话（骑手端登录凭据之一）',
-  `latitude` decimal(9,6) DEFAULT NULL COMMENT '当前纬度（骑手端上报刷新）',
-  `longitude` decimal(9,6) DEFAULT NULL COMMENT '当前经度（骑手端上报刷新）',
+  `merchant_id` bigint NOT NULL COMMENT '鎵?睘鍟嗗? merchant.id锛堣繍鍔涘綊灞烇級',
+  `name` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '楠戞墜濮撳悕',
+  `phone` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '鑱旂郴鐢佃瘽',
+  `latitude` decimal(9,6) DEFAULT NULL COMMENT '褰撳墠绾?害',
+  `longitude` decimal(9,6) DEFAULT NULL COMMENT '褰撳墠缁忓害',
+  `status` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'IDLE' COMMENT '状态：IDLE-在线可派 DISPATCHED-占用中 OFFLINE-未上线（骑手端自报）',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `max_load` int NOT NULL DEFAULT '3' COMMENT '同时在途单上限（并单容量），1 表示一人一单',
   `service_radius_km` decimal(5,2) NOT NULL DEFAULT '3.00' COMMENT '骑手服务半径(km)：收货地址超出该半径不参与派单',
   `user_id` bigint DEFAULT NULL COMMENT '骑手登录账号 user.id（role=RIDER）',
-  `status` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'IDLE' COMMENT '状态：IDLE-在线可派 DISPATCHED-占用中 OFFLINE-未上线（骑手端自报）',
-  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `idx_merchant` (`merchant_id`),
   KEY `idx_status` (`status`),
   KEY `idx_merchant_status` (`merchant_id`,`status`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='骑手表（模拟运力池：并单容量 + 服务半径 + 在线状态）';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='楠戞墜琛?紙妯℃嫙杩愬姏姹狅紝涓嬪崟鏃跺氨杩戣皟搴︼級';
 
 -- ---------- 21. 会员等级表（折扣率 + 积分倍率） ----------
 DROP TABLE IF EXISTS `member_level`;
@@ -631,13 +621,13 @@ CREATE TABLE `user_coupon` (
   `expire_at` datetime NOT NULL COMMENT '过期时间',
   `used_at` datetime DEFAULT NULL COMMENT '使用时间',
   `order_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '核销订单号',
-  `device_id` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '领取设备指纹（新人券同设备限领）',
+  `device_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '领取设备指纹（新人券同设备限领）',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_code` (`coupon_code`),
-  KEY `idx_uc_device` (`device_id`),
   KEY `idx_user_status` (`user_id`,`status`),
-  KEY `idx_template` (`template_id`)
+  KEY `idx_template` (`template_id`),
+  KEY `idx_uc_device` (`device_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户券包表';
 
 -- ---------- 24. 积分流水表（每次积分变动均记账） ----------
@@ -654,7 +644,6 @@ CREATE TABLE `points_ledger` (
   `expire_at` datetime DEFAULT NULL COMMENT '积分到期时间（仅 EARN 流水，NULL=永久有效）',
   `expired` tinyint NOT NULL DEFAULT '0' COMMENT '是否已过期核销：1-是 0-否（幂等闸门）',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_points_bizno` (`biz_no`),
   KEY `idx_user` (`user_id`),
   KEY `idx_biz` (`biz_no`),
   KEY `idx_created` (`created_at`),
@@ -776,25 +765,25 @@ CREATE TABLE `order_item_batch` (
 DROP TABLE IF EXISTS `aftersale_ticket`;
 CREATE TABLE `aftersale_ticket` (
   `id` bigint NOT NULL AUTO_INCREMENT,
-  `ticket_no` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '工单编号',
+  `ticket_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '工单编号',
   `order_id` bigint NOT NULL COMMENT '订单 order.id',
-  `order_no` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '订单编号',
+  `order_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '订单编号',
   `order_item_id` bigint DEFAULT NULL COMMENT '订单明细 order_item.id（空=整单）',
   `product_id` bigint DEFAULT NULL COMMENT '商品 id（冗余，便于统计）',
-  `product_name` varchar(128) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '商品名（冗余快照）',
+  `product_name` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '商品名（冗余快照）',
   `user_id` bigint NOT NULL COMMENT '申请人 user.id',
   `merchant_id` bigint DEFAULT NULL COMMENT '商家 merchant.id',
-  `type` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'QUALITY-变质 WEIGHT-缺重少称 DAMAGE-破损 WRONG-错发 OTHER-其他',
-  `reason` varchar(500) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '问题描述',
-  `evidence_urls` varchar(1000) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '凭证图片 URL，逗号分隔',
+  `type` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'QUALITY-变质 WEIGHT-缺重少称 DAMAGE-破损 WRONG-错发 OTHER-其他',
+  `reason` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '问题描述',
+  `evidence_urls` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '凭证图片 URL，逗号分隔',
   `quantity` int NOT NULL DEFAULT '1' COMMENT '涉及件数',
   `apply_amount` decimal(10,2) NOT NULL COMMENT '预估退款金额（按实付比例估算）',
-  `status` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING-待处理 REFUNDED-已退款 CLOSED-已关闭',
+  `status` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING-待处理 REFUNDED-已退款 CLOSED-已关闭',
   `auto_approved` tinyint NOT NULL DEFAULT '0' COMMENT '是否走了极速赔自动通道（1=是）',
   `risk_flag` tinyint NOT NULL DEFAULT '0' COMMENT '风控标记（1=触发频次/金额上限，转人工）',
-  `refund_no` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '命中后的退款单号',
+  `refund_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '命中后的退款单号',
   `sla_deadline` datetime DEFAULT NULL COMMENT '处理时限（创建 + 24h，供前端展示）',
-  `handle_remark` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '处理备注（含自动通道回退原因）',
+  `handle_remark` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '处理备注（含自动通道回退原因）',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `handled_at` datetime DEFAULT NULL COMMENT '处理完成时间',
   `spec_weight` int DEFAULT NULL COMMENT '缺重工单的标重（克）快照',
@@ -808,214 +797,39 @@ CREATE TABLE `aftersale_ticket` (
   KEY `idx_user_created_auto` (`user_id`,`created_at`,`auto_approved`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='售后工单表（D1：结构化举证 + 小额凭证齐全自动退）';
 
--- ---------- invoice ----------
-DROP TABLE IF EXISTS `invoice`;
-CREATE TABLE `invoice` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
-  `invoice_no` varchar(40) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '发票号码，开票时生成',
-  `order_id` bigint NOT NULL,
-  `order_no` varchar(40) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `user_id` bigint NOT NULL,
-  `merchant_id` bigint DEFAULT NULL,
-  `type` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'PERSONAL' COMMENT 'PERSONAL-个人 COMPANY-企业',
-  `title` varchar(200) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '发票抬头',
-  `tax_no` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '纳税人识别号（企业必填）',
-  `content` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '开票内容',
-  `amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '开票金额（实付 - 已退款）',
-  `status` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'APPLIED' COMMENT 'APPLIED/ISSUED/CANCELLED',
-  `remark` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `apply_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `issue_time` datetime DEFAULT NULL,
-  `cancel_time` datetime DEFAULT NULL,
-  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id`),
-  KEY `idx_order` (`order_id`),
-  KEY `idx_user` (`user_id`,`status`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='电子发票（申请/开票/红冲）';
-
--- ---------- merchant_settlement ----------
-DROP TABLE IF EXISTS `merchant_settlement`;
-CREATE TABLE `merchant_settlement` (
+-- ---------- blind_box ----------
+DROP TABLE IF EXISTS `blind_box`;
+CREATE TABLE `blind_box` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `merchant_id` bigint NOT NULL,
-  `order_no` varchar(40) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `type` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'SETTLE-结算入账 REFUND_BACK-退款冲回',
-  `refund_no` varchar(40) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '' COMMENT '退款单号；SETTLE 行固定空串（保证入账幂等且不与冲回冲突）',
-  `amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '正数入账 / 负数冲回',
-  `commission` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '平台佣金（结算行有值）',
-  `balance_after` decimal(14,2) NOT NULL DEFAULT '0.00',
-  `remark` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_order_type_refund` (`order_no`,`type`,`refund_no`),
-  KEY `idx_merchant` (`merchant_id`,`created_at`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='商家结算流水（订单入账 / 退款冲回，唯一键防重复）';
-
--- ---------- merchant_withdrawal ----------
-DROP TABLE IF EXISTS `merchant_withdrawal`;
-CREATE TABLE `merchant_withdrawal` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
-  `withdrawal_no` varchar(40) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `merchant_id` bigint NOT NULL,
-  `amount` decimal(12,2) NOT NULL DEFAULT '0.00',
-  `status` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'APPLIED' COMMENT 'APPLIED/PAID/REJECTED',
-  `remark` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '商家备注/收款方式',
-  `audit_remark` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `bank_serial_no` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '银行流水号（平台打款凭证，商家侧可见）',
-  `receipt_url` varchar(300) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '银行回单图片 URL',
-  `paid_at` datetime DEFAULT NULL COMMENT '实际打款时间',
-  `apply_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `audit_time` datetime DEFAULT NULL,
-  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_withdrawal_no` (`withdrawal_no`),
-  KEY `idx_merchant_status` (`merchant_id`,`status`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='商家提现申请（申请时冻结余额，审核通过扣除）';
-
--- ---------- order_refund ----------
-DROP TABLE IF EXISTS `order_refund`;
-CREATE TABLE `order_refund` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
-  `refund_no` varchar(40) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '退款单号 R+时间戳+随机',
-  `order_id` bigint NOT NULL,
-  `order_no` varchar(40) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `user_id` bigint NOT NULL,
-  `merchant_id` bigint DEFAULT NULL,
-  `kind` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'FULL' COMMENT 'FULL-全额 PARTIAL-部分',
-  `amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '本次退款金额（部分退款按实付比例分摊）',
-  `reason` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `status` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'APPLIED' COMMENT 'APPLIED/APPROVED/REJECTED/REFUNDED',
-  `audit_remark` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `apply_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `audit_time` datetime DEFAULT NULL,
-  `refund_time` datetime DEFAULT NULL,
-  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_refund_no` (`refund_no`),
-  KEY `idx_order` (`order_id`),
-  KEY `idx_status` (`status`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='退款单（全额/部分共用，多次部分退款各一条）';
-
--- ---------- order_refund_item ----------
-DROP TABLE IF EXISTS `order_refund_item`;
-CREATE TABLE `order_refund_item` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
-  `refund_id` bigint NOT NULL COMMENT 'order_refund.id',
-  `order_item_id` bigint NOT NULL,
-  `product_id` bigint NOT NULL,
-  `product_name` varchar(200) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `price` decimal(10,2) NOT NULL DEFAULT '0.00',
-  `quantity` int NOT NULL DEFAULT '0' COMMENT '本次退款件数',
-  `amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '该行退款额（已按实付比例分摊）',
-  PRIMARY KEY (`id`),
-  KEY `idx_refund` (`refund_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='退款明细（部分退款按行回补库存/回退销量）';
-
--- ---------- platform_ticket ----------
-DROP TABLE IF EXISTS `platform_ticket`;
-CREATE TABLE `platform_ticket` (
-  `id` bigint NOT NULL AUTO_INCREMENT,
-  `ticket_no` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '介入工单号 PT...',
-  `order_id` bigint NOT NULL COMMENT '订单 order.id',
-  `order_no` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '订单编号',
-  `user_id` bigint NOT NULL COMMENT '申请人 user.id',
-  `merchant_id` bigint NOT NULL COMMENT '订单所属商家 merchant.id',
-  `type` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'DELAY-严重超时 REFUND_REJECTED-退款被拒 AFTERSALE_REJECTED-售后被拒 OTHER-其他',
-  `source` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'USER_APPLY' COMMENT 'USER_APPLY-用户申请 SYSTEM_DETECTED-系统识别',
-  `reason` varchar(500) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '用户描述 / 系统识别说明',
-  `contact_phone` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '联系电话（默认取收货手机号）',
-  `status` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING-待处理 PROCESSING-已责令商家处理 RESOLVED_REFUND-平台已退款 REJECTED-平台驳回 CLOSED-已关闭',
-  `refund_amount` decimal(10,2) NOT NULL DEFAULT '0.00' COMMENT '平台核算的可退/可赔金额',
-  `refund_no` varchar(40) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '实际执行的退款/赔付单号',
-  `delay_minutes` int NOT NULL DEFAULT '0' COMMENT '提交时已超时分钟数',
-  `sla_deadline` datetime NOT NULL COMMENT '平台处理时限（24h）',
-  `handle_remark` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '平台处理说明',
-  `handled_by` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '处理人',
-  `urged_at` datetime DEFAULT NULL COMMENT '责令商家处理时间',
-  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `handled_at` datetime DEFAULT NULL COMMENT '处理完成时间',
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_ticket_no` (`ticket_no`),
-  KEY `idx_order_status` (`order_id`,`status`),
-  KEY `idx_status_created` (`status`,`created_at`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='平台介入工单（用户申诉 → 平台判退/责令商家/驳回）';
-
--- D8 惜食盲盒：临期商品打包低价出售（损耗治理用户侧新形态）
-CREATE TABLE IF NOT EXISTS `blind_box` (
-  `id` BIGINT NOT NULL AUTO_INCREMENT,
-  `merchant_id` BIGINT NOT NULL,
-  `title` VARCHAR(60) NOT NULL,
-  `description` VARCHAR(200) DEFAULT NULL,
-  `price` DECIMAL(10,2) NOT NULL,
-  `original_total` DECIMAL(10,2) NOT NULL,
-  `stock` INT NOT NULL DEFAULT 0,
-  `cover_image` VARCHAR(255) DEFAULT NULL,
-  `status` TINYINT NOT NULL DEFAULT 1 COMMENT '1 在售 0 下架',
-  `created_at` DATETIME DEFAULT NULL,
-  `updated_at` DATETIME DEFAULT NULL,
+  `title` varchar(60) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `description` varchar(200) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `price` decimal(10,2) NOT NULL,
+  `original_total` decimal(10,2) NOT NULL,
+  `stock` int NOT NULL DEFAULT '0',
+  `cover_image` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `status` tinyint NOT NULL DEFAULT '1' COMMENT '1 在售 0 下架',
+  `created_at` datetime DEFAULT NULL,
+  `updated_at` datetime DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_bb_merchant` (`merchant_id`),
   KEY `idx_bb_status` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='惜食盲盒';
 
-CREATE TABLE IF NOT EXISTS `blind_box_item` (
-  `id` BIGINT NOT NULL AUTO_INCREMENT,
-  `box_id` BIGINT NOT NULL,
-  `product_id` BIGINT NOT NULL,
-  `product_name` VARCHAR(100) NOT NULL,
-  `price` DECIMAL(10,2) NOT NULL,
-  `quantity` INT NOT NULL DEFAULT 1,
+-- ---------- blind_box_item ----------
+DROP TABLE IF EXISTS `blind_box_item`;
+CREATE TABLE `blind_box_item` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `box_id` bigint NOT NULL,
+  `product_id` bigint NOT NULL,
+  `product_name` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `price` decimal(10,2) NOT NULL,
+  `quantity` int NOT NULL DEFAULT '1',
   PRIMARY KEY (`id`),
   KEY `idx_bbi_box` (`box_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='惜食盲盒内含商品';
 
--- D9 绿色账本：惜食（临期折扣成交）减碳记录与绿积分发放（主创新损耗治理的量化账本）
-CREATE TABLE IF NOT EXISTS `green_ledger` (
-  `id` BIGINT NOT NULL AUTO_INCREMENT,
-  `user_id` BIGINT NOT NULL,
-  `order_id` BIGINT NOT NULL,
-  `order_no` VARCHAR(64) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `merchant_id` BIGINT DEFAULT NULL,
-  `items_count` INT NOT NULL DEFAULT 0,
-  `weight_kg` DECIMAL(10,3) NOT NULL DEFAULT 0,
-  `co2_kg` DECIMAL(10,3) NOT NULL DEFAULT 0,
-  `points` INT NOT NULL DEFAULT 0,
-  `created_at` DATETIME DEFAULT NULL,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_green_order` (`order_no`),
-  KEY `idx_green_user` (`user_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='绿色账本：临期成交减碳记录';
-
--- D10 邀请有礼：邀请关系与双向积分奖励（市场拉新）
-CREATE TABLE IF NOT EXISTS `invite_record` (
-  `id` BIGINT NOT NULL AUTO_INCREMENT,
-  `inviter_id` BIGINT NOT NULL,
-  `invitee_id` BIGINT NOT NULL,
-  `code` VARCHAR(16) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `rewarded` TINYINT NOT NULL DEFAULT 1 COMMENT '奖励是否已发放：0 待首单 1 已发/历史',
-  `created_at` DATETIME DEFAULT NULL,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_invite_invitee` (`invitee_id`),
-  KEY `idx_invite_inviter` (`inviter_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='邀请关系（一个被邀请人仅绑定一次）';
-
--- D14 支付宝异步通知幂等事件
-CREATE TABLE IF NOT EXISTS `payment_notify_event` (
-  `id` BIGINT NOT NULL AUTO_INCREMENT,
-  `notify_id` VARCHAR(128) NOT NULL COMMENT '支付宝通知唯一 id',
-  `trade_no` VARCHAR(64) DEFAULT NULL COMMENT '支付宝交易号',
-  `out_trade_no` VARCHAR(64) NOT NULL COMMENT '商户订单号（payment.pay_no）',
-  `trade_status` VARCHAR(32) DEFAULT NULL,
-  `app_id` VARCHAR(64) DEFAULT NULL,
-  `raw_params` TEXT COMMENT '脱敏参数 JSON（不含 sign）',
-  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_notify_id` (`notify_id`),
-  KEY `idx_out_trade_no` (`out_trade_no`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='支付宝异步通知幂等事件';
-
 -- ---------- 31. 卡密（会员激活码）：批次定义权益，单码一码一用 ----------
--- 结构与 sql/migration_d15_card_key.sql 一致；过期为派生态（按 expire_at 判读，不落库改写）
 DROP TABLE IF EXISTS `card_key`;
 CREATE TABLE `card_key` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
@@ -1033,6 +847,7 @@ CREATE TABLE `card_key` (
   KEY `idx_card_key_user` (`user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='卡密单码（一码一用）';
 
+-- ---------- card_key_batch ----------
 DROP TABLE IF EXISTS `card_key_batch`;
 CREATE TABLE `card_key_batch` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
@@ -1056,3 +871,196 @@ CREATE TABLE `card_key_batch` (
   UNIQUE KEY `uk_card_batch_no` (`batch_no`),
   KEY `idx_card_batch_status` (`status`,`end_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='卡密批次';
+
+-- ---------- green_ledger ----------
+DROP TABLE IF EXISTS `green_ledger`;
+CREATE TABLE `green_ledger` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `user_id` bigint NOT NULL,
+  `order_id` bigint NOT NULL,
+  `order_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `merchant_id` bigint DEFAULT NULL,
+  `items_count` int NOT NULL DEFAULT '0',
+  `weight_kg` decimal(10,3) NOT NULL DEFAULT '0.000',
+  `co2_kg` decimal(10,3) NOT NULL DEFAULT '0.000',
+  `points` int NOT NULL DEFAULT '0',
+  `created_at` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_green_order` (`order_no`),
+  KEY `idx_green_user` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='绿色账本：临期成交减碳记录';
+
+-- ---------- invite_record ----------
+DROP TABLE IF EXISTS `invite_record`;
+CREATE TABLE `invite_record` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `inviter_id` bigint NOT NULL,
+  `invitee_id` bigint NOT NULL,
+  `code` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `rewarded` tinyint NOT NULL DEFAULT '1' COMMENT '奖励是否已发放：0 待首单 1 已发/历史',
+  `created_at` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_invite_invitee` (`invitee_id`),
+  KEY `idx_invite_inviter` (`inviter_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='邀请关系（一个被邀请人仅绑定一次）';
+
+-- ---------- invoice ----------
+DROP TABLE IF EXISTS `invoice`;
+CREATE TABLE `invoice` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `invoice_no` varchar(40) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '发票号码，开票时生成',
+  `order_id` bigint NOT NULL,
+  `order_no` varchar(40) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `user_id` bigint NOT NULL,
+  `merchant_id` bigint DEFAULT NULL,
+  `type` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'PERSONAL' COMMENT 'PERSONAL-个人 COMPANY-企业',
+  `title` varchar(200) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '发票抬头',
+  `tax_no` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '纳税人识别号（企业必填）',
+  `content` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '开票内容',
+  `amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '开票金额（实付 - 已退款）',
+  `status` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'APPLIED' COMMENT 'APPLIED/ISSUED/CANCELLED',
+  `remark` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `apply_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `issue_time` datetime DEFAULT NULL,
+  `cancel_time` datetime DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_order` (`order_id`),
+  KEY `idx_user` (`user_id`,`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='电子发票（申请/开票/红冲）';
+
+-- ---------- merchant_promo ----------
+DROP TABLE IF EXISTS `merchant_promo`;
+CREATE TABLE `merchant_promo` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `merchant_id` bigint NOT NULL COMMENT '商家 merchant.id',
+  `link` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '进店链接（http/https/weixin）',
+  `qr_file` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '页尾二维码文件名（upload.dir/promo 下）',
+  `imgs_json` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci COMMENT '分槽宣传图 JSON：slot -> {file, updatedAt}',
+  `updated_at` datetime DEFAULT NULL COMMENT '最近更新时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_merchant_promo_merchant` (`merchant_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='店铺宣传页配置';
+
+-- ---------- merchant_settlement ----------
+DROP TABLE IF EXISTS `merchant_settlement`;
+CREATE TABLE `merchant_settlement` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `merchant_id` bigint NOT NULL,
+  `order_no` varchar(40) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `type` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'SETTLE-结算入账 REFUND_BACK-退款冲回',
+  `refund_no` varchar(40) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '' COMMENT '退款单号；SETTLE 行固定空串（保证入账幂等且不与冲回冲突）',
+  `amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '正数入账 / 负数冲回',
+  `commission` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '平台佣金（结算行有值）',
+  `balance_after` decimal(14,2) NOT NULL DEFAULT '0.00',
+  `remark` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_order_type_refund` (`order_no`,`type`,`refund_no`),
+  KEY `idx_merchant` (`merchant_id`,`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='商家结算流水（订单入账 / 退款冲回，唯一键防重复）';
+
+-- ---------- merchant_withdrawal ----------
+DROP TABLE IF EXISTS `merchant_withdrawal`;
+CREATE TABLE `merchant_withdrawal` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `withdrawal_no` varchar(40) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `merchant_id` bigint NOT NULL,
+  `amount` decimal(12,2) NOT NULL DEFAULT '0.00',
+  `status` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'APPLIED' COMMENT 'APPLIED/PAID/REJECTED',
+  `remark` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '商家备注/收款方式',
+  `audit_remark` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `apply_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `audit_time` datetime DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `bank_serial_no` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '银行流水号（平台打款凭证，商家侧可见）',
+  `receipt_url` varchar(300) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '银行回单图片 URL',
+  `paid_at` datetime DEFAULT NULL COMMENT '实际打款时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_withdrawal_no` (`withdrawal_no`),
+  KEY `idx_merchant_status` (`merchant_id`,`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='商家提现申请（申请时冻结余额，审核通过扣除）';
+
+-- ---------- order_refund ----------
+DROP TABLE IF EXISTS `order_refund`;
+CREATE TABLE `order_refund` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `refund_no` varchar(40) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '退款单号 R+时间戳+随机',
+  `order_id` bigint NOT NULL,
+  `order_no` varchar(40) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `user_id` bigint NOT NULL,
+  `merchant_id` bigint DEFAULT NULL,
+  `kind` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'FULL' COMMENT 'FULL-全额 PARTIAL-部分',
+  `amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '本次退款金额（部分退款按实付比例分摊）',
+  `reason` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `status` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'APPLIED' COMMENT 'APPLIED/APPROVED/REJECTED/REFUNDED',
+  `audit_remark` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `apply_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `audit_time` datetime DEFAULT NULL,
+  `refund_time` datetime DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_refund_no` (`refund_no`),
+  KEY `idx_order` (`order_id`),
+  KEY `idx_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='退款单（全额/部分共用，多次部分退款各一条）';
+
+-- ---------- order_refund_item ----------
+DROP TABLE IF EXISTS `order_refund_item`;
+CREATE TABLE `order_refund_item` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `refund_id` bigint NOT NULL COMMENT 'order_refund.id',
+  `order_item_id` bigint NOT NULL,
+  `product_id` bigint NOT NULL,
+  `product_name` varchar(200) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `price` decimal(10,2) NOT NULL DEFAULT '0.00',
+  `quantity` int NOT NULL DEFAULT '0' COMMENT '本次退款件数',
+  `amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '该行退款额（已按实付比例分摊）',
+  PRIMARY KEY (`id`),
+  KEY `idx_refund` (`refund_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='退款明细（部分退款按行回补库存/回退销量）';
+
+-- ---------- payment_notify_event ----------
+DROP TABLE IF EXISTS `payment_notify_event`;
+CREATE TABLE `payment_notify_event` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `notify_id` varchar(128) NOT NULL COMMENT '支付宝通知唯一 id',
+  `trade_no` varchar(64) DEFAULT NULL COMMENT '支付宝交易号',
+  `out_trade_no` varchar(64) NOT NULL COMMENT '商户订单号（payment.pay_no）',
+  `trade_status` varchar(32) DEFAULT NULL,
+  `app_id` varchar(64) DEFAULT NULL,
+  `raw_params` text COMMENT '脱敏参数 JSON（不含 sign）',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_notify_id` (`notify_id`),
+  KEY `idx_out_trade_no` (`out_trade_no`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='支付宝异步通知幂等事件';
+
+-- ---------- platform_ticket ----------
+DROP TABLE IF EXISTS `platform_ticket`;
+CREATE TABLE `platform_ticket` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `ticket_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '介入工单号 PT...',
+  `order_id` bigint NOT NULL COMMENT '订单 order.id',
+  `order_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '订单编号',
+  `user_id` bigint NOT NULL COMMENT '申请人 user.id',
+  `merchant_id` bigint NOT NULL COMMENT '订单所属商家 merchant.id',
+  `type` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'DELAY-严重超时 REFUND_REJECTED-退款被拒 AFTERSALE_REJECTED-售后被拒 OTHER-其他',
+  `source` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'USER_APPLY' COMMENT 'USER_APPLY-用户申请 SYSTEM_DETECTED-系统识别',
+  `reason` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '用户描述 / 系统识别说明',
+  `contact_phone` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '联系电话（默认取收货手机号）',
+  `status` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING-待处理 PROCESSING-已责令商家处理 RESOLVED_REFUND-平台已退款 REJECTED-平台驳回 CLOSED-已关闭',
+  `refund_amount` decimal(10,2) NOT NULL DEFAULT '0.00' COMMENT '平台核算的可退/可赔金额',
+  `refund_no` varchar(40) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '实际执行的退款/赔付单号',
+  `delay_minutes` int NOT NULL DEFAULT '0' COMMENT '提交时已超时分钟数',
+  `sla_deadline` datetime NOT NULL COMMENT '平台处理时限（24h）',
+  `handle_remark` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '平台处理说明',
+  `handled_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '处理人',
+  `urged_at` datetime DEFAULT NULL COMMENT '责令商家处理时间',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `handled_at` datetime DEFAULT NULL COMMENT '处理完成时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_ticket_no` (`ticket_no`),
+  KEY `idx_order_status` (`order_id`,`status`),
+  KEY `idx_status_created` (`status`,`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='平台介入工单（用户申诉 → 平台判退/责令商家/驳回）';

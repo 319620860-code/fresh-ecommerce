@@ -30,6 +30,9 @@ import java.util.List;
 @Service
 public class MerchantActivityServiceImpl implements MerchantActivityService {
 
+    /** 活动来源取值域：目前只有「节气推荐采纳」一种，NULL 表示商家自建 */
+    private static final String SOLAR_TERM = "solar-term";
+
     @Autowired
     private SeckillActivityMapper seckillActivityMapper;
     @Autowired
@@ -59,14 +62,16 @@ public class MerchantActivityServiceImpl implements MerchantActivityService {
                 .orderByDesc(SeckillActivity::getStartTime))) {
             list.add(toVO("SECKILL", a.getId(), a.getProductId(),
                     pmap.get(a.getProductId()), a.getTitle(), a.getSeckillPrice(), a.getSeckillStock(),
-                    a.getLimitPerUser(), a.getStartTime(), a.getEndTime(), null, a.getStatus(), a.getCreatedAt()));
+                    a.getLimitPerUser(), a.getStartTime(), a.getEndTime(), null, a.getStatus(), a.getCreatedAt(),
+                    a.getSource()));
         }
         for (PresaleActivity a : presaleActivityMapper.selectList(new LambdaQueryWrapper<PresaleActivity>()
                 .in(PresaleActivity::getProductId, ids)
                 .orderByDesc(PresaleActivity::getStartTime))) {
             list.add(toVO("PRESALE", a.getId(), a.getProductId(),
                     pmap.get(a.getProductId()), a.getTitle(), a.getPresalePrice(), a.getPresaleStock(),
-                    a.getLimitPerUser(), a.getStartTime(), a.getEndTime(), a.getDeliveryTime(), a.getStatus(), a.getCreatedAt()));
+                    a.getLimitPerUser(), a.getStartTime(), a.getEndTime(), a.getDeliveryTime(), a.getStatus(),
+                    a.getCreatedAt(), a.getSource()));
         }
         list.sort((x, y) -> {
             LocalDateTime tx = x.getStartTime() == null ? LocalDateTime.MIN : x.getStartTime();
@@ -92,9 +97,11 @@ public class MerchantActivityServiceImpl implements MerchantActivityService {
             a.setStartTime(form.getStartTime());
             a.setEndTime(form.getEndTime());
             a.setStatus(1);
+            a.setSource(normalizeSource(form.getSource()));
             seckillActivityMapper.insert(a);
             return toVO("SECKILL", a.getId(), a.getProductId(), p, a.getTitle(), a.getSeckillPrice(),
-                    a.getSeckillStock(), a.getLimitPerUser(), a.getStartTime(), a.getEndTime(), null, 1, a.getCreatedAt());
+                    a.getSeckillStock(), a.getLimitPerUser(), a.getStartTime(), a.getEndTime(), null, 1,
+                    a.getCreatedAt(), a.getSource());
         } else {
             requireDelivery(form);
             PresaleActivity a = new PresaleActivity();
@@ -107,9 +114,11 @@ public class MerchantActivityServiceImpl implements MerchantActivityService {
             a.setEndTime(form.getEndTime());
             a.setDeliveryTime(form.getDeliveryTime());
             a.setStatus(1);
+            a.setSource(normalizeSource(form.getSource()));
             presaleActivityMapper.insert(a);
             return toVO("PRESALE", a.getId(), a.getProductId(), p, a.getTitle(), a.getPresalePrice(),
-                    a.getPresaleStock(), a.getLimitPerUser(), a.getStartTime(), a.getEndTime(), a.getDeliveryTime(), 1, a.getCreatedAt());
+                    a.getPresaleStock(), a.getLimitPerUser(), a.getStartTime(), a.getEndTime(), a.getDeliveryTime(), 1,
+                    a.getCreatedAt(), a.getSource());
         }
     }
 
@@ -142,7 +151,8 @@ public class MerchantActivityServiceImpl implements MerchantActivityService {
             seckillActivityMapper.updateById(a);
             Product p = productMapper.selectById(a.getProductId());
             return toVO("SECKILL", a.getId(), a.getProductId(), p, a.getTitle(), a.getSeckillPrice(),
-                    a.getSeckillStock(), a.getLimitPerUser(), a.getStartTime(), a.getEndTime(), null, a.getStatus(), a.getCreatedAt());
+                    a.getSeckillStock(), a.getLimitPerUser(), a.getStartTime(), a.getEndTime(), null, a.getStatus(),
+                    a.getCreatedAt(), a.getSource());
         } else {
             PresaleActivity a = presaleActivityMapper.selectById(id);
             ownedActivity(merchantId, a, "预售");
@@ -170,7 +180,8 @@ public class MerchantActivityServiceImpl implements MerchantActivityService {
             presaleActivityMapper.updateById(a);
             Product p = productMapper.selectById(a.getProductId());
             return toVO("PRESALE", a.getId(), a.getProductId(), p, a.getTitle(), a.getPresalePrice(),
-                    a.getPresaleStock(), a.getLimitPerUser(), a.getStartTime(), a.getEndTime(), a.getDeliveryTime(), a.getStatus(), a.getCreatedAt());
+                    a.getPresaleStock(), a.getLimitPerUser(), a.getStartTime(), a.getEndTime(), a.getDeliveryTime(), a.getStatus(),
+                    a.getCreatedAt(), a.getSource());
         }
     }
 
@@ -193,6 +204,27 @@ public class MerchantActivityServiceImpl implements MerchantActivityService {
     }
 
     // ==================== 归属校验 ====================
+
+    /**
+     * 活动来源归一化：留空即视为商家自建（NULL），非空只认 {@code solar-term}（节气推荐采纳）。
+     *
+     * <p>取值域在边界就拒（同报损原因码 {@code LossReasons} 的做法），不静默收下单——
+     * 「我的活动」的节气角标与 SOLAR 筛选按字面量比对，放开自定义串等于让前端角标失去含义，
+     * 也让「来源」这一列再也统计不出东西。两侧（Java / 演示镜像）用同一句话、同一套取值。</p>
+     */
+    private String normalizeSource(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String v = raw.trim();
+        if (v.isEmpty()) {
+            return null;
+        }
+        if (!SOLAR_TERM.equals(v)) {
+            throw new BizException("活动来源仅支持 " + SOLAR_TERM + "（节气推荐采纳），自建活动请留空");
+        }
+        return v;
+    }
 
     private Product ownedProduct(Long merchantId, Long productId) {
         Product p = productMapper.selectById(productId);
@@ -259,7 +291,7 @@ public class MerchantActivityServiceImpl implements MerchantActivityService {
     private MerchantActivityVO toVO(String type, Long id, Long productId, Product p,
                                     String title, BigDecimal price, Integer stock, Integer limitPerUser,
                                     LocalDateTime start, LocalDateTime end, LocalDateTime delivery,
-                                    Integer status, LocalDateTime createdAt) {
+                                    Integer status, LocalDateTime createdAt, String source) {
         MerchantActivityVO vo = new MerchantActivityVO();
         vo.setId(id);
         vo.setType(type);
@@ -277,6 +309,7 @@ public class MerchantActivityServiceImpl implements MerchantActivityService {
         vo.setDeliveryTime(delivery);
         vo.setStatus(status);
         vo.setActivityStatus(status != null && status == 0 ? "DISABLED" : activityStatusOf(start, end));
+        vo.setSource(source);
         vo.setCreatedAt(createdAt);
         return vo;
     }

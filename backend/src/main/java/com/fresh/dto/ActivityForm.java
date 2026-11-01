@@ -6,6 +6,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 
 /**
  * 商家创建 / 编辑活动的表单（采纳推荐或手动新建共用）。
@@ -39,4 +40,8 @@ public class ActivityForm {
 
     /** 预售发货时间（PRESALE 必填） */
     private LocalDateTime deliveryTime;
+
+    /** 活动来源：前端「采纳为节气秒杀/预售」时传 solar-term；留空表示商家自建 */
+    @Size(max = 20, message = "活动来源过长")
+    private String source;
 }

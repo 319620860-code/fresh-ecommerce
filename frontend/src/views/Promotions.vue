@@ -4,6 +4,9 @@
     <div class="promo-banner" :class="bannerMode">
       <h1>{{ bannerTitle }}</h1>
       <p>{{ bannerSub }}</p>
+      <el-button v-if="hasSolar" class="banner-solar" size="small" round @click="$router.push('/solar-term')">
+        节气专场 ›
+      </el-button>
     </div>
 
     <!-- 场次时间轴：一条轴统一两种形态——进行中的场是秒杀，未来的场是预售 -->
@@ -53,6 +56,10 @@
                 round
                 class="cold-tag"
                 >冷链</el-tag
+              >
+              <!-- 节气角标：只认活动行的来源标记（商家采纳「节气推荐」时写入），不猜标题 -->
+              <el-tag v-if="item.source === 'solar-term'" size="small" effect="dark" round class="solar-tag"
+                >节气</el-tag
               >
             </div>
             <div class="card-body">
@@ -410,6 +417,8 @@ const bannerSub = computed(() => {
   if (currentMode.value === 'ENDED') return '本场已结束，看看其他场次吧'
   return '产地直发 · 手慢无 · 当前场次正在抢'
 })
+// 列表里只要有商家采纳「节气推荐」生成的场次（活动行带 source=solar-term），横幅就给专场页留一个入口
+const hasSolar = computed(() => seckillItems.value.some((x) => x.source === 'solar-term'))
 const emptyText = computed(() => {
   if (!sessions.value.length) return '暂无促销活动，敬请期待'
   if (currentMode.value === 'PRESALE') return '该场次/品类下暂无预售商品'
@@ -873,6 +882,23 @@ onUnmounted(() => clearInterval(timer))
   position: absolute;
   top: 10px;
   left: 10px;
+}
+
+/* 节气角标：与「冷链」分居两侧，避免两个角标叠在一起看不清 */
+.solar-tag {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background: var(--brand-accent-deep);
+  border-color: var(--brand-accent-deep);
+}
+
+/* 横幅上的节气专场入口：只有当前列表里确实有采纳来源的场次时才出现 */
+.banner-solar {
+  margin-top: var(--space-2);
+  background: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.5);
+  color: var(--text-invert);
 }
 
 .card-body {

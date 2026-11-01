@@ -57,6 +57,30 @@ const GROUPS = [
     return [n > 0 && capped === n && bound === n && owned === n,
       `上限+半径齐 ${capped}/${n}，绑定 RIDER 账号 ${bound}/${n}，归属商家齐 ${owned}/${n}`]
   }],
+  // 2026-11-02 补：节气采纳来源（d18 加列，同笔登记进两套体检清单）——source 是「列」不是「表」，
+  // 取值域只有 solar-term 与 NULL（自建），前端角标与 SOLAR 筛选按字面量比对。
+  // 出现第三种值＝有写入路径绕过了两侧的边界校验（Java normalizeSource / 镜像 create 里的同一条）。
+  ['活动来源取值域（按字段）', [], [], (s) => {
+    const all = (s.seckills || []).concat(s.presales || [])
+    const bad = all.filter((a) => a.source !== null && a.source !== undefined && a.source !== 'solar-term')
+    const solar = (s.seckills || []).filter((a) => a.source === 'solar-term').length
+    return [bad.length === 0,
+      `秒杀+预售 ${all.length} 行里非法来源 ${bad.length} 行`
+      + (bad.length ? `（${bad.slice(0, 2).map((b) => JSON.stringify(b.source)).join(' ')}）` : '')
+      + `，节气采纳秒杀 ${solar} 行`]
+  }],
+  // 2026-11-02 消费者端「节气秒杀专场」页开屏判据：接口打得开不代表页上有东西——
+  // 净种子里若没有一场 source='solar-term' 且正在进行的场次，专场页只剩页头，卡片区空屏。
+  ['节气专场进行中场次（按字段）', [], [], (s) => {
+    const now = new Date()
+    const p = (n) => String(n).padStart(2, '0')
+    const fmt = (d) => `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+    const at = fmt(now)
+    const live = (s.seckills || []).filter((a) => a.source === 'solar-term' && a.status === 1
+      && String(a.startTime) <= at && String(a.endTime) > at)
+    return [live.length >= 1, `节气专场进行中场次 ${live.length} 场`
+      + (live.length ? `（${live.slice(0, 3).map((x) => x.title).join('、')}）` : '，专场页会空屏')]
+  }],
   // 2026-11-01 补：损耗归因与供应商履约评分是本轮新加的两张屏，喂合成数据的单测永远绿，
   // 净种子里却「五类原因一条没有、所有供应商都 100 分 A 级」→ 演示屏空白而 GAP 仍是 0。
   ['损耗归因与供应商履约评分（按字段）', [], [], (s) => {
@@ -74,6 +98,27 @@ const GROUPS = [
     const watched = rows.filter((r) => r.watch)
     return [codes.size >= 4 && coded.length >= 4 && rows.length > 0 && watched.length >= 1,
       `带原因码损耗流水 ${coded.length} 条 / ${codes.size} 类；评分表 ${rows.length} 行，被标记需关注 ${watched.length} 家`]
+  }],
+  // 2026-11-02 补：提现与开票两条审核队列必须「待审 + 终态」同时在位。
+  // 旧版自愈为了给对账页造样张，直接把净种子里唯一那张 APPLIED 改成 PAID/ISSUED，
+  // 结果平台后台「提现审核」「开票审核」开屏即空，real_capability_check 的凭证登记项也无单可批
+  // （Java 侧种子本来就是 PENDING/PAID/REJECTED 三态齐，只有镜像栽在自愈这一步）。
+  // 顺带钉住资金不变式：冻结额恒等于待审核提现合计（申请即冻结、打款才解冻结）。
+  ['提现与开票队列两态齐备（按字段）', [], [], (s) => {
+    const wd = s.withdrawals || []
+    const iv = s.invoices || []
+    const wdApplied = wd.filter((w) => w.status === 'APPLIED')
+    const wdPaid = wd.filter((w) => w.status === 'PAID').length
+    const ivApplied = iv.filter((i) => i.status === 'APPLIED').length
+    const ivIssued = iv.filter((i) => i.status === 'ISSUED').length
+    const shop = s.merchants.find((m) => (m.shopName || '').includes('优选')) || s.merchants[0] || {}
+    const frozen = Math.round(((shop.fund || {}).frozenBalance || 0) * 100)
+    const wantFrozen = Math.round(wdApplied.reduce((a, w) => a + (Number(w.amount) || 0), 0) * 100)
+    const oneInvoicePerOrder = iv.length === new Set(iv.map((i) => i.orderId)).size
+    return [wdApplied.length > 0 && wdPaid > 0 && ivApplied > 0 && ivIssued > 0
+      && frozen === wantFrozen && oneInvoicePerOrder,
+      `提现 待审 ${wdApplied.length}／已付 ${wdPaid}，发票 待开 ${ivApplied}／已开 ${ivIssued}；`
+      + `冻结 ${frozen / 100} 对得上待审合计 ${wantFrozen / 100}；一票一单=${oneInvoicePerOrder}`]
   }],
   // 「超时必赔」的兑付载体：两档赔付（退运费 / 免运费赔券）都挂在 SLA_TIMEOUT_COMP 模板上，
   // 模板缺行时扫描只能发无主券（用户收到通知却永久用不掉，T30 老事故）。

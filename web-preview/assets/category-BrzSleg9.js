@@ -1,0 +1,1 @@
+import{k as r}from"./index-C0vwhbwa.js";let n=null,a=0,t=null;const l=60*1e3;function i(){const o=Date.now();return n&&o-a<l?Promise.resolve({code:200,data:n}):t||(t=r.get("/categories").then(e=>(e&&e.code===200&&e.data&&(n=e.data,a=Date.now()),e)).finally(()=>{t=null}),t)}export{i as c};

@@ -62,13 +62,51 @@ public class ScheduledLockAspect {
         String token = UUID.randomUUID().toString();
         if (!tryLock(key, token, Duration.ofSeconds(locked.ttlSeconds()))) {
             log.debug("定时任务锁被其他实例持有，本实例跳过: {}", key);
-            return null;
+            return skipValue(pjp);
         }
         try {
             return pjp.proceed();
         } finally {
             unlock(key, token);
         }
+    }
+
+    /**
+     * 跳过本轮时按方法返回类型补默认值。
+     *
+     * <p>直接 {@code return null} 对 {@code void} 任务没事，但对声明成 {@code int} 的任务
+     * （{@code ExpiryWriteOffTask.autoWriteOff} / {@code ColdChainServiceImpl.mockSample}）会被
+     * Spring 判成 {@code AopInvocationException: Null return value from advice does not match
+     * primitive return type}——多实例抢锁失败的那台每轮都抛异常，报废与冷链采样在副本上等于没跑。
+     * 数值型返回「本轮处理 0 条」正是跳过时的正确语义。</p>
+     */
+    private Object skipValue(ProceedingJoinPoint pjp) {
+        Class<?> rt = ((MethodSignature) pjp.getSignature()).getReturnType();
+        if (!rt.isPrimitive() || rt == void.class) {
+            return null;
+        }
+        if (rt == boolean.class) {
+            return false;
+        }
+        if (rt == char.class) {
+            return (char) 0;
+        }
+        if (rt == byte.class) {
+            return (byte) 0;
+        }
+        if (rt == short.class) {
+            return (short) 0;
+        }
+        if (rt == long.class) {
+            return 0L;
+        }
+        if (rt == float.class) {
+            return 0f;
+        }
+        if (rt == double.class) {
+            return 0d;
+        }
+        return 0;
     }
 
     /** 兼容 CGLIB 代理：优先取声明方法上的注解，取不到再在目标类上找 */

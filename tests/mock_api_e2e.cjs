@@ -212,7 +212,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const o1 = await api('GET', '/api/orders/' + order.orderNo, { token: global.userToken });
     ok(o1.json.data.status === 'SHIPPED' && o1.json.data.shipTime, '订单已发货');
 
-    // 模拟配送（路由守卫限定商家/管理员，与商家端 Orders.vue 的「模拟配送」按钮同口径）
+    // 模拟配送（路由守卫限定商家/管理员，与商家端 Orders.vue 的「推进配送（演示）」按钮同口径）
     const sim1 = await api('POST', `/api/orders/${order.orderNo}/simulate-delivery`, { token: global.shopToken });
     ok(sim1.json.code === 200, '模拟配送推进');
     const userSim = await api('POST', `/api/orders/${order.orderNo}/simulate-delivery`, { token: global.userToken });

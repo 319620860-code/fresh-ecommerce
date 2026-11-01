@@ -64,6 +64,13 @@ const routes = [
         meta: { title: '限时促销' }
       },
       {
+        // 节气秒杀专场：只收商家采纳「节气推荐」生成的场次（活动行带 source=solar-term）
+        path: 'solar-term',
+        name: 'SolarTermSeckill',
+        component: () => import('@/views/SolarTermSeckill.vue'),
+        meta: { title: '节气秒杀专场' }
+      },
+      {
         path: 'brand-hall',
         name: 'BrandHall',
         component: () => import('@/views/BrandHall.vue'),

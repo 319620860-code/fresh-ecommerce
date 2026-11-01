@@ -441,9 +441,16 @@ def main():
         if tid9:
             FIXTURE_PRODUCT_IDS.append(tid9)
             atexit.register(dispose_fixture_products)
-    mp = req('GET', '/api/merchant/products?page=1&size=50', shop_t)[1].get('data')
-    rows = (mp.get('records') if isinstance(mp, dict) else mp) or []
-    target = next((r for r in rows if isinstance(r, dict) and r.get('id') == tid9), None)
+    # 翻页找自己那一行，不假设它排在第一页：本店商品会随回归轮次越积越多
+    # （夹具回收只把 status 置 0、不删行），只取 size=50 的首屏会把刚自建的那行挤出结果集，
+    # 表现成「九组自选到本店可下单商品」假红（2026-11-02 隔离库实测）。
+    target = None
+    for _page in range(1, 6):
+        mp = req('GET', '/api/merchant/products?page=%d&size=100' % _page, shop_t)[1].get('data')
+        _rows = (mp.get('records') if isinstance(mp, dict) else mp) or []
+        target = next((r for r in _rows if isinstance(r, dict) and r.get('id') == tid9), None)
+        if target or len(_rows) < 100:
+            break
     check('九组自选到本店可下单商品', bool(target),
           'productId=%s 起送价>=%.2f 同店候选=%s'
           % (tid9, min_amount, fx.candidates(db, merchant_id=_m9, min_price=min_amount)))

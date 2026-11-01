@@ -27,6 +27,10 @@
           <el-menu-item index="/blind-box">
             <el-icon><Box /></el-icon><span>惜食盲盒</span>
           </el-menu-item>
+          <!-- 节气秒杀专场：只收商家采纳「节气推荐」生成的场次（活动行带 source=solar-term） -->
+          <el-menu-item index="/solar-term">
+            <el-icon><Sunny /></el-icon><span>节气专场</span>
+          </el-menu-item>
           <el-menu-item index="/cart">
             <el-icon><ShoppingTrolley /></el-icon><span>购物车</span>
           </el-menu-item>
@@ -254,6 +258,7 @@ const footerCols = [
     title: '特色服务',
     items: [
       { label: '限时秒杀', to: '/promotion?type=seckill' },
+      { label: '节气专场', to: '/solar-term' },
       { label: '产地预售', to: '/promotion?type=presale' },
       { label: '全部商品', to: '/products' },
       { label: '惜食盲盒', to: '/blind-box' }

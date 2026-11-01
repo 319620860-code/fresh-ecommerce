@@ -114,11 +114,18 @@ def http(method, url, body=None, token=None, timeout=10):
         return 0, {"error": str(e)}
 
 
-def wait_ready(port, timeout=120):
-    """轮询公开的验证码接口，200 即视为实例就绪。"""
+def wait_ready(port, timeout=180):
+    """轮询公开的验证码接口，200 即视为实例就绪。
+
+    必须用 GET：`/api/auth/captcha` 两侧都只映射了 GET（Java AuthController、
+    镜像 routes/auth.js:276），POST 会被全局处理器挡成 405「请求方法不支持」——
+    于是实例明明起来了（日志有 Started FreshEcommerceApplication），就绪探测却永远
+    拿不到 200，两组 A/B 一起报「实例就绪 FAIL」。另用 127.0.0.1 而不是 localhost，
+    省掉 Windows 上 ::1 先解析再回退的那一跳。
+    """
     start = time.time()
     while time.time() - start < timeout:
-        code, _ = http("POST", "http://localhost:%d/api/auth/captcha" % port, body={}, timeout=3)
+        code, _ = http("GET", "http://127.0.0.1:%d/api/auth/captcha" % port, timeout=3)
         if code == 200:
             return round(time.time() - start, 1)
         time.sleep(2)
@@ -156,6 +163,10 @@ def start_instance(port, store, tag):
         "SPRING_DATA_REDIS_PORT": str(REDIS_PORT),
         "SPRING_DATA_REDIS_TIMEOUT": "2s",
         "JWT_SECRET": JWT_SECRET,
+        # F-3（2026-10-30）后 spring.datasource.password 是无默认值的 ${DB_PASSWORD}：
+        # 这里不补注入，A/B 两个实例会一起「Access denied」然后 readiness=None，
+        # 看着像多实例黑名单本身坏了，其实是启动器缺口令。与 run_all.py 的 ManagedBackend 同口径。
+        "DB_PASSWORD": os.environ.get("DB_PASSWORD", "123456"),
     })
     if ds_url:
         env["SPRING_DATASOURCE_URL"] = ds_url

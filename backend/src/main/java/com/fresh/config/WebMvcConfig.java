@@ -92,6 +92,11 @@ public class WebMvcConfig implements WebMvcConfigurer {
                         "/api/products/{id}/cold-chain", // 冷链温控曲线（D3 品质可视化，公开）
                         "/api/seckills",        // 秒杀活动列表（公开）
                         "/api/seckills/{id}",   // 秒杀活动详情（公开；抢购 /kill 仍需登录）
+                        "/api/seckills/solar-term", // 节气秒杀专场页（公开浏览，不依赖登录态）
+                        // 行为埋点：旁路能力，控制器里就写了「未登录静默忽略」。
+                        // 这里必须放行——否则访客的 POST 在拦截器层就吃 401，
+                        // 前端会清登录态并把首页跳成登录页（演示站镜像一直是放行的，两侧同口径）。
+                        "/api/behaviors",
                         "/api/presales",        // 预售活动列表（公开）
                         "/api/presales/{id}",   // 预售活动详情（公开；预约 /reserve 仍需登录）
                         "/api/blind-boxes",      // 惜食盲盒列表（公开）
@@ -124,8 +129,10 @@ public class WebMvcConfig implements WebMvcConfigurer {
                 .order(2);
 
         // 智能推荐：可选登录——有 token 则解析身份用于个性化，没有也不阻断
+        // 行为埋点同一套路：JWT 拦截器里放行（否则访客 401、前端会被踢到登录页），
+        // 但仍要在这里解析 token——不然登录用户的埋点全部匿名丢掉。
         registry.addInterceptor(optionalAuthInterceptor)
-                .addPathPatterns("/api/products/recommend")
+                .addPathPatterns("/api/products/recommend", "/api/behaviors")
                 .order(3);
     }
 

@@ -329,7 +329,9 @@ const txt = (page, sel) => page.locator(sel).first().innerText({ timeout: 6000 }
   for (const b of bad) console.log('  FAIL →', b.name, '|', b.reading);
   if (errs.length) console.log('  页面异常：', [...new Set(errs)].slice(0, 8).join(' ; '));
   if (greenOrder) console.log(`  本轮为实测新建的线上订单：${greenOrder}（微信演示渠道，未真实扣款）`);
-  process.exit(bad.length ? 1 : 0);
+    // 推迟一拍再退：镜像 store 里天气因子等 keep-alive 句柄还没关，
+    // 立刻 process.exit() 会撞上 Windows libuv 断言并以 127 / 0xC0000409 退出（全绿也被判红）。
+  setTimeout(() => process.exit(bad.length ? 1 : 0), 250);
 })().catch(async (e) => {
   console.error('测试异常：', e.message);
   try { fs.writeFileSync(path.join(__dirname, 'live_closure_result.json'), JSON.stringify({ error: e.stack, results }, null, 2)); } catch (x) {}

@@ -122,6 +122,10 @@
         </div>
       </div>
     </el-card>
+
+    <!-- 云端备份与恢复：组件 10-29 就写好了（含 /api/system/export|import 两端点），
+         但一直没挂进任何路由，整块能力在界面上不可达。运维操作卡下面就是它的位置。 -->
+    <CloudBackupCard class="ops-backup" />
   </div>
 </template>
 
@@ -137,6 +141,7 @@ import {
   adminScanOrderTimeout,
   adminScanPaymentReconcile
 } from '@/api/admin'
+import CloudBackupCard from '@/components/admin/CloudBackupCard.vue'
 
 const ov = reactive({
   totalUsers: 0,
@@ -339,6 +344,9 @@ onMounted(async () => {
   border-radius: var(--radius-sm);
   font-size: var(--fs-xs);
   margin-left: 6px;
+}
+.ops-backup {
+  margin-top: 16px;
 }
 .ops-grid {
   display: grid;

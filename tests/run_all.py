@@ -91,6 +91,14 @@ SUITES = {
                                  parse="py_summary", timeout=300),
     "expiry_two_tier_check": dict(path="tests/expiry_two_tier_check.cjs", kind="node",
                                   parse="py_summary", timeout=300),
+    # 2026-11-02 节气秒杀来源（d18）：同一套断言分别打 Java 与镜像，两侧必须给同一答案
+    "solar_term_seckill_e2e": dict(path="tests/solar_term_seckill_e2e.py", kind="python",
+                                   parse="py_summary", timeout=600),
+    "solar_term_source_check": dict(path="tests/solar_term_source_check.cjs", kind="node",
+                                    parse="py_summary", timeout=300),
+    # 消费者端节气专场页的浏览器实测（页头读数/角标/三处入口/无 4xx），BASE 指向被测后端
+    "solar_term_ui_verify": dict(path="tests/solar_term_ui_verify.cjs", kind="node",
+                                 parse="py_summary", timeout=600),
     "p24_boolean_coercion_e2e": dict(path="tests/p24_boolean_coercion_e2e.py", kind="python", parse="py_summary", timeout=600),
     # 全站逐按钮遍历 29 页，每页都要等 networkidle + 逐个点击 450ms，实测约 16 分钟
     "ui_sweep": dict(path="tests/ui_sweep.cjs", kind="node", parse="ui_sweep", timeout=1800),
@@ -109,6 +117,7 @@ TIERS = {
            "expiry_two_tier_check", "sla_freight_compensate_check",
            "aftersale_auto_approve_check", "arrival_reminder_check", "green_ledger_scope_check",
            "supplier_scorecard_check", "loss_structure_check",
+           "solar_term_seckill_e2e", "solar_term_source_check", "solar_term_ui_verify",
            "p24_boolean_coercion_e2e",
            "ui_sweep", "shots_full_sweep", "demo_multi_instance"],
 }
@@ -218,6 +227,10 @@ class ManagedBackend:
         env["SERVER_PORT"] = str(self.port)
         env["ORDER_THROTTLE_SECONDS"] = str(self.throttle)
         env.setdefault("JWT_SECRET", RUN_JWT_SECRET)
+        # F-3（2026-10-30）把 application.yml 的 spring.datasource.password 改成无默认值的
+        # ${DB_PASSWORD}，start.bat / start.sh / ci.yml 都补了注入，只有这里漏了 ——
+        # 不补的话自管后端起不来（Access denied for user 'root'@'localhost'）。
+        env.setdefault("DB_PASSWORD", "123456")
         os.makedirs(os.path.dirname(self.log_path), exist_ok=True)
         logf = open(self.log_path, "w", encoding="utf-8", errors="replace")
         ds = os.environ.get("SPRING_DATASOURCE_URL", "")

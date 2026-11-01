@@ -29,7 +29,7 @@ async function waitRecCount(page, sel, timeout = 30000) {
 
   // 登录商家
   await page.goto(`${BASE}/login`, { waitUntil: 'networkidle' })
-  await page.fill('input[placeholder="用户名"]', 'shop')
+  await page.fill('input[placeholder^="用户名"]', 'shop')
   await page.fill('input[placeholder="密码"]', '938522')
   await page.click('.submit-btn')
   await page.waitForTimeout(1500)

@@ -1,0 +1,111 @@
+{
+  "tier": "L2",
+  "started_at": "2026-11-02T06:17:19",
+  "finished_at": "2026-11-02T06:20:01",
+  "duration_sec": 161.5,
+  "base": "http://127.0.0.1:8096",
+  "throttle_seconds": null,
+  "suites": [
+    {
+      "name": "rider_capacity_e2e",
+      "path": "tests/rider_capacity_e2e.py",
+      "kind": "python",
+      "exit_code": 0,
+      "pass_count": 67,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 59.1,
+      "log": "rider_capacity_e2e.log"
+    },
+    {
+      "name": "sla_ticket_arrival_green_e2e",
+      "path": "tests/sla_ticket_arrival_green_e2e.py",
+      "kind": "python",
+      "exit_code": 0,
+      "pass_count": 49,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 81.4,
+      "log": "sla_ticket_arrival_green_e2e.log"
+    },
+    {
+      "name": "supplier_loss_expiry_e2e",
+      "path": "tests/supplier_loss_expiry_e2e.py",
+      "kind": "python",
+      "exit_code": 0,
+      "pass_count": 45,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 3.5,
+      "log": "supplier_loss_expiry_e2e.log"
+    },
+    {
+      "name": "expiry_two_tier_check",
+      "path": "tests/expiry_two_tier_check.cjs",
+      "kind": "node",
+      "exit_code": 0,
+      "pass_count": 8,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 1.1,
+      "log": "expiry_two_tier_check.log"
+    },
+    {
+      "name": "solar_term_seckill_e2e",
+      "path": "tests/solar_term_seckill_e2e.py",
+      "kind": "python",
+      "exit_code": 0,
+      "pass_count": 61,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 1.5,
+      "log": "solar_term_seckill_e2e.log"
+    },
+    {
+      "name": "solar_term_source_check",
+      "path": "tests/solar_term_source_check.cjs",
+      "kind": "node",
+      "exit_code": 0,
+      "pass_count": 33,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 1.2,
+      "log": "solar_term_source_check.log"
+    },
+    {
+      "name": "solar_term_ui_verify",
+      "path": "tests/solar_term_ui_verify.cjs",
+      "kind": "node",
+      "exit_code": 0,
+      "pass_count": 18,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 12.5,
+      "log": "solar_term_ui_verify.log"
+    },
+    {
+      "name": "p24_boolean_coercion_e2e",
+      "path": "tests/p24_boolean_coercion_e2e.py",
+      "kind": "python",
+      "exit_code": 0,
+      "pass_count": 19,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 1.1,
+      "log": "p24_boolean_coercion_e2e.log"
+    }
+  ],
+  "total_pass": 300,
+  "total_fail": 0,
+  "failed_suites": [],
+  "verdict": "PASS",
+  "report_dir": "docs\\test-report\\runs\\20261102-061719-L2"
+}

@@ -455,8 +455,50 @@ function ensureCardKeys(state, nextId) {
 const SECKILL_WINDOWS = [
   ['草莓', 'hour'], ['蓝莓', 'hour'], ['白虾', 'hour'],
   ['大闸蟹', 'soon'], ['鲜牛奶', 'soon'], ['土鸡蛋', 'soon'],
-  ['苹果', 'early'], ['香梨', 'early'], ['虾饺', 'early']
+  ['苹果', 'early'], ['香梨', 'early'], ['虾饺', 'early'],
+  // 节气专场三场（进行中）：按各自唯一令牌续窗，不会误伤同名商品的普通场次
+  ['秋果', 'hour'], ['冬储', 'hour'], ['温补', 'hour']
 ];
+
+/**
+ * 节气秒杀专场的演示场次（三场，均带 source='solar-term'）。
+ *
+ * 与 Java 侧 DemoDataInitializer.initSeckillActivities 末尾三行同标题、同窗口、同来源标记：
+ * 消费者端「节气秒杀专场」页与卡片角标都只认 `source` 字段（标题商家可改，据此判类会漂移），
+ * 所以这几行必须是「采纳后落库的形态」，而不是靠标题里出现「节气」二字。
+ * 行按标题判存，老 state.json 不重灌也能补上；窗口由 rearmActivities 统一钉回当整点场。
+ */
+const SOLAR_SECKILL_DEFS = [
+  ['节气专场 · 秋果红富士苹果礼盒', 1, 29.90, 60],
+  ['节气专场 · 冬储厄瓜多尔白虾40/50', 9, 89.00, 40],
+  ['节气专场 · 温补草原羔羊腿2kg', 6, 89.00, 30]
+];
+
+function ensureSolarSeckills(state, nextId) {
+  if (!Array.isArray(state.seckills)) return 0;
+  const now = Date.now();
+  const shifted = U.shift8(now);
+  const hourFloor = now - (shifted.getUTCMinutes() * 60 + shifted.getUTCSeconds()) * 1000;
+  // 窗口与 data/seed.js 里「今天整点场」（草莓/蓝莓/白虾）逐字相同：促销页按「开抢小时」切场次，
+  // 差 30 分钟就自成一组，默认页签里看不到节气角标（2026-11-02 实测踩过：卡片 3 张、角标 0 个）。
+  const skStart = hourFloor - 30 * 60e3;
+  const skEnd = hourFloor + 90 * 60e3;
+  let added = 0;
+  for (const [title, productId, price, stock] of SOLAR_SECKILL_DEFS) {
+    if (state.seckills.some((x) => x.title === title)) continue;
+    const p = (state.products || []).find((x) => x.id === productId);
+    if (!p) continue;
+    state.seckills.push({
+      id: nextId('seckills'), title, productId,
+      seckillPrice: price, seckillStock: stock, soldCount: 0,
+      limitPerUser: 1,
+      startTime: U.fmt(skStart), endTime: U.fmt(skEnd),
+      status: 1, source: 'solar-term', createdAt: U.daysAgo(1)
+    });
+    added += 1;
+  }
+  return added;
+}
 
 function rearmActivities(state) {
   const now = Date.now();
@@ -520,10 +562,11 @@ function apply(state, nextId) {
   const temp = ensureOrderTemperatureTraces(state, nextId);
   const card = ensureCardKeyRedeem(state, nextId);
   const dropship = ensureDropshipOrder(state, nextId);
+  const solar = ensureSolarSeckills(state, nextId);
   const activities = rearmActivities(state);
   const seedDemo = ensureSeedDemoCompleteness(state, nextId);
   return {
-    boxes, green, invite, slaTemplate, temp, card, dropship, activities, seedDemo,
+    boxes, green, invite, slaTemplate, temp, card, dropship, activities, seedDemo, solar,
     cardBatches: cardKeys.batches, cardRepaired: cardKeys.repaired,
     lossRows: loop.lossRows, supplierReturns: loop.supplierReturns, returnRepaired: loop.returnRepaired
   };
@@ -556,7 +599,8 @@ function ensureSlaCompTemplate(state, nextId) {
  */
 function ensureSeedDemoCompleteness(state, nextId) {
   const out = { seckillSold: 0, couponClaimed: 0, waybills: 0, ridersReassigned: 0,
-    tempWarn: 0, withdrawPaid: 0, invoiceIssued: 0, refundBack: 0,
+    tempWarn: 0, withdrawPaid: 0, withdrawApplied: 0, invoiceIssued: 0, invoiceApplied: 0,
+    refundBack: 0,
     urgentAlert: 0, handledAlert: 0, lowReviews: 0, scopedCoupons: 0 };
   if (!state || !Array.isArray(state.orders)) return out;
   const now = Date.now();
@@ -621,35 +665,98 @@ function ensureSeedDemoCompleteness(state, nextId) {
     }
   }
 
-  // 5) 提现回单：只有 APPLIED 看不出打款闭环。补一张 PAID（凭证链字段与 admin audit 同构），
-  //    并同步冻结/累计口径，否则资金页与提现单对不上账。
+  // 5) 提现回单：只有 APPLIED 看不出打款闭环，补一张 PAID（凭证链字段与 admin audit 同构）。
+  //    注意是「另起一行」而不是把唯一那张 APPLIED 改状态——改完平台后台的「提现审核」队列
+  //    就空了（开屏即空），real_capability_check 的「提现打款凭证登记」也永远跑不到。
+  //    口径：新行按「历史上已打款的一笔」处理，只动 balance/totalWithdrawn，
+  //    frozenBalance 不动（冻结额恒等于待审核合计，与资金页对账一致）。
   if (Array.isArray(state.withdrawals) && shop && !state.withdrawals.some((w) => w.status === 'PAID')) {
-    const w = state.withdrawals.find((x) => x.status === 'APPLIED' && x.merchantId === shop.id);
-    if (w) {
-      const at = U.fmt(now - 12 * 3600e3);
-      w.status = 'PAID';
-      w.auditRemark = '审核通过，已打款';
-      w.auditTime = at;
-      w.bankSerialNo = 'DEMOBANK' + String(660000000 + w.id);
-      w.paidAt = at;
+    const src = state.withdrawals.find((x) => x.status === 'APPLIED' && x.merchantId === shop.id);
+    if (src) {
+      const amt = 300;
+      const appliedAt = U.fmt(now - 36 * 3600e3);
+      const paidAt = U.fmt(now - 12 * 3600e3);
+      const wid = nextId('withdrawals');
+      state.withdrawals.push({
+        id: wid, withdrawalNo: `W${U.fmt(now - 36 * 3600e3).replace(/[-: ]/g, '')}DEMO01`,
+        merchantId: shop.id, amount: amt, status: 'PAID', remark: src.remark || '对公账户',
+        auditRemark: '审核通过，已打款', applyTime: appliedAt, auditTime: paidAt,
+        bankSerialNo: 'DEMOBANK' + String(660000000 + wid), paidAt, createdAt: appliedAt
+      });
       const fund = shop.fund || (shop.fund = { balance: 0, frozenBalance: 0, totalWithdrawn: 0, totalSettled: 0, totalCommission: 0 });
-      fund.frozenBalance = Math.max(0, (fund.frozenBalance || 0) - w.amount);
-      fund.totalWithdrawn = (fund.totalWithdrawn || 0) + w.amount;
+      fund.balance = Math.max(0, (fund.balance || 0) - amt);
+      fund.totalWithdrawn = (fund.totalWithdrawn || 0) + amt;
       out.withdrawPaid += 1;
     }
   }
+  // 5b) 反向补行：老状态里那张唯一 APPLIED 已被旧版自愈改成 PAID（本地 app-data 实测只剩
+  //     一张 PAID、冻结 0），「提现审核」队列开屏即空。判存补一张待审核，钱按「申请即冻结」走。
+  if (Array.isArray(state.withdrawals) && shop && !state.withdrawals.some((w) => w.status === 'APPLIED' && w.merchantId === shop.id)) {
+    const amt = 200;
+    const appliedAt = U.fmt(now - 26 * 3600e3);
+    state.withdrawals.push({
+      id: nextId('withdrawals'), withdrawalNo: `W${U.fmt(now - 26 * 3600e3).replace(/[-: ]/g, '')}DEMO02`,
+      merchantId: shop.id, amount: amt, status: 'APPLIED', remark: '对公账户 6222****8888',
+      auditRemark: null, applyTime: appliedAt, auditTime: null, createdAt: appliedAt
+    });
+    const fund = shop.fund || (shop.fund = { balance: 0, frozenBalance: 0, totalWithdrawn: 0, totalSettled: 0, totalCommission: 0 });
+    fund.balance = Math.max(0, (fund.balance || 0) - amt);
+    fund.frozenBalance = (fund.frozenBalance || 0) + amt;
+    out.withdrawApplied += 1;
+  }
 
-  // 6) 发票回单：只有 APPLIED 看不到「已开具」样张。补一张 ISSUED（仅未全额退款单，与 T14 口径一致）。
+  // 6) 发票回单：只有 APPLIED 看不到「已开具」样张——同样另起一行，别把唯一那张待审的吃掉
+  //    （否则「开票审核」队列开屏即空，探针的凭证登记项也永远无单可批）。
+  //    新行必须挂在另一张可开票的订单上：同一张订单出现「待开 + 已开」两票是自相矛盾的样张。
   if (Array.isArray(state.invoices) && !state.invoices.some((i) => i.status === 'ISSUED')) {
-    const inv = state.invoices.find((i) => i.status === 'APPLIED' && (() => {
-      const o = state.orders.find((x) => x.id === i.orderId);
-      return o && !(o.refundAmount > 0 && o.refundAmount >= o.payAmount);
-    })());
-    if (inv) {
-      inv.status = 'ISSUED';
-      inv.invoiceNo = 'FP' + String(202600000000 + inv.id);
-      inv.issueTime = U.fmt(now - 24 * 3600e3);
+    const invoicedOrderIds = new Set(state.invoices.map((i) => i.orderId));
+    const freeOrder = (state.orders || []).find((o) => {
+      if (invoicedOrderIds.has(o.id)) return false;
+      if (!['PAID', 'SHIPPED', 'DELIVERED', 'COMPLETED'].includes(o.status)) return false;
+      return !(o.refundAmount > 0 && o.refundAmount >= o.payAmount);
+    });
+    if (freeOrder) {
+      const iid = nextId('invoices');
+      state.invoices.push({
+        id: iid, invoiceNo: 'FP' + String(202600000000 + iid),
+        orderId: freeOrder.id, orderNo: freeOrder.orderNo, userId: freeOrder.userId,
+        merchantId: freeOrder.merchantId, type: 'COMPANY', title: '成都鲜达餐饮有限公司',
+        taxNo: '91510100MA6XXXXXX', content: '生鲜商品', amount: freeOrder.payAmount,
+        status: 'ISSUED', remark: '', applyTime: U.fmt(now - 3 * 86400e3),
+        issueTime: U.fmt(now - 24 * 3600e3), cancelTime: null, createdAt: U.fmt(now - 3 * 86400e3)
+      });
       out.invoiceIssued += 1;
+    } else {
+      const inv = state.invoices.find((i) => i.status === 'APPLIED' && (() => {
+        const o = state.orders.find((x) => x.id === i.orderId);
+        return o && !(o.refundAmount > 0 && o.refundAmount >= o.payAmount);
+      })());
+      if (inv) {
+        inv.status = 'ISSUED';
+        inv.invoiceNo = 'FP' + String(202600000000 + inv.id);
+        inv.issueTime = U.fmt(now - 24 * 3600e3);
+        out.invoiceIssued += 1;
+      }
+    }
+  }
+  // 6b) 反向补行：老状态里那张 APPLIED 已被改成 ISSUED/取消（本地 app-data 实测只剩一张
+  //     CANCELLED），「开票审核」队列开屏即空。同样挂到另一张未开票的可开票订单上。
+  if (Array.isArray(state.invoices) && !state.invoices.some((i) => i.status === 'APPLIED')) {
+    const usedOrderIds = new Set(state.invoices.map((i) => i.orderId));
+    const freeOrder = (state.orders || []).find((o) => o.id != null && !usedOrderIds.has(o.id)
+      && ['PAID', 'SHIPPED', 'DELIVERED', 'COMPLETED'].includes(o.status)
+      && !(o.refundAmount > 0 && o.refundAmount >= o.payAmount));
+    if (freeOrder) {
+      const appliedAt = U.fmt(now - 2 * 86400e3);
+      state.invoices.push({
+        id: nextId('invoices'), invoiceNo: null,
+        orderId: freeOrder.id, orderNo: freeOrder.orderNo, userId: freeOrder.userId,
+        merchantId: freeOrder.merchantId, type: 'COMPANY', title: '成都鲜达餐饮有限公司',
+        taxNo: '91510100MA6XXXXXX', content: '生鲜商品', amount: freeOrder.payAmount,
+        status: 'APPLIED', remark: '', applyTime: appliedAt, issueTime: null,
+        cancelTime: null, createdAt: appliedAt
+      });
+      out.invoiceApplied += 1;
     }
   }
 
@@ -754,6 +861,6 @@ function ensureSeedDemoCompleteness(state, nextId) {
 module.exports = {
   apply, ensureBlindBoxes, ensureGreenLedger, ensureInviteRecords, ensureSlaCompTemplate,
   ensureLossAndSupplierFixtures, ensureOrderTemperatureTraces, ensureCardKeyRedeem, ensureDropshipOrder,
-  ensureCardKeys, rearmActivities, ensureSeedDemoCompleteness,
+  ensureCardKeys, rearmActivities, ensureSeedDemoCompleteness, ensureSolarSeckills,
   GREEN_ORDER_NO, DROPSHIP_ORDER_NO, LOSS_FIXTURES
 };

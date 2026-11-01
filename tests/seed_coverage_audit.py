@@ -161,6 +161,18 @@ CONSISTENCY = [
     ("一件代发单没有对应的直发采购单（页面关联不到已下发采购）",
      "SELECT COUNT(*) FROM `order` o WHERE o.fulfillment_mode = 'DROPSHIP' "
      "AND NOT EXISTS (SELECT 1 FROM purchase_order p WHERE p.remark LIKE CONCAT('%', o.order_no, '%'))"),
+    # 2026-11-02 节气秒杀来源（d18 加列）：这列决定「我的活动」的节气角标与 SOLAR 筛选，
+    # 前端按字面量比对，取值域只有 solar-term 与 NULL（自建）。列级判据，行数体检看不见；
+    # 一旦出现第三种值，说明有写入路径绕过了两侧的边界校验。
+    ("秒杀活动来源不在取值域内（只允许 solar-term 或 NULL）",
+     "SELECT COUNT(*) FROM seckill_activity WHERE source IS NOT NULL AND source <> 'solar-term'"),
+    ("预售活动来源不在取值域内（只允许 solar-term 或 NULL）",
+     "SELECT COUNT(*) FROM presale_activity WHERE source IS NOT NULL AND source <> 'solar-term'"),
+    # 2026-11-02 消费者端「节气秒杀专场」页开屏判据：接口能打开不等于页上有东西——
+    # 净种子里若一条 source='solar-term' 的进行中场次都没有，专场页就只剩页头，卡片区空屏。
+    ("节气专场没有进行中场次（消费者端专场页开屏即空）",
+     "SELECT GREATEST(0, 1 - (SELECT COUNT(*) FROM seckill_activity "
+     "WHERE source = 'solar-term' AND status = 1 AND start_time <= NOW() AND end_time > NOW()))"),
 ]
 
 
@@ -184,6 +196,19 @@ def order_child_tables():
     return [t for t in got if t.lower() != "order"]
 
 
+def product_child_tables():
+    """库里所有用 product_id 挂在商品下的表（`product` 自身除外）。
+    与 order_child_tables() 同一套自动推导：2026-11-02 手工清残留夹具商品时，
+    按「order_item 无引用」判安全就删了行，结果 stock_log / product_batch /
+    sales_daily / stock_alert 里留下 200 多行无主子行，损耗结构表的 Top 商品
+    直接读出一行 productName=null 把断言判红 —— 删商品行的引用面远不止订单。"""
+    got = exec_sql("SELECT TABLE_NAME FROM information_schema.COLUMNS "
+                   "WHERE COLUMN_NAME='product_id' AND TABLE_SCHEMA=DATABASE()")
+    if got is None:
+        return []
+    return [t for t in got if t.lower() != "product"]
+
+
 def orphan_checks():
     # 必须带 `order_id IS NOT NULL`：这一列可空的三张表里，NULL 是正常业务态而不是孤儿 ——
     # temperature_record 有 85 行「未绑定订单的巡检采样」、seckill_order 靠 order_id IS NULL
@@ -192,7 +217,11 @@ def orphan_checks():
     return [("无主订单子行：%s" % t,
              "SELECT COUNT(*) FROM `%s` c LEFT JOIN `order` o ON o.id=c.order_id "
              "WHERE c.order_id IS NOT NULL AND o.id IS NULL" % t)
-            for t in order_child_tables()]
+            for t in order_child_tables()] + [
+           ("无主商品子行：%s" % t,
+            "SELECT COUNT(*) FROM `%s` c LEFT JOIN product p ON p.id=c.product_id "
+            "WHERE c.product_id IS NOT NULL AND p.id IS NULL" % t)
+            for t in product_child_tables()]
 
 
 def sweep_orphans():

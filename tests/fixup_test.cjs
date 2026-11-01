@@ -19,7 +19,7 @@ async function login(page, username, password) {
   await page.goto(BASE + '/login', { waitUntil: 'networkidle' })
   await page.evaluate(() => localStorage.clear())
   await page.goto(BASE + '/login', { waitUntil: 'networkidle' })
-  await page.fill('input[placeholder="用户名"]', username)
+  await page.fill('input[placeholder^="用户名"]', username)
   await page.fill('input[placeholder="密码"]', password)
   await page.click('button.submit-btn')
   await page.waitForTimeout(1800)

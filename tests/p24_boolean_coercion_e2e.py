@@ -18,7 +18,7 @@ is_default、product.cold_chain_required 等），Java 侧声明为 Integer。
 ----
     A 购物车勾选：true/false/"true"/"false"/1/0 落库正确
     B 购物车数量：true -> 1，正常数字不受影响
-    C 收货地址：inColdZone / isDefault 布尔与字符串写法
+    C 收货地址：isDefault 的布尔与字符串写法；inColdZone 由配送区域表判定、不采信自报值
     D 评价匿名：anonymous=true 落库为 1
     E 非法入参：checked="abc" 返回 code=400 且消息可读（非「系统繁忙」500）
     F 路径参数类型错误：/api/orders/abc 返回 400
@@ -39,6 +39,7 @@ import json
 import os
 import subprocess
 import urllib.error
+import urllib.parse
 import urllib.request
 
 import fixture_product as fx
@@ -165,21 +166,29 @@ def main():
     check("quantity=2 正常", db("SELECT quantity FROM cart_item WHERE id=%d;" % cid) == "2")
 
     # ---------- C 收货地址 ----------
-    section("C 收货地址：inColdZone / isDefault")
+    section("C 收货地址：isDefault 布尔容错 + inColdZone 不采信自报")
     base_addr = {"receiver": "容错测试", "phone": "13800001111", "province": "四川省",
                  "city": "成都市", "district": "武侯区", "detail": "天府大道 1 号 1 栋 101"}
-    for label, extra, expect in [
-        ("inColdZone=true", {"inColdZone": True, "isDefault": False}, "1\t0"),
-        ("inColdZone=false", {"inColdZone": False, "isDefault": False}, "0\t0"),
-        ("isDefault=true", {"inColdZone": False, "isDefault": True}, "0\t1"),
-        ('字符串 "true"/"false"', {"inColdZone": "true", "isDefault": "false"}, "1\t0"),
+    # 冷链覆盖是区域表判定的结果（Java AddressServiceImpl:55 / 镜像 routes/user.js:113 同口径），
+    # 调用方传的 inColdZone 会被忽略；期望值取只读判定接口，顺带把「客户端伪造冷链区」钉死。
+    cov, _ = req("GET", "/addresses/cold-chain?city=%s&district=%s"
+                 % (urllib.parse.quote(base_addr["city"]), urllib.parse.quote(base_addr["district"])), token)
+    zone_cold = "1" if (cov.get("data") or {}).get("covered") else "0"
+    for label, extra, expect_default in [
+        ("inColdZone=true 布尔（冷链按区域表）", {"inColdZone": True, "isDefault": False}, "0"),
+        ("inColdZone=false 布尔（不采信自报）", {"inColdZone": False, "isDefault": False}, "0"),
+        ("isDefault=true 布尔", {"inColdZone": False, "isDefault": True}, "1"),
+        ('isDefault="false" 字符串', {"inColdZone": "true", "isDefault": "false"}, "0"),
     ]:
         body = dict(base_addr)
         body.update(extra)
-        req("POST", "/addresses", token, body)
+        j, _ = req("POST", "/addresses", token, body)
         got = db("SELECT in_cold_zone, is_default FROM address "
                  "WHERE receiver='容错测试' ORDER BY id DESC LIMIT 1;")
-        check(label, got == expect, "DB=%s" % got.replace("\t", "/"))
+        parts = got.split("\t")
+        cold_got, default_got = (parts + ["", ""])[:2]
+        check(label, j.get("code") == 200 and cold_got == zone_cold and default_got == expect_default,
+              "code=%s DB=%s 区域表判定冷链=%s" % (j.get("code"), got.replace("\t", "/"), zone_cold))
         db("DELETE FROM address WHERE receiver='容错测试';")
 
     # ---------- D 评价匿名 ----------
