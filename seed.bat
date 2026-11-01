@@ -54,7 +54,7 @@ if errorlevel 1 (
 
 REM ---------- Step 2: migrations (all idempotent, safe to re-run) ----------
 REM 用通配而不是逐条列举：新增 sql\migration_*.sql 时不必记得回头登记，
-REM 否则老库永远缺列（曾经漏掉 d2~d17 共 21 个迁移，表现为运行期 Unknown column）。
+REM 否则老库永远缺列（此前只列 22 个、磁盘 43 个，漏掉的 d2~d17 表现为运行期 Unknown column）。
 echo.
 echo [2/3] 同步数据库结构 sql\migration_*.sql ...
 for %%F in (sql\migration_*.sql) do call :runsql "%%F"

@@ -606,7 +606,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const wd = await api('POST', '/api/merchant/funds/withdraw', { token: global.shopToken, body: { amount: 100, remark: '回归测试提现' } });
     ok(wd.json.code === 200 && wd.json.data.status === 'APPLIED', '申请提现（冻结余额）');
     const funds2 = await api('GET', '/api/merchant/funds', { token: global.shopToken });
-    ok(funds2.json.data.frozenBalance >= 600, '提现金额已冻结');
+    // 判据取「这笔提现造成的变化量」而不是绝对值：种子里那笔 APPLIED 提现会被
+    // lib/demo-extras.js 的提现回单自愈补成 PAID 并释放 500 冻结，
+    // 写死 >=600 等于把断言绑在种子与自愈的执行顺序上，一变就假红。
+    ok(Math.abs(funds2.json.data.frozenBalance - funds.json.data.frozenBalance - 100) < 0.01
+      && Math.abs(funds.json.data.balance - funds2.json.data.balance - 100) < 0.01,
+      '提现金额已冻结（冻结 +100 且余额 -100）',
+      `冻结 ${funds.json.data.frozenBalance}→${funds2.json.data.frozenBalance}｜余额 ${funds.json.data.balance}→${funds2.json.data.balance}`);
     const wdList = await api('GET', '/api/merchant/funds/withdrawals', { token: global.shopToken });
     ok(wdList.json.data.some((w) => w.id === wd.json.data.id), '提现记录');
 

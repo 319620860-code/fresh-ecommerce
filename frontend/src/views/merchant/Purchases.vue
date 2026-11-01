@@ -199,13 +199,17 @@
 
     <!-- 新建采购单弹窗（多商品批量） -->
     <el-dialog v-model="dialogVisible" title="新建采购单（支持多商品一次提交）" width="680px">
-      <el-form :model="form" label-width="90px">
+      <el-form ref="formRef" :model="form" :rules="rules" label-width="90px">
         <div v-for="(it, idx) in form.items" :key="idx" class="item-row">
           <span class="row-no">{{ idx + 1 }}</span>
-          <el-select v-model="it.productId" filterable placeholder="选择商品" class="w-prod">
-            <el-option v-for="p in products" :key="p.id" :label="p.name" :value="p.id" />
-          </el-select>
-          <el-input-number v-model="it.quantity" :min="1" :max="999999" :controls="false" placeholder="数量" class="w-qty" />
+          <el-form-item :prop="'items.' + idx + '.productId'" class="cell-prod">
+            <el-select v-model="it.productId" filterable placeholder="选择商品" class="w-prod">
+              <el-option v-for="p in products" :key="p.id" :label="p.name" :value="p.id" />
+            </el-select>
+          </el-form-item>
+          <el-form-item :prop="'items.' + idx + '.quantity'" class="cell-qty">
+            <el-input-number v-model="it.quantity" :min="1" :max="999999" :controls="false" placeholder="数量" class="w-qty" />
+          </el-form-item>
           <el-input-number v-model="it.unitPrice" :min="0.01" :precision="2" :step="0.5" :controls="false" placeholder="单价" class="w-price" />
           <el-date-picker
             v-model="it.expiresAt"
@@ -473,16 +477,11 @@ async function openCreate() {
 }
 
 async function onSave() {
-  for (let i = 0; i < form.items.length; i++) {
-    const it = form.items[i]
-    if (!it.productId) {
-      ElMessage.warning(`第 ${i + 1} 行请选择商品`)
-      return
-    }
-    if (!it.quantity || it.quantity < 1) {
-      ElMessage.warning(`第 ${i + 1} 行请填写采购数量`)
-      return
-    }
+  // 统一走 el-form 校验（rules 此前定义了却没绑，属死代码；服务端虽兜底，提示体验差）
+  try {
+    await formRef.value.validate()
+  } catch (e) {
+    return
   }
   saving.value = true
   try {
@@ -718,6 +717,17 @@ async function onSaveSupplier() {
 }
 .w-price {
   width: 100px;
+}
+/* 明细行内嵌 el-form-item：去自带边距/内容行高，保持原有单行紧凑布局 */
+.item-row :deep(.el-form-item) {
+  margin: 0;
+}
+.item-row :deep(.el-form-item__content) {
+  margin-left: 0 !important;
+}
+.item-row :deep(.el-form-item__error) {
+  position: absolute;
+  white-space: nowrap;
 }
 .w-date {
   width: 180px;

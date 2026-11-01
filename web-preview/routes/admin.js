@@ -503,16 +503,40 @@ module.exports = function register(app) {
   function runPointsExpire() {
     let total = 0;
     const now = Date.now();
+    const staged = [];
+    const notices = [];
     for (const log of db.state.pointsLogs) {
       if (log.type !== 'EARN' || !log.expireAt || log.expired) continue;
       if (parseTime(log.expireAt) >= now) continue;
       const u = db.state.users.find((x) => x.id === log.userId);
-      if (u && u.points > 0) {
-        const deduct = Math.min(u.points, log.points);
-        u.points -= deduct;
-        total += deduct;
-      }
+      const deduct = u && u.points > 0 ? Math.min(u.points, log.points) : 0;
+      if (u && deduct > 0) u.points -= deduct;
       log.expired = true;
+      // 与 Java PointsExpireTask#expireOne 同口径：核销必须留 EXPIRE 流水并通知用户。
+      // 原先只默默扣余额——用户看到积分变少却查无流水，「365 天有效」的承诺也就无从证实或追责。
+      // deduct=0 同样留痕（这批积分在到期前已被消费掉）。
+      if (!db.state.pointsLogs.some((x) => x.bizNo === `EXPIRE:${log.id}`)) {
+        staged.push({
+          id: db.nextId('pointsLogs'), userId: log.userId, type: 'EXPIRE', points: deduct,
+          bizNo: `EXPIRE:${log.id}`,
+          remark: `积分到期核销（来源流水 #${log.id}，到期时间 ${log.expireAt}）`,
+          expireAt: null, expired: 1, createdAt: U.fmt(now)
+        });
+      }
+      if (deduct > 0) {
+        total += deduct;
+        if (u) {
+          notices.push({
+            userId: u.id, deduct, balance: u.points, expireAt: log.expireAt, ledgerId: log.id
+          });
+        }
+      }
+    }
+    for (const row of staged) db.state.pointsLogs.push(row);
+    for (const n of notices) {
+      D.pushNotification(n.userId, 'MEMBER', '积分到期提醒',
+        `您有 ${n.deduct} 积分已于 ${n.expireAt} 到期，当前余额 ${n.balance} 分。`,
+        '/profile', `POINTS_EXPIRE:${n.ledgerId}`);
     }
     db.save();
     return total;
@@ -531,12 +555,25 @@ module.exports = function register(app) {
     ctx.requireRole('ADMIN');
     let changed = 0;
     const levels = [...db.state.memberLevels].sort((a, b) => b.growthMin - a.growthMin);
+    const month = U.fmtDate(Date.now()).slice(0, 7);
+    const downgrades = [];
     for (const u of db.state.users) {
       const target = levels.find((l) => u.growth >= l.growthMin);
       if (target && target.id !== u.memberLevelId) {
+        const oldLevel = db.state.memberLevels.find((l) => l.id === u.memberLevelId);
         u.memberLevelId = target.id;
         changed++;
+        // 降级要告知（与 Java MemberLevelReviewTask 同口径，按月幂等）：原先静默改档，
+        // 用户的折扣率与积分倍率第二天悄悄变差，客服与对账都无从解释。
+        if (oldLevel && Number(target.growthMin) < Number(oldLevel.growthMin)) {
+          downgrades.push({ userId: u.id, oldName: oldLevel.name, newName: target.name, growth: u.growth, targetId: target.id });
+        }
       }
+    }
+    for (const d of downgrades) {
+      D.pushNotification(d.userId, 'MEMBER', '会员等级调整',
+        `您的会员等级由「${d.oldName}」调整为「${d.newName}」，当前成长值 ${d.growth}。继续下单消费可重新升级。`,
+        '/profile', `LEVEL_DOWN:${d.userId}:${d.targetId}:${month}`);
     }
     db.save();
     ctx.ok(changed);
@@ -773,7 +810,11 @@ module.exports = function register(app) {
       // D4 超时主动赔：走真赔付内核（原路退回 + 支付宝网关出金 + 发票红冲 + 用户通知），
       // 与 Java SlaAlertServiceImpl#compensateFreight 同口径。旧实现只插一条负额 payment，
       // 用户既拿不到退款也收不到通知，只有商家成本页能看到那条流水。
-      if ((o.freightAmount || 0) > 0 && !o.slaFreightState) {
+      // 判存改用不可变到账凭据（与 Java SlaAlertServiceImpl 同口径）：原先看 order.slaFreightState，
+      // 一次瞬时失败（网关抖动/写盘异常）就被永久钉成 SKIPPED，「晚到必赔」从此不再兑现，
+      // 而成功标记本身又是运行期可改写字段，对账时无据可依。
+      const freightProof = `SLA_COMPENSATE:${o.id}`;
+      if ((o.freightAmount || 0) > 0 && !db.state.notifications.some((n) => n.bizNo === freightProof)) {
         try {
           const refundNo = R.compensate(o, o.freightAmount,
             `【履约超时主动赔】订单超预计送达 ${overdue} 分钟，配送费自动退回`,
@@ -782,16 +823,17 @@ module.exports = function register(app) {
               content: `订单 ${o.orderNo} 超预计送达 ${overdue} 分钟，按「超时必赔」承诺已自动退还配送费`
                 + ` ¥${Number(o.freightAmount).toFixed(2)}，无需申请，请注意查收。`,
               link: `/order/${o.orderNo}`,
-              bizNo: `SLA_COMPENSATE:${o.id}`
+              bizNo: freightProof
             });
           o.slaFreightState = 'DONE';
           o.slaFreightRefundNo = refundNo;
         } catch (e) {
           // 主动赔失败不阻断告警：商家仍会收到催办，人工兜底（与 Java 同一取舍）。
-          // 额度类失败是永久性的，标记后不再每轮重试刷日志。
-          o.slaFreightState = 'SKIPPED';
+          // 只有额度类失败是永久性的（重试也不会过），其余留待下一轮自动重试。
+          const permanent = /剩余可赔额度|已达实付金额/.test(String(e.message || ''));
+          o.slaFreightState = permanent ? 'SKIPPED' : 'RETRY';
           o.slaFreightSkipReason = String(e.message).slice(0, 80);
-          console.warn(`[SLA退运费] 订单 ${o.orderNo} 自动赔付未完成：${e.message}`);
+          console.warn(`[SLA退运费] 订单 ${o.orderNo} 自动赔付未完成（${permanent ? '永久跳过' : '下轮重试'}）：${e.message}`);
         }
       }
       // 免运费单软超时兑付：满 D.FREE_FREIGHT_THRESHOLD 免运费后 freightAmount=0，上面那一档
@@ -823,7 +865,10 @@ module.exports = function register(app) {
         }
       }
       const items = db.state.orderItems.filter((i) => i.orderId === o.id);
-      const ph = Math.max(24, ...items.map((i) => promised[i.freshnessLevel] || 24));
+      // 与 Java SlaAlertServiceImpl#compensateCoupon 同口径：按明细新鲜度取最长承诺时效，
+      // 没有明细才兜底 24h。此前这里多套了一层 Math.max(24, …) 地板，把 FRESH(12h) 档整个吃掉——
+      // 叶菜/水果类订单要超时满 24 小时才发硬超时补偿券，分品类承诺在这类订单上形同不存在。
+      const ph = items.length ? Math.max(...items.map((i) => promised[i.freshnessLevel] || 24)) : 24;
       if (overdue > ph * 60 && !db.state.userCoupons.some((c) => (c.couponCode || '').startsWith(`SLA-${o.id}-`))) {
         // 补偿券必须挂在真实模板上（与 Java CouponServiceImpl#grantCompensation 同口径：按
         // templateCode 查模板，查不到就返回 -1 只记日志、不发券也不通知）。写死 templateId: 0

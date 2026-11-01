@@ -300,11 +300,14 @@ function computePromotion(user, lines, couponIds, usePoints) {
   };
 }
 
-/** 按地址城市匹配配送区域（双向包含），校验起送价；allowBelowMin 用于活动订单豁免起送价 */
+/** 按地址城市匹配配送区域（双向包含），校验起送价；allowBelowMin 只豁免起送价，不豁免区域覆盖 */
 function zoneFor(city, productTotal, allowBelowMin = false) {
   const zones = db.state.deliveryZones;
   const matched = zones.filter((z) => z.city === city || (city || '').includes(z.city) || z.city.includes(city || ''));
-  if (allowBelowMin) return matched[0] || null;
+  // 区域不命中一律返回 null，由调用方拒绝（第十一轮红队：null 当免运费放行是资损入口）。
+  // 活动单曾经的写法是 allowBelowMin 时直接 return matched[0] || null —— 豁免起送价顺带豁免了区域校验。
+  if (!matched.length) return null;
+  if (allowBelowMin) return matched[0];
   for (const z of matched) {
     if (productTotal >= z.minOrderAmount) return z;
   }

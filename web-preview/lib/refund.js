@@ -325,7 +325,9 @@ function executeApprovedRefund(order, refund, remark, opts = {}) {
     }
     // 积分按比例回退（增量封顶）与赠送积分按比例扣回
     if (order.pointsUsed > 0 && order.payAmount > 0) {
-      refundPointsUsed(order, Math.round(order.pointsUsed * (refund.amount / order.payAmount)), '部分退款积分回退');
+      // 向下取整（Java OrderServiceImpl:1414 同口径）：Math.round 会让按比例回退的积分
+      // 比参考实现多发 1 分，多次部分退款累计还能超过当初发放的总额。
+      refundPointsUsed(order, Math.floor(order.pointsUsed * (refund.amount / order.payAmount)), '部分退款积分回退');
     }
     if (order.payAmount > 0) {
       revokeEarnedPoints(order, Math.floor(earnOf(order) * (refund.amount / order.payAmount)), '部分退款按比例扣回赠送积分');

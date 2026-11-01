@@ -287,7 +287,11 @@ module.exports = function register(app) {
       if (!refund) throw biz('原退款单已不存在或状态已变更，无法执行退款');
       const remaining = R.remainingRefundable(order);
       if (remaining <= 0) throw biz('该订单已无可退金额');
-      refund.amount = Math.min(U.round2(refund.amount || 0), remaining);
+      // 超额不能静默缩额赔付：用户拿到不足额、工单却已标办结，没有复核入口
+      // （DELAY/OTHER 分支一直是抛错拦下的，这两条漏了；与 Java 同口径改为拒赔并指路）。
+      if (U.round2(refund.amount || 0) > remaining) {
+        throw biz(`该退款金额已超出剩余可退额度（¥${remaining.toFixed(2)}），请改为责令商家处理`);
+      }
       R.approveRefund(order, refund, remark || '平台介入判定商家退款', {
         notify: false,
         link: `/order/${order.orderNo}`

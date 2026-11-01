@@ -90,7 +90,10 @@ function settlePaid(pay, o, u, transactionId) {
       expireAt: U.fmt(U.daysAfter(365)), createdAt: now
     });
   }
-  u.growth = Math.round((u.growth || 0) + o.payAmount);
+  // 成长值增量向下取整（Java MemberServiceImpl#grantOrderPoints 的 growthAdd 同口径）。
+  // 原先对「累加后的总额」做 Math.round，除首单多发 1 点外，还会让成长值提前跨档——
+  // 折扣与积分倍率随之提前升级，是可正向累积的套利。
+  u.growth = (u.growth || 0) + Math.floor(o.payAmount);
   D.checkMemberUpgrade(u);
   D.pushNotification(u.id, 'ORDER', '支付成功', `订单 ${o.orderNo} 支付成功 ¥${o.payAmount.toFixed(2)}，获得 ${earn} 积分`, `/orders?orderNo=${o.orderNo}`, `PAID:${o.orderNo}`);
   // 半小时达：支付即自动拣货。
@@ -802,7 +805,13 @@ module.exports = function register(app) {
     const refundItems = [];
     if (Array.isArray(lines) && lines.length) {
       kind = 'PARTIAL';
-      const ratio = o.payAmount / o.totalAmount;
+      // 分摊基数改用「剩余实付 ÷ 剩余货款」（Java OrderServiceImpl 的部分退款分摊同口径）。
+      // 原先按原始的 payAmount/totalAmount 比例算：同一订单第二次部分退款仍按全单比例，
+      // 会把已被上一笔占用的份额再退一次；取整也从 DOWN 变成 round-half-up（分位级多发方向）。
+      const remainingPay = R.remainingRefundable(o);
+      const remainingGoodsBase = U.round2(items.reduce((s, it) =>
+        s + (it.price || 0) * Math.max(0, (it.quantity || 0) - (refundedQty[it.id] || 0)), 0));
+      let lineGoodsSum = 0;
       // 同一明细可能被拆成多行提交，先按 orderItemId 汇总再校验剩余件数，
       // 否则逐行校验各自通过、累计退款件数超卖（T4.1：1 件商品退 2 件款）
       const qtyByItem = new Map();
@@ -821,25 +830,24 @@ module.exports = function register(app) {
         const alreadyRefunded = refundedQty[item.id] || 0;
         const maxQ = Math.max(0, item.quantity - alreadyRefunded);
         if (q > maxQ) throw biz(`「${item.productName}」最多可退 ${maxQ} 件`);
-        const lineAmount = U.round2(item.price * q * ratio);
-        amount = U.round2(amount + lineAmount);
-        refundItems.push({ orderItemId: item.id, productId: item.productId, productName: item.productName, price: item.price, quantity: q, amount: lineAmount });
+        lineGoodsSum = U.round2(lineGoodsSum + item.price * q);
+        refundItems.push({ orderItemId: item.id, productId: item.productId, productName: item.productName, price: item.price, quantity: q, amount: 0 });
       }
-      // 累计退款不得超过实付（T5.1 同口径）：按行金额比例回缩，末行补差保持明细合计一致
-      const remainingPay = R.remainingRefundable(o);
-      if (amount > remainingPay) {
-        const scale = remainingPay / amount;
-        let allocated = 0;
-        refundItems.forEach((ri, i) => {
-          if (i === refundItems.length - 1) {
-            ri.amount = U.round2(remainingPay - allocated);
-          } else {
-            ri.amount = U.round2(ri.amount * scale);
-            allocated = U.round2(allocated + ri.amount);
-          }
-        });
-        amount = remainingPay;
-      }
+      // 合计额：本次件数原价 × (剩余实付 / 剩余货款)，两位向下取整；
+      // 再分摊到行——末行补差，保证 Σ行金额严格等于合计额（不产生分位误差）。
+      amount = remainingGoodsBase > 0
+        ? Math.floor((lineGoodsSum * remainingPay / remainingGoodsBase) * 100) / 100
+        : remainingPay;
+      let allocated = 0;
+      refundItems.forEach((ri, i) => {
+        const row = U.round2((ri.price || 0) * (ri.quantity || 0));
+        if (i === refundItems.length - 1) {
+          ri.amount = U.round2(amount - allocated);
+        } else {
+          ri.amount = lineGoodsSum > 0 ? Math.floor((row * amount / lineGoodsSum) * 100) / 100 : 0;
+          allocated = U.round2(allocated + ri.amount);
+        }
+      });
       // 全额判定（对齐 Java OrderServiceImpl:1032）：本次退完所有剩余商品 → 转 FULL 走
       // 「退款即取消」链路；否则净额归零后订单仍停在 PAID，还能发货/开 ¥0 票（T33）
       const remainingGoods = items.reduce((s, it) =>
@@ -956,6 +964,11 @@ module.exports = function register(app) {
   function doShip(o) {
     if (o.status !== 'PAID') throw biz('仅已支付订单可发货');
     if (['APPLIED', 'APPROVED'].includes(o.refundStatus)) throw biz('退款申请正在审核中，请先处理退款再发货');
+    // R-02 预售到点才发：产地预售是「到期统一发货」，提前发既破坏业务语义，也让商家在预售还在收单时就出货。
+    // Java 侧 LogisticsServiceImpl#ship 早有这道门，镜像此前记录了 expectedDeliveryTime 却从不校验。
+    if (o.orderType === 'PRESALE' && o.expectedDeliveryTime && parseTime(o.expectedDeliveryTime) > Date.now()) {
+      throw biz(`该预售商品尚未到发货时间，预计 ${String(o.expectedDeliveryTime).slice(0, 16)} 统一发货，请耐心等待`);
+    }
     const productIds = db.state.orderItems.filter((i) => i.orderId === o.id).map((i) => i.productId);
     const breach = D.coldChainBreach(productIds);
     if (breach) {
@@ -1533,17 +1546,15 @@ module.exports = function register(app) {
           } else {
             ticket.status = 'REFUNDED';
             ticket.autoApproved = 1;
-            ticket.refundNo = `RF${compact()}`;
             ticket.handledAt = now;
             ticket.handleRemark = merchantW
               ? `缺重 ${Math.round(deficit)}g（以商家称重 ${merchantW}g 为准），自动补差 ¥${diff.toFixed(2)}，已原路退回`
               : `缺重 ${Math.round(deficit)}g，按实付单价自动补差 ¥${diff.toFixed(2)}，已原路退回`;
-            // 部分退款后支付单已是 PARTIALLY_REFUNDED，只找 SUCCESS 会漏记本次赔付（账实漂移，T19）
-            const pay = db.state.payments.find((x) => x.orderId === order.id && ['SUCCESS', 'PARTIALLY_REFUNDED'].includes(x.status));
-            if (pay) { pay.refundNo = ticket.refundNo; pay.refundAmount = U.round2((pay.refundAmount || 0) + diff); pay.refundTime = now; }
-            order.compensateAmount = U.round2((order.compensateAmount || 0) + diff);
-            // 内联赔付不走 R.compensate，必须显式作废待开/已开发票，否则票面停留在原实付（T14）
-            redFlushInvoice(order);
+            // 缺重补差不退实物、不回销量，但必须走 compensate 内核（Java 同口径）：
+            // 原先这里手写 pay.refundAmount + order.compensateAmount 是内核的第二份实现，
+            // 漏了支付宝真实出金与统一通知模板，改内核时必然漏改这一份。
+            ticket.refundNo = R.compensate(order, diff,
+              `【缺重补差·极速赔】${ticket.reason}`, { notify: false, link: `/order/${orderNo}` });
           }
         }
       }
@@ -1576,14 +1587,27 @@ module.exports = function register(app) {
       if (!fastRisk) {
         ticket.status = 'REFUNDED';
         ticket.autoApproved = 1;
-        ticket.refundNo = `RF${compact()}`;
         ticket.handledAt = now;
-        ticket.handleRemark = '凭证齐全小额工单，极速赔自动审核通过并原路退款';
-        // 同上：极速赔也要能在支付单已部分退款时补记（T19）
-        const pay = db.state.payments.find((x) => x.orderId === order.id && ['SUCCESS', 'PARTIALLY_REFUNDED'].includes(x.status));
-        if (pay) { pay.refundNo = ticket.refundNo; pay.refundAmount = U.round2((pay.refundAmount || 0) + ticket.applyAmount); pay.refundTime = now; }
-        order.partialRefundAmount = U.round2((order.partialRefundAmount || 0) + ticket.applyAmount);
-        redFlushInvoice(order);
+        ticket.handleRemark = '凭证齐全小额工单，极速赔自动审核通过并原路退回';
+        // 与 Java AfterSaleServiceImpl 的极速赔分支同口径：非缺重的售后走「真实部分退款内核」
+        // （建退款单 + 记退款件数 + 回退销量/日销 + 冲回结算与发票）。
+        // 原先在这里手写 pay.refundAmount / order.partialRefundAmount 两笔钱：
+        // 销量不回退（热销榜与以销定采系统性虚高），退过的件数在 refundedQtyByItem 里也查不到。
+        const refund = {
+          id: db.nextId('refunds'), refundNo: `R${compact()}${U.randCode(8)}`,
+          orderId: order.id, orderNo: order.orderNo, userId: u.id, merchantId: order.merchantId,
+          kind: 'PARTIAL', amount: ticket.applyAmount,
+          reason: `【售后极速赔·${ticket.type || 'QUALITY'}】${ticket.reason}`,
+          status: 'APPLIED', auditRemark: null, applyTime: now, auditTime: null, refundTime: null, createdAt: now
+        };
+        db.state.refunds.push(refund);
+        db.state.refundItems.push({
+          id: db.nextId('refundItems'), refundId: refund.id, orderItemId: item.id,
+          productId: item.productId, productName: item.productName, price: item.price,
+          quantity: qty, amount: ticket.applyAmount
+        });
+        R.executeApprovedRefund(order, refund, '售后极速赔：凭证齐全小额自动审核通过', { notify: false });
+        ticket.refundNo = refund.refundNo;
       } else {
         ticket.riskFlag = 1;
         ticket.handleRemark = fastRisk;

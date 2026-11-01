@@ -521,8 +521,9 @@ function apply(state, nextId) {
   const card = ensureCardKeyRedeem(state, nextId);
   const dropship = ensureDropshipOrder(state, nextId);
   const activities = rearmActivities(state);
+  const seedDemo = ensureSeedDemoCompleteness(state, nextId);
   return {
-    boxes, green, invite, slaTemplate, temp, card, dropship, activities,
+    boxes, green, invite, slaTemplate, temp, card, dropship, activities, seedDemo,
     cardBatches: cardKeys.batches, cardRepaired: cardKeys.repaired,
     lossRows: loop.lossRows, supplierReturns: loop.supplierReturns, returnRepaired: loop.returnRepaired
   };
@@ -547,9 +548,212 @@ function ensureSlaCompTemplate(state, nextId) {
   return 1;
 }
 
+/**
+ * D4 · 净种子「有事实行、汇总列写 0」的统一自愈（2026-11-02 审计发现，11 项）。
+ * 事实行在、派生列/回单/凭证缺失，让演示页看起来「功能没做」而不是「没数据」。
+ * 全部幂等：重算类每次跑结果一致；补行类按固定判存条件只跑一次。
+ * 注意不 require domain（本文件头部的循环 require 约束），fund 直接内联读写。
+ */
+function ensureSeedDemoCompleteness(state, nextId) {
+  const out = { seckillSold: 0, couponClaimed: 0, waybills: 0, ridersReassigned: 0,
+    tempWarn: 0, withdrawPaid: 0, invoiceIssued: 0, refundBack: 0,
+    urgentAlert: 0, handledAlert: 0, lowReviews: 0, scopedCoupons: 0 };
+  if (!state || !Array.isArray(state.orders)) return out;
+  const now = Date.now();
+  const shop = state.merchants.find((m) => (m.shopName || '').includes('优选')) || state.merchants[0];
+
+  // 1) 汇总列重算（派生列必须等于事实行聚合，天然幂等）
+  if (Array.isArray(state.seckills) && Array.isArray(state.seckillOrders)) {
+    for (const sk of state.seckills) {
+      const n = state.seckillOrders.filter((a) => a.activityId === sk.id).length;
+      if (sk.soldCount !== n) { out.seckillSold += 1; sk.soldCount = n; }
+    }
+  }
+  if (Array.isArray(state.couponTemplates) && Array.isArray(state.userCoupons)) {
+    for (const t of state.couponTemplates) {
+      const n = state.userCoupons.filter((u) => u.templateId === t.id).length;
+      if (t.claimedCount !== n) { out.couponClaimed += 1; t.claimedCount = n; }
+    }
+  }
+
+  // 2) 运单号：已发货/已完成且缺号的订单补确定性单号（重跑结果一致）
+  for (const o of state.orders) {
+    if (!['SHIPPED', 'COMPLETED'].includes(o.status) || o.waybillNo) continue;
+    o.waybillNo = 'SF' + String(770000000 + o.id);
+    out.waybills += 1;
+  }
+
+  // 3) 骑手轮转：历史单全挂 1 号会让另 4 名骑手工作台三页签全空。
+  //    按 orderId 对骑手池取模重派（确定性，重跑不漂移）；1 号也会分到 id%N===0 的单。
+  if (Array.isArray(state.riders) && state.riders.length > 1) {
+    for (const o of state.orders) {
+      if (!['SHIPPED', 'COMPLETED'].includes(o.status) || o.riderId !== 1) continue;
+      const r = state.riders[o.id % state.riders.length];
+      if (!r || r.id === 1) continue;
+      o.riderId = r.id;
+      o.riderName = r.name;
+      out.ridersReassigned += 1;
+    }
+  }
+
+  // 4) 温度 WARN：全 OK 240 条分不清「没做」还是「没数据」。只挂在已完成单上——
+  //    在途单造超温会触发运行期温度扫描的拦截/站内信链，两个页面立刻互相矛盾（见 ensureOrderTemperatureTraces 注释）。
+  //    该单已有订单级记录就改一条为 WARN；一条都没有（磁盘老状态）则直接补一条 WARN 记录。
+  if (Array.isArray(state.temperatureRecords) && !state.temperatureRecords.some((r) => r.status === 'WARN')) {
+    const done = state.orders.find((o) => o.status === 'COMPLETED' && o.deliveryType === 'COLD_CHAIN');
+    if (done) {
+      const rec = state.temperatureRecords.filter((r) => r.orderId === done.id).slice(-1)[0];
+      const at = U.fmt(now - 30 * 60e3);
+      if (rec) {
+        rec.status = 'WARN';
+        rec.temp = 8.3;
+      } else {
+        const items = state.orderItems.filter((i) => i.orderId === done.id);
+        const cold = items.map((i) => state.products.find((p) => p.id === i.productId))
+          .find((p) => p && Number(p.coldChainRequired) === 1) || null;
+        state.temperatureRecords.push({
+          id: nextId('temperatureRecords'), productId: cold ? cold.id : (items[0] ? items[0].productId : null),
+          merchantId: done.merchantId, orderId: done.id, waybillNo: done.waybillNo || null, zone: 'COLD',
+          temp: 8.3, source: 'IOT', status: 'WARN', recordedAt: at, createdAt: at
+        });
+      }
+      out.tempWarn += 1;
+    }
+  }
+
+  // 5) 提现回单：只有 APPLIED 看不出打款闭环。补一张 PAID（凭证链字段与 admin audit 同构），
+  //    并同步冻结/累计口径，否则资金页与提现单对不上账。
+  if (Array.isArray(state.withdrawals) && shop && !state.withdrawals.some((w) => w.status === 'PAID')) {
+    const w = state.withdrawals.find((x) => x.status === 'APPLIED' && x.merchantId === shop.id);
+    if (w) {
+      const at = U.fmt(now - 12 * 3600e3);
+      w.status = 'PAID';
+      w.auditRemark = '审核通过，已打款';
+      w.auditTime = at;
+      w.bankSerialNo = 'DEMOBANK' + String(660000000 + w.id);
+      w.paidAt = at;
+      const fund = shop.fund || (shop.fund = { balance: 0, frozenBalance: 0, totalWithdrawn: 0, totalSettled: 0, totalCommission: 0 });
+      fund.frozenBalance = Math.max(0, (fund.frozenBalance || 0) - w.amount);
+      fund.totalWithdrawn = (fund.totalWithdrawn || 0) + w.amount;
+      out.withdrawPaid += 1;
+    }
+  }
+
+  // 6) 发票回单：只有 APPLIED 看不到「已开具」样张。补一张 ISSUED（仅未全额退款单，与 T14 口径一致）。
+  if (Array.isArray(state.invoices) && !state.invoices.some((i) => i.status === 'ISSUED')) {
+    const inv = state.invoices.find((i) => i.status === 'APPLIED' && (() => {
+      const o = state.orders.find((x) => x.id === i.orderId);
+      return o && !(o.refundAmount > 0 && o.refundAmount >= o.payAmount);
+    })());
+    if (inv) {
+      inv.status = 'ISSUED';
+      inv.invoiceNo = 'FP' + String(202600000000 + inv.id);
+      inv.issueTime = U.fmt(now - 24 * 3600e3);
+      out.invoiceIssued += 1;
+    }
+  }
+
+  // 7) 结算冲回：种子里退款单只写了退款没写 REFUND_BACK（T32 同款口径缺口）。
+  //    按 lib/refund.js reverseSettlementOnRefund 同结构补行，并同步 fund 扣回。
+  if (Array.isArray(state.settlements) && shop) {
+    for (const o of state.orders) {
+      const refundAmount = Number(o.refundAmount || o.partialRefundAmount || 0);
+      if (!(refundAmount > 0)) continue;
+      const hasSettle = state.settlements.some((s) => s.orderNo === o.orderNo && s.type === 'SETTLE');
+      const hasBack = state.settlements.some((s) => s.orderNo === o.orderNo
+        && s.type === 'REFUND_BACK' && (s.refundNo || '') === (o.refundNo || ''));
+      if (!hasSettle || hasBack) continue;
+      const m = state.merchants.find((x) => x.id === o.merchantId);
+      if (!m) continue;
+      const rate = m.commissionRate || 0.05;
+      const back = Math.round(refundAmount * (1 - rate) * 100) / 100;
+      if (!(back > 0)) continue;
+      const fund = m.fund || (m.fund = { balance: 0, frozenBalance: 0, totalWithdrawn: 0, totalSettled: 0, totalCommission: 0 });
+      fund.balance = Math.max(0, (fund.balance || 0) - back);
+      fund.totalSettled = (fund.totalSettled || 0) - back;
+      state.settlements.push({
+        id: nextId('settlements'), merchantId: m.id, orderNo: o.orderNo, type: 'REFUND_BACK',
+        refundNo: o.refundNo || o.orderNo, amount: -back, commission: 0, balanceAfter: fund.balance,
+        remark: `退款冲回（退款 ¥${back.toFixed(2)}，按同比例扣减结算款）`, createdAt: U.fmt(now - 36 * 3600e3)
+      });
+      out.refundBack += 1;
+      break; // 演示有一条冲回流水即可，避免一次性把资金页打穿
+    }
+  }
+
+  // 8) 预警两档：紧急临期（EXPIRING_URGENT，danger 档）与已处理（HANDLED）各补一条。
+  //    判存与 ops.js 巡检同构：同商品同类仅一条 PENDING。
+  if (Array.isArray(state.stockAlerts)) {
+    const hasPending = (pid, type) => state.stockAlerts.some((a) => a.productId === pid && a.alertType === type && a.status === 'PENDING');
+    if (!state.stockAlerts.some((a) => a.alertType === 'EXPIRING_URGENT')) {
+      const today = U.fmt(now).slice(0, 10);
+      const cand = (state.products || []).filter((p) => p.status === 1 && p.expiryDate && p.expiryDate >= today)
+        .sort((a, b) => (a.expiryDate < b.expiryDate ? -1 : 1))[0];
+      if (cand) {
+        state.stockAlerts.push({
+          id: nextId('stockAlerts'), productId: cand.id, alertType: 'EXPIRING_URGENT', alertThreshold: 0,
+          currentStock: cand.stock || 0, remark: '距到期不足 24 小时，请尽快折扣清仓或下架',
+          status: 'PENDING', handledBy: null, handledAt: null, createdAt: U.fmt(now)
+        });
+        out.urgentAlert += 1;
+      }
+    }
+    if (!state.stockAlerts.some((a) => a.status === 'HANDLED')) {
+      const pend = state.stockAlerts.find((a) => a.status === 'PENDING' && a.alertType === 'LOW_STOCK');
+      if (pend) {
+        pend.status = 'HANDLED';
+        pend.handledBy = shop ? shop.id : null;
+        pend.handledAt = U.fmt(now - 8 * 3600e3);
+        out.handledAlert += 1;
+      }
+    }
+  }
+
+  // 9) 评价星级：只有 4/5 星像刷的。补一条 3 星、一条 2 星（挑已签收且未被占用明细，orderItemId 唯一）。
+  if (Array.isArray(state.reviews) && !state.reviews.some((r) => r.rating <= 3)) {
+    const used = new Set(state.reviews.map((r) => r.orderItemId));
+    const items = [];
+    for (const o of state.orders) {
+      if (o.status !== 'COMPLETED') continue;
+      for (const it of state.orderItems.filter((x) => x.orderId === o.id)) {
+        if (!used.has(it.id)) items.push(it);
+      }
+    }
+    const demo = state.users.find((u) => u.username === 'user');
+    const lowDefs = [
+      [3, '品质还行，但配送比承诺晚了快一个小时，体验一般'],
+      [2, '叶菜到手有点蔫，冰袋已经化了，不太新鲜']
+    ];
+    for (const [rating, content] of lowDefs) {
+      const it = items.shift();
+      if (!it || !demo) break;
+      state.reviews.push({
+        id: nextId('reviews'), orderItemId: it.id, productId: it.productId, userId: demo.id,
+        rating, content, images: [], anonymous: 0, reply: rating <= 2 ? '非常抱歉给您带来不好的体验，已反馈配送与品控核查，会安排客服跟进补偿。' : null,
+        createdAt: U.fmt(now - 2 * 86400e3)
+      });
+      out.lowReviews += 1;
+    }
+  }
+
+  // 10) 券模板 scope：全 ALL 让「定向券」读侧规则永远走不到。收敛上限：非 ALL 的模板
+  //     已有 2 张就不再改（apply 可能被 seed/store 两处各调一次，不设上限会把全场券改光，
+  //     用户手里按全场所得的券会集体「不适用」）。挑非 SLA 补偿模板改，SLA 券必须全场可用。
+  if (Array.isArray(state.couponTemplates)) {
+    const nonAll = state.couponTemplates.filter((t) => t.status === 1 && t.scope !== 'ALL').length;
+    if (nonAll < 2) {
+      const editable = state.couponTemplates.filter((t) => t.status === 1 && t.templateCode !== 'SLA_TIMEOUT_COMP' && t.scope === 'ALL');
+      const catId = (state.categories || []).map((c) => c.id).sort((a, b) => a - b)[0];
+      if (editable[0] && catId) { editable[0].scope = 'CATEGORY'; editable[0].scopeIds = String(catId); out.scopedCoupons += 1; }
+      if (editable[1] && nonAll < 1) { editable[1].scope = 'PRODUCT'; editable[1].scopeIds = '3'; out.scopedCoupons += 1; }
+    }
+  }
+  return out;
+}
+
 module.exports = {
   apply, ensureBlindBoxes, ensureGreenLedger, ensureInviteRecords, ensureSlaCompTemplate,
   ensureLossAndSupplierFixtures, ensureOrderTemperatureTraces, ensureCardKeyRedeem, ensureDropshipOrder,
-  ensureCardKeys, rearmActivities,
+  ensureCardKeys, rearmActivities, ensureSeedDemoCompleteness,
   GREEN_ORDER_NO, DROPSHIP_ORDER_NO, LOSS_FIXTURES
 };

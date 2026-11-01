@@ -103,5 +103,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   console.log(`\n合计 ${pass + fail} 项，PASS ${pass}，FAIL ${fail}`);
   console.log('隔离目录（未写真实数据）：', DIR);
-  process.exit(fail ? 1 : 0);
+  // 推迟一拍再退：镜像 store 里天气因子等 keep-alive 句柄还没关，
+  // 立刻 process.exit() 会撞上 Windows libuv 断言并以 127 退出（全绿也被判红）。
+  setTimeout(() => process.exit(fail ? 1 : 0), 250);
 })();

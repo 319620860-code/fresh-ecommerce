@@ -36,13 +36,16 @@ function check(name, ok, detail) {
 }
 
 (async () => {
-  require(path.resolve(__dirname, '..', 'web-preview', 'server.js'));
+  // SERVER_ENTRY 指向一份「改动前副本」时可复现修复前行为（默认跑当前工作树）
+  const SVR_ENTRY = process.env.SERVER_ENTRY || path.resolve(__dirname, '..', 'web-preview', 'server.js');
+  const SVR_ROOT = path.dirname(SVR_ENTRY);
+  require(SVR_ENTRY);
   for (let i = 0; i < 60; i++) {
     try { const r = await fetch(B + '/api/products?page=1'); if (r.ok) break; } catch (e) {}
     await sleep(600);
   }
-  const db = require(path.resolve(__dirname, '..', 'web-preview', 'lib', 'store'));
-  const U = require(path.resolve(__dirname, '..', 'web-preview', 'lib', 'util'));
+  const db = require(path.join(SVR_ROOT, 'lib', 'store'));
+  const U = require(path.join(SVR_ROOT, 'lib', 'util'));
 
   // 造前置：挑一张有支付流水的单，改成「在途 + 超预计送达 3000 分钟 + 运费 6 元」
   const o = db.state.orders.find((x) => db.state.payments.some((p) => p.orderId === x.id && p.status === 'SUCCESS'));
@@ -116,7 +119,7 @@ function check(name, ok, detail) {
   o2.partialRefundAmount = 0;
   o2.compensateAmount = 0;
   delete o2.slaFreightState;
-  o2.expectedArrivalTime = U.fmt(Date.now() - 200 * 60e3); // 软超时：< 承诺时效下限 24h，不触发硬超时档
+  o2.expectedArrivalTime = U.fmt(Date.now() - 200 * 60e3); // 软超时：200 分钟 < 最短承诺时效 12h，不触发硬超时档
   db.state.slaAlerts = db.state.slaAlerts.filter((a) => a.orderId !== o2.id);
   db.state.userCoupons = db.state.userCoupons.filter((c) => !String(c.couponCode || '').startsWith(`SLAFF-${o2.id}-`)
     && !String(c.couponCode || '').startsWith(`SLA-${o2.id}-`));
@@ -151,6 +154,67 @@ function check(name, ok, detail) {
     hardCoupons.length === 1
     && db.state.userCoupons.filter((c) => String(c.couponCode || '').startsWith(`SLAFF-${o2.id}-`)).length === 1,
     `硬超时券=${hardCoupons.length} 免运费券=1`);
+
+  // 16 硬超时门槛按明细新鲜度取：纯叶菜单是 12 小时，不是被 Math.max(24, …) 地板抬到的 24 小时。
+  //    镜像那层地板把 FRESH 档整块吃掉——最常见的果蔬单要超时满一天才发补偿券，分品类承诺形同不存在。
+  const o3 = db.state.orders.find((x) => x.id !== o.id && x.id !== o2.id
+    && db.state.payments.some((p) => p.orderId === x.id && p.status === 'SUCCESS')
+    && db.state.orderItems.filter((i) => i.orderId === x.id).length > 0
+    && db.state.orderItems.filter((i) => i.orderId === x.id).every((i) => i.freshnessLevel === 'FRESH'));
+  if (o3) {
+    o3.status = 'SHIPPED';
+    o3.freightAmount = 8;
+    o3.partialRefundAmount = 0;
+    o3.compensateAmount = 0;
+    o3.payAmount = Math.max(Number(o3.payAmount || 0), 60);
+    delete o3.slaFreightState;
+    o3.expectedArrivalTime = U.fmt(Date.now() - 13 * 3600e3); // 13 小时：> 12h 承诺且 < 24h 旧地板
+    db.state.slaAlerts = db.state.slaAlerts.filter((a) => a.orderId !== o3.id);
+    db.state.userCoupons = db.state.userCoupons.filter((c) => !String(c.couponCode || '').startsWith(`SLA-${o3.id}-`));
+    await post('/api/admin/sla/scan', {}, at);
+    const c3 = db.state.userCoupons.filter((c) => String(c.couponCode || '').startsWith(`SLA-${o3.id}-`));
+    check('16 纯叶菜(FRESH)单超时 13 小时即发硬超时补偿券（门槛 12h，无 24h 地板）',
+      c3.length === 1, `券=${c3.length} 明细=${db.state.orderItems.filter((i) => i.orderId === o3.id).map((i) => i.freshnessLevel).join('/')}`);
+  } else {
+    check('16 纯叶菜(FRESH)单超时 13 小时即发硬超时补偿券', false, '种子里没有「全部明细为 FRESH」的可赔付订单');
+  }
+
+  // 17~19 判存改用不可变到账凭据：瞬时失败必须下一轮自动重试，不能被可改写字段永久钉死。
+  const o4 = db.state.orders.find((x) => ![o.id, o2.id, o3 && o3.id].filter(Boolean).includes(x.id)
+    && db.state.payments.some((p) => p.orderId === x.id && p.status === 'SUCCESS')
+    && !db.state.notifications.some((n) => n.bizNo === `SLA_COMPENSATE:${x.id}`));
+  if (o4) {
+    o4.status = 'SHIPPED';
+    o4.freightAmount = 6;
+    o4.partialRefundAmount = 0;
+    o4.compensateAmount = 0;
+    o4.payAmount = Math.max(Number(o4.payAmount || 0), 50);
+    delete o4.slaFreightState;
+    o4.expectedArrivalTime = U.fmt(Date.now() - 90 * 60e3);
+    db.state.slaAlerts = db.state.slaAlerts.filter((a) => a.orderId !== o4.id);
+    const R = require(path.join(SVR_ROOT, 'lib', 'refund'));
+    const realCompensate = R.compensate;
+    R.compensate = () => { throw new Error('支付宝网关连接超时（模拟瞬时故障）'); };
+    await post('/api/admin/sla/scan', {}, at);
+    const stateAfterTransient = o4.slaFreightState;
+    const proofAfterTransient = db.state.notifications.filter((n) => n.bizNo === `SLA_COMPENSATE:${o4.id}`).length;
+    R.compensate = realCompensate;
+    check('17 瞬时失败的赔付不永久标记跳过（RETRY，与 Java 按 bizNo 判存同口径）',
+      stateAfterTransient === 'RETRY' && proofAfterTransient === 0,
+      `state=${stateAfterTransient || '(无)'} 凭据=${proofAfterTransient}`);
+    await post('/api/admin/sla/scan', {}, at);
+    const proofAfterRetry = db.state.notifications.filter((n) => n.bizNo === `SLA_COMPENSATE:${o4.id}`).length;
+    check('18 下一轮扫描自动补齐这笔「晚到必赔」',
+      proofAfterRetry === 1 && o4.slaFreightState === 'DONE',
+      `state=${o4.slaFreightState} 凭据=${proofAfterRetry}`);
+    await post('/api/admin/sla/scan', {}, at);
+    const flowCount = db.state.payments.filter((p) => p.orderId === o4.id && String(p.payNo || '').startsWith('COMP')).length;
+    check('19 继续重扫不二次出金（不可变凭据同样兜住幂等）',
+      flowCount === 1 && db.state.notifications.filter((n) => n.bizNo === `SLA_COMPENSATE:${o4.id}`).length === 1,
+      `COMP 流水=${flowCount}`);
+  } else {
+    check('17 瞬时失败的赔付不永久标记跳过', false, '没有可用作瞬时故障对照的订单');
+  }
 
   console.log(`\n合计 ${pass + fail} 项，PASS ${pass}，FAIL ${fail}`);
   console.log('隔离目录（未写真实数据）：', DIR);

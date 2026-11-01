@@ -44,6 +44,8 @@ class SlaAutoCompensateTest {
     @Mock private OrderService orderService;
     @Mock private NotificationService notificationService;
     @Mock private com.fresh.service.CouponService couponService;
+    @Mock private com.fresh.mapper.OrderItemMapper orderItemMapper;
+    @Mock private com.fresh.service.FulfillmentSlaService fulfillmentSlaService;
 
     private SlaAlertServiceImpl service;
 
@@ -63,17 +65,23 @@ class SlaAutoCompensateTest {
         ReflectionTestUtils.setField(service, "orderService", orderService);
         ReflectionTestUtils.setField(service, "notificationService", notificationService);
         ReflectionTestUtils.setField(service, "couponService", couponService);
+        ReflectionTestUtils.setField(service, "orderItemMapper", orderItemMapper);
+        ReflectionTestUtils.setField(service, "fulfillmentSlaService", fulfillmentSlaService);
         ReflectionTestUtils.setField(service, "autoCompensate", true);
     }
 
     private Order overdueOrder(BigDecimal freight) {
+        return overdueOrder(freight, 30);
+    }
+
+    private Order overdueOrder(BigDecimal freight, long overdueMinutes) {
         Order o = new Order();
         o.setId(200L);
         o.setOrderNo("F20261024001");
         o.setUserId(1L);
         o.setMerchantId(7L);
         o.setStatus("SHIPPED");
-        o.setExpectedArrivalTime(LocalDateTime.now().minusMinutes(30));
+        o.setExpectedArrivalTime(LocalDateTime.now().minusMinutes(overdueMinutes));
         o.setFreightAmount(freight);
         return o;
     }
@@ -186,5 +194,51 @@ class SlaAutoCompensateTest {
         service.scan();
 
         verify(orderService, never()).compensate(any(), anyString(), anyString(), any());
+    }
+
+    /**
+     * 硬超时门槛按明细新鲜度取（叶菜 12h），不许再套 24 小时地板。
+     * 镜像曾写成 Math.max(24, …)，把 FRESH 档整块吃掉：叶菜/水果单要超时满 24 小时才发补偿券，
+     * 分品类履约承诺对最常见的订单形同不存在。这里把「满 12 小时就该发」钉住。
+     */
+    @Test
+    @DisplayName("叶菜单超时 13 小时即发硬超时补偿券（门槛 12 小时，不是 24 小时地板）")
+    void freshOrderHitsHardTimeoutAtTwelveHours() {
+        when(orderMapper.selectList(any())).thenReturn(List.of(overdueOrder(new BigDecimal("5.00"), 13 * 60)));
+        when(slaAlertMapper.selectCount(any())).thenReturn(0L);
+        when(slaAlertMapper.insert(any(com.fresh.entity.SlaAlert.class))).thenReturn(1);
+        when(orderService.compensate(any(), anyString(), anyString(), any())).thenReturn("RCOMP-H1");
+        when(orderItemMapper.selectList(any())).thenReturn(List.of(freshItem()));
+        when(fulfillmentSlaService.promisedHours("FRESH")).thenReturn(12);
+        when(couponService.grantCompensation(1L, 200L)).thenReturn(1);
+
+        service.scan();
+
+        verify(notificationService).create(eq(1L), eq("SLA"), eq("履约超时补偿券已发放"),
+                contains("12 小时"), eq("SLA_COUPON:200"), anyString());
+    }
+
+    /** 承诺时效内（11 小时）属软超时：已退运费，不再叠一张硬超时补偿券。 */
+    @Test
+    @DisplayName("叶菜单超时 11 小时属软超时，不发硬超时补偿券")
+    void freshOrderWithinPromiseGrantsNoCoupon() {
+        when(orderMapper.selectList(any())).thenReturn(List.of(overdueOrder(new BigDecimal("5.00"), 11 * 60)));
+        when(slaAlertMapper.selectCount(any())).thenReturn(0L);
+        when(slaAlertMapper.insert(any(com.fresh.entity.SlaAlert.class))).thenReturn(1);
+        when(orderService.compensate(any(), anyString(), anyString(), any())).thenReturn("RCOMP-H2");
+        when(orderItemMapper.selectList(any())).thenReturn(List.of(freshItem()));
+        when(fulfillmentSlaService.promisedHours("FRESH")).thenReturn(12);
+
+        service.scan();
+
+        verify(couponService, never()).grantCompensation(anyLong(), anyLong());
+    }
+
+    private com.fresh.entity.OrderItem freshItem() {
+        com.fresh.entity.OrderItem it = new com.fresh.entity.OrderItem();
+        it.setOrderId(200L);
+        it.setProductId(3L);
+        it.setFreshnessLevel("FRESH");
+        return it;
     }
 }

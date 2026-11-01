@@ -64,14 +64,28 @@ function createActivityOrder(ctx, u, activity, product, price, orderType, expect
   }
   if (product.stock < 1) throw biz('商品库存不足');
 
-  // 预占商品库存
-  D.pushStockLog(product, -1, 'ORDER_RESERVE', null, `${orderType === 'SECKILL' ? '秒杀' : '预售'}下单预占`, u.id);
-
-  const zone = D.zoneFor(addr.city, price, true); // 活动订单豁免起送价
+  // 以下三道门主链有、活动单曾整体漏掉（同一失效模式只修了一半）：
+  // ① 冷链温控前置拦截——付款后才发现门店发不了货，等于把拦截成本转嫁给用户；
+  const coldIssue = D.coldChainIssue([product.id]);
+  if (coldIssue) {
+    throw biz(`冷链温控异常：「${coldIssue.productName}」当前 ${coldIssue.temp}℃，合规区间 ${coldIssue.min}~${coldIssue.max}℃，门店复检中；请稍后重试`);
+  }
+  const merchant = db.state.merchants.find((m) => m.id === product.merchantId);
+  // ② 地理围栏——超出商家配送半径的地址不该能占活动名额；
+  if (merchant && merchant.latitude != null && addr.latitude != null && merchant.deliveryRadiusKm) {
+    const far = U.distanceKm(merchant.latitude, merchant.longitude, addr.latitude, addr.longitude);
+    if (far > merchant.deliveryRadiusKm) throw biz('收货地址超出商家配送范围，请更换地址');
+  }
+  // ③ 配送区域本身——活动单只豁免起送价，城市不在任何区域必须拒绝（否则外地地址可零运费抢本地场次）
+  const zone = D.zoneFor(addr.city, price, true);
+  if (!zone) throw biz('当前收货地址不在配送范围内，请更换地址后再下单');
   const freight = D.freightFor(zone, price);
   const payAmount = U.round2(price + freight);
   const now = Date.now();
-  const merchant = db.state.merchants.find((m) => m.id === product.merchantId);
+
+  // 库存预占挪到全部门控之后：原先先扣库存再算运费，被地址/半径拒掉的单会把库存悄悄吃掉不回补
+  D.pushStockLog(product, -1, 'ORDER_RESERVE', null, `${orderType === 'SECKILL' ? '秒杀' : '预售'}下单预占`, u.id);
+
   const dist = merchant && merchant.latitude != null && addr.latitude != null
     ? U.distanceKm(merchant.latitude, merchant.longitude, addr.latitude, addr.longitude) : 3.5;
   const halfHour = orderType === 'SECKILL' && merchant && merchant.halfHourEnabled === 1 && zone && zone.halfHourSupported === 1

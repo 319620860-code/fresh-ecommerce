@@ -451,7 +451,11 @@ public class OrderServiceImpl implements OrderService {
         }
 
         // 3. 计算运费（按收货地址城市匹配配送区域；含起送价校验）
-        BigDecimal freight = calcFreight(address, total);
+        //    秒杀/预售豁免起送价：活动价本身就低于区域起送价（种子里秒杀 6.9~25.9，起送 29/39/49），
+        //    不豁免会让多数活动场次在真后端永远下不了单；镜像 activity.js 一直按豁免处理。
+        //    只豁免起送价——配送范围校验与满额免邮照旧，不放开第十一轮红队补的那道门。
+        BigDecimal freight = calcFreight(address, total,
+                "SECKILL".equals(orderType) || "PRESALE".equals(orderType));
 
         // 3.5 半小时达判定：商家已开通 + 当前在营业时段 + 收货地址在门店覆盖区
         //     命中则订单标记 HALF_HOUR 并计算预计送达时间（拣货 5 分钟 + 配送 25 分钟）
@@ -1880,6 +1884,11 @@ public class OrderServiceImpl implements OrderService {
     }
 
     private BigDecimal calcFreight(Address address, BigDecimal total) {
+        return calcFreight(address, total, false);
+    }
+
+    /** allowBelowMin：活动单（秒杀/预售）豁免起送价，其余校验一律照旧 */
+    private BigDecimal calcFreight(Address address, BigDecimal total, boolean allowBelowMin) {
         // R-13 口径（文档批明示）：起送价与满额免邮均按「商品折后总额（券/积分抵扣前）」校验——
         // 防止用大额券把实付压到门槛以下白嫖运费；运费本身也不参与该门槛。
         String city = address.getCity();
@@ -1895,7 +1904,7 @@ public class OrderServiceImpl implements OrderService {
         }
         BigDecimal fee = zone.getDeliveryFee() == null ? BigDecimal.ZERO : zone.getDeliveryFee();
         BigDecimal min = zone.getMinOrderAmount() == null ? BigDecimal.ZERO : zone.getMinOrderAmount();
-        if (min.compareTo(BigDecimal.ZERO) > 0 && total.compareTo(min) < 0) {
+        if (!allowBelowMin && min.compareTo(BigDecimal.ZERO) > 0 && total.compareTo(min) < 0) {
             throw new BizException("订单金额未达到该区域起送价 ¥" + min.stripTrailingZeros().toPlainString()
                     + "，还差 ¥" + min.subtract(total).setScale(2, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString());
         }
