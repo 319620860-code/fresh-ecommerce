@@ -44,7 +44,7 @@ if (!chosenDir) chosenDir = CANDIDATES[CANDIDATES.length - 1];
 const STATE_FILE = process.env.STATE_FILE || path.join(chosenDir, 'state.json');
 const PERSIST = process.env.PERSIST !== '0';
 /** 种子结构版本：调整种子/表结构时 +1，启动时自动重播种子（旧状态不匹配即丢弃重建） */
-const SEED_VERSION = 16;
+const SEED_VERSION = 17;
 
 /** 落盘健康状况（供 /api/system/diag 观测，写入失败不再只是静默 warn） */
 const persistStats = {
@@ -88,7 +88,12 @@ function emptyState() {
  */
 function seedFingerprint() {
   try {
-    return crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname, '..', 'data', 'seed.js'))).digest('hex').slice(0, 16);
+    // 两个种子源都要算：后加功能的行在 lib/demo-extras.js 里，只哈希 data/seed.js
+    // 会让「改了种子忘升版本」的提醒漏掉一半，正是台账 ㊳ 那类假绿的入口。
+    const h = crypto.createHash('sha256');
+    h.update(fs.readFileSync(path.join(__dirname, '..', 'data', 'seed.js')));
+    h.update(fs.readFileSync(path.join(__dirname, 'demo-extras.js')));
+    return h.digest('hex').slice(0, 16);
   } catch {
     return '';
   }
@@ -383,11 +388,17 @@ syncSeq();
  */
 (function applyDemoExtras() {
   const added = require('./demo-extras').apply(state, nextId);
-  if (!added.boxes && !added.green && !added.invite && !added.lossRows && !added.supplierReturns && !added.slaTemplate) return;
+  if (!added.boxes && !added.green && !added.invite && !added.lossRows && !added.supplierReturns
+    && !added.slaTemplate && !added.returnRepaired && !added.temp && !added.card && !added.dropship
+    && !added.cardBatches && !added.cardRepaired) return;
   try { flush(); } catch (e) { /* 保存失败不阻断启动 */ }
   if (added.boxes) console.log('[store] 已补种 ' + added.boxes + ' 个惜食盲盒（演示）');
   if (added.green) console.log('[store] 已补种绿色账本演示行（临期折扣成交 2 件）');
   if (added.invite) console.log('[store] 已补种邀请关系 ' + added.invite + ' 条');
+  if (added.temp) console.log('[store] 已补种订单级冷链温度点 ' + added.temp + ' 个');
+  if (added.card) console.log('[store] 已补种卡密核销演示（演示账号开通付费会员 30 天）');
+  if (added.dropship) console.log('[store] 已补种一件代发演示单 FDEMO0009DROP');
+  if (added.cardBatches) console.log('[store] 已补种 ' + added.cardBatches + ' 个卡密演示批次');
   if (added.lossRows) console.log('[store] 已补种报损原因流水 ' + added.lossRows + ' 条（损耗结构表演示前置）');
   if (added.supplierReturns) console.log('[store] 已为采购量最大的供应商补历史退货 ' + added.supplierReturns + ' 张单（履约评分演示前置）');
   if (added.slaTemplate) console.log('[store] 已补种 SLA 补偿券模板 SLA_TIMEOUT_COMP（¥5 无门槛）');
@@ -434,67 +445,9 @@ function flush() {
 }
 
 /**
- * 卡密演示批次行级自愈（与 Java DemoDataInitializer 同口径）：按 batchNo 判存补批次与码，
- * 不重建整表、不清已核销记录。码随机生成，答辩时从后台卡密页复制一个未兑换码现场核销。
+ * 卡密演示批次已收进 lib/demo-extras.js（ensureCardKeys）：只写在 store.js 时离线 buildSeed 不产，
+ * 体检看不见 → 卡密与核销记录这两页对新功能就是假绿。核销记录由同一文件的 ensureCardKeyRedeem 补。
  */
-(function ensureCardKeyBatches() {
-  if (!Array.isArray(state.cardKeyBatches) || !Array.isArray(state.cardKeys)) return;
-  const specs = [
-    { batchNo: 'CARD-DEMO-VIP30', name: '金卡会员 30 天激活码', benefitType: 'MEMBER', codePrefix: 'VIP', quantity: 20, days: 30 },
-    { batchNo: 'CARD-DEMO-PTS500', name: '500 积分补给卡密', benefitType: 'POINTS', codePrefix: 'PTS', quantity: 10, points: 500 },
-    { batchNo: 'CARD-DEMO-CPN10', name: '会员专享券激活码', benefitType: 'COUPON', codePrefix: 'CPN', quantity: 10 }
-  ];
-  let added = 0;
-  for (const spec of specs) {
-    if (state.cardKeyBatches.some((b) => b.batchNo === spec.batchNo)) continue;
-    let memberLevelId = null;
-    let couponTemplateId = null;
-    if (spec.benefitType === 'MEMBER') {
-      // 镜像 memberLevels 只有 id/name（无 level 列），按 id=3 取金卡，退化按名称、再退化取最高一档
-      const gold = state.memberLevels.find((l) => l.id === 3)
-        || state.memberLevels.find((l) => String(l.name || '').includes('金卡'))
-        || state.memberLevels[state.memberLevels.length - 1];
-      if (!gold) continue;
-      memberLevelId = gold.id;
-    } else if (spec.benefitType === 'COUPON') {
-      const tpl = state.couponTemplates.find((t) => t.status === 1);
-      if (!tpl) continue;
-      couponTemplateId = tpl.id;
-    }
-    const endAt = U.fmt(U.daysAfter(90));
-    const batch = {
-      id: nextId('cardKeyBatches'), batchNo: spec.batchNo, name: spec.name,
-      benefitType: spec.benefitType, memberLevelId,
-      durationDays: spec.days || null, points: spec.points || null, couponTemplateId,
-      codePrefix: spec.codePrefix, quantity: spec.quantity,
-      startAt: U.fmt(U.daysAgo(1)), endAt, remark: '演示批次（启动自愈补种）',
-      status: 1, createdBy: null, createdAt: U.fmt(Date.now())
-    };
-    state.cardKeyBatches.push(batch);
-    for (let i = 0; i < spec.quantity; i++) {
-      state.cardKeys.push({
-        id: nextId('cardKeys'), code: U.cardCode(spec.codePrefix), batchId: batch.id,
-        status: 'UNUSED', userId: null, redeemedAt: null, redeemIp: null,
-        expireAt: endAt, createdAt: U.fmt(Date.now())
-      });
-    }
-    added += 1;
-  }
-  // 历史修复：早期版本按镜像里不存在的 level 字段选档，把 VIP 批次错绑到普通会员，按 id 纠一次
-  let repaired = false;
-  const vip = state.cardKeyBatches.find((b) => b.batchNo === 'CARD-DEMO-VIP30');
-  const goldLevel = state.memberLevels.find((l) => l.id === 3)
-    || state.memberLevels.find((l) => String(l.name || '').includes('金卡'));
-  if (vip && goldLevel && vip.memberLevelId !== goldLevel.id) {
-    console.log(`[store] 修正卡密批次 CARD-DEMO-VIP30 会员等级 ${vip.memberLevelId} → ${goldLevel.id}（${goldLevel.name}）`);
-    vip.memberLevelId = goldLevel.id;
-    repaired = true;
-  }
-  if (added || repaired) {
-    try { flush(); } catch (e) { /* 保存失败不阻断启动 */ }
-    if (added) console.log(`[store] 已补种 ${added} 个卡密演示批次`);
-  }
-})();
 
 /** 持久化健康快照：含数据文件实际大小与最后写入时间 */
 function persistStatus() {

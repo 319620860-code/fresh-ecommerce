@@ -10,6 +10,7 @@
 const U = require('./util');
 
 const GREEN_ORDER_NO = 'FDEMO0008GREEN';
+const DROPSHIP_ORDER_NO = 'FDEMO0009DROP';
 const GREEN_QTY = 2;
 const CO2_PER_KG = 2.5;
 const POINTS_PER_ITEM = 5;
@@ -249,14 +250,217 @@ function U0(v) {
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
 }
 
+/**
+ * 订单级冷链温度轨迹（与 Java DemoDataInitializer#initOrderTemperatureTraces 同口径）。
+ * temperatureRecords 里的历史采样都没绑订单，演示在途单与已签收单没有订单级温度点，
+ * 订单详情「冷链温控追溯」与商家冷链监控的在途曲线因此是空的。
+ * 温度一律落在 0-4℃ 合规区间——造超温会同时触发 SLA 告警与冷链拦截口径，两个页面立刻互相矛盾。
+ * 判存：该单已有订单级温度记录就整单跳过；常温单没有温控可追溯，不硬造。
+ */
+function ensureOrderTemperatureTraces(state, nextId) {
+  if (!Array.isArray(state.temperatureRecords) || !Array.isArray(state.orders)) return 0
+  let added = 0
+  const ts = (x) => new Date(String(x).replace(' ', 'T') + '+08:00').getTime()
+  // 演示锚单点位密一些（在途单要看曲线），历史样本单只补够「点进去有数据」的密度
+  const planOf = (orderNo) => (orderNo === 'FDEMO0001SHIP' ? [6, 20]
+    : orderNo === 'FDEMO0007REVK' ? [4, 30] : [4, 45])
+  const colds = state.orders.filter((o) => o.deliveryType === 'COLD_CHAIN'
+    && ['SHIPPED', 'COMPLETED'].includes(o.status))
+  for (const order of colds) {
+    if (state.temperatureRecords.some((r) => r.orderId === order.id)) continue
+    const items = state.orderItems.filter((i) => i.orderId === order.id)
+    const pool = items.map((i) => state.products.find((p) => p.id === i.productId)).filter(Boolean)
+    // 温控点挂在车上：优先取冷链必需品，退而取该单第一件商品——冷链单装的全是常温品时
+    // 「点进去没有温控记录」比「常温品走冷链车」穿帮得多（Java 侧 traceProductOf 同口径）
+    const cold = pool.find((p) => Number(p.coldChainRequired) === 1) || pool[0]
+    if (!cold) continue
+    const [points, step] = planOf(order.orderNo)
+    const end = order.receiveTime ? ts(order.receiveTime) : Date.now()
+    for (let i = points; i >= 1; i -= 1) {
+      const at = U.fmt(end - step * 60e3 * i)
+      state.temperatureRecords.push({
+        id: nextId('temperatureRecords'), productId: cold.id, merchantId: order.merchantId,
+        orderId: order.id, waybillNo: order.waybillNo || null, zone: 'COLD',
+        temp: Math.round((3 + 0.4 * (i % 3)) * 10) / 10, source: 'IOT', status: 'OK',
+        recordedAt: at, createdAt: at
+      })
+      added += 1
+    }
+  }
+  return added
+}
+
+/**
+ * 卡密核销演示（与 Java 侧同口径）：卡密表里所有码都是 UNUSED，「我的卡密 / 兑换记录」页空着。
+ * 给演示账号核销一个 VIP30 码，并按 lib/cardkey.js 的同一口径开通付费会员 30 天
+ * （paidLevelId + memberExpireAt 顺延），不额外发积分或券——多发一份会让积分明细与券包对不上账。
+ * 判存：演示账号已有任何核销记录就跳过。
+ */
+function ensureCardKeyRedeem(state, nextId) {
+  if (!Array.isArray(state.cardKeys) || !Array.isArray(state.cardKeyBatches)) return 0
+  const demo = state.users.find((u) => u.username === 'user')
+  if (!demo) return 0
+  if (state.cardKeys.some((k) => k.userId === demo.id)) return 0
+  // 积分卡而不是会员卡：演示账号是银卡 95 折，VIP 码会把它升成金卡 9 折，
+  // 全站价格一起变，把「银卡 95 折」的既有回归断言打穿（与 Java 侧同一理由）
+  const batch = state.cardKeyBatches.find((b) => b.batchNo === 'CARD-DEMO-PTS500' && b.status === 1)
+  if (!batch) return 0
+  const now = Date.now()
+  const key = state.cardKeys.find((k) => k.batchId === batch.id && k.status === 'UNUSED'
+    && (!k.expireAt || new Date(String(k.expireAt).replace(' ', 'T') + '+08:00').getTime() > now))
+  if (!key) return 0
+  key.status = 'USED'
+  key.userId = demo.id
+  key.redeemedAt = U.fmt(now - 2 * 86400e3)
+  key.redeemIp = '127.0.0.1'
+  // 到账口径抄 lib/cardkey.js 的 POINTS 分支：bizNo=CARDKEY:<码>，账号积分与流水一起落
+  const points = Number(batch.points || 0)
+  demo.points = (demo.points || 0) + points
+  state.pointsLogs.push({
+    id: nextId('pointsLogs'), userId: demo.id, type: 'EARN', points,
+    bizNo: 'CARDKEY:' + key.code, remark: '卡密兑换到账',
+    expireAt: U.fmt(U.daysAfter(365)), createdAt: U.fmt(now)
+  })
+  return 1
+}
+
+/**
+ * 一件代发演示单（与 Java 侧同口径）：orders 里 fulfillmentMode 只有 STANDARD，供应商直发页因此空着。
+ * 补一笔只由供应商发货的已支付单 + 对应直发采购单；商家端靠「采购单备注里带订单号」把两者关联，
+ * 所以备注必须写单号。供应商沿用已有采购单，避免凭空造一个不存在的供应商。
+ */
+function ensureDropshipOrder(state, nextId) {
+  if (!Array.isArray(state.orders)) return 0
+  if (state.orders.some((o) => o.orderNo === DROPSHIP_ORDER_NO)) return 0
+  const demo = state.users.find((u) => u.username === 'user')
+  const addr = state.addresses.find((a) => a.userId === demo?.id && a.isDefault)
+    || state.addresses.find((a) => a.userId === demo?.id)
+  const prod = state.products.find((p) => p.status === 1 && (p.name || '').includes('羔羊腿'))
+  const donor = state.purchases.find((po) => po.supplierId && !/E2E/.test(po.supplier || ''))
+  if (!demo || !addr || !prod || !donor) return 0
+
+  const paidAt = Date.now() - 6 * 3600e3
+  const orderId = nextId('orders')
+  state.orders.push({
+    id: orderId, orderNo: DROPSHIP_ORDER_NO, userId: demo.id, merchantId: prod.merchantId, addressId: addr.id,
+    totalAmount: prod.price, freightAmount: 0, payAmount: prod.price, status: 'PAID', orderType: 'NORMAL',
+    expectedDeliveryTime: null, deliveryType: 'NORMAL', deliveryMode: 'STANDARD', fulfillmentMode: 'DROPSHIP',
+    expectedArrivalTime: U.fmt(paidAt + 5 * 3600e3), deliveryDistanceKm: null, etaMinutes: null,
+    riderId: null, riderName: null, receiverName: addr.receiver, receiverPhone: addr.phone,
+    receiverAddress: `${addr.province}${addr.city}${addr.district}${addr.detail}`,
+    remark: '供应商直发 · 产地一件代发',
+    deliveryDate: null, deliverySlot: null, couponId: null, couponIds: null, couponDiscount: 0,
+    memberDiscount: 0, pointsDiscount: 0, discountAmount: 0, pointsUsed: 0,
+    payTime: U.fmt(paidAt), shipTime: null, receiveTime: null, createdAt: U.fmt(paidAt),
+    cancelReason: null, refundStatus: 'NONE', refundNo: null, refundReason: null, refundAmount: null,
+    partialRefundAmount: null, refundTime: null, refundAuditRemark: null, refundApplyTime: null,
+    slaStatus: 'NORMAL', delayMinutes: 0, pickingStarted: 0, updatedAt: U.fmt(paidAt)
+  })
+  state.orderItems.push({
+    id: nextId('orderItems'), orderId, productId: prod.id, productName: prod.name,
+    productImage: prod.mainImage, price: prod.price, quantity: 1, subtotal: prod.price,
+    freshnessLevel: prod.freshnessLevel, createdAt: U.fmt(paidAt)
+  })
+  state.payments.push({
+    id: nextId('payments'), payNo: 'PDEMO0005DROP', orderId, channel: 'ALIPAY',
+    amount: prod.price, status: 'SUCCESS', mock: 1, transactionId: 'MOCKDEMO0005DROPTX',
+    codeUrl: null, createdAt: U.fmt(paidAt), paidAt: U.fmt(paidAt),
+    refundNo: null, refundAmount: null, refundTime: null
+  })
+  state.traces.push({
+    id: nextId('traces'), orderId, node: 'PAID', description: '订单支付成功，已下发供应商直发',
+    location: '产地仓', coldTemp: null, traceTime: U.fmt(paidAt)
+  })
+  state.purchases.push({
+    id: nextId('purchases'), purchaseNo: 'CGDROPSHIP0001', merchantId: prod.merchantId, productId: prod.id,
+    quantity: 1, supplierId: donor.supplierId, supplier: donor.supplier,
+    unitPrice: prod.costPrice || prod.price, status: 'PENDING',
+    batchNo: null, producedAt: null, expiresAt: null,
+    remark: '供应商直发 · 订单 ' + DROPSHIP_ORDER_NO, createdAt: U.fmt(paidAt), stockedAt: null
+  })
+  return 1
+}
+
+/**
+ * 卡密演示批次（从 store.js 的载入补丁搬来，与 Java DemoDataInitializer#initCardKeys 同口径）：
+ * 按 batchNo 判存补批次与码，不重建整表、不清已核销记录。码随机生成，
+ * 答辩时从后台卡密页复制一个未兑换码现场核销。
+ * 搬到这里是为了让 `data/seed.js` 播种与老状态升级共用一份实现——
+ * 只写在 store.js 里时，离线只跑 buildSeed 的体检看不见卡密，也就永远发现不了后面那条核销记录是空的。
+ * 返回 { batches, repaired }：batches=本次补的批次数，repaired=是否修正了 VIP 批次的会员档位。
+ */
+function ensureCardKeys(state, nextId) {
+  if (!Array.isArray(state.cardKeyBatches) || !Array.isArray(state.cardKeys)) return { batches: 0, repaired: false };
+  const specs = [
+    { batchNo: 'CARD-DEMO-VIP30', name: '金卡会员 30 天激活码', benefitType: 'MEMBER', codePrefix: 'VIP', quantity: 20, days: 30 },
+    { batchNo: 'CARD-DEMO-PTS500', name: '500 积分补给卡密', benefitType: 'POINTS', codePrefix: 'PTS', quantity: 10, points: 500 },
+    { batchNo: 'CARD-DEMO-CPN10', name: '会员专享券激活码', benefitType: 'COUPON', codePrefix: 'CPN', quantity: 10 }
+  ];
+  let batches = 0;
+  for (const spec of specs) {
+    if (state.cardKeyBatches.some((b) => b.batchNo === spec.batchNo)) continue;
+    let memberLevelId = null;
+    let couponTemplateId = null;
+    if (spec.benefitType === 'MEMBER') {
+      // 镜像 memberLevels 只有 id/name（无 level 列），按 id=3 取金卡，退化按名称、再退化取最高一档
+      const gold = state.memberLevels.find((l) => l.id === 3)
+        || state.memberLevels.find((l) => String(l.name || '').includes('金卡'))
+        || state.memberLevels[state.memberLevels.length - 1];
+      if (!gold) continue;
+      memberLevelId = gold.id;
+    } else if (spec.benefitType === 'COUPON') {
+      const tpl = state.couponTemplates.find((t) => t.status === 1);
+      if (!tpl) continue;
+      couponTemplateId = tpl.id;
+    }
+    const endAt = U.fmt(U.daysAfter(90));
+    const batch = {
+      id: nextId('cardKeyBatches'), batchNo: spec.batchNo, name: spec.name,
+      benefitType: spec.benefitType, memberLevelId,
+      durationDays: spec.days || null, points: spec.points || null, couponTemplateId,
+      codePrefix: spec.codePrefix, quantity: spec.quantity,
+      startAt: U.fmt(U.daysAgo(1)), endAt, remark: '演示批次（启动自愈补种）',
+      status: 1, createdBy: null, createdAt: U.fmt(Date.now())
+    };
+    state.cardKeyBatches.push(batch);
+    for (let i = 0; i < spec.quantity; i += 1) {
+      state.cardKeys.push({
+        id: nextId('cardKeys'), code: U.cardCode(spec.codePrefix), batchId: batch.id,
+        status: 'UNUSED', userId: null, redeemedAt: null, redeemIp: null,
+        expireAt: endAt, createdAt: U.fmt(Date.now())
+      });
+    }
+    batches += 1;
+  }
+  // 历史修复：早期版本按镜像里不存在的 level 字段选档，把 VIP 批次错绑到普通会员，按 id 纠一次
+  let repaired = false;
+  const vip = state.cardKeyBatches.find((b) => b.batchNo === 'CARD-DEMO-VIP30');
+  const goldLevel = state.memberLevels.find((l) => l.id === 3)
+    || state.memberLevels.find((l) => String(l.name || '').includes('金卡'));
+  if (vip && goldLevel && vip.memberLevelId !== goldLevel.id) {
+    vip.memberLevelId = goldLevel.id;
+    repaired = true;
+  }
+  return { batches, repaired };
+}
+
 /** 一次性补齐这几张后加表的演示行，返回各表新增行数供调用方打印 */
 function apply(state, nextId) {
+  // 卡密批次必须先于核销记录：核销要挑一个该批次里的未兑换码
+  const cardKeys = ensureCardKeys(state, nextId);
   const boxes = ensureBlindBoxes(state, nextId);
   const green = ensureGreenLedger(state, nextId);
   const invite = ensureInviteRecords(state, nextId);
   const slaTemplate = ensureSlaCompTemplate(state, nextId);
   const loop = ensureLossAndSupplierFixtures(state, nextId);
-  return { boxes, green, invite, slaTemplate, lossRows: loop.lossRows, supplierReturns: loop.supplierReturns };
+  const temp = ensureOrderTemperatureTraces(state, nextId);
+  const card = ensureCardKeyRedeem(state, nextId);
+  const dropship = ensureDropshipOrder(state, nextId);
+  return {
+    boxes, green, invite, slaTemplate, temp, card, dropship,
+    cardBatches: cardKeys.batches, cardRepaired: cardKeys.repaired,
+    lossRows: loop.lossRows, supplierReturns: loop.supplierReturns, returnRepaired: loop.returnRepaired
+  };
 }
 
 /**
@@ -280,5 +484,7 @@ function ensureSlaCompTemplate(state, nextId) {
 
 module.exports = {
   apply, ensureBlindBoxes, ensureGreenLedger, ensureInviteRecords, ensureSlaCompTemplate,
-  ensureLossAndSupplierFixtures, GREEN_ORDER_NO, LOSS_FIXTURES
+  ensureLossAndSupplierFixtures, ensureOrderTemperatureTraces, ensureCardKeyRedeem, ensureDropshipOrder,
+  ensureCardKeys,
+  GREEN_ORDER_NO, DROPSHIP_ORDER_NO, LOSS_FIXTURES
 };

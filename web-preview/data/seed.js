@@ -22,6 +22,7 @@ function buildSeed() {
   T('captchas'); T('smsCodes');
   // 后加功能（惜食盲盒 / 绿色账本 / 邀请关系）的集合先建空表，行由 lib/demo-extras.js 统一补
   T('blindBoxes'); T('blindBoxItems'); T('greenLedger'); T('inviteRecords');
+  T('cardKeyBatches'); T('cardKeys');
 
   /* ---------- 用户 ---------- */
   const mkUser = (username, nickname, role, phone, extra = {}) => {

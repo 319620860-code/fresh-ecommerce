@@ -144,6 +144,23 @@ CONSISTENCY = [
     ("库里已有 RIDER 账号却没有一名骑手绑上去（骑手端独立入口空转）",
      "SELECT COUNT(*) FROM rider r WHERE r.user_id IS NULL "
      "AND EXISTS (SELECT 1 FROM user u WHERE u.role = 'RIDER')"),
+    # 2026-10-31「全面补齐」：下面五个接口都能打开，但数据是空的，页面等于白屏。
+    ("演示冷链单没有订单级温度记录（订单温控追溯整页空）",
+     "SELECT COUNT(*) FROM `order` o WHERE o.delivery_type = 'COLD_CHAIN' "
+     "AND o.status IN ('SHIPPED','COMPLETED') AND o.order_no LIKE 'FDEMO%' "
+     "AND NOT EXISTS (SELECT 1 FROM temperature_record t WHERE t.order_id = o.id)"),
+    ("演示账号没有已核销卡密（我的卡密 / 兑换记录页空）",
+     "SELECT COUNT(*) FROM user u WHERE u.username = 'user' AND u.role = 'USER' "
+     "AND NOT EXISTS (SELECT 1 FROM card_key k WHERE k.user_id = u.id AND k.status = 'USED')"),
+    ("已核销的积分卡没有对应积分流水（权益与核销对不上）",
+     "SELECT COUNT(*) FROM card_key k JOIN card_key_batch b ON b.id = k.batch_id "
+     "WHERE k.status = 'USED' AND b.benefit_type = 'POINTS' "
+     "AND NOT EXISTS (SELECT 1 FROM points_ledger p WHERE p.biz_no = CONCAT('CARDKEY:', k.code))"),
+    ("没有一件代发演示单（商家端「供应商直发」页空）",
+     "SELECT CASE WHEN COUNT(*) >= 1 THEN 0 ELSE 1 END FROM `order` WHERE fulfillment_mode = 'DROPSHIP'"),
+    ("一件代发单没有对应的直发采购单（页面关联不到已下发采购）",
+     "SELECT COUNT(*) FROM `order` o WHERE o.fulfillment_mode = 'DROPSHIP' "
+     "AND NOT EXISTS (SELECT 1 FROM purchase_order p WHERE p.remark LIKE CONCAT('%', o.order_no, '%'))"),
 ]
 
 

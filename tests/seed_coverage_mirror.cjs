@@ -86,6 +86,28 @@ const GROUPS = [
     })
     return [!!tpl && tpl.status === 1 && alerts.length > 0 && payable.length === alerts.length,
       `补偿券模板${tpl ? ` ¥${tpl.amount}/${tpl.threshold > 0 ? '满减' : '无门槛'} 在架` : '缺失'}；待处理超时单 ${payable.length}/${alerts.length} 有可兑付口径`]
+  }],
+  // 2026-10-31「全面补齐」：这三个接口都能打开但数据是空的，页面等于白屏。
+  ['卡密核销与积分到账（按字段）', ['cardKeyBatches', 'cardKeys'], [], (s) => {
+    const demo = s.users.find((u) => u.username === 'user')
+    const used = s.cardKeys.filter((k) => k.status === 'USED' && demo && k.userId === demo.id)
+    // 只认积分卡：核销会员卡会把演示账号从银卡升金卡，全站价格与「银卡 95 折」断言一起变
+    const ledgerOk = used.length > 0 && used.every((k) => s.pointsLogs.some((l) => l.bizNo === 'CARDKEY:' + k.code))
+    return [used.length > 0 && ledgerOk,
+      `批次 ${s.cardKeyBatches.length} 个 / 码 ${s.cardKeys.length} 个；演示账号已核销 ${used.length} 个，积分流水${ledgerOk ? '齐全' : '缺失'}`]
+  }],
+  ['订单级冷链温度轨迹（按字段）', ['temperatureRecords'], [], (s) => {
+    const coldOrders = s.orders.filter((o) => o.deliveryType === 'COLD_CHAIN'
+      && ['SHIPPED', 'COMPLETED'].includes(o.status))
+    const bound = coldOrders.filter((o) => s.temperatureRecords.some((t) => t.orderId === o.id))
+    return [coldOrders.length > 0 && bound.length === coldOrders.length,
+      `冷链在途/已签收单 ${bound.length}/${coldOrders.length} 有订单级温度点`]
+  }],
+  ['一件代发演示单（按字段）', ['purchases'], [], (s) => {
+    const drops = s.orders.filter((o) => o.fulfillmentMode === 'DROPSHIP')
+    const linked = drops.filter((o) => s.purchases.some((p) => String(p.remark || '').includes(o.orderNo)))
+    return [drops.length > 0 && linked.length === drops.length,
+      `一件代发单 ${drops.length} 笔，其中 ${linked.length} 笔能关联到直发采购单`]
   }]
 ]
 

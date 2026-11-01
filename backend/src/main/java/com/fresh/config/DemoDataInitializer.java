@@ -102,6 +102,8 @@ public class DemoDataInitializer implements CommandLineRunner {
     private static final String DEMO_GREEN_ORDER_NO = "FDEMO0008GREEN";
     /** 锚单买几件——账本行的件数、减碳量、绿积分都由它推，两处必须同一个数 */
     private static final int GREEN_SEED_QTY = 2;
+    /** 一件代发演示单：只由供应商直发的已支付单，商家端「直发订单」靠它展示 */
+    private static final String DEMO_DROPSHIP_ORDER_NO = "FDEMO0009DROP";
 
     @Autowired
     private UserMapper userMapper;
@@ -203,6 +205,9 @@ public class DemoDataInitializer implements CommandLineRunner {
         initBlindBoxes();
         initGreenLedger();
         initInviteRecords();
+        initOrderTemperatureTraces();
+        initCardKeyRedeem();
+        initDropshipOrder();
         ensureLossAndSupplierFixtures(merchantId);
         backfillTempZone();
         seedInitialTemperatures();
@@ -1815,6 +1820,263 @@ public class DemoDataInitializer implements CommandLineRunner {
         ledger.setExpired(0);
         ledger.setExpireAt(expireAt);
         return ledger;
+    }
+
+    /**
+     * 订单级冷链温度轨迹。temperature_record 里绝大多数是「未绑定订单的巡检采样」，
+     * 演示在途单与已签收单都没有订单级温度点，于是订单详情「冷链温控追溯」和商家冷链监控的
+     * 在途曲线是空的。给这两单各补一条序列，温度一律落在 0-4℃ 合规区间——
+     * 造超温会同时触发 SLA 告警与冷链拦截口径，两个页面立刻互相矛盾。
+     * 判存：该单已有订单级温度记录就整单跳过；常温单没有温控可追溯，不硬造。
+     */
+    private void initOrderTemperatureTraces() {
+        try {
+            int added = 0;
+            added += orderTemperature("FDEMO0001SHIP", 6, 20);
+            added += orderTemperature("FDEMO0007REVK", 4, 30);
+            if (added > 0) {
+                System.out.println("[DemoDataInitializer] 订单级冷链温度点已补种 " + added + " 个");
+            }
+        } catch (Exception e) {
+            System.out.println("[DemoDataInitializer] 订单温控补种失败（不阻断启动）: " + e.getMessage());
+        }
+    }
+
+    /** @return 本次插入的温度点数 */
+    private int orderTemperature(String orderNo, int points, int stepMinutes) {
+        Order order = orderMapper.selectOne(new LambdaQueryWrapper<Order>()
+                .eq(Order::getOrderNo, orderNo).last("limit 1"));
+        if (order == null) {
+            return 0;
+        }
+        if (tempRecordMapper.selectCount(new LambdaQueryWrapper<TemperatureRecord>()
+                .eq(TemperatureRecord::getOrderId, order.getId())) > 0) {
+            return 0;
+        }
+        Product cold = traceProductOf(order);
+        if (cold == null) {
+            return 0;
+        }
+        LocalDateTime end = order.getReceiveTime() != null ? order.getReceiveTime() : LocalDateTime.now();
+        for (int i = points; i >= 1; i--) {
+            LocalDateTime at = end.minusMinutes((long) stepMinutes * i);
+            TemperatureRecord t = new TemperatureRecord();
+            t.setProductId(cold.getId());
+            t.setMerchantId(order.getMerchantId());
+            t.setOrderId(order.getId());
+            t.setZone("COLD");
+            t.setTemp(new BigDecimal("3.0").add(new BigDecimal("0.4").multiply(BigDecimal.valueOf(i % 3))));
+            t.setSource("IOT");
+            t.setStatus("NORMAL");
+            t.setRecordedAt(at);
+            t.setCreatedAt(at);
+            tempRecordMapper.insert(t);
+        }
+        return points;
+    }
+
+    /**
+     * 温控点挂在车上、按该单的装载商品落库：优先取冷链必需品，退而取该单第一件商品。
+     * 冷链单里装的全是常温品（现有演示单 FDEMO0001SHIP 就是这样）时也必须出曲线——
+     * 「冷链配送单点进去没有温控记录」比「常温品走冷链车」穿帮得多。
+     */
+    private Product traceProductOf(Order order) {
+        Product first = null;
+        for (OrderItem item : orderItemMapper.selectList(new LambdaQueryWrapper<OrderItem>()
+                .eq(OrderItem::getOrderId, order.getId()).orderByAsc(OrderItem::getId))) {
+            Product p = productMapper.selectById(item.getProductId());
+            if (p == null) {
+                continue;
+            }
+            if (first == null) {
+                first = p;
+            }
+            if (Integer.valueOf(1).equals(p.getColdChainRequired())) {
+                return p;
+            }
+        }
+        return first;
+    }
+
+    /**
+     * 卡密核销演示。卡密表里 40 个码全是 UNUSED，「我的卡密 / 兑换记录」页因此空着。
+     * 核销一张积分卡给演示账号，按 CardKeyService 的 POINTS 分支同口径到账（bizNo=CARDKEY:码，
+     * 账号积分与流水一起落）。**故意不核销会员卡**：演示账号是银卡 95 折，VIP 码会把它升成金卡 9 折，
+     * 全站价格一起变，把「银卡 95 折」的既有回归断言打穿（2026-11-02 实测踩到）。
+     * 判存：演示账号已有任何核销记录就跳过。
+     */
+    private void initCardKeyRedeem() {
+        try {
+            User demo = userMapper.selectOne(new LambdaQueryWrapper<User>()
+                    .eq(User::getUsername, "user").last("limit 1"));
+            if (demo == null) {
+                return;
+            }
+            // 用列名而不是 lambda：MP 的 lambda→列名解析依赖 TableInfo 注册表，
+            // 纯单测里没有 MyBatis 上下文会抛「can not find lambda cache for this entity」，
+            // 异常被 catch 吞掉后表现为「种子静默不落地」（同日邀请种子踩过同一个坑）。
+            if (cardKeyMapper.selectCount(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<CardKey>()
+                    .eq("user_id", demo.getId())) > 0) {
+                return;
+            }
+            CardKeyBatch batch = cardKeyBatchMapper.selectOne(
+                    new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<CardKeyBatch>()
+                            .eq("batch_no", "CARD-DEMO-PTS500").last("limit 1"));
+            LocalDateTime now = LocalDateTime.now();
+            if (batch == null || batch.getStatus() == null || batch.getStatus() != 1) {
+                return;
+            }
+            CardKey key = cardKeyMapper.selectOne(
+                    new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<CardKey>()
+                            .eq("batch_id", batch.getId())
+                            .eq("status", "UNUSED")
+                            .gt("expire_at", now)
+                            .orderByAsc("id")
+                            .last("limit 1"));
+            if (key == null) {
+                return;
+            }
+            int rows = cardKeyMapper.update(null,
+                    new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<CardKey>()
+                            .eq("id", key.getId())
+                            .eq("status", "UNUSED")
+                            .set("status", "USED")
+                            .set("user_id", demo.getId())
+                            .set("redeemed_at", now.minusDays(2))
+                            .set("redeem_ip", "127.0.0.1"));
+            if (rows == 0) {
+                return;
+            }
+            // 列名而不是 lambda：MP 的 `set(SFunction, v)` 会当场解析列名（eq/gt 是延迟解析），
+            // 纯单测没有 TableInfo 注册表时会抛「can not find lambda cache」，异常被 catch 吞掉
+            // 后表现为「种子静默不落地」——与邀请种子踩的是同一个坑。
+            // 选积分卡而不是会员卡：演示账号是银卡（95 折），核销 VIP 码会把它升成金卡（9 折），
+            // 全站价格与个人中心会员卡一起变，把「银卡 95 折」的既有回归断言打穿。
+            // 到账口径抄 CardKeyService 的 POINTS 分支：bizNo=CARDKEY:<码>，流水与余额同落。
+            int points = batch.getPoints() == null ? 0 : batch.getPoints();
+            awardPoints(demo.getId(), "CARDKEY:" + key.getCode(), "卡密兑换到账", points,
+                    LocalDateTime.now().plusDays(365));
+            System.out.println("[DemoDataInitializer] 卡密核销演示已补种: " + key.getCode()
+                    + "（演示账号兑换 " + points + " 积分）");
+        } catch (Exception e) {
+            System.out.println("[DemoDataInitializer] 卡密核销演示补种失败（不阻断启动）: " + e.getMessage());
+        }
+    }
+
+    /**
+     * 一件代发演示单。order.fulfillment_mode 只有 STANDARD / RIDER，商家端「供应商直发」页因此空着。
+     * 补一笔只由供应商发货的已支付单 + 对应直发采购单：页面靠「采购单备注里带订单号」把两者关联，
+     * 所以备注必须写单号；供应商信息沿用已有采购单，避免凭空造一个不存在的供应商。
+     * 判存按单号，重复启动零增长。
+     */
+    private void initDropshipOrder() {
+        try {
+            Order exist = orderMapper.selectOne(new LambdaQueryWrapper<Order>()
+                    .eq(Order::getOrderNo, DEMO_DROPSHIP_ORDER_NO).last("limit 1"));
+            if (exist != null) {
+                return;
+            }
+            User demo = userMapper.selectOne(new LambdaQueryWrapper<User>()
+                    .eq(User::getUsername, "user").last("limit 1"));
+            Address addr = demo == null ? null : addressMapper.selectOne(new LambdaQueryWrapper<Address>()
+                    .eq(Address::getUserId, demo.getId())
+                    .orderByDesc(Address::getIsDefault)
+                    .orderByAsc(Address::getId)
+                    .last("limit 1"));
+            Product p = productMapper.selectOne(new LambdaQueryWrapper<Product>()
+                    .eq(Product::getStatus, 1)
+                    .like(Product::getName, "羔羊腿")
+                    .last("limit 1"));
+            PurchaseOrder donor = purchaseOrderMapper.selectOne(new LambdaQueryWrapper<PurchaseOrder>()
+                    .notLike(PurchaseOrder::getSupplier, "E2E")
+                    .isNotNull(PurchaseOrder::getSupplierId)
+                    .orderByAsc(PurchaseOrder::getId)
+                    .last("limit 1"));
+            if (demo == null || addr == null || p == null || donor == null) {
+                return;
+            }
+            LocalDateTime paidAt = LocalDateTime.now().minusHours(6);
+            BigDecimal freight = BigDecimal.ZERO;
+            Order order = newDropshipOrder(demo, addr, p, freight, paidAt);
+            orderMapper.insert(order);
+            orderItemMapper.insert(newDropshipItem(order.getId(), p, paidAt));
+            paymentMapper.insert(newDropshipPayment(order, demo.getId(), paidAt));
+            trace(order.getId(), "PAID", "订单支付成功，已下发供应商直发", paidAt);
+            purchaseOrderMapper.insert(newDropshipPurchase(donor, order, p, paidAt));
+            System.out.println("[DemoDataInitializer] 一件代发演示单已补种: " + DEMO_DROPSHIP_ORDER_NO
+                    + "（供应商 " + donor.getSupplier() + "）");
+        } catch (Exception e) {
+            System.out.println("[DemoDataInitializer] 一件代发演示单补种失败（不阻断启动）: " + e.getMessage());
+        }
+    }
+
+    private Order newDropshipOrder(User demo, Address addr, Product p, BigDecimal freight, LocalDateTime paidAt) {
+        Order o = new Order();
+        o.setOrderNo(DEMO_DROPSHIP_ORDER_NO);
+        o.setUserId(demo.getId());
+        o.setMerchantId(p.getMerchantId());
+        o.setAddressId(addr.getId());
+        o.setTotalAmount(p.getPrice());
+        o.setFreightAmount(freight);
+        o.setPayAmount(p.getPrice().add(freight));
+        o.setStatus("PAID");
+        o.setOrderType("NORMAL");
+        o.setDeliveryType("NORMAL");
+        o.setDeliveryMode("STANDARD");
+        o.setFulfillmentMode("DROPSHIP");
+        o.setReceiverName(addr.getReceiver());
+        o.setReceiverPhone(addr.getPhone());
+        o.setReceiverAddress(addr.getProvince() + addr.getCity() + addr.getDistrict() + addr.getDetail());
+        o.setRemark("供应商直发 · 产地一件代发");
+        o.setPayTime(paidAt);
+        o.setCreatedAt(paidAt);
+        o.setUpdatedAt(paidAt);
+        return o;
+    }
+
+    /** 直发单固定 1 件，与直发采购单的 quantity 对齐，否则订单金额与采购量对不上 */
+    private OrderItem newDropshipItem(Long orderId, Product p, LocalDateTime paidAt) {
+        OrderItem item = new OrderItem();
+        item.setOrderId(orderId);
+        item.setProductId(p.getId());
+        item.setProductName(p.getName());
+        item.setProductImage(p.getMainImage());
+        item.setPrice(p.getPrice());
+        item.setQuantity(1);
+        item.setFreshnessLevel(p.getFreshnessLevel());
+        item.setCreatedAt(paidAt);
+        return item;
+    }
+
+    private Payment newDropshipPayment(Order order, Long userId, LocalDateTime paidAt) {        Payment payment = new Payment();
+        payment.setPayNo("PDEMO0005DROP");
+        payment.setOrderId(order.getId());
+        payment.setUserId(userId);
+        payment.setChannel("ALIPAY");
+        payment.setAmount(order.getPayAmount());
+        payment.setStatus("SUCCESS");
+        payment.setMock(1);
+        payment.setTransactionId("MOCKDEMO0005DROPTX");
+        payment.setCodeUrl("mockpay://pay/PDEMO0005DROP");
+        payment.setCreatedAt(paidAt);
+        payment.setPaidAt(paidAt);
+        return payment;
+    }
+
+    /** 直发采购单：备注带订单号是商家端关联展示的依据；状态 PENDING = 已下发待供应商发货 */
+    private PurchaseOrder newDropshipPurchase(PurchaseOrder donor, Order order, Product p, LocalDateTime at) {
+        PurchaseOrder po = new PurchaseOrder();
+        po.setPurchaseNo("CGDROPSHIP0001");
+        po.setMerchantId(order.getMerchantId());
+        po.setProductId(p.getId());
+        po.setQuantity(1);
+        po.setSupplierId(donor.getSupplierId());
+        po.setSupplier(donor.getSupplier());
+        po.setUnitPrice(p.getCostPrice() == null ? p.getPrice() : p.getCostPrice());
+        po.setStatus("PENDING");
+        po.setRemark("供应商直发 · 订单 " + order.getOrderNo());
+        po.setCreatedAt(at);
+        return po;
     }
 
     private void notification(Long userId, String type, String title, String content,

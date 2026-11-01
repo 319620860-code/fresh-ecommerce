@@ -801,7 +801,7 @@ module.exports = function register(app) {
               + `按「超时必赔」承诺改发「${ffTpl.name}」一张（¥${ffTpl.amount} `
               + `${ffTpl.threshold > 0 ? `满${ffTpl.threshold}` : '无门槛'}可用，${ffTpl.validDays || 30} 天有效），`
               + '无需申请，已放入你的券包。',
-            bizNo: `SLA_FREEFREIGHT_COMP:${o.id}`, link: '/coupons', readFlag: 0, createdAt: U.fmt(now)
+            bizNo: `SLA_FREEFREIGHT_COMP:${o.id}`, link: '/profile', readFlag: 0, createdAt: U.fmt(now)
           });
         }
       }
@@ -829,7 +829,7 @@ module.exports = function register(app) {
             content: `订单 ${o.orderNo} 超预计送达 ${overdue} 分钟，已超出 ${ph} 小时的品类履约承诺；`
               + `在已兑付的超时补偿之外，额外发放「${tpl.name}」一张（¥${tpl.amount} ${tpl.threshold > 0 ? `满${tpl.threshold}` : '无门槛'}可用，`
               + `${tpl.validDays || 30} 天有效）。`,
-            bizNo: `SLA_COUPON:${o.id}`, link: '/coupons', readFlag: 0, createdAt: U.fmt(now)
+            bizNo: `SLA_COUPON:${o.id}`, link: '/profile', readFlag: 0, createdAt: U.fmt(now)
           });
         }
       }

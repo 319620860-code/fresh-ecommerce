@@ -179,7 +179,7 @@ public class SlaAlertServiceImpl implements SlaAlertService {
                         "订单 " + o.getOrderNo() + " 超预计送达 " + overdueMinutes
                                 + " 分钟；本单免运费、无可退配送费，按「超时必赔」承诺改发「履约超时补偿券」一张"
                                 + "（无门槛可用，已放入你的券包），无需申请。",
-                        "SLA_FREEFREIGHT_COMP:" + o.getId(), "/coupons");
+                        "SLA_FREEFREIGHT_COMP:" + o.getId(), "/profile");
             } else if (granted == -1) {
                 org.slf4j.LoggerFactory.getLogger(SlaAlertServiceImpl.class)
                         .warn("[SLA免运费补偿] 模板 SLA_TIMEOUT_COMP 缺失，订单 {} 未发补偿券", o.getOrderNo());
@@ -214,7 +214,7 @@ public class SlaAlertServiceImpl implements SlaAlertService {
                         "订单 " + o.getOrderNo() + " 超预计送达 " + overdueMinutes
                                 + " 分钟，已超出 " + promisedHours + " 小时的品类履约承诺；在已兑付的超时补偿之外，"
                                 + "额外发放「履约超时补偿券」一张（¥5 无门槛，30 天有效），已放入你的券包。",
-                        "SLA_COUPON:" + o.getId(), "/coupons");
+                        "SLA_COUPON:" + o.getId(), "/profile");
             } else if (granted == -1) {
                 // 模板缺失：运维信号，人工补种子（不抛异常阻断告警）
                 org.slf4j.LoggerFactory.getLogger(SlaAlertServiceImpl.class)

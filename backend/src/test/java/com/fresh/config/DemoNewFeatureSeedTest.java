@@ -69,6 +69,10 @@ class DemoNewFeatureSeedTest {
     @Mock private GreenLedgerMapper greenLedgerMapper;
     @Mock private InviteRecordMapper inviteRecordMapper;
     @Mock private PointsLedgerMapper pointsLedgerMapper;
+    @Mock private com.fresh.mapper.TemperatureRecordMapper tempRecordMapper;
+    @Mock private com.fresh.mapper.CardKeyMapper cardKeyMapper;
+    @Mock private com.fresh.mapper.CardKeyBatchMapper cardKeyBatchMapper;
+    @Mock private com.fresh.mapper.PurchaseOrderMapper purchaseOrderMapper;
 
     @InjectMocks private DemoDataInitializer initializer;
 
@@ -296,5 +300,123 @@ class DemoNewFeatureSeedTest {
         ReflectionTestUtils.invokeMethod(initializer, "initInviteRecords");
 
         verify(inviteRecordMapper, never()).insert(any(InviteRecord.class));
+    }
+
+    @Test
+    @DisplayName("订单温控：冷链单按订单落温度点，温度全部在 0-4℃ 合规区间")
+    void orderTemperatureSeedsPointsWithinColdZone() {
+        Order o = new Order();
+        o.setId(1L);
+        o.setOrderNo("FDEMO0001SHIP");
+        o.setMerchantId(1L);
+        o.setStatus("SHIPPED");
+        o.setDeliveryType("COLD_CHAIN");
+        when(orderMapper.selectOne(any())).thenReturn(o);
+        when(tempRecordMapper.selectCount(any())).thenReturn(0L);
+        OrderItem it = new OrderItem();
+        it.setOrderId(1L);
+        it.setProductId(3L);
+        when(orderItemMapper.selectList(any())).thenReturn(List.of(it));
+        Product cold = product(3L, "丹东 99 草莓 2盒装", "69.90", 1L);
+        cold.setColdChainRequired(1);
+        when(productMapper.selectById(3L)).thenReturn(cold);
+
+        int n = ReflectionTestUtils.invokeMethod(initializer, "orderTemperature", "FDEMO0001SHIP", 6, 20);
+
+        assertEquals(6, n);
+        ArgumentCaptor<com.fresh.entity.TemperatureRecord> captor =
+                ArgumentCaptor.forClass(com.fresh.entity.TemperatureRecord.class);
+        verify(tempRecordMapper, times(6)).insert(captor.capture());
+        for (com.fresh.entity.TemperatureRecord t : captor.getAllValues()) {
+            assertEquals(1L, t.getOrderId());
+            assertEquals("COLD", t.getZone());
+            assertTrue(t.getTemp().compareTo(new java.math.BigDecimal("0")) >= 0
+                    && t.getTemp().compareTo(new java.math.BigDecimal("4")) <= 0, "温度必须在冷链合规区间内");
+        }
+    }
+
+    @Test
+    @DisplayName("订单温控：该单已有订单级温度记录 → 零增长")
+    void orderTemperatureSkipsWhenAlreadyBound() {
+        Order o = new Order();
+        o.setId(1L);
+        o.setOrderNo("FDEMO0001SHIP");
+        when(orderMapper.selectOne(any())).thenReturn(o);
+        when(tempRecordMapper.selectCount(any())).thenReturn(3L);
+
+        int n = ReflectionTestUtils.invokeMethod(initializer, "orderTemperature", "FDEMO0001SHIP", 6, 20);
+
+        assertEquals(0, n);
+        verify(tempRecordMapper, never()).insert(any(com.fresh.entity.TemperatureRecord.class));
+    }
+
+    @Test
+    @DisplayName("卡密核销：核销一个积分卡，按 CARDKEY: 口径落积分与流水（故意不动会员等级）")
+    void cardKeyRedeemGrantsPoints() {
+        User demo = new User();
+        demo.setId(3L);
+        demo.setUsername("user");
+        when(userMapper.selectOne(any())).thenReturn(demo);
+        when(cardKeyMapper.selectCount(any())).thenReturn(0L);
+        com.fresh.entity.CardKeyBatch batch = new com.fresh.entity.CardKeyBatch();
+        batch.setId(1L);
+        batch.setBatchNo("CARD-DEMO-VIP30");
+        batch.setBenefitType("POINTS");
+        batch.setPoints(500);
+        batch.setStatus(1);
+        when(cardKeyBatchMapper.selectOne(any())).thenReturn(batch);
+        com.fresh.entity.CardKey key = new com.fresh.entity.CardKey();
+        key.setId(9L);
+        key.setCode("VIP-TEST-CODE");
+        key.setStatus("UNUSED");
+        key.setExpireAt(java.time.LocalDateTime.now().plusDays(60));
+        when(cardKeyMapper.selectOne(any())).thenReturn(key);
+        when(cardKeyMapper.update(any(), any())).thenReturn(1);
+        when(pointsLedgerMapper.selectCount(any())).thenReturn(0L);
+        when(userMapper.selectById(any())).thenReturn(demo);
+
+        ReflectionTestUtils.invokeMethod(initializer, "initCardKeyRedeem");
+
+        verify(cardKeyMapper).update(any(), any());
+        // 积分到账：账号积分 + 一条 bizNo=CARDKEY:<码> 的流水；绝不能动 paid_level_id（银卡 95 折是既有口径）
+        verify(userMapper).update(any(), any());
+        ArgumentCaptor<PointsLedger> ledgerCaptor = ArgumentCaptor.forClass(PointsLedger.class);
+        verify(pointsLedgerMapper).insert(ledgerCaptor.capture());
+        assertEquals("CARDKEY:VIP-TEST-CODE", ledgerCaptor.getValue().getBizNo());
+        assertEquals(500, ledgerCaptor.getValue().getPoints());
+    }
+
+    @Test
+    @DisplayName("一件代发：补单 + 明细 + 支付 + 轨迹 + 直发采购单，备注带订单号才能被页面关联")
+    void dropshipSeedsOrderAndLinkedPurchase() {
+        User demo = new User();
+        demo.setId(3L);
+        demo.setUsername("user");
+        when(userMapper.selectOne(any())).thenReturn(demo);
+        when(addressMapper.selectOne(any())).thenReturn(address());
+        Product lamb = product(6L, "内蒙古草原羔羊腿 2kg", "168.00", 1L);
+        when(productMapper.selectOne(any())).thenReturn(lamb);
+        com.fresh.entity.PurchaseOrder donor = new com.fresh.entity.PurchaseOrder();
+        donor.setId(1L);
+        donor.setSupplierId(2L);
+        donor.setSupplier("广州鲜达冷链配送中心");
+        when(purchaseOrderMapper.selectOne(any())).thenReturn(donor);
+        when(orderMapper.selectOne(any())).thenReturn(null);
+
+        ReflectionTestUtils.invokeMethod(initializer, "initDropshipOrder");
+
+        ArgumentCaptor<Order> orderCaptor = ArgumentCaptor.forClass(Order.class);
+        verify(orderMapper).insert(orderCaptor.capture());
+        Order created = orderCaptor.getValue();
+        assertEquals("FDEMO0009DROP", created.getOrderNo());
+        assertEquals("DROPSHIP", created.getFulfillmentMode());
+        assertEquals("PAID", created.getStatus());
+        ArgumentCaptor<com.fresh.entity.PurchaseOrder> poCaptor =
+                ArgumentCaptor.forClass(com.fresh.entity.PurchaseOrder.class);
+        verify(purchaseOrderMapper).insert(poCaptor.capture());
+        assertTrue(poCaptor.getValue().getRemark().contains("FDEMO0009DROP"), "采购单备注必须带订单号，页面靠它关联");
+        assertEquals("PENDING", poCaptor.getValue().getStatus());
+        verify(orderItemMapper).insert(any(OrderItem.class));
+        verify(paymentMapper).insert(any(Payment.class));
     }
 }
