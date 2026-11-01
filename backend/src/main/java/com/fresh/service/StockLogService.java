@@ -25,9 +25,15 @@ public interface StockLogService {
         record(productId, changeQty, bizType, bizNo, remark, operatorId, null);
     }
 
-    /** 记一条带批次归属的库存流水（入库/损耗/报废等可定位到单一批次的场景） */
+    /** 记一条带批次归属与报损原因码的库存流水（人工报损入口用） */
     void record(Long productId, int changeQty, String bizType, String bizNo,
-                String remark, Long operatorId, Long batchId);
+                String remark, Long operatorId, Long batchId, String reasonCode);
+
+    /** 记一条带批次归属的库存流水（入库/损耗/报废等可定位到单一批次的场景） */
+    default void record(Long productId, int changeQty, String bizType, String bizNo,
+                        String remark, Long operatorId, Long batchId) {
+        record(productId, changeQty, bizType, bizNo, remark, operatorId, batchId, null);
+    }
 
     /**
      * 登记损耗出库 / 过期报废（生鲜损耗治理的人工登记入口）：
@@ -36,6 +42,19 @@ public interface StockLogService {
      * @param lossType DAMAGE-损耗出库（破损/变质等） EXPIRE-过期报废
      */
     void recordLoss(Long userId, Long productId, Integer quantity, String lossType, String reason);
+
+    /**
+     * 同上，并落报损原因码（INCOMING_QUALITY/STORAGE/SLOW_SHELF/OVER_ORDER/CUSTOMER）。
+     * 原因码非法时直接拒绝，避免结构化又退化成自由文本。
+     */
+    void recordLoss(Long userId, Long productId, Integer quantity, String lossType, String reason,
+                    String reasonCode);
+
+    /**
+     * 损耗结构表（归因驱动改进）：按报损原因聚合数量与货值，给出占比最高者及其改进动作，
+     * 并列出损耗 Top5 商品。未标注原因的历史流水单列一档，不混进五类。
+     */
+    com.fresh.algorithm.LossReasons.Structure lossStructure(Long userId, Integer days);
 
     /** 商家分页查询本店库存流水 */
     IPage<StockLog> pageByMerchant(Long userId, Long productId, String bizType, int page, int size);

@@ -27,10 +27,17 @@ function awardForOrder(order) {
     let weight = 0;
     for (const it of items) {
       const p = D.P(it.productId);
-      if (!p || !(p.dynamicRate < 1) || !(p.dynamicPrice > 0)) continue;
+      if (!p) continue;
+      // 「生效价低于原价」才算临期好物成交：effPrice 已按 动态折扣 > 临期折扣 > 售价 取值，
+      // 两种折扣各自的时间窗判定也在里面。以前只认 dynamicPrice（商家采纳智能定价后才写入），
+      // 种子/到期扫描挂的 discountPrice 成交一律不计——与 Java 按生效中 discount_reminder
+      // 判定的口径不一致（Java 会计），镜像因此少记一批真实减碳。
+      const eff = Number(D.effPrice(p));
+      const base = Number(p.price);
+      if (!(eff > 0 && base > 0 && eff < base - 0.005)) continue;
       // 成交价可能再叠加会员折：命中「折扣价」或「折扣价×会员折」都算临期成交
-      const withMember = Math.round(Number(p.dynamicPrice) * memberRate * 100) / 100;
-      const hit = Math.abs(Number(it.price) - Number(p.dynamicPrice)) <= 0.02
+      const withMember = Math.round(eff * memberRate * 100) / 100;
+      const hit = Math.abs(Number(it.price) - eff) <= 0.02
         || Math.abs(Number(it.price) - withMember) <= 0.02;
       if (!hit) continue;
       const qty = it.quantity || 0;

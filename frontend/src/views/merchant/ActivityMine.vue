@@ -1,11 +1,7 @@
 <template>
   <div class="activity-mine">
     <div class="page-head">
-      <div class="head-left">
-        <h2 class="page-title">我的活动</h2>
-        <p class="page-sub">商家侧活动统一管理处：已采纳的秒杀 / 预售活动可改价、改库存、调整排期与停用；惜食盲盒同属活动的一种，在第二个页签里建盒、改内容与上下架。停用或调整后会实时同步至前台促销页。</p>
-      </div>
-      <el-button type="primary" plain @click="goRecommend">
+      <el-button type="primary" plain style="margin-left:auto" @click="goRecommend">
         <el-icon><Promotion /></el-icon> 去采纳推荐
       </el-button>
     </div>
@@ -23,6 +19,7 @@
             <el-radio-button value="ALL">全部</el-radio-button>
             <el-radio-button value="SECKILL">秒杀</el-radio-button>
             <el-radio-button value="PRESALE">预售</el-radio-button>
+            <el-radio-button value="SOLAR">节气</el-radio-button>
           </el-radio-group>
         </div>
       </template>
@@ -31,6 +28,7 @@
         <el-table-column label="类型" width="84">
           <template #default="{ row }">
             <el-tag :type="row.type === 'SECKILL' ? 'danger' : 'warning'" size="small" effect="light">{{ row.type === 'SECKILL' ? '秒杀' : '预售' }}</el-tag>
+            <span v-if="row.source === 'solar-term'" class="solar-flag">节气</span>
           </template>
         </el-table-column>
         <el-table-column label="商品" min-width="150">
@@ -157,9 +155,11 @@ const filter = ref('ALL')
 const page = ref(1)
 const pageSize = ref(10)
 
-const filtered = computed(() =>
-  filter.value === 'ALL' ? activities.value : activities.value.filter((r) => r.type === filter.value)
-)
+const filtered = computed(() => {
+  if (filter.value === 'ALL') return activities.value
+  if (filter.value === 'SOLAR') return activities.value.filter((r) => r.type === 'SECKILL' && r.source === 'solar-term')
+  return activities.value.filter((r) => r.type === filter.value)
+})
 const total = computed(() => filtered.value.length)
 const displayRows = computed(() => filtered.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value))
 
@@ -262,21 +262,6 @@ onMounted(load)
   gap: 16px;
   margin-bottom: 16px;
 }
-.head-left {
-  min-width: 0;
-}
-.page-title {
-  margin: 0 0 4px;
-  font-size: var(--fs-xl);
-  color: var(--text-1);
-}
-.page-sub {
-  margin: 0;
-  font-size: var(--fs-sm);
-  color: var(--text-3);
-  max-width: 680px;
-  line-height: 1.6;
-}
 .mine-card {
   border-radius: var(--radius-md);
 }
@@ -314,6 +299,18 @@ onMounted(load)
 .cell-emoji {
   font-size: 20px;
   flex: none;
+}
+.solar-flag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  color: #fff;
+  background: linear-gradient(135deg, #f59e0b, #ea580c);
+  border-radius: 999px;
+  vertical-align: middle;
 }
 .cell-name {
   overflow: hidden;

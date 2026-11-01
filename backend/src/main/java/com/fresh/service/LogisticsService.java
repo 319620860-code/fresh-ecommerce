@@ -28,6 +28,9 @@ public interface LogisticsService {
      */
     void simulateNext(String orderNo, Long operatorUserId, String operatorRole);
 
+    /** 骑手接单留痕（只写轨迹，不推进状态机；重复调用幂等） */
+    void riderAccept(String orderNo, Long operatorUserId);
+
     /**
      * 开始拣货（商家/管理员）：PAID 订单进入分拣作业，写入「拣货中」轨迹节点。
      * 幂等：已在拣货中时抛业务异常提示。

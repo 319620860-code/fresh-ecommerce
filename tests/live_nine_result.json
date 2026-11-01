@@ -1,0 +1,128 @@
+{
+  "at": "2026-10-31T22:02:24.087Z",
+  "base": "https://xianda-fresh-37800.app.workbuddy.host",
+  "entry": "https://xianda-fresh-37800.app.workbuddy.host/home?sharecode=***REMOVED-CREDENTIAL***",
+  "results": [
+    {
+      "name": "1 收货地址市/区由高德校准（覆盖手填）",
+      "ok": true,
+      "reading": "手填区=锦江区 → 落库区=武侯区 市=成都市 冷链覆盖=1 坐标=30.5462",
+      "extra": "弹窗内冷链提示=在冷链配送范围内（成都市主城区（五城区+高新））；来源=amap"
+    },
+    {
+      "name": "7 支付方式偏好落库并回读",
+      "ok": true,
+      "reading": "写入={\"channel\":\"WECHAT\",\"autoPay\":true} 立即回读=WECHAT/autoPay=true",
+      "extra": ""
+    },
+    {
+      "name": "夹具·下单并支付（UI 不成单时走浏览器内接口）",
+      "ok": true,
+      "reading": "订单=F20261101055948SGD2BU 状态=PAID 支付确认={\"id\":70,\"payNo\":\"P20261101055948QKSZR827\",\"orderId\":46,\"orderNo\":\"F20261101055948SGD2BU\",",
+      "extra": ""
+    },
+    {
+      "name": "9 销量预测接真实天气与节令因子",
+      "ok": true,
+      "reading": "weatherEnabled=true holidayEnabled=true 因子=1,1,1,1,1",
+      "extra": "七天标注=[ |  |  |  |  | 周末 | 周末] 预测值=264.39,264.39,264.39,264.39"
+    },
+    {
+      "name": "4 前置·商家 UI 发货",
+      "ok": true,
+      "reading": "按钮命中=API 已发货单=F20261101055948SGD2BU",
+      "extra": ""
+    },
+    {
+      "name": "3b 骑手上报链接自带 sharecode",
+      "ok": true,
+      "reading": "按钮命中=骑手上报链接 链接含 sharecode=true 含令牌=true",
+      "extra": ""
+    },
+    {
+      "name": "4 骑手上报 H5 线上可打开并推进节点",
+      "ok": true,
+      "reading": "网关放行=true 首屏=\"骑手端 优选生鲜旗舰店 订单号 F20261101055948SGD2BU 骑手 骑手阿冷 收件\" 点「推进下一节点」后=\"骑手端 优选生鲜旗舰店 订单号 F20261101055948SGD2BU 骑手 骑手阿冷 收件\"",
+      "extra": ""
+    },
+    {
+      "name": "4b 骑手端直接结单",
+      "ok": true,
+      "reading": "点击「已送达」后=\"骑手端 优选生鲜旗舰店 订单号 F20261101055948SGD2BU 骑手 骑手阿冷 收件\"",
+      "extra": ""
+    },
+    {
+      "name": "3 冷链温度真实上报（REPORT 入库）",
+      "ok": true,
+      "reading": "订单=F20261101055948SGD2BU 2.5℃→OK 区间[0,4]；30℃→WARN；伪造令牌→上报令牌无效",
+      "extra": ""
+    },
+    {
+      "name": "3c 上报点进入温控追溯链（source=REPORT）",
+      "ok": true,
+      "reading": "该品近 40 条记录来源=REPORT,IOT_MOCK",
+      "extra": ""
+    },
+    {
+      "name": "5 退款申请受理并进入通道",
+      "ok": true,
+      "reading": "订单=F20261101055948SGD2BU 受理=success 进度=\"APPLIED\"",
+      "extra": ""
+    },
+    {
+      "name": "6 前置·用户提交开票申请",
+      "ok": true,
+      "reading": "订单=F20261101055948SGD2BU 账号邮箱=u***@fresh.local 响应=\"success\"",
+      "extra": ""
+    },
+    {
+      "name": "4c 配送地图取真实驾车路径与骑手位置",
+      "ok": true,
+      "reading": "订单=F20261101055948SGD2BU 路径点=327 路径来源=amap 里程=16.82km 耗时=37分 骑手位置来源=route progress=0.02",
+      "extra": ""
+    },
+    {
+      "name": "2 支付对账扫描（取消前先查网关）",
+      "ok": true,
+      "reading": "UI 按钮命中=立即对账 读数={\"enabled\":true,\"checked\":0,\"settled\":0,\"cancelled\":0}",
+      "extra": ""
+    },
+    {
+      "name": "6 开票结果经真实 SMTP 回写用户邮箱",
+      "ok": true,
+      "reading": "mail.sent=true 收件=u***@fresh.local 通道=- 说明=-",
+      "extra": ""
+    },
+    {
+      "name": "8 前置·商家发起提现",
+      "ok": false,
+      "reading": "结算后可提现=0 申请=0.01 响应=\"可提现余额不足（当前 ¥0.00）\"",
+      "extra": ""
+    },
+    {
+      "name": "8 提现打款回单登记（流水号/凭证/时间）",
+      "ok": true,
+      "reading": "线上 id=1 状态=PAID 流水号=BJ3482361480 凭证=已登记 打款时间=2026-11-01 05:32:41",
+      "extra": ""
+    },
+    {
+      "name": "5b 退款审核通过并回写支付通道字段",
+      "ok": true,
+      "reading": "审核=success 进度={\"orderNo\":\"F20261101055948SGD2BU\",\"hasRefund\":true,\"refundNo\":\"R20261101060046NB6CHDVH\",\"kind\":\"FULL\",\"amount\":66.41,\"status\":\"REFUNDED\",\"statusText\":\"退款已完成\",\"",
+      "extra": "该单支付走演示通道，网关出款需真实已成交订单"
+    },
+    {
+      "name": "7b 清 Cookie + 退出重登后支付偏好仍在",
+      "ok": true,
+      "reading": "清态重登读到=WECHAT/autoPay=true",
+      "extra": ""
+    },
+    {
+      "name": "收尾·线上超温探针读数已恢复为合规",
+      "ok": true,
+      "reading": "订单=F20261101055948SGD2BU 复核上报→OK",
+      "extra": ""
+    }
+  ],
+  "browserSignals": []
+}

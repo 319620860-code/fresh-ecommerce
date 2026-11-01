@@ -425,6 +425,7 @@ async function handleLogin() {
     const role = userStore.role
     if (role === 'MERCHANT') router.push('/merchant/dashboard')
     else if (role === 'ADMIN') router.push('/admin/dashboard')
+    else if (role === 'RIDER') router.push('/rider')
     else router.push('/home')
   } catch (e) {
     // 登录失败：累计次数，达到阈值后要求图形验证码（防暴力破解）
@@ -713,6 +714,7 @@ function afterLogin(user) {
   const role = user.role
   if (role === 'MERCHANT') router.push('/merchant/dashboard')
   else if (role === 'ADMIN') router.push('/admin/dashboard')
+  else if (role === 'RIDER') router.push('/rider')
   else router.push('/home')
 }
 

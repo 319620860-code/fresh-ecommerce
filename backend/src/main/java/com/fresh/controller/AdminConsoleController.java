@@ -54,6 +54,9 @@ public class AdminConsoleController {
     private SlaAlertService slaAlertService;
 
     @Autowired
+    private com.fresh.task.StockScanTask stockScanTask;
+
+    @Autowired
     private CouponService couponService;
 
     @Autowired
@@ -90,6 +93,20 @@ public class AdminConsoleController {
     @PostMapping("/sla/scan")
     public Result<Integer> slaScan() {
         return Result.success(slaAlertService.scan());
+    }
+
+    /**
+     * 手动触发一轮库存巡检（低库存 / 临期 / 紧急临期三档）。
+     * 演示与回归都不该为了看一条预警去等 5 分钟定时窗口——与冷链采样、SLA 扫描同一形态。
+     */
+    @PostMapping("/stock-scan/run")
+    public Result<java.util.Map<String, Integer>> stockScan() {
+        int[] c = stockScanTask.scanOnce();
+        java.util.Map<String, Integer> out = new java.util.LinkedHashMap<>();
+        out.put("lowCreated", c[0]);
+        out.put("expiringCreated", c[1]);
+        out.put("urgentCreated", c.length > 2 ? c[2] : 0);
+        return Result.success(out);
     }
 
     /** 品类履约时效承诺配置（P1-2 分层：FRESH/COLD/FROZEN 小时数） */

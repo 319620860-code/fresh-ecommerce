@@ -40,4 +40,11 @@ public interface CouponService {
      * 返回 1=本次发放 0=已发过跳过；模板缺失返回 -1（运维信号，不抛异常阻断告警主流程）。
      */
     int grantCompensation(Long userId, Long orderId);
+
+    /**
+     * 同 {@link #grantCompensation(Long, Long)}，但允许区分赔付场景，各场景独立幂等。
+     * 免运费单软超时（scene="FREEFREIGHT"，券码 SLAFF-）与硬超时追加补偿（scene 默认，券码 SLA-）
+     * 必须能并存：共用一个码会让先发的一档把后发的一档永久挡死。
+     */
+    int grantCompensation(Long userId, Long orderId, String scene);
 }

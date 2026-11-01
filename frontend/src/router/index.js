@@ -22,6 +22,13 @@ const routes = [
     meta: { title: '骑手配送上报', publicRole: true }
   },
   {
+    // 骑手工作台：账号制（role=RIDER），页面内自带登录，不套商城布局与消费者守卫
+    path: '/rider',
+    name: 'RiderWorkbench',
+    component: () => import('@/views/rider/Workbench.vue'),
+    meta: { title: '骑手工作台' }
+  },
+  {
     path: '/',
     component: () => import('@/layouts/UserLayout.vue'),
     redirect: '/home',

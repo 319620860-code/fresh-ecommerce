@@ -256,8 +256,7 @@ const footerCols = [
       { label: '限时秒杀', to: '/promotion?type=seckill' },
       { label: '产地预售', to: '/promotion?type=presale' },
       { label: '全部商品', to: '/products' },
-      { label: '惜食盲盒', to: '/blind-box' },
-      { label: '我的订单', to: '/orders' }
+      { label: '惜食盲盒', to: '/blind-box' }
     ]
   },
   {
@@ -265,7 +264,7 @@ const footerCols = [
     items: [
       { label: '购物车', to: '/cart' },
       { label: '个人中心', to: '/profile' },
-      { label: '冷链商品', to: '/products?coldChain=true' },
+      { label: '我的订单', to: '/orders' },
       { label: '临期折扣', to: '/products?discount=true' }
     ]
   },

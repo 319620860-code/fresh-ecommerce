@@ -20,6 +20,9 @@ const { biz } = require('../lib/core');
 const parseTime = (s) => new Date(String(s).replace(' ', 'T') + '+08:00').getTime();
 const compact = (d = Date.now()) => U.fmt(d).replace(/[-:]/g, '').replace(' ', '');
 
+// 冷链温区合规范围（与 ops.js 的 ZONE_RANGE 保持一致），用于判定轨迹/上报温度是否超温
+const COLD_ZONE_RANGE = { COLD: [0, 4], FROZEN: [-22, -15], NORMAL: [0, 25], AMBIENT: [0, 30] };
+
 function paymentVO(p) {
   const order = db.state.orders.find((o) => o.id === p.orderId);
   const channel = p.channel || 'MOCK';
@@ -93,6 +96,7 @@ function settlePaid(pay, o, u, transactionId) {
   // 半小时达：支付即自动拣货
   if (o.deliveryMode === 'HALF_HOUR' && o.status === 'PAID' && !o.pickingStarted) {
     o.pickingStarted = 1;
+    o.packed = 1; // 与手动「完成拣货」幂等口径一致，避免后续重复追加「已打包」
     const cold = o.deliveryType === 'COLD_CHAIN' ? 3.5 : null;
     addTrace(o, '拣货中', '半小时达订单自动进入拣货', null, cold);
     addTrace(o, '已打包', '商品已完成分拣打包', null, o.deliveryType === 'COLD_CHAIN' ? 3.2 : null);
@@ -333,9 +337,17 @@ function addTrace(order, node, description, location, coldTemp) {
   });
 }
 
-/** 占用骑手运力：离收货地址最近且确无在途单者；满载返回 null（订单不因此失败） */
+/**
+ * 占用骑手运力：在线 + 有并单余量 + 服务半径内 + 赶得上承诺时间者里就近取一人。
+ * 未命中返回 null（订单不因此失败，商家运力页会给出原因）。
+ * 半小时达的硬承诺是 30 分钟；标准配送的送达时间由 ETA 推导，不额外设约束。
+ */
 function assignRider(order, lat, lng) {
-  return RC.attach(order, lat, lng);
+  return RC.attach(order, lat, lng, {
+    merchantId: order.merchantId,
+    etaMinutes: Number(order.etaMinutes) || 0,
+    promiseMinutes: order.deliveryMode === 'HALF_HOUR' ? 30 : 0
+  });
 }
 
 module.exports = function register(app) {
@@ -836,38 +848,76 @@ module.exports = function register(app) {
     const o = db.state.orders.find((x) => x.orderNo === ctx.params.orderNo && x.userId === u.id);
     if (!o) throw biz('订单不存在');
     const list = db.state.traces.filter((t) => t.orderId === o.id)
-      .sort((a, b) => (a.traceTime < b.traceTime ? -1 : 1))
+      .sort((a, b) => (a.traceTime < b.traceTime ? 1 : -1)) // 降序：最新状态置顶
       .map((t) => ({ id: t.id, node: t.node, description: t.description, location: t.location, coldTemp: t.coldTemp, traceTime: t.traceTime }));
     ctx.ok(list);
   });
 
-  /* ---------- 冷链全程温度（订单/运单维度，仅订单所有人） ---------- */
+  /* ---------- 冷链全程温度（订单/运单维度，仅订单所有人） ----------
+   * 合并两个来源，让“追溯表”真正覆盖整段冷链旅程：
+   *  1) 设备/探针上报：temperatureRecords 中绑定本单/运单的记录（IOT_MOCK / REPORT / MANUAL）
+   *  2) 物流轨迹温度节点：traces 里带 coldTemp 的节点（拣货中/已打包/已发货/运输中），作为“轨迹节点”补入
+   */
   app.get('/api/orders/:orderNo/cold-chain', (ctx) => {
     const u = ctx.requireUser();
     const o = db.state.orders.find((x) => x.orderNo === ctx.params.orderNo && x.userId === u.id);
     if (!o) throw biz('订单不存在');
-    const list = db.state.temperatureRecords
+    const itemIds = db.state.orderItems.filter((i) => i.orderId === o.id).map((i) => i.productId);
+    const p = db.state.products.find((x) => itemIds.includes(x.id) && x.coldChainRequired === 1);
+    const range = p ? (COLD_ZONE_RANGE[p.tempZone] || COLD_ZONE_RANGE.NORMAL) : null;
+
+    const device = db.state.temperatureRecords
       .filter((r) => r.orderId === o.id)
-      .sort((a, b) => (a.recordedAt < b.recordedAt ? 1 : -1))
-      .slice(0, 50)
       .map((r) => ({
         id: r.id, productId: r.productId, zone: r.zone, temp: r.temp,
-        status: r.status, source: r.source, waybillNo: r.waybillNo, recordedAt: r.recordedAt
+        status: r.status, source: r.source, waybillNo: r.waybillNo,
+        node: r.node || null, recordedAt: r.recordedAt
       }));
+
+    const journey = db.state.traces
+      .filter((t) => t.orderId === o.id && t.coldTemp != null)
+      .map((t) => {
+        const temp = Number(t.coldTemp);
+        const status = range && (temp > range[1] || temp < range[0]) ? 'WARN' : 'OK';
+        return {
+          id: 'trace-' + t.id, productId: p ? p.id : null, zone: p ? p.tempZone : null,
+          temp, status, source: 'TRACE', waybillNo: o.waybillNo || null,
+          node: t.node, recordedAt: t.traceTime
+        };
+      });
+
+    const list = device.concat(journey)
+      .sort((a, b) => (a.recordedAt < b.recordedAt ? 1 : -1))
+      .slice(0, 50);
+
+    /* 历史在途超温单的懒补标：订单详情读取本接口时触发一次（coldAbnormal 置位后跳过，幂等）。
+       让上线前已发生超温、但当时逻辑未就位的订单，刷新详情即补全闭环：标异常 + 红色轨迹节点 + 双边告警。 */
+    if (o.deliveryType === 'COLD_CHAIN' && ['SHIPPED', 'TRANSPORT'].includes(o.status) && !o.coldAbnormal) {
+      const warn = list.find((r) => r.status === 'WARN');
+      if (warn) {
+        o.coldAbnormal = 1;
+        const now = U.fmt(Date.now());
+        const bounds = range ? `${range[0]}~${range[1]}` : '冷链';
+        db.state.traces.push({
+          id: db.nextId('traces'), orderId: o.id, node: '温控异常',
+          description: `运输途中温度异常 ${warn.temp}℃，已超出合规区间 ${bounds}℃；平台已启动品质保障，可在订单详情申请品质赔付。`,
+          location: o.waybillNo || null, coldTemp: warn.temp, traceTime: now, status: 'WARN'
+        });
+        D.pushNotification(o.userId, 'ORDER', '冷链运输温度异常',
+          `订单 ${o.orderNo} 运输途中温度达 ${warn.temp}℃（合规 ${bounds}℃），已为您启动品质保障，可在订单详情申请品质赔付。`,
+          `/order/${o.orderNo}`, `COLD_ABNORMAL:${o.orderNo}`);
+        const m = db.state.merchants.find((x) => x.id === o.merchantId);
+        if (m && m.userId) D.pushNotification(m.userId, 'ORDER', '在途冷链超温告警',
+          `订单 ${o.orderNo}（运单 ${o.waybillNo}）运输途中温度异常 ${warn.temp}℃，请立即核查保温/干冰并评估是否拦截配送；用户可在订单详情申请品质赔付。`,
+          `/merchant/orders?orderNo=${o.orderNo}`, `COLD_ABNORMAL:${o.orderNo}`);
+        db.save();
+      }
+    }
     ctx.ok(list);
   });
 
-  /* ---------- 发货（商家/平台） ---------- */
-  app.post('/api/orders/:orderNo/ship', (ctx) => {
-    const u = ctx.requireUser();
-    const o = db.state.orders.find((x) => x.orderNo === ctx.params.orderNo);
-    if (!o) throw biz('订单不存在');
-    if (u.role === 'MERCHANT') {
-      const m = db.state.merchants.find((x) => x.userId === u.id);
-      if (!m || m.id !== o.merchantId) throw biz('无权操作该订单');
-    } else if (u.role !== 'ADMIN') {
-      throw biz('无权执行该操作');
-    }
+  /* ---------- 发货（商家/平台/承配骑手共用同一套状态机） ---------- */
+  function doShip(o) {
     if (o.status !== 'PAID') throw biz('仅已支付订单可发货');
     if (['APPLIED', 'APPROVED'].includes(o.refundStatus)) throw biz('退款申请正在审核中，请先处理退款再发货');
     const productIds = db.state.orderItems.filter((i) => i.orderId === o.id).map((i) => i.productId);
@@ -893,7 +943,129 @@ module.exports = function register(app) {
     addTrace(o, '运输中', o.deliveryType === 'COLD_CHAIN' ? '冷链运输中，车厢温度正常' : '运输中', '成都中转站', cold);
     D.pushNotification(o.userId, 'ORDER', '订单已发货', `您的订单 ${o.orderNo} 已发货，正在向您奔来`, `/orders?orderNo=${o.orderNo}`, `SHIP:${o.orderNo}`);
     db.save();
+  }
+
+  app.post('/api/orders/:orderNo/ship', (ctx) => {
+    const u = ctx.requireUser();
+    const o = db.state.orders.find((x) => x.orderNo === ctx.params.orderNo);
+    if (!o) throw biz('订单不存在');
+    if (u.role === 'MERCHANT') {
+      const m = db.state.merchants.find((x) => x.userId === u.id);
+      if (!m || m.id !== o.merchantId) throw biz('无权操作该订单');
+    } else if (u.role !== 'ADMIN') {
+      throw biz('无权执行该操作');
+    }
+    doShip(o);
     ctx.ok(null);
+  });
+
+  /* ---------- 骑手端（对标竞品形态：骑手作业独立端，与商家共用同一套配送状态机） ---------- */
+
+  /** 当前登录账号对应的运力记录（未开通直接拒绝，避免骑手端凭空造单） */
+  function riderOf(u) {
+    const r = db.state.riders.find((x) => x.userId === u.id);
+    if (!r) throw biz('当前账号未关联骑手运力记录，请联系平台管理员开通');
+    return r;
+  }
+
+  /** 归属校验：骑手只能操作挂在自己名下的订单（防越权替别人确认送达） */
+  function myRiderOrder(orderNo, rider) {
+    const o = db.state.orders.find((x) => x.orderNo === orderNo);
+    if (!o) throw biz('订单不存在');
+    if (o.riderId !== rider.id) throw biz('该订单不在你的配送任务中');
+    return o;
+  }
+
+  app.get('/api/rider/profile', (ctx) => {
+    const u = ctx.requireRole('RIDER');
+    const r = riderOf(u);
+    RC.syncFlags();
+    const active = db.state.orders.filter((x) => x.riderId === r.id && RC.isOccupying(x.status));
+    const maxLoad = RC.normalizeMaxLoad(r.maxLoad);
+    ctx.ok({
+      id: r.id, name: r.name, phone: r.phone, status: r.status, maxLoad,
+      activeOrders: active.length, headroom: Math.max(0, maxLoad - active.length),
+      serviceRadiusKm: RC.normalizeRadiusKm(r.serviceRadiusKm),
+      latitude: r.latitude, longitude: r.longitude
+    });
+  });
+
+  /** 上线/下线：满载位由派单与释放维护，骑手只掌控在不在线 */
+  app.post('/api/rider/status', (ctx) => {
+    const u = ctx.requireRole('RIDER');
+    const r = riderOf(u);
+    const want = String((ctx.body || {}).status || '');
+    if (want !== RC.IDLE && want !== RC.OFFLINE) throw biz('状态只能是 IDLE（上线接单）或 OFFLINE（下线）');
+    const active = db.state.orders.filter((x) => x.riderId === r.id && RC.isOccupying(x.status));
+    if (want === RC.OFFLINE && active.length) throw biz(`名下仍有 ${active.length} 单待履约，请先完成配送再下线`);
+    r.status = want;
+    db.save();
+    ctx.ok({ status: want, message: want === RC.IDLE ? '已上线，开始接单' : '已下线，不再参与派单' });
+  });
+
+  /** 我的配送任务：待取货 / 配送中 / 待用户确认（未支付订单不下发） */
+  app.get('/api/rider/orders', (ctx) => {
+    const u = ctx.requireRole('RIDER');
+    const r = riderOf(u);
+    RC.syncFlags();
+    const vo = (o) => ({
+      orderNo: o.orderNo, status: o.status, payAmount: o.payAmount,
+      deliveryMode: o.deliveryMode, deliveryType: o.deliveryType,
+      receiverName: o.receiverName, receiverPhone: o.receiverPhone, receiverAddress: o.receiverAddress,
+      expectedArrivalTime: o.expectedArrivalTime, etaMinutes: o.etaMinutes,
+      deliveryDistanceKm: o.deliveryDistanceKm, createdAt: o.createdAt,
+      // 「已接单」只有轨迹这一处事实，前端据此隐藏接单按钮
+      accepted: db.state.traces.some((t) => t.orderId === o.id && t.node === '骑手已接单')
+    });
+    const mine = db.state.orders.filter((x) => x.riderId === r.id).sort((a, b) => a.id - b.id);
+    ctx.ok({
+      todo: mine.filter((o) => o.status === 'PAID').map(vo),
+      doing: mine.filter((o) => o.status === 'SHIPPED').map(vo),
+      done: mine.filter((o) => o.status === 'DELIVERED').map(vo),
+      total: mine.filter((o) => ['PAID', 'SHIPPED', 'DELIVERED'].includes(o.status)).length
+    });
+  });
+
+  /** 接单：只留痕不推进状态（重复接单幂等） */
+  app.post('/api/rider/orders/:orderNo/accept', (ctx) => {
+    const u = ctx.requireRole('RIDER');
+    const o = myRiderOrder(ctx.params.orderNo, riderOf(u));
+    if (!RC.isOccupying(o.status)) throw biz('订单当前状态无需配送');
+    const noted = db.state.traces.some((t) => t.orderId === o.id && t.node === '骑手已接单');
+    if (!noted) {
+      addTrace(o, '骑手已接单', '骑手已接单，正在前往取货', null, null);
+      db.save();
+    }
+    ctx.ok(null);
+  });
+
+  /** 取货 = 发货（沿用商家同一套守卫：仅已支付、退款在审拦截、冷链超温拦截） */
+  app.post('/api/rider/orders/:orderNo/pickup', (ctx) => {
+    const u = ctx.requireRole('RIDER');
+    const o = myRiderOrder(ctx.params.orderNo, riderOf(u));
+    doShip(o);
+    ctx.ok(null);
+  });
+
+  /** 送达 = 一路推进到已送达（终态节点由 advanceDelivery 统一处理） */
+  app.post('/api/rider/orders/:orderNo/deliver', (ctx) => {
+    const u = ctx.requireRole('RIDER');
+    const o = myRiderOrder(ctx.params.orderNo, riderOf(u));
+    if (o.status === 'DELIVERED' || o.status === 'COMPLETED') { ctx.ok({ status: o.status }); return; }
+    ctx.ok(advanceDelivery(o, { toLast: true, source: 'RIDER' }));
+  });
+
+  /** 位置上报：刷新坐标，参与下一次派单的就近与服务半径判定 */
+  app.post('/api/rider/location', (ctx) => {
+    const u = ctx.requireRole('RIDER');
+    const r = riderOf(u);
+    const { latitude, longitude } = ctx.body || {};
+    if (typeof latitude !== 'number' || typeof longitude !== 'number'
+      || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) throw biz('请填写有效的经纬度');
+    r.latitude = latitude;
+    r.longitude = longitude;
+    db.save();
+    ctx.ok({ latitude, longitude, message: '位置已上报' });
   });
 
   /* ---------- 拣货 ---------- */
@@ -932,7 +1104,9 @@ module.exports = function register(app) {
     o.packed = 1;
     o.updatedAt = U.fmt(Date.now());
     const cold = o.deliveryType === 'COLD_CHAIN' ? 3.2 : null;
-    addTrace(o, '已打包', '商品已完成分拣打包', null, cold);
+    // 轨迹去重：若本单已存在「已打包」节点则不再追加（防止重复写入）
+    const alreadyPacked = db.state.traces.some((t) => t.orderId === o.id && t.node === '已打包');
+    if (!alreadyPacked) addTrace(o, '已打包', '商品已完成分拣打包', null, cold);
     db.save();
     ctx.ok(null);
   });
@@ -1412,6 +1586,11 @@ module.exports = function register(app) {
     ctx.requireRole('ADMIN');
     ctx.ok(expireOrders());
   });
+
+  // 对齐后端 OrderTimeoutTask @Scheduled：待支付 30 分钟自动取消（FDEMO 剧本单豁免，口径同 expireOrders）。
+  // 分享链接网关后收不到支付异步回调，读取路径的懒取消 + 此定时器双保险兜底。
+  const orderTimeoutTimer = setInterval(expireOrders, 60 * 1000);
+  orderTimeoutTimer.unref();
 
   /* 手动触发一轮支付宝待支付单对账：查网关决定入账或取消（异步通知进不来时的替代通道） */
   app.post('/api/admin/payment-reconcile/scan', async (ctx) => {

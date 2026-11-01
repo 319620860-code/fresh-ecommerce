@@ -13,6 +13,8 @@ import com.fresh.mapper.OrderMapper;
 import com.fresh.mapper.RiderMapper;
 import com.fresh.service.GeoService;
 import com.fresh.service.RiderCapacityService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -20,21 +22,23 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 骑手运力占用实现。
+ * 骑手运力占用实现（并单容量 + 服务半径 + 时效可行性）。
  *
- * <p><b>为什么用 CAS 抢占而不是「先查再改」</b>：同一商圈多单并发下单时，
- * 「查到空闲→写入订单」之间存在窗口，两个订单会抢到同一名骑手。这里把
- * IDLE→DISPATCHED 交给一条带状态条件的 UPDATE 做原子抢占，抢不到就返回 null
- * （该单不挂骑手，不阻塞下单）。</p>
+ * <p><b>为什么用行锁而不是状态位 CAS</b>：并单口径下一个骑手可同时承载多单，
+ * 「数在途单 → 判余量 → 占位」是 check-then-act，两名顾客并发下单会同时通过余量校验，
+ * 把该骑手压成超负荷。这里按候选顺序对骑手行 {@code SELECT ... FOR UPDATE}，
+ * 锁内重新计数，确保容量约束在临界区内成立（与券模板、卡密批次同一手法）。</p>
  *
- * <p><b>运力事实以订单为准</b>：{@code rider.status} 只是加速派单的标记，可能在异常路径
- * 下漏更新。每次派单/看板都先按在途订单数纠偏（有标记无在途单→置回空闲），
- * 因此不会出现运力永久流失。</p>
+ * <p><b>运力事实以订单为准</b>：{@code rider.status} 只是加速派单的标记，可能在异常路径下漏更新。
+ * 每次派单/看板都先按在途订单数纠偏（OFFLINE 除外，那是骑手自报状态），因此不会出现运力永久流失。</p>
  */
 @Service
 public class RiderCapacityServiceImpl implements RiderCapacityService {
+
+    private static final Logger log = LoggerFactory.getLogger(RiderCapacityServiceImpl.class);
 
     @Autowired
     private RiderMapper riderMapper;
@@ -45,45 +49,73 @@ public class RiderCapacityServiceImpl implements RiderCapacityService {
     @Autowired
     private GeoService geoService;
 
+    /** 本店最近一次「没挂上骑手」的原因，供运力页向商家解释；成功派单即清除 */
+    private final Map<Long, String> lastDegrade = new ConcurrentHashMap<>();
+
     @Override
-    public Rider claim(Long merchantId, double lat, double lng) {
+    public ClaimOutcome claim(Long merchantId, double lat, double lng, int etaMinutes, int promiseMinutes) {
         if (merchantId == null) {
-            return null;
+            return ClaimOutcome.none(RiderCapacity.Reason.NO_RIDER_POOL, "订单缺少商家归属，不参与派单");
         }
         List<Rider> pool = riderMapper.selectList(new LambdaQueryWrapper<Rider>()
                 .eq(Rider::getMerchantId, merchantId)
                 .orderByAsc(Rider::getId));
         if (pool.isEmpty()) {
-            return null;
+            lastDegrade.put(merchantId, "本店暂无骑手运力记录");
+            return ClaimOutcome.none(RiderCapacity.Reason.NO_RIDER_POOL, "本店暂无骑手运力记录");
         }
         Map<Long, List<Order>> occupying = occupyingByRider(merchantId);
         recoverStaleFlags(pool, occupying);
 
         List<RiderCapacity.Candidate> candidates = new ArrayList<>();
         for (Rider r : pool) {
-            if (!RiderCapacity.IDLE.equals(r.getStatus())) {
+            double distance = (r.getLatitude() == null || r.getLongitude() == null)
+                    ? Double.NaN
+                    : geoService.haversine(lat, lng, r.getLatitude().doubleValue(), r.getLongitude().doubleValue());
+            candidates.add(new RiderCapacity.Candidate(r.getId(), r.getStatus(),
+                    occupying.getOrDefault(r.getId(), List.of()).size(),
+                    RiderCapacity.normalizeMaxLoad(r.getMaxLoad()),
+                    distance, RiderCapacity.normalizeRadiusKm(r.getServiceRadiusKm()),
+                    etaMinutes, promiseMinutes));
+        }
+        // 先按时效可行的候选派单；只剩「半径内但赶不上承诺时间」的骑手时，
+        // 按超时风险最小的顺序兜底派单（不派等于没人送，比轻微超时更糟）
+        List<RiderCapacity.Candidate> ordered = new ArrayList<>(RiderCapacity.rankEligible(candidates));
+        ordered.addAll(RiderCapacity.rankAtRisk(candidates));
+        for (RiderCapacity.Candidate c : ordered) {
+            Rider locked = riderMapper.selectByIdForUpdate(c.riderId());
+            if (locked == null || RiderCapacity.OFFLINE.equals(locked.getStatus())) {
                 continue;
             }
-            if (r.getLatitude() == null || r.getLongitude() == null) {
-                continue; // 坐标缺失无法就近匹配，跳过（不参与派单）
+            long active = occupyingCount(locked.getId());
+            int maxLoad = RiderCapacity.normalizeMaxLoad(locked.getMaxLoad());
+            if (!RiderCapacity.hasHeadroom(active, maxLoad)) {
+                continue; // 锁内复核：已被并发订单占满，顺延下一名候选
             }
-            double distance = geoService.haversine(lat, lng,
-                    r.getLatitude().doubleValue(), r.getLongitude().doubleValue());
-            long active = occupying.getOrDefault(r.getId(), List.of()).size();
-            candidates.add(new RiderCapacity.Candidate(r.getId(), r.getStatus(), active, distance));
+            String want = RiderCapacity.expectedStatus(active + 1, maxLoad);
+            riderMapper.update(null, new LambdaUpdateWrapper<Rider>()
+                    .eq(Rider::getId, locked.getId())
+                    .ne(Rider::getStatus, want)
+                    .set(Rider::getStatus, want));
+            locked.setStatus(want);
+            lastDegrade.remove(merchantId);
+            boolean atRisk = !RiderCapacity.canMeetPromise(c);
+            if (atRisk) {
+                log.warn("超时风险派单 riderId={} 在途 {}/{} 距离 {} km 预计超承诺 {} 分钟", locked.getId(), active + 1,
+                        maxLoad, String.format("%.2f", c.distanceKm()), RiderCapacity.riskMinutes(c));
+            } else {
+                log.info("派单命中 riderId={} 在途 {}/{} 距离 {} km", locked.getId(), active + 1, maxLoad,
+                        String.format("%.2f", c.distanceKm()));
+            }
+            return new ClaimOutcome(locked,
+                    atRisk ? RiderCapacity.Reason.ASSIGNED_AT_RISK : RiderCapacity.Reason.ASSIGNED,
+                    String.format("%s就近命中，距离 %.2f km", atRisk ? "超时风险兜底：" : "", c.distanceKm()));
         }
-        Long chosen = RiderCapacity.chooseNearestIdle(candidates);
-        if (chosen == null) {
-            return null;
-        }
-        int taken = riderMapper.update(null, new LambdaUpdateWrapper<Rider>()
-                .eq(Rider::getId, chosen)
-                .eq(Rider::getStatus, RiderCapacity.IDLE)
-                .set(Rider::getStatus, RiderCapacity.DISPATCHED));
-        if (taken == 0) {
-            return null; // 并发下已被其他订单抢占：本单不挂骑手
-        }
-        return riderMapper.selectById(chosen);
+        RiderCapacity.Choice rejection = RiderCapacity.chooseBest(candidates);
+        String detail = rejection.detail();
+        lastDegrade.put(merchantId, detail);
+        log.info("未挂骑手 merchantId={} 原因={} 说明={}", merchantId, rejection.reason(), detail);
+        return ClaimOutcome.none(rejection.reason(), detail);
     }
 
     @Override
@@ -91,16 +123,16 @@ public class RiderCapacityServiceImpl implements RiderCapacityService {
         if (riderId == null) {
             return;
         }
-        Long inFlight = orderMapper.selectCount(new LambdaQueryWrapper<Order>()
-                .eq(Order::getRiderId, riderId)
-                .in(Order::getStatus, RiderCapacity.OCCUPYING_STATUSES));
-        if (inFlight != null && inFlight > 0) {
-            return; // 该骑手名下仍有待履约订单，保持占用
+        long inFlight = occupyingCount(riderId);
+        Rider rider = riderMapper.selectById(riderId);
+        if (rider == null || RiderCapacity.OFFLINE.equals(rider.getStatus())) {
+            return; // 骑手自报未上线，状态归骑手端管
         }
+        String want = RiderCapacity.expectedStatus(inFlight, RiderCapacity.normalizeMaxLoad(rider.getMaxLoad()));
         riderMapper.update(null, new LambdaUpdateWrapper<Rider>()
                 .eq(Rider::getId, riderId)
-                .eq(Rider::getStatus, RiderCapacity.DISPATCHED)
-                .set(Rider::getStatus, RiderCapacity.IDLE));
+                .ne(Rider::getStatus, want)
+                .set(Rider::getStatus, want));
     }
 
     @Override
@@ -117,11 +149,16 @@ public class RiderCapacityServiceImpl implements RiderCapacityService {
         vo.setTotal(pool.size());
         int idle = 0;
         int inFlight = 0;
+        int capacity = 0;
         List<RiderCapacityVO.Rider> rows = new ArrayList<>();
         for (Rider r : pool) {
             List<Order> orders = occupying.getOrDefault(r.getId(), List.of());
+            int maxLoad = RiderCapacity.normalizeMaxLoad(r.getMaxLoad());
+            boolean available = !RiderCapacity.OFFLINE.equals(r.getStatus())
+                    && RiderCapacity.hasHeadroom(orders.size(), maxLoad);
             inFlight += orders.size();
-            if (RiderCapacity.IDLE.equals(r.getStatus())) {
+            capacity += maxLoad;
+            if (available) {
                 idle++;
             }
             RiderCapacityVO.Rider row = new RiderCapacityVO.Rider();
@@ -130,6 +167,10 @@ public class RiderCapacityServiceImpl implements RiderCapacityService {
             row.setPhone(r.getPhone());
             row.setStatus(r.getStatus());
             row.setActiveOrders(orders.size());
+            row.setMaxLoad(maxLoad);
+            row.setHeadroom(Math.max(0, maxLoad - orders.size()));
+            row.setServiceRadiusKm(r.getServiceRadiusKm());
+            row.setUserId(r.getUserId());
             row.setLatitude(r.getLatitude());
             row.setLongitude(r.getLongitude());
             row.setLatestOrderNo(orders.isEmpty() ? null : orders.get(0).getOrderNo());
@@ -138,9 +179,14 @@ public class RiderCapacityServiceImpl implements RiderCapacityService {
         vo.setIdle(idle);
         vo.setBusy(pool.size() - idle);
         vo.setInFlightOrders(inFlight);
+        vo.setTotalCapacity(capacity);
+        vo.setFreeCapacity(Math.max(0, capacity - inFlight));
+        vo.setDegradeReason(merchantId == null ? null : lastDegrade.get(merchantId));
         vo.setRiders(rows);
-        vo.setNote("运力口径：一名骑手同一时刻只承载一单，下单即占用，完成收货/取消/全额退款后释放；"
-                + "状态位与该骑手在途订单数不一致时按订单纠偏。");
+        vo.setNote(String.format("运力口径：在线骑手按并单容量承载（每人上限见「在途/上限」），下单即占用，"
+                + "完成收货/取消/全额退款后释放；派单依次要求在线、有余量、收货地址在服务半径内、"
+                + "赶得上承诺时间，命中者里就近取一人。当前总容量 %d，剩余 %d。",
+                capacity, Math.max(0, capacity - inFlight)));
         return vo;
     }
 
@@ -150,6 +196,14 @@ public class RiderCapacityServiceImpl implements RiderCapacityService {
     }
 
     // ---------- 内部 ----------
+
+    /** 某骑手名下仍需履约的订单数 */
+    private long occupyingCount(Long riderId) {
+        Long n = orderMapper.selectCount(new LambdaQueryWrapper<Order>()
+                .eq(Order::getRiderId, riderId)
+                .in(Order::getStatus, RiderCapacity.OCCUPYING_STATUSES));
+        return n == null ? 0 : n;
+    }
 
     /** 本店在途订单按骑手分组（按订单 id 倒序，首元素即最近一单） */
     private Map<Long, List<Order>> occupyingByRider(Long merchantId) {
@@ -165,15 +219,16 @@ public class RiderCapacityServiceImpl implements RiderCapacityService {
         return grouped;
     }
 
-    /** 按在途订单纠偏状态位（双向：漏释放的假忙、脏数据的假闲），并同步内存视图避免二次查询 */
+    /** 按在途订单纠偏状态位（OFFLINE 除外），并同步内存视图避免二次查询 */
     private void recoverStaleFlags(List<Rider> pool, Map<Long, List<Order>> occupying) {
         List<RiderCapacity.Load> loads = new ArrayList<>(pool.size());
         for (Rider r : pool) {
             loads.add(new RiderCapacity.Load(r.getId(), r.getStatus(),
-                    occupying.getOrDefault(r.getId(), List.of()).size()));
+                    occupying.getOrDefault(r.getId(), List.of()).size(),
+                    RiderCapacity.normalizeMaxLoad(r.getMaxLoad())));
         }
         for (RiderCapacity.Load l : RiderCapacity.driftedLoads(loads)) {
-            String expected = RiderCapacity.expectedStatus(l.activeOrders());
+            String expected = RiderCapacity.expectedStatus(l.activeOrders(), l.maxLoad());
             riderMapper.update(null, new LambdaUpdateWrapper<Rider>()
                     .eq(Rider::getId, l.riderId())
                     .ne(Rider::getStatus, expected)

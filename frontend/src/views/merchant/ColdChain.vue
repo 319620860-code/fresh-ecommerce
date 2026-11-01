@@ -6,23 +6,23 @@
         <div class="cc-head">
           <div class="cc-title">
             <span>冷链温控</span>
-            <span class="cc-sub">后端周期采样 · 温度直接驱动发货超温拦截</span>
+            <span class="cc-sub">系统自动监测温度 · 超温自动拦截发货</span>
           </div>
           <div class="cc-head-right">
             <el-tag type="success" effect="light" round size="small">
               <i class="dot dot-ok"></i>采样正常
             </el-tag>
-            <span class="cc-broker num">5 分钟周期采样 · 数据来源 IOT_MOCK</span>
+            <span class="cc-broker num">每 5 分钟自动采集 · 温控设备实时上报</span>
           </div>
         </div>
       </template>
       <div v-if="!loading && !probes.length" class="cc-empty">
         <div class="cc-empty-icon"><el-icon><Refrigerator /></el-icon></div>
-        <div class="cc-empty-title">暂无冷链商品探针</div>
+        <div class="cc-empty-title">暂无需要冷链监测的商品</div>
         <ol class="cc-empty-steps">
           <li>在「商品管理」中将商品标记为<b>必须冷链</b>并选择温区</li>
-          <li>后端每 5 分钟自动采样；需立刻看曲线时运行 <code>python scripts/iot_simulator.py</code> 触发一轮采样</li>
-          <li>回到本页即可看到实时温度曲线与超温告警</li>
+          <li>保存后系统每 5 分钟自动采集温度，稍候片刻即可看到曲线与超温告警</li>
+          <li>回到本页即可查看实时温度曲线与超温告警</li>
         </ol>
       </div>
       <div v-else class="probe-grid">
@@ -72,13 +72,13 @@
         <div class="cc-chart-head">
           <span>温度曲线</span>
           <span class="cc-chart-sub">
-            {{ selectedName || '（点击上方探针卡片选择商品）'
+            {{ selectedName || '（点击上方商品卡片查看温度曲线）'
             }}<template v-if="selectedZoneLabel"> · {{ selectedZoneLabel }}</template>
           </span>
         </div>
       </template>
       <div ref="chartRef" class="chart"></div>
-      <div class="cc-chart-foot">虚线为温区合规上下限，越线即超温（将被发货拦截）；数据来源为后端周期采样。</div>
+      <div class="cc-chart-foot">虚线为该温区的合规温度范围，越线即超温（将拦截发货）；温度由系统自动采集上报。</div>
     </el-card>
   </div>
 </template>

@@ -7,6 +7,7 @@
           <el-tab-pane label="待支付" name="CREATED" />
           <el-tab-pane label="待发货" name="PAID" />
           <el-tab-pane label="已发货" name="SHIPPED" />
+          <el-tab-pane label="已收货" name="DELIVERED" />
           <el-tab-pane label="已完成" name="COMPLETED" />
           <el-tab-pane label="已取消" name="CANCELLED" />
         </el-tabs>
@@ -520,6 +521,8 @@ const locateNo = ref('')
 async function locateFromQuery() {
   const target = String(route.query.orderNo || '')
   if (!target) return
+  locateNo.value = '' // 先清掉，确保同页重复点击（_locate 变化）时高亮脉冲重新播放
+  await nextTick()
   try {
     const hit = await merchantOrders({ orderNo: target, page: 1, size: 1 })
     if (!hit.data?.records?.length) {
@@ -580,7 +583,7 @@ function onTabChange() {
  * 看板待办跳转：/merchant/orders?status=PAID 直接落在对应状态页签。
  * 只接受页签已有的状态，脏参数回落「全部」并提示，避免列表空得莫名其妙。
  */
-const STATUS_TABS = ['CREATED', 'PAID', 'SHIPPED', 'COMPLETED', 'CANCELLED']
+const STATUS_TABS = ['CREATED', 'PAID', 'SHIPPED', 'DELIVERED', 'COMPLETED', 'CANCELLED']
 function applyStatusQuery() {
   const s = String(route.query.status || '')
   if (!s) return false

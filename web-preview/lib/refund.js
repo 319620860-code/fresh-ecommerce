@@ -375,7 +375,9 @@ function compensate(order, amount, reason, opts = {}) {
     throw biz(`赔付金额超过订单剩余可赔额度 ¥${remaining.toFixed(2)}`);
   }
   const now = nowStr();
-  const refundNo = `RC${U.fmt(now).replace(/[-: ]/g, '')}${U.randCode(6)}`;
+  // now 已是 U.fmt() 出来的字符串，再套一次 U.fmt 会解析成 NaN，
+  // 赔付单号就变成 RCNaNNaNNaNNaNNaNNaNxxxxxx（对账与客服无从引用）
+  const refundNo = `RC${String(now).replace(/[-: ]/g, '')}${U.randCode(6)}`;
   const pay = db.state.payments.find((p) => p.orderId === order.id && ['SUCCESS', 'PARTIALLY_REFUNDED'].includes(p.status));
   const realAlipay = !!pay && pay.channel === 'ALIPAY' && ALI.enabled();
   db.state.payments.push({

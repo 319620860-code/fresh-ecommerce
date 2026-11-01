@@ -107,6 +107,37 @@
         style="margin-bottom: 12px"
       />
 
+      <el-card v-if="lossStruct" shadow="never" class="loss-card">
+        <template #header>
+          <div class="loss-head">
+            <span>损耗结构（近 {{ lossStruct.windowDays }} 天）</span>
+            <el-radio-group v-model="lossDays" size="small" @change="loadLossStructure">
+              <el-radio-button :value="7">7 天</el-radio-button>
+              <el-radio-button :value="30">30 天</el-radio-button>
+              <el-radio-button :value="90">90 天</el-radio-button>
+            </el-radio-group>
+          </div>
+        </template>
+        <!-- 空窗口也要留卡：整卡消失时商家分不清「这个功能还没有」和「这个窗口确实没报损」，
+             换窗口也看不见入口 -->
+        <p v-if="!lossStruct.totalQty" class="loss-action">
+          {{ lossStruct.action || '窗口内没有报损记录' }}——在上方「登记损耗 / 过期报废」里选择原因后，这里会按原因给出改进动作。
+        </p>
+        <p v-else class="loss-action">
+          占比最高：{{ lossStruct.rows[0]?.label }} {{ lossStruct.dominantShare }}% —— {{ lossStruct.action }}
+        </p>
+        <div v-if="lossStruct.totalQty" class="loss-grid">
+          <div v-for="b in lossStruct.rows" :key="b.code" class="loss-item">
+            <span class="li-label">{{ b.label }}</span>
+            <el-progress :percentage="Math.round(b.share)" :stroke-width="10" />
+            <span class="li-num">{{ b.qty }} 件 · ¥{{ b.value.toFixed(2) }}</span>
+          </div>
+        </div>
+        <p v-if="lossStruct.topProducts?.length" class="loss-top">
+          损耗最多：{{ lossStruct.topProducts.slice(0, 3).map((p) => `${p.productName} ${p.qty}件`).join('、') }}
+        </p>
+      </el-card>
+
       <div class="table-grow">
         <el-table :data="rows" v-loading="loading" border stripe max-height="100%">
         <el-table-column label="时间" min-width="170">
@@ -179,8 +210,19 @@
         <el-form-item label="数量" required>
           <el-input-number v-model="lossForm.quantity" :min="1" :max="999999" style="width: 100%" />
         </el-form-item>
-        <el-form-item label="原因">
-          <el-input v-model="lossForm.reason" maxlength="80" placeholder="如：运输挤压破损 / 今日到期未售完" />
+        <el-form-item label="报损原因" required>
+          <el-select v-model="lossForm.reasonCode" placeholder="选择原因（用于出损耗结构表）" style="width: 100%">
+            <el-option
+              v-for="r in LOSS_REASONS"
+              :key="r.code"
+              :label="r.label"
+              :value="r.code"
+            />
+          </el-select>
+          <p class="reason-hint">选「来货质量」会计入供应商履约评分；选「订货过量」应回头下调补货量。</p>
+        </el-form-item>
+        <el-form-item label="补充说明">
+          <el-input v-model="lossForm.reason" maxlength="80" placeholder="选填，如：运输挤压破损 / 今日到期未售完" />
         </el-form-item>
       </el-form>
       <p class="loss-tip">
@@ -200,6 +242,7 @@ import { ElMessage } from 'element-plus'
 import {
   stockLogList,
   stockLossRegister,
+  stockLossStructure,
   stockHealth,
   merchantProducts
 } from '@/api/merchant'
@@ -237,7 +280,27 @@ const healthType = computed(() => {
 const lossVisible = ref(false)
 const lossSaving = ref(false)
 const productOptions = ref([])
-const lossForm = reactive({ productId: null, quantity: 10, lossType: 'DAMAGE', reason: '' })
+// 与后端 com.fresh.algorithm.LossReasons / 镜像 lib/domain.js 同一套枚举
+const LOSS_REASONS = [
+  { code: 'INCOMING_QUALITY', label: '来货质量' },
+  { code: 'STORAGE', label: '仓储问题' },
+  { code: 'SLOW_SHELF', label: '陈列滞销' },
+  { code: 'OVER_ORDER', label: '订货过量' },
+  { code: 'CUSTOMER', label: '顾客损耗' }
+]
+const lossForm = reactive({ productId: null, quantity: 10, lossType: 'DAMAGE', reasonCode: '', reason: '' })
+
+// 损耗结构表（归因驱动改进）
+const lossStruct = ref(null)
+const lossDays = ref(30)
+async function loadLossStructure() {
+  try {
+    const res = await stockLossStructure(lossDays.value)
+    lossStruct.value = res.data || null
+  } catch (e) {
+    lossStruct.value = null
+  }
+}
 
 const bizTypeTagMap = {
   ORDER_RESERVE: 'danger',
@@ -293,6 +356,7 @@ async function openLoss() {
   lossForm.productId = null
   lossForm.quantity = 10
   lossForm.lossType = 'DAMAGE'
+  lossForm.reasonCode = ''
   lossForm.reason = ''
 }
 
@@ -301,17 +365,22 @@ async function submitLoss() {
     ElMessage.warning('请选择商品')
     return
   }
+  if (!lossForm.reasonCode) {
+    ElMessage.warning('请选择报损原因，否则出不了损耗结构表')
+    return
+  }
   lossSaving.value = true
   try {
     await stockLossRegister({
       productId: lossForm.productId,
       quantity: lossForm.quantity,
       lossType: lossForm.lossType,
+      reasonCode: lossForm.reasonCode,
       reason: lossForm.reason || undefined
     })
     ElMessage.success('损耗已登记，库存与流水已更新')
     lossVisible.value = false
-    await Promise.all([load(), loadHealth()])
+    await Promise.all([load(), loadHealth(), loadLossStructure()])
   } catch (e) {
     // 库存不足等错误由拦截器提示
   } finally {
@@ -346,6 +415,7 @@ async function doExport() {
 onMounted(() => {
   load()
   loadHealth()
+  loadLossStructure()
 })
 </script>
 
@@ -461,5 +531,49 @@ onMounted(() => {
   font-size: 12px;
   color: var(--text-4);
   margin: 0;
+}
+.reason-hint {
+  font-size: 12px;
+  color: var(--text-4);
+  margin: 4px 0 0;
+}
+.loss-card {
+  margin-bottom: 12px;
+}
+.loss-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.loss-action {
+  font-size: 13px;
+  color: var(--text-2);
+  margin: 0 0 10px;
+}
+.loss-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px 22px;
+}
+.loss-item {
+  display: grid;
+  grid-template-columns: 74px 1fr;
+  align-items: center;
+  gap: 8px;
+}
+.li-label {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.li-num {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  color: var(--text-4);
+}
+.loss-top {
+  font-size: 12px;
+  color: var(--text-4);
+  margin: 10px 0 0;
 }
 </style>

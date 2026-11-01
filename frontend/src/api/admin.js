@@ -161,6 +161,11 @@ export function adminRunSlaScan() {
   return request.post('/admin/sla/scan')
 }
 
+/** 手动触发一轮库存巡检（低库存 / 临期 / 紧急临期三档；定时任务每 5 分钟自动执行） */
+export function adminRunStockScan() {
+  return request.post('/admin/stock-scan/run')
+}
+
 /** 手动触发待支付超时扫描（定时任务每 60 秒自动执行），返回本轮取消订单数 */
 export function adminScanOrderTimeout() {
   return request.post('/admin/order-timeout/scan')

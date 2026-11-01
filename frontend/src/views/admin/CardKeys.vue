@@ -2,7 +2,6 @@
   <div class="admin-cardkeys">
     <header class="page-head">
       <div>
-        <h2>卡密管理</h2>
         <p>按批次生成卡密（会员激活码 / 积分卡 / 专享券卡），一码一用。停用批次会把批内未兑换的码全部作废，已兑换的码保留核销痕迹。</p>
       </div>
       <el-button type="primary" @click="openCreate">新建批次</el-button>

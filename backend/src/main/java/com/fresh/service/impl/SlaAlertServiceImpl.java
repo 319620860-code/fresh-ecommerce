@@ -76,59 +76,57 @@ public class SlaAlertServiceImpl implements SlaAlertService {
                 .lt(Order::getExpectedArrivalTime, now));
         int created = 0;
         for (Order o : atRisk) {
-            // 一单一条告警：已存在（无论是否已处理）则跳过
+            long overdue = Duration.between(o.getExpectedArrivalTime(), now).toMinutes();
+            // 一单一条告警：已存在（无论是否已处理）则本轮不再新建
             Long existed = slaAlertMapper.selectCount(new LambdaQueryWrapper<SlaAlert>()
                     .eq(SlaAlert::getOrderId, o.getId()));
-            if (existed != null && existed > 0) {
-                continue;
-            }
-            SlaAlert alert = new SlaAlert();
-            alert.setOrderId(o.getId());
-            alert.setOrderNo(o.getOrderNo());
-            alert.setMerchantId(o.getMerchantId());
-            alert.setExpectedArrivalTime(o.getExpectedArrivalTime());
-            alert.setOverdueMinutes(Duration.between(o.getExpectedArrivalTime(), now).toMinutes());
-            alert.setStatus("PENDING");
-            // 是否首次判定超时（告警落库成功）——只有首次才触发主动赔，
-            // 幂等由「告警一单一条」保证：existed>0 提前 continue；
-            // DuplicateKey 分支说明并发实例已先生成告警，必须跳过赔付，
-            // 否则并发扫描（多实例定时任务 + 管理员手动 scan）会重复退配送费。
-            boolean firstDetected = false;
-            try {
-                slaAlertMapper.insert(alert);
-                firstDetected = true;
-                created++;
-                // 经告警派发器扇出（站内信为底座；短信/邮件通道启用后随白名单扇出，联系方式取自账号档案）
-                // 旁路能力：任何异常都不影响告警生成
+            if (existed == null || existed == 0) {
+                SlaAlert alert = new SlaAlert();
+                alert.setOrderId(o.getId());
+                alert.setOrderNo(o.getOrderNo());
+                alert.setMerchantId(o.getMerchantId());
+                alert.setExpectedArrivalTime(o.getExpectedArrivalTime());
+                alert.setOverdueMinutes(overdue);
+                alert.setStatus("PENDING");
                 try {
-                    Merchant m = merchantMapper.selectById(o.getMerchantId());
-                    if (m != null && m.getUserId() != null) {
-                        User owner = userMapper.selectById(m.getUserId());
-                        alertDispatcher.dispatch(AlertMessage.builder()
-                                .eventKey("SLA_ALERT:" + o.getId())
-                                .eventType("SLA_ALERT")
-                                .targetUserId(m.getUserId())
-                                .merchantId(o.getMerchantId())
-                                .phone(owner == null ? null : owner.getPhone())
-                                .email(owner == null ? null : owner.getEmail())
-                                .title("订单履约超时提醒")
-                                .content("订单 " + o.getOrderNo() + " 已超预计送达 "
-                                        + alert.getOverdueMinutes() + " 分钟，请及时跟进配送")
-                                .link("/merchant/orders")
-                                .build());
+                    slaAlertMapper.insert(alert);
+                    created++;
+                    // 经告警派发器扇出（站内信为底座；短信/邮件通道启用后随白名单扇出，联系方式取自账号档案）
+                    // 旁路能力：任何异常都不影响告警生成
+                    try {
+                        Merchant m = merchantMapper.selectById(o.getMerchantId());
+                        if (m != null && m.getUserId() != null) {
+                            User owner = userMapper.selectById(m.getUserId());
+                            alertDispatcher.dispatch(AlertMessage.builder()
+                                    .eventKey("SLA_ALERT:" + o.getId())
+                                    .eventType("SLA_ALERT")
+                                    .targetUserId(m.getUserId())
+                                    .merchantId(o.getMerchantId())
+                                    .phone(owner == null ? null : owner.getPhone())
+                                    .email(owner == null ? null : owner.getEmail())
+                                    .title("订单履约超时提醒")
+                                    .content("订单 " + o.getOrderNo() + " 已超预计送达 "
+                                            + overdue + " 分钟，请及时跟进配送")
+                                    .link("/merchant/orders")
+                                    .build());
+                        }
+                    } catch (Exception ignored) {
+                        // 通知失败不影响告警
                     }
-                } catch (Exception ignored) {
-                    // 通知失败不影响告警
+                } catch (DuplicateKeyException ignored) {
+                    // 并发扫描（多实例定时任务 + 管理员手动 scan）下唯一键兜底：他实例已生成告警。
+                    // 赔付不再挂在这个分支上，改由 compensateFreight 自己的幂等闸门把关。
                 }
-            } catch (DuplicateKeyException ignored) {
-                // 并发扫描下唯一键兜底（他实例已生成告警）：不重复告警，也不重复赔付
             }
-
-            // D4 超时主动赔：仅首次判定超时（告警落库成功）时自动退配送费，无需用户申请
-            if (firstDetected && autoCompensate) {
-                compensateFreight(o, alert.getOverdueMinutes());
+            // D4 超时主动赔：赔付与告警解耦。以前只有「本次新建告警」才赔，于是告警已存在的单
+            // （播种锚点单、上一轮已告警的单）永远拿不到「超时必赔」承诺的配送费；
+            // 现在按赔付通知 bizNo 独立判存，重复扫描不会二次退钱。
+            if (autoCompensate) {
+                compensateFreight(o, overdue);
+                // 满额免运费的单没有配送费可退，「超时必赔」不能就此落空：改发同额补偿券
+                compensateFreeFreightCoupon(o, overdue);
                 // P1-2 履约承诺分层：超过品类承诺时效（叶菜12h/冰鲜水果24h/冻品48h）的「硬超时」追加补偿券
-                compensateCoupon(o, alert.getOverdueMinutes());
+                compensateCoupon(o, overdue);
             }
         }
         return created;
@@ -141,6 +139,11 @@ public class SlaAlertServiceImpl implements SlaAlertService {
             if (freight == null || freight.compareTo(BigDecimal.ZERO) <= 0) {
                 return;
             }
+            // 赔付幂等闸门：赔付通知本身就是「已赔过」的凭据，先判存再退钱，
+            // 使赔付不再依赖「本次是否新建告警」。
+            if (notificationService.existsByBizNo("SLA_COMPENSATE:" + o.getId())) {
+                return;
+            }
             String reason = "【履约超时主动赔】订单超预计送达 " + overdueMinutes + " 分钟，配送费自动退回";
             String refundNo = orderService.compensate(o.getUserId(), o.getOrderNo(), reason, freight);
             notificationService.create(o.getUserId(), "SLA",
@@ -151,6 +154,38 @@ public class SlaAlertServiceImpl implements SlaAlertService {
                     "SLA_COMPENSATE:" + o.getId(), "/order/" + o.getOrderNo());
         } catch (Exception e) {
             // 主动赔失败不阻断告警：商家仍会收到催办，人工兜底
+        }
+    }
+
+    /**
+     * 免运费单软超时兑付：满 49 免运费（order.free.freight.threshold）后 freightAmount=0，
+     * compensateFreight 因「无额可退」直接返回，于是「超时必赔」承诺对绝大多数生鲜单永久空转
+     * （播种锚点单 FDEMO0001SHIP 正是这种：超时 135 分钟、零退款、零通知）。
+     * 对齐竞品「晚到必赔=赔券」口径改发补偿券；券码前缀 SLAFF- 与硬超时的 SLA- 分档，互不侵占幂等闸门。
+     */
+    private void compensateFreeFreightCoupon(Order o, Long overdueMinutes) {
+        try {
+            BigDecimal freight = o.getFreightAmount();
+            if (freight != null && freight.compareTo(BigDecimal.ZERO) > 0) {
+                return; // 有配送费的单走原路退回，不再叠这一档
+            }
+            if (notificationService.existsByBizNo("SLA_FREEFREIGHT_COMP:" + o.getId())) {
+                return;
+            }
+            int granted = couponService.grantCompensation(o.getUserId(), o.getId(), "FREEFREIGHT");
+            if (granted == 1) {
+                notificationService.create(o.getUserId(), "SLA",
+                        "履约超时，补偿券已发放",
+                        "订单 " + o.getOrderNo() + " 超预计送达 " + overdueMinutes
+                                + " 分钟；本单免运费、无可退配送费，按「超时必赔」承诺改发「履约超时补偿券」一张"
+                                + "（无门槛可用，已放入你的券包），无需申请。",
+                        "SLA_FREEFREIGHT_COMP:" + o.getId(), "/coupons");
+            } else if (granted == -1) {
+                org.slf4j.LoggerFactory.getLogger(SlaAlertServiceImpl.class)
+                        .warn("[SLA免运费补偿] 模板 SLA_TIMEOUT_COMP 缺失，订单 {} 未发补偿券", o.getOrderNo());
+            }
+        } catch (Exception ignored) {
+            // 免运费档赔付失败不阻断告警主流程
         }
     }
 
@@ -177,7 +212,7 @@ public class SlaAlertServiceImpl implements SlaAlertService {
                 notificationService.create(o.getUserId(), "SLA",
                         "履约超时补偿券已发放",
                         "订单 " + o.getOrderNo() + " 超预计送达 " + overdueMinutes
-                                + " 分钟，已超出 " + promisedHours + " 小时的品类履约承诺；除退还配送费外，"
+                                + " 分钟，已超出 " + promisedHours + " 小时的品类履约承诺；在已兑付的超时补偿之外，"
                                 + "额外发放「履约超时补偿券」一张（¥5 无门槛，30 天有效），已放入你的券包。",
                         "SLA_COUPON:" + o.getId(), "/coupons");
             } else if (granted == -1) {

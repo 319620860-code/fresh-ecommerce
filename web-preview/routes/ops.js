@@ -8,6 +8,7 @@ const imgsize = require('../lib/imgsize');
 const removebg = require('../lib/removebg');
 const EMAIL = require('../lib/email');
 const JWT = require('../lib/jwt');
+const SS = require('../lib/supplier-score');
 const fs = require('fs');
 const path = require('path');
 
@@ -20,7 +21,7 @@ function buildAlertEmail(title, content, link) {
 
 const ZONES = ['COLD', 'FROZEN', 'NORMAL', 'AMBIENT'];
 const ZONE_RANGE = { COLD: [0, 4], FROZEN: [-22, -15], NORMAL: [0, 25], AMBIENT: [0, 30] };
-const ALERT_TYPE_TEXT = { LOW_STOCK: '低库存', EXPIRING: '临期' };
+const ALERT_TYPE_TEXT = { LOW_STOCK: '低库存', EXPIRING: '临期', EXPIRING_URGENT: '紧急临期' };
 const DECISION_TEXT = { RESTOCK: '建议补货', DISCOUNT: '建议折扣清仓', NONE: '暂无需操作' };
 
 /**
@@ -112,6 +113,24 @@ module.exports = function register(app) {
       sensorId: String(b.sensorId || '').slice(0, 40) || null,
       orderId: o.id, waybillNo: o.waybillNo, status, recordedAt: now, createdAt: now
     });
+    /* 在途冷链超温：首次超温即触发处理闭环（标异常 + 轨迹节点 + 双边告警），幂等不刷屏 */
+    if (status === 'WARN' && o.deliveryType === 'COLD_CHAIN' && ['SHIPPED', 'TRANSPORT'].includes(o.status)) {
+      if (!o.coldAbnormal) {
+        o.coldAbnormal = 1;
+        db.state.traces.push({
+          id: db.nextId('traces'), orderId: o.id, node: '温控异常',
+          description: `运输途中温度异常 ${U.round2(temp)}℃，已超出合规区间 ${range[0]}~${range[1]}℃；平台已启动品质保障，可在订单详情申请品质赔付。`,
+          location: o.waybillNo || null, coldTemp: U.round2(temp), traceTime: now, status: 'WARN'
+        });
+        D.pushNotification(o.userId, 'ORDER', '冷链运输温度异常',
+          `订单 ${o.orderNo} 运输途中温度达 ${U.round2(temp)}℃（合规 ${range[0]}~${range[1]}℃），已为您启动品质保障，可在订单详情申请品质赔付。`,
+          `/order/${o.orderNo}`, `COLD_ABNORMAL:${o.orderNo}`);
+        const m = db.state.merchants.find((x) => x.id === o.merchantId);
+        if (m && m.userId) D.pushNotification(m.userId, 'ORDER', '在途冷链超温告警',
+          `订单 ${o.orderNo}（运单 ${o.waybillNo}）运输途中温度异常 ${U.round2(temp)}℃，请立即核查保温/干冰并评估是否拦截配送；用户可在订单详情申请品质赔付。`,
+          `/merchant/orders?orderNo=${o.orderNo}`, `COLD_ABNORMAL:${o.orderNo}`);
+      }
+    }
     db.save();
     ctx.ok({
       productId: p.id, temp: U.round2(temp), allowedRange: [range[0], range[1]], status,
@@ -212,8 +231,11 @@ module.exports = function register(app) {
     ctx.ok(expired + expiring);
   });
 
-  /* ---------- 库存预警巡检（对齐后端 StockScanTask）：低库存 + 7 天内临期，同类仅保留一条待处理 ---------- */
+  /* ---------- 库存预警巡检（对齐后端 StockScanTask）：低库存 + 两级效期预警，同档同类仅留一条待处理 ---------- */
   const STOCK_EXPIRING_DAYS = parseInt(process.env.STOCK_ALERT_EXPIRING_DAYS || '7', 10);
+  // 竞品口径：到期前 48h（按天档）提醒一次、进入最后 24h 再升级提醒一次，
+  // 并同时推给店长与总部——只有一档时"明天到期"和"还有 6 天到期"看起来一样急。
+  const STOCK_URGENT_HOURS = Math.max(1, parseInt(process.env.STOCK_ALERT_URGENT_HOURS || '24', 10));
   const STOCK_SCAN_INTERVAL_MS = parseInt(process.env.STOCK_SCAN_INTERVAL_MS || '300000', 10);
   const hasPendingAlert = (productId, alertType) => db.state.stockAlerts.some(
     (a) => a.productId === productId && a.alertType === alertType && a.status === 'PENDING');
@@ -222,6 +244,7 @@ module.exports = function register(app) {
     const todayStart = U.startOfDayOffset();
     let lowCreated = 0;
     let expiringCreated = 0;
+    let urgentCreated = 0;
     for (const p of db.state.products) {
       if (p.status !== 1) continue;
       const stock = p.stock || 0;
@@ -242,13 +265,41 @@ module.exports = function register(app) {
           expiringCreated++;
         }
       }
+      // 第二档：距该日 23:59:59 不足 STOCK_URGENT_HOURS 小时 → 升级预警并推送店长与总部
+      if (p.expiryDate && !hasPendingAlert(p.id, 'EXPIRING_URGENT')) {
+        const endOfDay = new Date(`${p.expiryDate}T23:59:59+08:00`).getTime();
+        const hoursLeft = Math.ceil((endOfDay - Date.now()) / 3600e3);
+        if (hoursLeft > 0 && hoursLeft <= STOCK_URGENT_HOURS) {
+          pushAlert('EXPIRING_URGENT', STOCK_URGENT_HOURS, `距到期不足 ${hoursLeft} 小时，请尽快折扣清仓或下架`);
+          urgentCreated++;
+          const merchant = db.state.merchants.find((x) => x.id === p.merchantId);
+          if (merchant) {
+            D.pushNotification(merchant.userId, 'STOCK', '商品即将到期（最后提醒）',
+              `「${p.name}」距到期不足 ${hoursLeft} 小时，当前库存 ${stock} 件。`
+              + `请在「库存预警」页选择折扣清仓或报损下架，逾期将由系统按过期报废处理。`,
+              '/merchant/stock-alerts', `STOCK_URGENT:${p.id}`);
+          }
+          for (const admin of db.state.users.filter((u) => u.role === 'ADMIN')) {
+            D.pushNotification(admin.id, 'STOCK', '平台提醒：有商品进入到期最后窗口',
+              `「${p.name}」距到期不足 ${hoursLeft} 小时（商家 ${(merchant || {}).shopName || p.merchantId}），`
+              + '逾期将计入该商家损耗。', '/admin/stock-alerts', `STOCK_URGENT_ADMIN:${p.id}`);
+          }
+        }
+      }
     }
-    if (lowCreated || expiringCreated) db.save();
-    return { lowCreated, expiringCreated };
+    if (lowCreated || expiringCreated || urgentCreated) db.save();
+    return { lowCreated, expiringCreated, urgentCreated };
   }
   scanStockAlerts(); // 启动即扫一轮，与后端 @Scheduled fixedDelay 首轮立即执行一致
   const stockScan = setInterval(scanStockAlerts, STOCK_SCAN_INTERVAL_MS); // 与后端 stock.alert.scan-interval-ms 默认值一致
   stockScan.unref();
+
+  // 手动触发一轮库存巡检（与冷链/SLA/对账的「立即执行」同一形态）：
+  // 演示与回归都不该为了看一条预警去等 5 分钟定时窗口。
+  app.post('/api/admin/stock-scan/run', (ctx) => {
+    ctx.requireRole('ADMIN');
+    ctx.ok(scanStockAlerts());
+  });
 
   /* ---------- 到期批次自动报废（对齐后端 ExpiryWriteOffTask）：已入库、已过期且仍有余量的批次 ---------- */
   function writeOffExpiredBatches() {
@@ -291,6 +342,11 @@ module.exports = function register(app) {
     ctx.requireRole('ADMIN');
     ctx.ok(writeOffExpiredBatches());
   });
+
+  // 对齐后端 ExpiryWriteOffTask @Scheduled：到期批次自动报废（演示 30 分钟一轮；种子到期日按天相对生成，安全）。
+  // 启动不立即执行：保留刻意布置的过期批次供演示，交给周期触发；手动接口保留用于确定性回归。
+  const writeOffTimer = setInterval(writeOffExpiredBatches, 30 * 60 * 1000);
+  writeOffTimer.unref();
 
   /* ================= 库存预警 ================= */
   app.get('/api/stock-alerts', (ctx) => {
@@ -402,11 +458,31 @@ module.exports = function register(app) {
   };
 
   /* 智能补货建议列表（以销定采联动）：仅返回 RESTOCK 决策，附推荐供应商与建议单价 */
+  /**
+   * 供应商履约评分的采购行来源：只认「已入库」单。未到货的单还没产生任何履约事实，
+   * 计入分母等于给一家什么都没交过货的供应商发 100 分/A 级——正是本模块想消掉的
+   * 「新供应商一上来就被判满分」，只是换了个形式重演。
+   * Java 侧同口径见 StockAlertServiceImpl#supplierCard（查询即过滤，两侧都在取数层拦）。
+   */
+  function supplierScoreRows(merchantId, today) {
+    return SS.rowsFromPurchases(
+      db.state.purchases.filter((x) => x.merchantId === merchantId && x.status === 'STOCKED'), today);
+  }
+
   app.get('/api/stock-alerts/restock-suggestions', (ctx) => {
     const m = ctx.requireMerchant();
     const today = U.fmtDate(new Date());
     const products = db.state.products.filter((x) => x.merchantId === m.id);
-    // 供应商合作次数统计（自动推荐排序用）
+    // 供应商履约评分（退货率 + 到货后过期报废率）：以前只看「历史合作次数」，
+    // 一家总是发烂货的供应商照样被优先推荐——损耗数据没有反哺采购，闭环缺最后一跳。
+    const card = SS.scorecard(
+      supplierScoreRows(m.id, today),
+      db.state.suppliers.filter((s) => s.merchantId === m.id)
+    );
+    const cardOf = (id) => card.find((r) => r.supplierId === Number(id)) || null;
+    // 合作次数仅作次级排序键：先「值得推荐」，再评分高，再合作多
+    const rank = (s) => (SS.recommendable(cardOf(s.id)) ? 0 : 1) * 1000
+      - (cardOf(s.id) && cardOf(s.id).score != null ? cardOf(s.id).score : 50);
     const useCount = {};
     for (const x of db.state.purchases) {
       if (x.supplierId) useCount[x.supplierId] = (useCount[x.supplierId] || 0) + 1;
@@ -417,27 +493,52 @@ module.exports = function register(app) {
       const a = computeRestockAdvice(p, products);
       if (a.decision !== 'RESTOCK' || !(a.suggestQty > 0)) continue;
       // 供应商推荐：沿用该商品最近一张采购单的可用供应商；无历史/资质过期时
-      // 自动推荐「本店历史合作次数最多且资质有效」的供应商，开箱即可一键生成（仍可手动改选）
+      // 自动推荐「履约评分最好且资质有效」的供应商，开箱即可一键生成（仍可手动改选）
       const last = db.state.purchases
         .filter((x) => x.productId === p.id && x.supplierId)
         .sort((x, y) => y.id - x.id)[0];
       const lastSupplier = last ? db.state.suppliers.find((s) => s.id === last.supplierId) : null;
-      let sup = lastSupplier && !D.hasExpiredQualification(lastSupplier, today) ? lastSupplier : null;
+      let sup = lastSupplier && !D.hasExpiredQualification(lastSupplier, today)
+        && SS.recommendable(cardOf(lastSupplier.id)) ? lastSupplier : null;
       if (!sup) {
         const cands = db.state.suppliers
           .filter((s2) => s2.merchantId === m.id && !D.hasExpiredQualification(s2, today))
-          .sort((x, y) => (useCount[y.id] || 0) - (useCount[x.id] || 0) || x.id - y.id);
+          .sort((x, y) => rank(x) - rank(y) || (useCount[y.id] || 0) - (useCount[x.id] || 0) || x.id - y.id);
         sup = cands[0] || null;
       }
+      const row = sup ? cardOf(sup.id) : null;
       suggestions.push({
         ...a,
         unitPrice: lastPurchasePrice(p.id) != null ? lastPurchasePrice(p.id) : (p.costPrice != null ? p.costPrice : null),
         supplierId: sup ? sup.id : null,
-        supplierName: sup ? sup.name : '待选供应商'
+        supplierName: sup ? sup.name : '待选供应商',
+        supplierScore: row && row.score != null ? row.score : null,
+        supplierGrade: row ? row.grade : null,
+        supplierWarning: SS.warningOf(row)
       });
     }
     suggestions.sort((x, y) => (x.daysToStockout || 999) - (y.daysToStockout || 999));
     ctx.ok(suggestions.slice(0, 10));
+  });
+
+  /* 供应商履约评分表（损耗反哺上游：退货率 + 到货后过期报废率 → 评分与建议） */
+  app.get('/api/merchant/suppliers/scorecard', (ctx) => {
+    const m = ctx.requireMerchant();
+    const today = U.fmtDate(new Date());
+    const rows = SS.scorecard(
+      supplierScoreRows(m.id, today),
+      db.state.suppliers.filter((s) => s.merchantId === m.id)
+    );
+    ctx.ok(rows.map((r) => ({
+      ...r,
+      qualificationStatus: (() => {
+        const s = db.state.suppliers.find((x) => x.id === r.supplierId);
+        return s ? D.qualificationStatus(s) : null;
+      })(),
+      advice: r.noData ? '尚无采购记录，暂不参与考核'
+        : r.watch ? '建议减少订单占比，或要求到货时提供采收时间与预冷记录'
+        : '履约正常'
+    })));
   });
 
   /* 按补货建议一键生成采购单（以销定采联动闭环） */

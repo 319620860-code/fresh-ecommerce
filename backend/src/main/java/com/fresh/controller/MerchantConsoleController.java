@@ -239,6 +239,22 @@ public class MerchantConsoleController {
     @Autowired
     private LossAdvisorService lossAdvisorService;
 
+    @Autowired
+    private com.fresh.service.StockLogService stockLogService;
+
+    /**
+     * 损耗结构表（归因驱动改进）：按报损原因聚合数量/货值/占比，给出占比最高者与对应动作。
+     * 竞品用它决定"改订货参数、找供应商还是调陈列动线"，此前只能看到损耗总量。
+     * 路径挂在 /api/merchant 下（不是 /api/merchant/stock-logs/…）：镜像与前端调的都是
+     * `/api/merchant/loss/structure`，方法当初建在 StockLogController 里就自带了类级前缀，
+     * 结果 Java 侧 404、损耗结构卡只在演示后端能用——同一功能两套路由，换后端就瘸。
+     */
+    @GetMapping("/loss/structure")
+    public Result<com.fresh.algorithm.LossReasons.Structure> lossStructure(
+            @RequestParam(required = false) Integer days) {
+        return Result.success(stockLogService.lossStructure(UserContext.getUserId(), days));
+    }
+
     /** 损耗顾问简报：临期风险聚合（在险货值 / 预计回收 / 优先动作） */
     @RequireRole("MERCHANT")
     @GetMapping("/loss-advisor/brief")

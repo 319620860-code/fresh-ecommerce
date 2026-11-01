@@ -32,7 +32,7 @@
             <el-input v-model="form.longitude" placeholder="经度，如 103.9476" style="width: 180px" />
             <el-button :loading="geocoding" @click="autoGeo">根据地址自动定位</el-button>
           </div>
-          <div class="form-hint">留空保存时后端也会按地址解析；解析失败不阻断，可手填或留空</div>
+          <div class="form-hint">保存时系统会按地址自动解析定位；解析失败不影响保存，也可手动填写</div>
         </el-form-item>
         <el-form-item class="span-2" label="平台状态">
           <div class="status-row">

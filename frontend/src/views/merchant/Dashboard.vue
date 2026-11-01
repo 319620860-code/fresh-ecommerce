@@ -85,7 +85,7 @@
         <el-row :gutter="16" class="dash-row">
           <!-- 履约 SLA（近 30 天）：按时率 / 迟到 / 在途超时 / 冷链按时率 -->
           <el-col :span="12">
-            <el-card shadow="never" header="履约 SLA（近 30 天）">
+            <el-card shadow="never" header="履约时效（近 30 天）">
               <el-row :gutter="16">
                 <el-col :span="6">
                   <div class="sla-item">
@@ -170,24 +170,53 @@
         <el-row :gutter="16" class="dash-row">
           <!-- 订单状态分布（原独立整行卡片，移至原消息通知位置） -->
           <el-col :span="12">
-            <el-card shadow="never" header="订单状态分布" class="status-card">
+            <el-card shadow="never" class="status-card">
+              <template #header>
+                <div class="status-head">
+                  <span>订单状态分布</span>
+                  <span class="status-total">共 {{ statusTotal }} 单</span>
+                </div>
+              </template>
               <div class="status-fill">
-                <el-table
-                  :data="statusRows"
-                  size="small"
-                  height="100%"
-                  :row-class-name="statusRowClass"
-                  @row-click="onStatusRowClick"
-                >
-                  <el-table-column prop="statusText" label="状态" />
-                  <el-table-column prop="count" label="数量" width="80" />
-                  <el-table-column label="" width="76" align="right">
-                    <template #default="{ row }">
-                      <span v-if="row.to" class="status-go">查看 <el-icon :size="12"><ArrowRight /></el-icon></span>
-                      <span v-else class="status-none">—</span>
-                    </template>
-                  </el-table-column>
-                </el-table>
+                <div class="status-table-wrap">
+                  <el-table
+                    :data="statusRows"
+                    size="small"
+                    height="100%"
+                    :row-class-name="statusRowClass"
+                    @row-click="onStatusRowClick"
+                  >
+                    <el-table-column label="状态" min-width="104">
+                      <template #default="{ row }">
+                        <span class="status-dot" :style="{ background: row.dot }"></span>
+                        <span>{{ row.statusText }}</span>
+                      </template>
+                    </el-table-column>
+                    <el-table-column prop="count" label="数量" width="60" align="center" />
+                    <el-table-column label="占比" min-width="118">
+                      <template #default="{ row }">
+                        <div class="status-bar-wrap">
+                          <span class="status-bar">
+                            <i class="status-bar-fill" :style="{ width: row.ratio + '%', background: row.dot }"></i>
+                          </span>
+                          <span class="status-ratio">{{ row.ratio }}%</span>
+                        </div>
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="" width="64" align="right">
+                      <template #default="{ row }">
+                        <span v-if="row.to" class="status-go">查看 <el-icon :size="12"><ArrowRight /></el-icon></span>
+                        <span v-else class="status-none">—</span>
+                      </template>
+                    </el-table-column>
+                  </el-table>
+                </div>
+                <div class="status-foot">
+                  <span class="status-foot-sum">进行中 <b>{{ activeCount }}</b> 单 · 已完成 <b>{{ doneCount }}</b> 单</span>
+                  <el-button text type="primary" size="small" @click="goAllOrders">
+                    查看全部订单 <el-icon :size="12"><ArrowRight /></el-icon>
+                  </el-button>
+                </div>
               </div>
             </el-card>
           </el-col>
@@ -278,18 +307,27 @@
           </el-form>
         </el-card>
 
-        <!-- 骑手运力池：一名骑手同一时刻只承载一单，下单占用、完成/取消/全额退款释放 -->
+        <!-- 骑手运力池：按并单容量承载多单，下单占用、完成/取消/全额退款释放 -->
         <el-card shadow="never" class="capacity-card">
           <template #header>
             <div class="cap-head">
               <span class="cap-title"><el-icon><Van /></el-icon> 骑手运力</span>
               <span class="cap-summary" :class="{ 'is-saturated': capacitySaturated }">
-                空闲 {{ capacity.idle }} / {{ capacity.total }} 人 · 在途 {{ capacity.inFlightOrders }} 单
-                <template v-if="capacitySaturated">（运力满载，新订单暂不挂骑手）</template>
+                可派 {{ capacity.idle }} / {{ capacity.total }} 人 · 在途 {{ capacity.inFlightOrders }} /
+                {{ capacity.totalCapacity }} 单 · 剩余容量 {{ capacity.freeCapacity }}
+                <template v-if="capacitySaturated">（无可派运力，新订单暂不挂骑手）</template>
               </span>
               <el-button text type="primary" size="small" :loading="capacityLoading" @click="loadCapacity">刷新运力</el-button>
             </div>
           </template>
+          <el-alert
+            v-if="capacity.degradeReason"
+            class="cap-degrade"
+            type="warning"
+            :closable="false"
+            show-icon
+            :title="`最近一单未挂骑手：${capacity.degradeReason}`"
+          />
           <el-table :data="capacity.riders" size="small" empty-text="本店暂无骑手运力记录">
             <el-table-column prop="name" label="骑手" width="120" />
             <el-table-column prop="phone" label="联系电话" width="140" />
@@ -300,7 +338,14 @@
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="activeOrders" label="在途单" width="90" align="center" />
+            <el-table-column label="在途/上限" width="110" align="center">
+              <template #default="{ row }">
+                <span :class="{ 'cap-full': row.headroom <= 0 }">{{ row.activeOrders }} / {{ row.maxLoad }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="服务半径" width="100" align="center">
+              <template #default="{ row }">{{ Number(row.serviceRadiusKm || 3).toFixed(1) }} km</template>
+            </el-table-column>
             <el-table-column label="最近待履约订单">
               <template #default="{ row }">
                 <router-link
@@ -321,7 +366,8 @@
             </el-table-column>
           </el-table>
           <div class="cap-note">
-            {{ capacity.note || '运力口径：一名骑手同一时刻只承载一单，下单即占用，完成收货/取消/全额退款后释放。' }}
+            {{ capacity.note || '运力口径：在线骑手按并单容量承载，下单即占用，完成收货/取消/全额退款后释放；'
+              + '派单依次要求在线、有余量、在服务半径内、赶得上承诺时间。' }}
           </div>
         </el-card>
       </el-tab-pane>
@@ -383,20 +429,23 @@ const imageAudit = reactive({
 // 待处理 SLA 超时告警数
 const slaPending = ref(0)
 
-/* ---------- 骑手运力（论文 4.4：一名骑手同一时刻只承载一单） ---------- */
-const capacity = reactive({ total: 0, idle: 0, busy: 0, inFlightOrders: 0, note: '', riders: [] })
+/* ---------- 骑手运力（论文 4.4：并单容量 + 服务半径 + 时效可行性） ---------- */
+const capacity = reactive({
+  total: 0, idle: 0, busy: 0, inFlightOrders: 0,
+  totalCapacity: 0, freeCapacity: 0, degradeReason: '', note: '', riders: []
+})
 const capacityLoading = ref(false)
 const capacityLoaded = ref(false)
-// 满载 = 有骑手池且已无空闲运力；此时新订单不再挂骑手，需商家自行调度
+// 无可派运力 = 有骑手池但没有任何骑手「在线且仍有余量」；此时新订单不挂骑手，需商家自行调度
 const capacitySaturated = computed(() => capacity.total > 0 && capacity.idle === 0)
 
 function riderStatusText(s) {
-  // 用「已派单」而非「配送中」：后者是订单状态（SHIPPED）的文案，避免同一词指两套枚举
-  return s === 'IDLE' ? '空闲' : s === 'DISPATCHED' ? '已派单' : (s || '未知')
+  // 三态与后端 RiderCapacity 枚举一一对应；「满载」不等于「已派单」，并单口径下未满载也可能已带单
+  return s === 'IDLE' ? '可派' : s === 'DISPATCHED' ? '满载' : s === 'OFFLINE' ? '未上线' : (s || '未知')
 }
 
 function riderStatusType(s) {
-  return s === 'IDLE' ? 'success' : 'warning'
+  return s === 'IDLE' ? 'success' : s === 'OFFLINE' ? 'info' : 'warning'
 }
 
 async function loadCapacity() {
@@ -447,21 +496,52 @@ const statusTextMap = {
   COMPLETED: '已完成',
   CANCELLED: '已取消'
 }
-// 订单管理页签：待支付/待发货/已发货/已完成/已取消 五态均可跳转（已收货暂无对应页签）
+// 订单管理页签：六态均可跳转（待支付/待发货/已发货/已收货/已完成/已取消）
 const statusJumpMap = {
   CREATED: '/merchant/orders?status=CREATED',
   PAID: '/merchant/orders?status=PAID',
   SHIPPED: '/merchant/orders?status=SHIPPED',
+  DELIVERED: '/merchant/orders?status=DELIVERED',
   COMPLETED: '/merchant/orders?status=COMPLETED',
   CANCELLED: '/merchant/orders?status=CANCELLED'
 }
-const statusRows = computed(() =>
-  Object.entries(overview.statusCounts || {}).map(([k, v]) => ({
-    statusText: statusTextMap[k] || k,
-    count: v,
-    to: statusJumpMap[k] || ''
-  }))
+// 各状态色点：与全站语义色板对齐（待支付=琥珀 / 已支付=蓝 / 已发货=青 / 已收货=紫 / 已完成=绿 / 已取消=中性灰）
+const STATUS_DOT = {
+  CREATED: '#b45309',
+  PAID: '#1e40af',
+  SHIPPED: '#0f766e',
+  DELIVERED: '#5b21b6',
+  COMPLETED: '#0d8036',
+  CANCELLED: '#5f6b64'
+}
+const statusRows = computed(() => {
+  const entries = Object.entries(overview.statusCounts || {})
+  const total = entries.reduce((s, [, v]) => s + (Number(v) || 0), 0)
+  return entries.map(([k, v]) => {
+    const c = Number(v) || 0
+    return {
+      key: k,
+      statusText: statusTextMap[k] || k,
+      count: c,
+      ratio: total ? Math.round((c / total) * 100) : 0,
+      dot: STATUS_DOT[k] || '#5f6b64',
+      to: statusJumpMap[k] || ''
+    }
+  })
+})
+const statusTotal = computed(() => statusRows.value.reduce((s, r) => s + r.count, 0))
+// 脚注摘要：进行中（未完结）/ 已完成 单量，避免卡片底部留白
+const ACTIVE_KEYS = ['CREATED', 'PAID', 'SHIPPED', 'DELIVERED']
+const activeCount = computed(() =>
+  statusRows.value.filter((r) => ACTIVE_KEYS.includes(r.key)).reduce((s, r) => s + r.count, 0)
 )
+const doneCount = computed(() => {
+  const r = statusRows.value.find((x) => x.key === 'COMPLETED')
+  return r ? r.count : 0
+})
+function goAllOrders() {
+  router.push('/merchant/orders')
+}
 function statusRowClass({ row }) {
   return row.to ? 'status-row-clickable' : ''
 }
@@ -847,6 +927,13 @@ onBeforeUnmount(() => {
 .cap-none {
   color: var(--text-4);
 }
+.cap-full {
+  color: var(--brand-price);
+  font-weight: 600;
+}
+.cap-degrade {
+  margin-bottom: 10px;
+}
 .cap-note {
   margin-top: 10px;
   font-size: var(--fs-xs);
@@ -945,9 +1032,82 @@ onBeforeUnmount(() => {
   flex-direction: column;
   min-height: 0;
 }
+.status-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.status-total {
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-3);
+  background: var(--bg-page, #f1f5f2);
+  border-radius: 10px;
+  padding: 2px 10px;
+}
 .status-fill {
   flex: 1;
   min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.status-table-wrap {
+  flex: 1;
+  min-height: 0;
+}
+.status-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 10px;
+  margin-top: 8px;
+  border-top: 1px dashed var(--border-1);
+}
+.status-foot-sum {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+.status-foot-sum b {
+  color: var(--text-1);
+  font-variant-numeric: tabular-nums;
+}
+/* 状态色点 + 占比迷你条：让分布卡与右侧待办卡一样有视觉层次 */
+.status-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 8px;
+  vertical-align: middle;
+}
+.status-bar-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.status-bar {
+  flex: 1;
+  min-width: 40px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--bg-page, #eef1ee);
+  overflow: hidden;
+}
+.status-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  transition: width 0.3s ease;
+}
+.status-ratio {
+  flex: none;
+  width: 34px;
+  text-align: right;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
 }
 /* 可跳转的状态行给出「查看」入口 */
 .status-go {

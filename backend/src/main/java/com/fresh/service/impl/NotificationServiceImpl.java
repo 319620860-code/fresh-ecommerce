@@ -70,6 +70,16 @@ public class NotificationServiceImpl implements NotificationService {
     }
 
     @Override
+    public boolean existsByBizNo(String bizNo) {
+        if (bizNo == null) {
+            return false;
+        }
+        Long existed = notificationMapper.selectCount(new LambdaQueryWrapper<Notification>()
+                .eq(Notification::getBizNo, bizNo));
+        return existed != null && existed > 0;
+    }
+
+    @Override
     @Transactional
     public void replaceByBizNo(Long userId, String type, String title, String content, String bizNo, String link) {
         // R-15（口径已确认）：同订单多次驳回只留最新一条——删除旧通知后重新插入，

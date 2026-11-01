@@ -41,8 +41,60 @@ const GROUPS = [
   ['临期折扣提醒（按字段）', [], [], (s) => {
     const n = s.products.filter((p) => p.discountPrice != null).length
     return [n > 0, `products.discountPrice 非空 ${n} 件`]
+  }],
+  // 2026-11-01 补：骑手运力三件套是「列」而不是「表」——riders 有行不等于上限/半径/账号齐，
+  // 漏播时商家看到的运力与派单实际用的运力是两套数（Java 侧对应四条列级 CONSISTENCY 判据）
+  ['骑手并单运力与骑手端账号（按字段）', [], [], (s) => {
+    const userById = new Map(s.users.map((u) => [u.id, u]))
+    const merchantIds = new Set(s.merchants.map((m) => m.id))
+    const n = s.riders.length
+    const capped = s.riders.filter((r) => (r.maxLoad || 0) >= 1 && Number(r.serviceRadiusKm) > 0).length
+    const bound = s.riders.filter((r) => {
+      const u = userById.get(r.userId)
+      return u && u.role === 'RIDER'
+    }).length
+    const owned = s.riders.filter((r) => merchantIds.has(r.merchantId)).length
+    return [n > 0 && capped === n && bound === n && owned === n,
+      `上限+半径齐 ${capped}/${n}，绑定 RIDER 账号 ${bound}/${n}，归属商家齐 ${owned}/${n}`]
+  }],
+  // 2026-11-01 补：损耗归因与供应商履约评分是本轮新加的两张屏，喂合成数据的单测永远绿，
+  // 净种子里却「五类原因一条没有、所有供应商都 100 分 A 级」→ 演示屏空白而 GAP 仍是 0。
+  ['损耗归因与供应商履约评分（按字段）', [], [], (s) => {
+    const LR = require(path.join(ROOT, 'web-preview', 'lib', 'loss-reasons'))
+    const SS = require(path.join(ROOT, 'web-preview', 'lib', 'supplier-score'))
+    const since = dayStr(Date.now() - 30 * 86400e3)
+    const coded = s.stockLogs.filter((l) => ['DAMAGE', 'EXPIRE'].includes(l.bizType)
+      && LR.normalizeLossReason(l.reasonCode) && String(l.createdAt) >= since)
+    const codes = new Set(coded.map((l) => l.reasonCode))
+    const shop = s.merchants.find((m) => (m.shopName || '').includes('优选')) || s.merchants[0] || {}
+    const rows = SS.scorecard(
+      SS.rowsFromPurchases(s.purchases.filter((x) => x.merchantId === shop.id && x.status === 'STOCKED'),
+        dayStr(Date.now()).slice(0, 10)),
+      s.suppliers.filter((x) => x.merchantId === shop.id))
+    const watched = rows.filter((r) => r.watch)
+    return [codes.size >= 4 && coded.length >= 4 && rows.length > 0 && watched.length >= 1,
+      `带原因码损耗流水 ${coded.length} 条 / ${codes.size} 类；评分表 ${rows.length} 行，被标记需关注 ${watched.length} 家`]
+  }],
+  // 「超时必赔」的兑付载体：两档赔付（退运费 / 免运费赔券）都挂在 SLA_TIMEOUT_COMP 模板上，
+  // 模板缺行时扫描只能发无主券（用户收到通知却永久用不掉，T30 老事故）。
+  ['超时必赔兑付载体（按字段）', [], [], (s) => {
+    const tpl = (s.couponTemplates || []).find((t) => t.templateCode === 'SLA_TIMEOUT_COMP')
+    const alerts = (s.slaAlerts || []).filter((a) => a.status === 'PENDING')
+    const payable = alerts.filter((a) => {
+      const o = s.orders.find((x) => x.id === a.orderId)
+      return o && (Number(o.freightAmount) > 0 || (tpl && tpl.status === 1))
+    })
+    return [!!tpl && tpl.status === 1 && alerts.length > 0 && payable.length === alerts.length,
+      `补偿券模板${tpl ? ` ¥${tpl.amount}/${tpl.threshold > 0 ? '满减' : '无门槛'} 在架` : '缺失'}；待处理超时单 ${payable.length}/${alerts.length} 有可兑付口径`]
   }]
 ]
+
+/** 'YYYY-MM-DD HH:mm:ss'（本地钟面，与 lib/domain.js lossTime 落盘格式一致） */
+function dayStr(ms) {
+  const t = new Date(ms)
+  const p = (n) => String(n).padStart(2, '0')
+  return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())} ${p(t.getHours())}:${p(t.getMinutes())}:${p(t.getSeconds())}`
+}
 
 const st = buildSeed()
 const counts = {}

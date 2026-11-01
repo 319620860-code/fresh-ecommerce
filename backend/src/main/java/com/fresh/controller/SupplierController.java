@@ -34,6 +34,18 @@ public class SupplierController {
     @Autowired
     private SupplierService supplierService;
 
+    @Autowired
+    private com.fresh.service.StockAlertService stockAlertService;
+
+    /**
+     * 供应商履约评分表（损耗反哺上游）：退货率 + 过期未售率 → 评分/等级/是否需关注。
+     * 字面量路径优先于 {@code /{id}} 匹配，不会被详情路由吃掉。
+     */
+    @GetMapping("/scorecard")
+    public Result<List<com.fresh.algorithm.SupplierScore.Row>> scorecard() {
+        return Result.success(stockAlertService.supplierScorecard(UserContext.getUserId()));
+    }
+
     @GetMapping
     public Result<List<Supplier>> list() {
         return Result.success(supplierService.list(UserContext.getUserId()));

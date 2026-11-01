@@ -87,6 +87,23 @@
             <div v-if="!row.supplierId" class="sug-sup-tip">未选择供应商时不可生成</div>
           </template>
         </el-table-column>
+        <el-table-column label="履约评分" width="120" align="center">
+          <template #default="{ row }">
+            <el-tooltip
+              v-if="row.supplierWarning"
+              :content="row.supplierWarning"
+              placement="top"
+            >
+              <el-tag type="danger" size="small" effect="plain">
+                {{ row.supplierScore ?? '—' }} · {{ row.supplierGrade || 'N' }}
+              </el-tag>
+            </el-tooltip>
+            <el-tag v-else-if="row.supplierScore != null" type="success" size="small" effect="plain">
+              {{ row.supplierScore }} · {{ row.supplierGrade }}
+            </el-tag>
+            <span v-else class="sug-sup-tip">无采购记录</span>
+          </template>
+        </el-table-column>
         <el-table-column label="操作" width="150" align="center" fixed="right">
           <template #default="{ row }">
             <el-button

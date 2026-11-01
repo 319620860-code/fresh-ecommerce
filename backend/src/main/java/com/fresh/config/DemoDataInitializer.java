@@ -26,6 +26,8 @@ import com.fresh.entity.PointsLedger;
 import com.fresh.entity.PresaleActivity;
 import com.fresh.entity.Product;
 import com.fresh.entity.ProductBatch;
+import com.fresh.entity.PurchaseOrder;
+import com.fresh.entity.StockLog;
 import com.fresh.entity.Rider;
 import com.fresh.entity.Review;
 import com.fresh.entity.SalesDaily;
@@ -58,6 +60,8 @@ import com.fresh.mapper.PresaleActivityMapper;
 import com.fresh.mapper.PresaleOrderMapper;
 import com.fresh.mapper.ProductMapper;
 import com.fresh.mapper.ProductBatchMapper;
+import com.fresh.mapper.PurchaseOrderMapper;
+import com.fresh.mapper.StockLogMapper;
 import com.fresh.mapper.RiderMapper;
 import com.fresh.mapper.UserCouponMapper;
 import com.fresh.mapper.ReviewMapper;
@@ -102,6 +106,8 @@ public class DemoDataInitializer implements CommandLineRunner {
     @Autowired
     private UserMapper userMapper;
     @Autowired
+    private org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder bCryptPasswordEncoder;
+    @Autowired
     private OrderMapper orderMapper;
     @Autowired
     private OrderItemMapper orderItemMapper;
@@ -141,6 +147,10 @@ public class DemoDataInitializer implements CommandLineRunner {
     private PresaleOrderMapper presaleOrderMapper;
     @Autowired
     private StockAlertMapper stockAlertMapper;
+    @Autowired
+    private StockLogMapper stockLogMapper;
+    @Autowired
+    private PurchaseOrderMapper purchaseOrderMapper;
     @Autowired
     private SalesDailyMapper salesDailyMapper;
     @Autowired
@@ -193,14 +203,134 @@ public class DemoDataInitializer implements CommandLineRunner {
         initBlindBoxes();
         initGreenLedger();
         initInviteRecords();
+        ensureLossAndSupplierFixtures(merchantId);
         backfillTempZone();
         seedInitialTemperatures();
         backfillMerchantCoords();
         backfillAddressCoords();
         seedRiders();
+        seedRiderAccounts();
         refreshExpiredDemoActivities();
         rearmDemoOrders();
         rebalanceRiderLoad();
+    }
+
+    /**
+     * 报损归因流水 + 供应商历史退货量的演示前置（与镜像 lib/demo-extras.js 的
+     * ensureLossAndSupplierFixtures 同口径）。本轮新加的两张「反哺」屏在净种子里都是零差异状态：
+     *   · 损耗结构表：全库只有 1 条 DAMAGE 流水且不带原因码 → 五种原因一个都没有，
+     *     「改哪一环」的结论无从展示；
+     *   · 供应商履约评分：returned_qty 全是 0 → scorecard 人人 100 分 A 级，
+     *     「差供应商降权」这条闭环没有可演示的证据。
+     * 单元测试喂的是合成数据，这两屏空着也照样全绿——正是体检清单要拦的假绿。
+     * 货损率不补：两侧口径都是「此刻还没处理掉的过期量」快照，报废任务一跑就清零，
+     * 补了反而半小时后穿帮（详见 lib/supplier-score.js 头注的已知边界）。
+     */
+    private static final String[][] LOSS_FIXTURES = {
+        // bizNo、业务类型、数量、原因码、几天前、备注
+        {"DEMOLOSS-F1", "EXPIRE", "4", "SLOW_SHELF", "1", "陈列末位、到点没折扣出去"},
+        {"DEMOLOSS-F2", "EXPIRE", "2", "STORAGE", "2", "冷柜后段温度偏高，叶菜与奶品先受影响"},
+        {"DEMOLOSS-F3", "DAMAGE", "5", "INCOMING_QUALITY", "4", "到货即有压伤，需向供应商退货并计入评分"},
+        {"DEMOLOSS-F4", "DAMAGE", "3", "CUSTOMER", "6", "拣货与包装防护不足造成的破损"},
+        {"DEMOLOSS-F5", "EXPIRE", "2", "OVER_ORDER", "18", "补货量高于动销，整盒压到期"}
+    };
+
+    private void ensureLossAndSupplierFixtures(Long merchantId) {
+        int loss = ensureLossReasonFixtures(merchantId);
+        int returns = ensureSupplierReturnFixture(merchantId);
+        if (loss > 0 || returns > 0) {
+            System.out.println("[DemoDataInitializer] 演示前置补齐：报损归因流水 " + loss
+                    + " 条、供应商历史退货 " + returns + " 张采购单");
+        }
+    }
+
+    /** 五类报损原因各补一条流水，按固定 bizNo 判存；末值落回商品当前库存，与既有种子流水同式。 */
+    private int ensureLossReasonFixtures(Long merchantId) {
+        List<Product> pool = productMapper.selectList(new LambdaQueryWrapper<Product>()
+                .eq(Product::getMerchantId, merchantId)
+                .eq(Product::getStatus, 1)
+                .ge(Product::getStock, 6)
+                .orderByAsc(Product::getId));
+        int added = 0;
+        for (int i = 0; i < LOSS_FIXTURES.length && i < pool.size(); i++) {
+            String[] f = LOSS_FIXTURES[i];
+            Long existed = stockLogMapper.selectCount(new LambdaQueryWrapper<StockLog>()
+                    .eq(StockLog::getBizNo, f[0]));
+            if (existed != null && existed > 0) {
+                continue;
+            }
+            Product p = pool.get(i);
+            int qty = Integer.parseInt(f[2]);
+            int stock = p.getStock() == null ? 0 : p.getStock();
+            StockLog log = new StockLog();
+            log.setMerchantId(merchantId);
+            log.setProductId(p.getId());
+            log.setChangeQty(-qty);
+            log.setBeforeStock(stock + qty);
+            log.setAfterStock(stock);
+            log.setBizType(f[1]);
+            log.setBizNo(f[0]);
+            log.setReasonCode(f[3]);
+            log.setRemark(com.fresh.algorithm.LossReasons.label(f[3]) + "：" + f[5]);
+            log.setCreatedAt(LocalDateTime.now().minusDays(Long.parseLong(f[4])));
+            stockLogMapper.insert(log);
+            added++;
+        }
+        return added;
+    }
+
+    /**
+     * 给「采购总量最大且从未记过退货」的一家补 20% 历史退货量（刻意越过 10% 观察线，
+     * 使评级落到 B 并被标记需关注，补货建议随之给出降权提示）。
+     * 判存条件本身就是幂等闸门：一旦该家已有退货量就不再改动，商家真实录入的退货不会被覆盖。
+     */
+    private int ensureSupplierReturnFixture(Long merchantId) {
+        List<PurchaseOrder> stocked = purchaseOrderMapper.selectList(new LambdaQueryWrapper<PurchaseOrder>()
+                .eq(PurchaseOrder::getMerchantId, merchantId)
+                .eq(PurchaseOrder::getStatus, "STOCKED")
+                .isNotNull(PurchaseOrder::getSupplierId));
+        if (stocked.size() < 2) {
+            return 0;
+        }
+        Map<Long, List<PurchaseOrder>> bySupplier = new java.util.LinkedHashMap<>();
+        for (PurchaseOrder po : stocked) {
+            bySupplier.computeIfAbsent(po.getSupplierId(), k -> new ArrayList<>()).add(po);
+        }
+        Map.Entry<Long, List<PurchaseOrder>> top = null;
+        int topQty = 0;
+        for (Map.Entry<Long, List<PurchaseOrder>> e : bySupplier.entrySet()) {
+            int qty = 0;
+            boolean anyReturned = false;
+            for (PurchaseOrder po : e.getValue()) {
+                qty += po.getQuantity() == null ? 0 : po.getQuantity();
+                if (po.getReturnedQty() != null && po.getReturnedQty() > 0) {
+                    anyReturned = true;
+                }
+            }
+            if (!anyReturned && e.getValue().size() >= 2 && qty > topQty) {
+                top = e;
+                topQty = qty;
+            }
+        }
+        if (top == null) {
+            return 0;
+        }
+        List<PurchaseOrder> rows = new ArrayList<>(top.getValue());
+        rows.sort((a, b) -> (b.getQuantity() == null ? 0 : b.getQuantity())
+                - (a.getQuantity() == null ? 0 : a.getQuantity()));
+        int left = (int) Math.round(topQty * 0.2);
+        int touched = 0;
+        for (int i = 0; i < Math.min(2, rows.size()) && left > 0; i++) {
+            PurchaseOrder po = rows.get(i);
+            int qty = po.getQuantity() == null ? 0 : po.getQuantity();
+            int take = Math.min(left, Math.max(1, (int) Math.floor(qty * 0.35)));
+            purchaseOrderMapper.update(null, new LambdaUpdateWrapper<PurchaseOrder>()
+                    .eq(PurchaseOrder::getId, po.getId())
+                    .set(PurchaseOrder::getReturnedQty, take));
+            left -= take;
+            touched++;
+        }
+        return touched;
     }
 
     /**
@@ -220,31 +350,35 @@ public class DemoDataInitializer implements CommandLineRunner {
                         .isNotNull(com.fresh.entity.Order::getRiderId)
                         .orderByAsc(com.fresh.entity.Order::getId));
         Map<Long, Integer> load = new HashMap<>();
+        Map<Long, Integer> caps = new HashMap<>();
+        for (com.fresh.entity.Rider r : riders) {
+            caps.put(r.getId(), com.fresh.algorithm.RiderCapacity.normalizeMaxLoad(r.getMaxLoad()));
+        }
         int moved = 0;
         for (com.fresh.entity.Order o : orders) {
             Long rid = o.getRiderId();
             int cur = load.getOrDefault(rid, 0);
-            if (cur == 0) {
-                load.put(rid, 1);
+            int cap = caps.getOrDefault(rid, 1);
+            if (cur < cap) {
+                load.put(rid, cur + 1);
                 continue;
             }
             com.fresh.entity.Rider free = riders.stream()
-                    .filter(r -> load.getOrDefault(r.getId(), 0) == 0)
+                    .filter(r -> load.getOrDefault(r.getId(), 0) < caps.getOrDefault(r.getId(), 1))
                     .findFirst().orElse(null);
             if (free != null) {
                 o.setRiderId(free.getId());
                 o.setRiderName(free.getName());
-                load.put(free.getId(), 1);
+                load.put(free.getId(), load.getOrDefault(free.getId(), 0) + 1);
             } else {
                 o.setRiderId(null);
                 o.setRiderName(null);
             }
-            load.put(rid, cur);
             orderMapper.updateById(o);
             moved++;
         }
         if (moved > 0) {
-            log.info("骑手运力已纠偏 {} 单（一人一单）", moved);
+            log.info("骑手运力已按并单容量纠偏 {} 单", moved);
         }
     }
 
@@ -383,32 +517,54 @@ public class DemoDataInitializer implements CommandLineRunner {
     }
 
     /** 在途演示单：被签收/自动收货推走后钉回 SHIPPED，并删掉超出剧本的尾部轨迹节点，避免「在途单已签收」穿帮。
-     *  送达窗口钉在「已过 135 分钟」而不是未来：这条单同时是 SLA 超时告警的锚点，改成准点送达会和待处理告警自相矛盾。*/
+     *  送达窗口钉在「已过 135 分钟」而不是未来：这条单同时是 SLA 超时告警的锚点，改成准点送达会和待处理告警自相矛盾。
+     *  状态没漂移也要重锚预计送达：告警行有 rearmSlaAlerts 每天平移，但扫描算超时用的是订单字段，
+     *  只重锚告警不重锚订单的话，服务挂几天就变成「超时 5563 分钟」（实测），赔付通知与告警页一起穿帮。*/
     private void rearmShippedOrder() {
         Order o = orderMapper.selectOne(new LambdaQueryWrapper<Order>()
                 .eq(Order::getOrderNo, DEMO_SHIPPED_ORDER_NO).last("limit 1"));
-        if (o == null || "SHIPPED".equals(o.getStatus())) {
+        if (o == null) {
             return;
         }
-        if (!"DELIVERED".equals(o.getStatus()) && !"COMPLETED".equals(o.getStatus())) {
-            return;
-        }
+        boolean drifted = "DELIVERED".equals(o.getStatus()) || "COMPLETED".equals(o.getStatus());
         LocalDateTime now = LocalDateTime.now();
-        LocalDateTime overdueEta = now.minusMinutes(135);
-        orderMapper.update(null, new LambdaUpdateWrapper<Order>()
+        // 超时分钟数取该单待处理告警的原值（两侧种子不同：镜像 135、MySQL 45），
+        // 订单送达窗口必须跟告警一致，否则「告警说超时 45 分钟」配「通知说超时 135 分钟」。
+        long overdueMinutes = 135L;
+        SlaAlert anchorAlert = slaAlertMapper.selectOne(new LambdaQueryWrapper<SlaAlert>()
+                .eq(SlaAlert::getOrderId, o.getId()).eq(SlaAlert::getStatus, "PENDING").last("limit 1"));
+        if (anchorAlert != null && anchorAlert.getOverdueMinutes() != null && anchorAlert.getOverdueMinutes() > 0) {
+            overdueMinutes = anchorAlert.getOverdueMinutes();
+        }
+        LocalDateTime overdueEta = now.minusMinutes(overdueMinutes);
+        boolean etaStale = o.getExpectedArrivalTime() == null
+                || java.time.Duration.between(o.getExpectedArrivalTime(), overdueEta).abs().toMinutes() > 2;
+        if (!drifted && !etaStale) {
+            return;
+        }
+        if (!drifted && !"SHIPPED".equals(o.getStatus())) {
+            return;
+        }
+        LambdaUpdateWrapper<Order> up = new LambdaUpdateWrapper<Order>()
                 .eq(Order::getId, o.getId())
-                .set(Order::getStatus, "SHIPPED")
-                .set(Order::getReceiveTime, null)
-                .set(Order::getPayTime, now.minusHours(4))
-                .set(Order::getShipTime, now.minusHours(3))
-                .set(Order::getCreatedAt, now.minusHours(4))
                 .set(Order::getUpdatedAt, now)
                 .set(Order::getExpectedArrivalTime, overdueEta)
-                .set(Order::getExpectedDeliveryTime, overdueEta));
-        logisticsTraceMapper.delete(new LambdaQueryWrapper<LogisticsTrace>()
-                .eq(LogisticsTrace::getOrderId, o.getId())
-                .notIn(LogisticsTrace::getNode, "PAID", "PACKED", "SHIPPED", "DELIVERING"));
-        System.out.println("[DemoDataInitializer] 在途演示单已重新武装: " + DEMO_SHIPPED_ORDER_NO);
+                .set(Order::getExpectedDeliveryTime, overdueEta);
+        if (drifted) {
+            up.set(Order::getStatus, "SHIPPED")
+                    .set(Order::getReceiveTime, null)
+                    .set(Order::getPayTime, now.minusHours(4))
+                    .set(Order::getShipTime, now.minusHours(3))
+                    .set(Order::getCreatedAt, now.minusHours(4));
+        }
+        orderMapper.update(null, up);
+        if (drifted) {
+            logisticsTraceMapper.delete(new LambdaQueryWrapper<LogisticsTrace>()
+                    .eq(LogisticsTrace::getOrderId, o.getId())
+                    .notIn(LogisticsTrace::getNode, "PAID", "PACKED", "SHIPPED", "DELIVERING"));
+        }
+        System.out.println("[DemoDataInitializer] 在途演示单已重新武装: " + DEMO_SHIPPED_ORDER_NO
+                + (drifted ? "（状态钉回 SHIPPED + 尾部轨迹清理）" : "（仅重锚预计送达时间窗）"));
     }
 
     /**
@@ -579,21 +735,74 @@ public class DemoDataInitializer implements CommandLineRunner {
     }
 
     /**
-     * 骑手运力池播种（论文 4.4 骑手调度）：为演示商家写入 3 名带坐标的空闲骑手。
+     * 骑手运力池播种（论文 4.4 骑手调度）：为演示商家写入 5 名带坐标的在线骑手，
+     * 号码统一用骑手专属号段 1391xxxxxxx，避免与 admin/shop/user 的手机号撞号
+     * （撞号会让「按手机号找人」的验证码登录与告警收件人解析出现二义性）。
      * 幂等：按骑手姓名逐行判存（表级守卫会让「删了一名骑手」的库永远补不回）。
      */
     private void seedRiders() {
         Long merchantId = merchantMapper.selectOne(new LambdaQueryWrapper<Merchant>().last("limit 1")).getId();
-        rider("骑手小鲜", "13800000001", merchantId, "30.6000", "103.9800");
-        rider("骑手阿冷", "13800000002", merchantId, "30.6200", "104.0200");
-        rider("骑手老周", "13800000003", merchantId, "30.5700", "103.9300");
-        // 占用中的订单可能≥3 单，补两名骑手保证「一人一单」与「有可用运力」同时成立
-        rider("骑手阿速", "13700000001", merchantId, "30.6586", "104.0650");
-        rider("骑手小满", "13700000002", merchantId, "30.5500", "104.0000");
+        rider("骑手小鲜", "13910000001", merchantId, "30.6000", "103.9800", 3, "3.00");
+        rider("骑手阿冷", "13910000002", merchantId, "30.6200", "104.0200", 3, "3.00");
+        rider("骑手老周", "13910000003", merchantId, "30.5700", "103.9300", 3, "3.00");
+        // 并单口径下高峰在途单会远超骑手数，给出不同容量/半径档以体现调度差异
+        rider("骑手阿速", "13910000004", merchantId, "30.6586", "104.0650", 4, "5.00");
+        rider("骑手小满", "13910000005", merchantId, "30.5500", "104.0000", 2, "2.50");
     }
 
-    private void rider(String name, String phone, Long merchantId, String lat, String lng) {
-        if (riderMapper.selectCount(new LambdaQueryWrapper<Rider>().eq(Rider::getName, name)) > 0) {
+    /**
+     * 骑手端账号播种：每名骑手对应一个 role=RIDER 的登录账号（rider01…，初始密码 123456），
+     * 并把 user.id 回填到 rider.user_id——骑手端接口的归属校验依赖这条链路。
+     */
+    private void seedRiderAccounts() {
+        List<Rider> riders = riderMapper.selectList(new LambdaQueryWrapper<Rider>().orderByAsc(Rider::getId));
+        int idx = 1;
+        for (Rider r : riders) {
+            String username = String.format("rider%02d", idx++);
+            User account = userMapper.selectOne(new LambdaQueryWrapper<User>()
+                    .eq(User::getUsername, username).last("limit 1"));
+            if (account == null) {
+                account = new User();
+                account.setUsername(username);
+                account.setPassword(bCryptPasswordEncoder.encode("123456"));
+                account.setNickname(r.getName());
+                // 手机号只在没被别的账号占用时才带上：同号会让「按手机号找人」的
+                // 验证码登录与告警收件人解析出现二义性，宁可留空（骑手端按用户名登录）
+                boolean phoneTaken = r.getPhone() != null && userMapper.selectCount(
+                        new LambdaQueryWrapper<User>().eq(User::getPhone, r.getPhone())) > 0;
+                account.setPhone(phoneTaken ? null : r.getPhone());
+                account.setEmail(username + "@fresh.local");
+                account.setRole("RIDER");
+                account.setStatus(1);
+                userMapper.insert(account);
+                log.info("骑手端账号已开通：{}（{}）", username, r.getName());
+            }
+            if (!account.getId().equals(r.getUserId())) {
+                r.setUserId(account.getId());
+                riderMapper.updateById(r);
+            }
+        }
+    }
+
+    private void rider(String name, String phone, Long merchantId, String lat, String lng,
+                       int maxLoad, String radiusKm) {
+        Rider existing = riderMapper.selectOne(new LambdaQueryWrapper<Rider>()
+                .eq(Rider::getName, name).last("limit 1"));
+        if (existing != null) {
+            // 行级自愈：老库补并单容量、服务半径，并把撞号的老手机号换成骑手专属号段
+            boolean dirty = existing.getMaxLoad() == null || existing.getServiceRadiusKm() == null
+                    || !phone.equals(existing.getPhone());
+            if (dirty) {
+                existing.setMaxLoad(existing.getMaxLoad() == null
+                        ? maxLoad : existing.getMaxLoad());
+                existing.setServiceRadiusKm(existing.getServiceRadiusKm() == null
+                        ? new BigDecimal(radiusKm) : existing.getServiceRadiusKm());
+                if (!phone.equals(existing.getPhone())
+                        && userMapper.selectCount(new LambdaQueryWrapper<User>().eq(User::getPhone, phone)) == 0) {
+                    existing.setPhone(phone);
+                }
+                riderMapper.updateById(existing);
+            }
             return;
         }
         Rider r = new Rider();
@@ -602,6 +811,8 @@ public class DemoDataInitializer implements CommandLineRunner {
         r.setPhone(phone);
         r.setLatitude(new BigDecimal(lat));
         r.setLongitude(new BigDecimal(lng));
+        r.setMaxLoad(maxLoad);
+        r.setServiceRadiusKm(new BigDecimal(radiusKm));
         r.setStatus("IDLE");
         riderMapper.insert(r);
     }

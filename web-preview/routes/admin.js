@@ -323,41 +323,26 @@ module.exports = function register(app) {
       if (dup) { skipped++; continue; }
       D.pushNotification(m.userId, 'IMAGE_AUDIT', '商品图质量整改提醒',
         `商品「${p.name}」主图不合规（${problems.join('、')}），请前往商品管理更换主图：≥300px、建议 1:1、≤1MB。`,
-        '/merchant/products', bizNo);
+        `/merchant/products?highlight=${p.id}`, bizNo);
       notified++;
     }
     ctx.ok({ notified, skipped });
   });
 
   /* ---------- 定时任务手动触发 ---------- */
+  // 与 /api/admin/sla/scan 共用 runSlaScan 同一内核：以前这里是「只建告警+催商家、不赔用户」的
+  // 半个实现，而两个扫描共用 slaAlerts.orderId 去重键——谁先跑谁独占，点了这个按钮的那一单
+  // 永远不会再走退运费与补偿券（Java 侧 SlaAlertTask 只有一条路径，不存在这个分叉）。
   app.post('/api/admin/sla-alerts/scan', (ctx) => {
     ctx.requireRole('ADMIN');
-    let added = 0;
-    for (const o of db.state.orders) {
-      if (o.status !== 'SHIPPED' || !o.expectedArrivalTime) continue;
-      if (parseTime(o.expectedArrivalTime) >= Date.now()) continue;
-      if (db.state.slaAlerts.some((a) => a.orderId === o.id)) continue;
-      const overdue = Math.round((Date.now() - parseTime(o.expectedArrivalTime)) / 60e3);
-      db.state.slaAlerts.push({
-        id: db.nextId('slaAlerts'), orderId: o.id, orderNo: o.orderNo, merchantId: o.merchantId,
-        expectedArrivalTime: o.expectedArrivalTime, overdueMinutes: overdue, status: 'PENDING',
-        createdAt: U.fmt(Date.now()), handledAt: null
-      });
-      const m = db.state.merchants.find((x) => x.id === o.merchantId);
-      if (m) {
-        D.pushNotification(m.userId, 'SLA_ALERT', '订单履约超时提醒',
-          `订单 ${o.orderNo} 已超预计送达 ${overdue} 分钟，请及时跟进配送`, `/merchant/orders?orderNo=${o.orderNo}`, `SLA_ALERT:${o.id}`);
-      }
-      added++;
-    }
-    db.save();
-    ctx.ok(added);
+    ctx.ok(runSlaScan());
   });
 
-  app.post('/api/admin/refund-audit/scan', (ctx) => {
-    ctx.requireRole('ADMIN');
+  function runRefundAudit() {
     let reminded = 0;
     let autoApproved = 0;
+    let ticketReminded = 0;
+    let ticketAutoApproved = 0;
     const now = Date.now();
     for (const r of db.state.refunds.filter((x) => x.status === 'APPLIED')) {
       const applied = parseTime(r.applyTime);
@@ -388,12 +373,76 @@ module.exports = function register(app) {
         }
       }
     }
+    // 售后工单同一口径：商家 24h 未处理先催办，48h 未处理由系统自动同意退款。
+    // 工单创建时已把「请在 48 小时内处理（超时系统将自动同意退款）」写进给商家的通知
+    // （routes/order.js 的 AFTER_SALE 通知），但此前只有退款单有兜底任务、售后工单没人扫，
+    // 承诺落空——商家不处理，用户就一直等着。
+    for (const t of db.state.aftersaleTickets.filter((x) => x.status === 'PENDING')) {
+      const created = parseTime(t.createdAt);
+      if (!(now - created > 24 * 3600e3)) continue;
+      const o = db.state.orders.find((x) => x.id === t.orderId);
+      const m = o ? db.state.merchants.find((x) => x.id === o.merchantId) : null;
+      if (!o) continue;
+      if (now - created <= 48 * 3600e3) {
+        if (m) {
+          D.pushNotification(m.userId, 'AFTER_SALE', '售后工单即将超时自动同意',
+            `工单 ${t.ticketNo}（订单 ${o.orderNo}）已等待超过 24 小时，距系统自动同意退款不足 24 小时，请尽快处理`,
+            `/merchant/orders?orderNo=${o.orderNo}`, `AFTER_SALE_REMIND:${t.ticketNo}`);
+          ticketReminded++;
+        }
+        continue;
+      }
+      // 48h 超时：与商家手动 APPROVE 同一内核（R.compensate 原路退回 + 网关出金 + 发票红冲）
+      const amount = U.round2(Math.min(Number(t.applyAmount) || 0, R.remainingRefundable(o)));
+      t.handledAt = U.fmt(now);
+      if (amount > 0) {
+        try {
+          t.refundNo = R.compensate(o, amount, `售后工单 ${t.ticketNo} 商家超时未处理，平台自动同意退款`, { notify: false });
+          t.refundDiff = amount;
+          t.status = 'REFUNDED';
+          t.autoApproved = 1;
+          t.handleRemark = '商家 48 小时未处理，系统按承诺自动同意退款并原路退回';
+          ticketAutoApproved++;
+          D.pushNotification(o.userId, 'AFTER_SALE', '商家超时未处理，系统已自动同意退款',
+            `工单 ${t.ticketNo}：商家 48 小时内未处理，按平台「超时必处理」规则已自动退款 ¥${amount.toFixed(2)} 原路退回。`,
+            `/order/${o.orderNo}`, `AFTER_SALE_AUTO:${t.ticketNo}`);
+        } catch (e) {
+          t.status = 'REJECTED';
+          t.handleRemark = `商家 48 小时未处理，系统自动关闭工单：${String((e && e.message) || e).slice(0, 60)}`;
+          D.pushNotification(o.userId, 'AFTER_SALE', '售后工单已自动关闭',
+            `工单 ${t.ticketNo}：商家 48 小时内未处理，系统已自动关闭（${t.handleRemark.split('：')[1] || '额度不足'}）。`
+            + `可联系平台客服或申请平台介入继续处理。`,
+            `/order/${o.orderNo}?escalate=1`, `AFTER_SALE_AUTO:${t.ticketNo}`);
+        }
+      } else {
+        t.status = 'REJECTED';
+        t.handleRemark = '商家 48 小时未处理；该订单累计退款/补偿已达实付金额，无剩余可赔额度，系统自动关闭工单';
+        D.pushNotification(o.userId, 'AFTER_SALE', '售后工单已自动关闭',
+          `工单 ${t.ticketNo}：商家 48 小时内未处理，但该订单累计退款/补偿已达实付金额，无可退额度，系统已自动关闭工单。`
+          + `可申请平台介入核实。`,
+          `/order/${o.orderNo}?escalate=1`, `AFTER_SALE_AUTO:${t.ticketNo}`);
+      }
+      if (m) {
+        D.pushNotification(m.userId, 'AFTER_SALE', '售后工单已被系统自动处理',
+          `工单 ${t.ticketNo}（订单 ${o.orderNo}）商家超时未处理，系统已自动${t.status === 'REFUNDED' ? `同意退款 ¥${amount.toFixed(2)}` : '关闭工单'}，该结果计入售后时效。`,
+          `/merchant/orders?orderNo=${o.orderNo}`, `AFTER_SALE_AUTO_SHOP:${t.ticketNo}`);
+      }
+    }
     db.save();
-    ctx.ok({ reminded, autoApproved });
+    return { reminded, autoApproved, ticketReminded, ticketAutoApproved };
+  }
+
+  app.post('/api/admin/refund-audit/scan', (ctx) => {
+    ctx.requireRole('ADMIN');
+    ctx.ok(runRefundAudit());
   });
 
-  app.post('/api/admin/auto-receive/scan', (ctx) => {
-    ctx.requireRole('ADMIN');
+  // 对齐后端退款超时兜底任务：申请 24h 商家未审 → 催办；48h 未审 → 自动同意。
+  // 订单详情页已向用户承诺「商家超时不处理系统将自动同意退款」，此处保证该承诺自动兑现。
+  const refundAuditTimer = setInterval(runRefundAudit, 5 * 60 * 1000);
+  refundAuditTimer.unref();
+
+  function runAutoReceive() {
     let count = 0;
     const now = Date.now();
     for (const o of db.state.orders) {
@@ -422,11 +471,19 @@ module.exports = function register(app) {
       count++;
     }
     db.save();
-    ctx.ok(count);
+    return count;
+  }
+
+  app.post('/api/admin/auto-receive/scan', (ctx) => {
+    ctx.requireRole('ADMIN');
+    ctx.ok(runAutoReceive());
   });
 
-  app.post('/api/admin/points/expire-scan', (ctx) => {
-    ctx.requireRole('ADMIN');
+  // 对齐后端自动确认收货任务：签收满 7 天自动完成订单并结算商家货款（交易主链最后一环）。
+  const autoReceiveTimer = setInterval(runAutoReceive, 30 * 60 * 1000);
+  autoReceiveTimer.unref();
+
+  function runPointsExpire() {
     let total = 0;
     const now = Date.now();
     for (const log of db.state.pointsLogs) {
@@ -441,8 +498,17 @@ module.exports = function register(app) {
       log.expired = true;
     }
     db.save();
-    ctx.ok(total);
+    return total;
+  }
+
+  app.post('/api/admin/points/expire-scan', (ctx) => {
+    ctx.requireRole('ADMIN');
+    ctx.ok(runPointsExpire());
   });
+
+  // 对齐后端积分过期任务：过期赠送积分自动扣减（会员积分生命周期闭环）。
+  const pointsExpireTimer = setInterval(runPointsExpire, 30 * 60 * 1000);
+  pointsExpireTimer.unref();
 
   app.post('/api/admin/member-level/review', (ctx) => {
     ctx.requireRole('ADMIN');
@@ -663,27 +729,81 @@ module.exports = function register(app) {
     ctx.ok(touched);
   });
 
-  app.post('/api/admin/sla/scan', (ctx) => {
-    ctx.requireRole('ADMIN');
+  function runSlaScan() {
     // 镜像口径：在途且已超预计送达的订单生成告警 + 首次判定退运费（D4）；硬超时（超品类承诺时效）发补偿券（P1-2）
     const promised = { FRESH: 12, COLD: 24, FROZEN: 48 };
     const now = Date.now();
     let created = 0;
     for (const o of db.state.orders.filter((x) => x.status === 'SHIPPED' && x.expectedArrivalTime && parseTime(x.expectedArrivalTime) < now)) {
-      if (db.state.slaAlerts.some((a) => a.orderId === o.id)) continue;
       const overdue = Math.round((now - parseTime(o.expectedArrivalTime)) / 60000);
-      db.state.slaAlerts.push({
-        id: db.nextId('slaAlerts'), orderId: o.id, orderNo: o.orderNo, merchantId: o.merchantId,
-        expectedArrivalTime: o.expectedArrivalTime, overdueMinutes: overdue, status: 'PENDING',
-        createdAt: U.fmt(now), handledAt: null
-      });
-      created++;
-      if ((o.freightAmount || 0) > 0 && !db.state.payments.some((p) => p.orderId === o.id && (p.payNo || '').startsWith('COMP'))) {
-        db.state.payments.push({
-          id: db.nextId('payments'), orderId: o.id, orderNo: o.orderNo, userId: o.userId,
-          amount: -o.freightAmount, payNo: `COMP${compact(now)}${U.randCode(4)}`, status: 'SUCCESS',
-          remark: '履约超时主动退配送费', createdAt: U.fmt(now)
+      // 告警去重与赔付去重必须分开：历史/种子里可能已存在 PENDING 告警，若用同一条 continue
+      // 挡住后续步骤，「超时必赔」就永远不会兑现（演示单 FDEMO0001SHIP 正是这种状态）。
+      if (!db.state.slaAlerts.some((a) => a.orderId === o.id)) {
+        db.state.slaAlerts.push({
+          id: db.nextId('slaAlerts'), orderId: o.id, orderNo: o.orderNo, merchantId: o.merchantId,
+          expectedArrivalTime: o.expectedArrivalTime, overdueMinutes: overdue, status: 'PENDING',
+          createdAt: U.fmt(now), handledAt: null
         });
+        created++;
+        // 催办商家（原 sla-alerts/scan 独有的那一半，合并进同一内核）
+        const mer = db.state.merchants.find((x) => x.id === o.merchantId);
+        if (mer) {
+          D.pushNotification(mer.userId, 'SLA_ALERT', '订单履约超时提醒',
+            `订单 ${o.orderNo} 已超预计送达 ${overdue} 分钟，请及时跟进配送`,
+            `/merchant/orders?orderNo=${o.orderNo}`, `SLA_ALERT:${o.id}`);
+        }
+      }
+      // D4 超时主动赔：走真赔付内核（原路退回 + 支付宝网关出金 + 发票红冲 + 用户通知），
+      // 与 Java SlaAlertServiceImpl#compensateFreight 同口径。旧实现只插一条负额 payment，
+      // 用户既拿不到退款也收不到通知，只有商家成本页能看到那条流水。
+      if ((o.freightAmount || 0) > 0 && !o.slaFreightState) {
+        try {
+          const refundNo = R.compensate(o, o.freightAmount,
+            `【履约超时主动赔】订单超预计送达 ${overdue} 分钟，配送费自动退回`,
+            {
+              title: '履约超时，配送费已自动退回',
+              content: `订单 ${o.orderNo} 超预计送达 ${overdue} 分钟，按「超时必赔」承诺已自动退还配送费`
+                + ` ¥${Number(o.freightAmount).toFixed(2)}，无需申请，请注意查收。`,
+              link: `/order/${o.orderNo}`,
+              bizNo: `SLA_COMPENSATE:${o.id}`
+            });
+          o.slaFreightState = 'DONE';
+          o.slaFreightRefundNo = refundNo;
+        } catch (e) {
+          // 主动赔失败不阻断告警：商家仍会收到催办，人工兜底（与 Java 同一取舍）。
+          // 额度类失败是永久性的，标记后不再每轮重试刷日志。
+          o.slaFreightState = 'SKIPPED';
+          o.slaFreightSkipReason = String(e.message).slice(0, 80);
+          console.warn(`[SLA退运费] 订单 ${o.orderNo} 自动赔付未完成：${e.message}`);
+        }
+      }
+      // 免运费单软超时兑付：满 D.FREE_FREIGHT_THRESHOLD 免运费后 freightAmount=0，上面那一档
+      // 「退配送费」结构性无额可退，「超时必赔」承诺对绝大多数生鲜单空转（演示锚单 FDEMO0001SHIP
+      // 超时 135 分钟却零退款零通知正是这种）。对齐竞品「晚到必赔=赔券」改发补偿券；
+      // 券码前缀 SLAFF- 与硬超时的 SLA- 分档，先发的一档不会把后发的一档永久挡死。
+      if (!((o.freightAmount || 0) > 0)
+        && !db.state.userCoupons.some((c) => (c.couponCode || '').startsWith(`SLAFF-${o.id}-`))) {
+        const ffTpl = db.state.couponTemplates.find((t) => t.templateCode === 'SLA_TIMEOUT_COMP' && t.status === 1);
+        if (!ffTpl) {
+          console.warn(`[SLA免运费补偿] 模板 SLA_TIMEOUT_COMP 缺失，订单 ${o.orderNo} 未发补偿券`);
+        } else {
+          db.state.userCoupons.push({
+            id: db.nextId('userCoupons'), userId: o.userId, templateId: ffTpl.id,
+            couponCode: `SLAFF-${o.id}-${ffTpl.id}-${U.randCode(5)}`, status: 'UNUSED',
+            claimedAt: U.fmt(now), expireAt: U.fmt(now + (ffTpl.validDays || 30) * 86400000),
+            usedAt: null, orderNo: null, createdAt: U.fmt(now)
+          });
+          if (ffTpl.totalCount > 0) ffTpl.claimedCount = (ffTpl.claimedCount || 0) + 1;
+          db.state.notifications.push({
+            id: db.nextId('notifications'), userId: o.userId, type: 'SLA',
+            title: '履约超时，补偿券已发放',
+            content: `订单 ${o.orderNo} 超预计送达 ${overdue} 分钟；本单免运费、无可退配送费，`
+              + `按「超时必赔」承诺改发「${ffTpl.name}」一张（¥${ffTpl.amount} `
+              + `${ffTpl.threshold > 0 ? `满${ffTpl.threshold}` : '无门槛'}可用，${ffTpl.validDays || 30} 天有效），`
+              + '无需申请，已放入你的券包。',
+            bizNo: `SLA_FREEFREIGHT_COMP:${o.id}`, link: '/coupons', readFlag: 0, createdAt: U.fmt(now)
+          });
+        }
       }
       const items = db.state.orderItems.filter((i) => i.orderId === o.id);
       const ph = Math.max(24, ...items.map((i) => promised[i.freshnessLevel] || 24));
@@ -707,7 +827,7 @@ module.exports = function register(app) {
             id: db.nextId('notifications'), userId: o.userId, type: 'SLA',
             title: '履约超时补偿券已发放',
             content: `订单 ${o.orderNo} 超预计送达 ${overdue} 分钟，已超出 ${ph} 小时的品类履约承诺；`
-              + `除退还配送费外，额外发放「${tpl.name}」一张（¥${tpl.amount} ${tpl.threshold > 0 ? `满${tpl.threshold}` : '无门槛'}可用，`
+              + `在已兑付的超时补偿之外，额外发放「${tpl.name}」一张（¥${tpl.amount} ${tpl.threshold > 0 ? `满${tpl.threshold}` : '无门槛'}可用，`
               + `${tpl.validDays || 30} 天有效）。`,
             bizNo: `SLA_COUPON:${o.id}`, link: '/coupons', readFlag: 0, createdAt: U.fmt(now)
           });
@@ -715,8 +835,18 @@ module.exports = function register(app) {
       }
     }
     db.save();
-    ctx.ok(created);
+    return created;
+  }
+
+  app.post('/api/admin/sla/scan', (ctx) => {
+    ctx.requireRole('ADMIN');
+    ctx.ok(runSlaScan());
   });
+
+  // 对齐后端 SlaAlertTask @Scheduled：超时赔付链路自动运转（软超时退运费 → 硬超时补偿券），
+  // 线上演示不再依赖管理员手动点扫描；手动接口保留用于确定性回归。
+  const slaTimer = setInterval(runSlaScan, 5 * 60 * 1000);
+  slaTimer.unref();
 
   app.get('/api/admin/fulfillment/promised-config', (ctx) => {
     ctx.requireRole('ADMIN');

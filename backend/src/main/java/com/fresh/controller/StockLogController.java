@@ -99,9 +99,14 @@ public class StockLogController {
     @PostMapping("/loss")
     public Result<Void> recordLoss(@RequestBody @Valid LossForm form) {
         stockLogService.recordLoss(UserContext.getUserId(), form.getProductId(),
-                form.getQuantity(), form.getLossType(), form.getReason());
+                form.getQuantity(), form.getLossType(), form.getReason(), form.getReasonCode());
         return Result.success();
     }
+
+    /**
+     * 损耗结构表已挪到 MerchantConsoleController（GET /api/merchant/loss/structure）：
+     * 本类的类级前缀是 /api/merchant/stock-logs，放在这里就成了镜像与前端都调不到的路径。
+     */
 
     /** 库存健康度：损耗率（损耗/采购入库）与缺货风险（3 天内断货占比）双向对比 */
     @GetMapping("/health")
@@ -125,5 +130,8 @@ public class StockLogController {
         private String lossType;
 
         private String reason;
+
+        /** 报损原因码（结构化归因）：INCOMING_QUALITY/STORAGE/SLOW_SHELF/OVER_ORDER/CUSTOMER */
+        private String reasonCode;
     }
 }

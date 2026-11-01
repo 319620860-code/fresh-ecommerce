@@ -70,6 +70,27 @@ SUITES = {
     "p2_gap_e2e": dict(path="tests/p2_gap_e2e.py", kind="python", parse="py_summary", timeout=1200),
     "p3_capability_e2e": dict(path="tests/p3_capability_e2e.py", kind="python", parse="py_summary", timeout=1200),
     "rider_capacity_e2e": dict(path="tests/rider_capacity_e2e.py", kind="python", parse="py_summary", timeout=600),
+    # 2026-11-01 批量落地的能力：Java 侧「超时必赔 / 工单超时自动同意 / 到货提醒 / 绿色账本口径」专项
+    "sla_ticket_arrival_green_e2e": dict(path="tests/sla_ticket_arrival_green_e2e.py", kind="python",
+                                         parse="py_summary", timeout=900),
+    # 2026-11-01 第二批：供应商履约评分 / 报损原因与损耗结构 / 两级效期预警（Java 侧接口判据）
+    "supplier_loss_expiry_e2e": dict(path="tests/supplier_loss_expiry_e2e.py", kind="python",
+                                     parse="py_summary", timeout=900),
+    # 镜像侧同四项 + 供应商记分卡、损耗结构的 check（各自起 PERSIST=0 临时实例，不碰演示数据）
+    "sla_freight_compensate_check": dict(path="tests/sla_freight_compensate_check.cjs", kind="node",
+                                         parse="py_summary", timeout=300),
+    "aftersale_auto_approve_check": dict(path="tests/aftersale_auto_approve_check.cjs", kind="node",
+                                         parse="py_summary", timeout=300),
+    "arrival_reminder_check": dict(path="tests/arrival_reminder_check.cjs", kind="node",
+                                   parse="py_summary", timeout=300),
+    "green_ledger_scope_check": dict(path="tests/green_ledger_scope_check.cjs", kind="node",
+                                     parse="py_summary", timeout=300),
+    "supplier_scorecard_check": dict(path="tests/supplier_scorecard_check.cjs", kind="node",
+                                     parse="py_summary", timeout=300),
+    "loss_structure_check": dict(path="tests/loss_structure_check.cjs", kind="node",
+                                 parse="py_summary", timeout=300),
+    "expiry_two_tier_check": dict(path="tests/expiry_two_tier_check.cjs", kind="node",
+                                  parse="py_summary", timeout=300),
     "p24_boolean_coercion_e2e": dict(path="tests/p24_boolean_coercion_e2e.py", kind="python", parse="py_summary", timeout=600),
     # 全站逐按钮遍历 29 页，每页都要等 networkidle + 逐个点击 450ms，实测约 16 分钟
     "ui_sweep": dict(path="tests/ui_sweep.cjs", kind="node", parse="ui_sweep", timeout=1800),
@@ -84,6 +105,10 @@ TIERS = {
     "L2": ["api_e2e", "ui_flows", "scenario_business", "auth_register_captcha",
            "refund_e2e", "p1_lifecycle_e2e", "p10_card_key_e2e", "scenario_throttle", "probe_cancel_rollback",
            "p2_gap_e2e", "p3_capability_e2e", "rider_capacity_e2e",
+           "sla_ticket_arrival_green_e2e", "supplier_loss_expiry_e2e",
+           "expiry_two_tier_check", "sla_freight_compensate_check",
+           "aftersale_auto_approve_check", "arrival_reminder_check", "green_ledger_scope_check",
+           "supplier_scorecard_check", "loss_structure_check",
            "p24_boolean_coercion_e2e",
            "ui_sweep", "shots_full_sweep", "demo_multi_instance"],
 }

@@ -46,6 +46,9 @@ public class LogisticsServiceImpl implements LogisticsService {
     @Autowired
     private com.fresh.service.NotificationService notificationService;
 
+    @Autowired
+    private com.fresh.mapper.RiderMapper riderMapper;
+
     /**
      * 商家归属校验（防横向越权）：MERCHANT 只能操作本店铺订单，ADMIN 不受限。
      */
@@ -53,11 +56,43 @@ public class LogisticsServiceImpl implements LogisticsService {
         if ("ADMIN".equals(operatorRole)) {
             return;
         }
+        if ("RIDER".equals(operatorRole)) {
+            // 骑手只能操作挂在自己名下的订单：越权改派他人订单等于替别人确认送达
+            com.fresh.entity.Rider rider = riderMapper.selectOne(
+                    new LambdaQueryWrapper<com.fresh.entity.Rider>()
+                            .eq(com.fresh.entity.Rider::getUserId, operatorUserId).last("limit 1"));
+            if (rider == null || !rider.getId().equals(order.getRiderId())) {
+                throw new BizException("该订单不在你的配送任务中");
+            }
+            return;
+        }
         Merchant m = merchantMapper.selectOne(new LambdaQueryWrapper<Merchant>()
                 .eq(Merchant::getUserId, operatorUserId).last("limit 1"));
         if (m == null || !m.getId().equals(order.getMerchantId())) {
             throw new BizException("无权操作该订单");
         }
+    }
+
+    /**
+     * 骑手接单留痕：只写轨迹，不推进状态机（取货=发货、送达=配送推进，
+     * 仍走 {@link #ship} / {@link #simulateNext}，避免出现第二套配送状态机）。
+     */
+    @Override
+    public void riderAccept(String orderNo, Long operatorUserId) {
+        Order order = orderMapper.selectOne(new LambdaQueryWrapper<Order>()
+                .eq(Order::getOrderNo, orderNo).last("limit 1"));
+        if (order == null) {
+            throw new BizException("订单不存在");
+        }
+        assertOwnership(order, operatorUserId, "RIDER");
+        if (!com.fresh.algorithm.RiderCapacity.isOccupying(order.getStatus())) {
+            throw new BizException("订单当前状态无需配送");
+        }
+        Set<String> nodes = existingNodes(order.getId());
+        if (nodes.contains("骑手已接单")) {
+            return; // 幂等：重复接单不重复留痕
+        }
+        addTrace(order.getId(), "骑手已接单", "骑手已接单，正在前往取货", null, null);
     }
 
     @Override
@@ -70,8 +105,8 @@ public class LogisticsServiceImpl implements LogisticsService {
 
     @Override
     public void ship(String orderNo, Long operatorUserId, String operatorRole) {
-        if (!"MERCHANT".equals(operatorRole) && !"ADMIN".equals(operatorRole)) {
-            throw new BizException("仅商家或平台管理员可执行发货");
+        if (!"MERCHANT".equals(operatorRole) && !"ADMIN".equals(operatorRole) && !"RIDER".equals(operatorRole)) {
+            throw new BizException("仅商家、平台管理员或承配骑手可执行发货");
         }
         Order order = orderMapper.selectOne(new LambdaQueryWrapper<Order>()
                 .eq(Order::getOrderNo, orderNo).last("limit 1"));
@@ -216,8 +251,8 @@ public class LogisticsServiceImpl implements LogisticsService {
 
     @Override
     public void simulateNext(String orderNo, Long operatorUserId, String operatorRole) {
-        if (!"MERCHANT".equals(operatorRole) && !"ADMIN".equals(operatorRole)) {
-            throw new BizException("仅商家或平台管理员可执行模拟配送");
+        if (!"MERCHANT".equals(operatorRole) && !"ADMIN".equals(operatorRole) && !"RIDER".equals(operatorRole)) {
+            throw new BizException("仅商家、平台管理员或承配骑手可执行模拟配送");
         }
         Order order = orderMapper.selectOne(new LambdaQueryWrapper<Order>()
                 .eq(Order::getOrderNo, orderNo).last("limit 1"));

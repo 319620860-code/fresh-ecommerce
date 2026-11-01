@@ -94,6 +94,20 @@ CONSISTENCY = [
     ("绿色账本有行但积分明细查无此事（只补账本不加流水）",
      "SELECT COUNT(*) FROM green_ledger g "
      "WHERE NOT EXISTS (SELECT 1 FROM points_ledger p WHERE p.biz_no = CONCAT('GREEN:', g.order_no))"),
+    # 2026-11-01 补：损耗归因 / 供应商履约评分 / 超时必赔兑付三张新屏的「开屏即空」判据。
+    # 行数够不代表页面成立——单测喂的是合成数据，净种子里五类报损原因一条没有、
+    # 所有供应商都 100 分 A 级、超时单既没运费又没券模板时，这三屏全是空的。
+    ("近 30 天带原因码的报损流水不足四类（损耗结构表开屏即空）",
+     "SELECT GREATEST(0, 4 - (SELECT COUNT(DISTINCT reason_code) FROM stock_log "
+     "WHERE biz_type IN ('DAMAGE','EXPIRE') AND reason_code IS NOT NULL AND reason_code <> '' "
+     "AND created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)))"),
+    ("已入库采购单从未记过退货（履约评分人人满分，差供应商降权无证据）",
+     "SELECT IF(EXISTS(SELECT 1 FROM purchase_order WHERE status = 'STOCKED' AND returned_qty > 0), 0, 1)"),
+    ("待处理超时告警既无配送费又无在架补偿券模板（超时必赔承诺落空）",
+     "SELECT COUNT(*) FROM sla_alert a JOIN `order` o ON o.id = a.order_id "
+     "WHERE a.status = 'PENDING' AND COALESCE(o.freight_amount, 0) <= 0 "
+     "AND NOT EXISTS (SELECT 1 FROM coupon_template t "
+     "WHERE t.template_code = 'SLA_TIMEOUT_COMP' AND t.status = 1)"),
     ("邀请标了已发奖但没有双向积分流水",
      "SELECT COUNT(*) FROM invite_record r WHERE r.rewarded = 1 "
      "AND NOT EXISTS (SELECT 1 FROM points_ledger p WHERE p.biz_no = CONCAT('INVITE:', r.invitee_id))"),
@@ -116,6 +130,20 @@ CONSISTENCY = [
     ("演示商品缺质检报告（草莓/白虾/菠菜/鲜牛奶四件应有）",
      "SELECT COUNT(*) FROM product p WHERE p.status = 1 AND p.quality_report_name IS NULL "
      "AND (p.name LIKE '%草莓%' OR p.name LIKE '%白虾%' OR p.name LIKE '%菠菜%' OR p.name LIKE '%鲜牛奶%')"),
+    # 骑手运力三件套（并单容量 / 服务半径 / 骑手端账号）的列级判据，2026-11-01 登记：
+    # 这三列都只影响「页面与派单读数」，行数体检看不见——种子漏播时页面照旧有 5 行骑手，
+    # 但上限全按默认 3 兜底、半径全按 3km 兜底，商家看到的运力与派单实际用的运力不是同一套数。
+    ("骑手并单容量或服务半径未播种（只能按默认档兜底，两侧读数对不上）",
+     "SELECT COUNT(*) FROM rider WHERE max_load IS NULL OR max_load < 1 "
+     "OR service_radius_km IS NULL OR service_radius_km <= 0"),
+    ("骑手没有归属商家（商家运力页与派单池都看不到他）",
+     "SELECT COUNT(*) FROM rider r LEFT JOIN merchant m ON m.id = r.merchant_id WHERE m.id IS NULL"),
+    ("骑手绑定的账号不存在或不是 RIDER 角色（登录后台进不去骑手端）",
+     "SELECT COUNT(*) FROM rider r LEFT JOIN user u ON u.id = r.user_id "
+     "WHERE r.user_id IS NOT NULL AND (u.id IS NULL OR u.role <> 'RIDER')"),
+    ("库里已有 RIDER 账号却没有一名骑手绑上去（骑手端独立入口空转）",
+     "SELECT COUNT(*) FROM rider r WHERE r.user_id IS NULL "
+     "AND EXISTS (SELECT 1 FROM user u WHERE u.role = 'RIDER')"),
 ]
 
 

@@ -2,7 +2,6 @@
   <div class="mt-page">
     <header class="mt-head">
       <div>
-        <h2>营销模板</h2>
         <p>选择版式 → 绑定商品 → 一键出图。图片符合平台视觉规范，可直接用于社群分享与活动投放。</p>
       </div>
     </header>

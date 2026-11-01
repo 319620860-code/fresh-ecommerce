@@ -36,9 +36,27 @@ public class StockScanTask {
     @Autowired
     private StockAlertMapper stockAlertMapper;
 
-    /** 临期预警提前天数 */
+    @Autowired
+    private com.fresh.service.NotificationService notificationService;
+
+    @Autowired
+    private com.fresh.mapper.MerchantMapper merchantMapper;
+
+    @Autowired
+    private com.fresh.mapper.UserMapper userMapper;
+
+    /** 临期预警提前天数（一级档） */
     @Value("${stock.alert.expiring-days:7}")
     private int expiringDays;
+
+    /**
+     * 紧急档（二级提醒）：到期日距今不超过该小时数时再提醒一次，并同时推给店长与总部。
+     * 竞品口径是"到期前 48h 提醒一次、24h 再提醒一次"；商品到期日只精确到天，
+     * 因此这里用「是否处于到期当天所在的 N 小时窗口」判定，与镜像 ops.js 的
+     * 距当日 23:59:59 剩余小时数同一算法。
+     */
+    @Value("${stock.alert.urgent-hours:24}")
+    private int urgentHours;
 
     /** 扫描间隔（毫秒） */
     @Value("${stock.alert.scan-interval-ms:300000}")
@@ -46,30 +64,42 @@ public class StockScanTask {
 
     @Scheduled(fixedDelayString = "${stock.alert.scan-interval-ms:300000}")
     @ScheduledLocked(key = "stock-scan", ttlSeconds = 240)
-    public void scanStockAlerts() {
+    public int[] scanStockAlerts() {
+        return scanOnce();
+    }
+
+    /**
+     * 不加分布式锁的一轮巡检：供管理端「立即巡检」手动触发用。
+     * 与 SLA 扫描同一分工——锁只加在定时入口上，否则手动按钮会被定时任务的锁挡掉。
+     */
+    public int[] scanOnce() {
         List<Product> products = productMapper.selectList(new LambdaQueryWrapper<Product>()
                 .eq(Product::getStatus, 1));
         int lowCreated = 0;
         int expiringCreated = 0;
+        int urgentCreated = 0;
         for (Product p : products) {
             int[] created = scanProduct(p);
             lowCreated += created[0];
             expiringCreated += created[1];
+            urgentCreated += created.length > 2 ? created[2] : 0;
         }
-        if (lowCreated > 0 || expiringCreated > 0) {
-            log.info("库存预警扫描完成: 新增低库存 {} 条, 临期 {} 条", lowCreated, expiringCreated);
+        if (lowCreated > 0 || expiringCreated > 0 || urgentCreated > 0) {
+            log.info("库存预警扫描完成: 新增低库存 {} 条, 临期 {} 条, 紧急临期 {} 条",
+                    lowCreated, expiringCreated, urgentCreated);
         }
+        return new int[] {lowCreated, expiringCreated, urgentCreated};
     }
 
     /**
      * 扫描单个商品并生成预警（定时全量扫描与「损耗登记后立即复查」共用）。
      *
-     * @return [新增低库存数, 新增临期数]
+     * @return [新增低库存数, 新增临期数, 新增紧急临期数]
      */
     public int[] scanProduct(Long productId) {
         Product p = productMapper.selectById(productId);
         if (p == null) {
-            return new int[] {0, 0};
+            return new int[] {0, 0, 0};
         }
         return scanProduct(p);
     }
@@ -112,7 +142,47 @@ public class StockScanTask {
             expiringCreated++;
             log.info("生成临期预警: productId={}, expiryDate={}, daysLeft={}", p.getId(), expiry, daysLeft);
         }
-        return new int[] {lowCreated, expiringCreated};
+        // 3. 紧急档：到期当天（距当日结束不足 24h）再升级提醒一次，并推给店长与总部。
+        //    只有一档时"今天到期"和"还有 6 天到期"在列表里看起来一样急，运营无从取舍。
+        int urgentCreated = 0;
+        if (expiry != null && expiry.isEqual(today) && urgentHours > 0
+                && !hasPending(p.getId(), "EXPIRING_URGENT")) {
+            StockAlert urgent = new StockAlert();
+            urgent.setProductId(p.getId());
+            urgent.setAlertType("EXPIRING_URGENT");
+            urgent.setAlertThreshold(0);
+            urgent.setCurrentStock(stock);
+            urgent.setRemark("距到期不足 " + urgentHours + " 小时，请尽快折扣清仓或下架");
+            urgent.setStatus("PENDING");
+            stockAlertMapper.insert(urgent);
+            urgentCreated++;
+            notifyUrgent(p, stock);
+            log.info("生成紧急临期预警: productId={}, expiryDate={}, stock={}", p.getId(), expiry, stock);
+        }
+        return new int[] {lowCreated, expiringCreated, urgentCreated};
+    }
+
+    /** 紧急档推送：店长站内信 + 平台管理员站内信；通知失败不影响预警生成 */
+    private void notifyUrgent(Product p, int stock) {
+        try {
+            com.fresh.entity.Merchant m = p.getMerchantId() == null ? null
+                    : merchantMapper.selectById(p.getMerchantId());
+            if (m != null && m.getUserId() != null) {
+                notificationService.create(m.getUserId(), "STOCK", "商品即将到期（最后提醒）",
+                        "「" + p.getName() + "」距到期不足 " + urgentHours + " 小时，当前库存 " + stock
+                                + " 件。请在「库存预警」页选择折扣清仓或报损下架，逾期将由系统按过期报废处理。",
+                        "STOCK_URGENT:" + p.getId(), "/merchant/stock-alerts");
+            }
+            for (com.fresh.entity.User admin : userMapper.selectList(
+                    new LambdaQueryWrapper<com.fresh.entity.User>().eq(com.fresh.entity.User::getRole, "ADMIN"))) {
+                notificationService.create(admin.getId(), "STOCK", "平台提醒：有商品进入到期最后窗口",
+                        "「" + p.getName() + "」距到期不足 " + urgentHours + " 小时（商家 "
+                                + (m == null ? p.getMerchantId() : m.getShopName()) + "），逾期将计入该商家损耗。",
+                        "STOCK_URGENT_ADMIN:" + p.getId(), "/admin/stock-alerts");
+            }
+        } catch (Exception e) {
+            log.warn("紧急临期推送失败（不影响预警）: productId={}, err={}", p.getId(), e.getMessage());
+        }
     }
 
     /** 该商品是否已有待处理的同类预警（去重） */

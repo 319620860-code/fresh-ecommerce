@@ -8,7 +8,8 @@
           <el-radio-button value="">全部</el-radio-button>
         </el-radio-group>
         <div class="toolbar-right">
-          <span class="hint">全平台库存预警：库存低于阈值、或商品临近到期（7 天内）自动出现（每 5 分钟扫描）；「预计断货」按近 14 天日均销量预测</span>
+          <span class="hint">全平台库存预警：库存低于阈值、临近到期（7 天内）或进入到期当天最后 24 小时时自动出现；「预计断货」按近 14 天日均销量预测</span>
+          <el-button :loading="scanning" @click="doScan">立即巡检</el-button>
           <el-button :disabled="rows.length === 0" @click="doExport">导出 CSV</el-button>
         </div>
       </div>
@@ -16,7 +17,11 @@
       <el-table :data="rows" v-loading="loading" border stripe>
         <el-table-column label="类型" width="78" align="center">
           <template #default="{ row }">
-            <el-tag :type="row.alertType === 'EXPIRING' ? 'danger' : 'warning'" size="small" effect="plain">
+            <el-tag
+              :type="row.alertType === 'EXPIRING_URGENT' ? 'danger' : row.alertType === 'EXPIRING' ? 'warning' : 'info'"
+              size="small"
+              effect="plain"
+            >
               {{ row.alertTypeText || '低库存' }}
             </el-tag>
           </template>
@@ -86,6 +91,7 @@
 import { ref, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { stockAlertPage, handleStockAlert } from '@/api/stockAlert'
+import { adminRunStockScan } from '@/api/admin'
 import { exportCsv } from '@/utils/exportCsv'
 import { formatTime } from '@/utils/formatTime'
 import LazyImg from '@/components/LazyImg.vue'
@@ -127,6 +133,21 @@ async function onHandle(row) {
   await handleStockAlert(row.id)
   ElMessage.success('已处理')
   load()
+}
+
+const scanning = ref(false)
+async function doScan() {
+  scanning.value = true
+  try {
+    const res = await adminRunStockScan()
+    const d = res.data || {}
+    ElMessage.success(
+      `巡检完成：新增低库存 ${d.lowCreated || 0} 条、临期 ${d.expiringCreated || 0} 条、紧急临期 ${d.urgentCreated || 0} 条`
+    )
+    await load(1)
+  } finally {
+    scanning.value = false
+  }
 }
 
 function doExport() {

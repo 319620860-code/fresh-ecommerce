@@ -137,6 +137,14 @@ async function main() {
   (shipped && shipped.status === 'SHIPPED' ? ok : bad)('物流演示单就位',
     shipped ? `FDEMO0001SHIP 当前状态 ${shipped.status}（判据 SHIPPED）` : '订单列表里没有 FDEMO0001SHIP，重跑 seed.bat / demo.bat 恢复种子态');
 
+  // 损耗治理两张「反哺」屏的开屏内容：单测喂合成数据永远绿，这两屏空着却是当场可见的空白页
+  const loss = data(await api('/api/merchant/loss/structure?days=30', { token: shop }), '损耗结构');
+  (loss && loss.totalQty > 0 && loss.dominantCode ? ok : bad)('损耗结构表有归因数据',
+    loss ? `30 天 ${loss.totalQty} 件 / ¥${loss.totalValue}，主因「${(loss.rows || []).find((r) => r.code === loss.dominantCode) ? loss.rows.find((r) => r.code === loss.dominantCode).label : loss.dominantCode}」占 ${loss.dominantShare}%` : '接口无返回');
+  const card = data(await api('/api/merchant/suppliers/scorecard', { token: shop }), '供应商履约评分');
+  (Array.isArray(card) && card.some((r) => r.watch) ? ok : bad)('供应商履约评分有差异化证据',
+    Array.isArray(card) ? `${card.length} 行，被标记需关注 ${card.filter((r) => r.watch).length} 家（降权演示的前提）` : '接口无返回');
+
   // 另两个角色的窗口要能当场切：站 7 商家发货、收尾的平台总览
   for (const [label, token, path] of [['商家窗口', shop, '/api/merchant/overview'], ['平台窗口', admin, '/api/admin/overview']]) {
     try {

@@ -34,6 +34,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -66,6 +67,9 @@ public class StockAlertServiceImpl implements StockAlertService {
 
     @Autowired
     private PurchaseOrderMapper purchaseOrderMapper;
+
+    @Autowired
+    private com.fresh.mapper.ProductBatchMapper productBatchMapper;
 
     @Autowired
     private SupplierMapper supplierMapper;
@@ -210,6 +214,9 @@ public class StockAlertServiceImpl implements StockAlertService {
     public List<RestockSuggestionVO> restockSuggestions(Long userId) {
         Merchant m = resolveMerchant(userId);
         java.util.Map<Long, Long> useCount = supplierUseCount(m.getId());
+        // 供应商履约评分（退货率 + 到货后过期未售率）：以前排序只看合作次数，
+        // 一家总是发烂货的供应商照样被优先推荐——损耗数据没有反哺采购，闭环缺最后一跳。
+        List<com.fresh.algorithm.SupplierScore.Row> card = supplierCard(m.getId());
         List<Product> products = productMapper.selectList(new LambdaQueryWrapper<Product>()
                 .eq(Product::getMerchantId, m.getId())
                 .eq(Product::getStatus, 1));
@@ -238,11 +245,17 @@ public class StockAlertServiceImpl implements StockAlertService {
             }
             s.setUnitPrice(sugPrice);
             // 供应商推荐：优先沿用该商品最近一张采购单的可用供应商；无历史/资质过期时
-            // 自动推荐「本店历史合作次数最多且资质有效」的供应商，让建议行开箱即可一键生成（仍可手动改选）
-            Supplier rec = recommendSupplier(m, p.getId(), useCount);
+            // 自动推荐「履约评分最好且资质有效」的供应商，让建议行开箱即可一键生成（仍可手动改选）
+            Supplier rec = recommendSupplier(m, p.getId(), useCount, card);
             if (rec != null) {
                 s.setSupplierId(rec.getId());
                 s.setSupplierName(rec.getName());
+                com.fresh.algorithm.SupplierScore.Row row = rowOf(card, rec.getId());
+                if (row != null) {
+                    s.setSupplierScore(row.score());
+                    s.setSupplierGrade(row.grade());
+                    s.setSupplierWarning(row.warning());
+                }
             } else {
                 s.setSupplierName("待选供应商");
             }
@@ -264,8 +277,12 @@ public class StockAlertServiceImpl implements StockAlertService {
         return last == null ? null : last.getUnitPrice();
     }
 
-    /** 推荐供应商：该商品最近采购记录的可用供应商优先；否则取本店资质有效供应商中历史合作次数最多者（并列取 id 小） */
-    private Supplier recommendSupplier(Merchant m, Long productId, java.util.Map<Long, Long> useCount) {
+    /**
+     * 推荐供应商：该商品最近采购记录的可用供应商优先（且该供应商未被评分标记为需关注）；
+     * 否则取本店资质有效供应商中「履约评分最好」者，评分并列时取历史合作次数多者，再并列取 id 小。
+     */
+    private Supplier recommendSupplier(Merchant m, Long productId, java.util.Map<Long, Long> useCount,
+                                       List<com.fresh.algorithm.SupplierScore.Row> card) {
         PurchaseOrder last = purchaseOrderMapper.selectOne(new LambdaQueryWrapper<PurchaseOrder>()
                 .eq(PurchaseOrder::getMerchantId, m.getId())
                 .eq(PurchaseOrder::getProductId, productId)
@@ -274,25 +291,108 @@ public class StockAlertServiceImpl implements StockAlertService {
         LocalDate today = LocalDate.now();
         if (last != null) {
             Supplier sp = supplierMapper.selectById(last.getSupplierId());
+            com.fresh.algorithm.SupplierScore.Row row = rowOf(card, last.getSupplierId());
             if (sp != null && Objects.equals(sp.getMerchantId(), m.getId())
-                    && !SupplierQualification.hasExpired(sp, today)) {
+                    && !SupplierQualification.hasExpired(sp, today)
+                    && (row == null || row.recommendable())) {
                 return sp;
             }
         }
         Supplier best = null;
+        double bestScore = -1;
         long bestCount = -1;
         for (Supplier sp : supplierMapper.selectList(new LambdaQueryWrapper<Supplier>()
                 .eq(Supplier::getMerchantId, m.getId()))) {
             if (SupplierQualification.hasExpired(sp, today)) {
                 continue;
             }
+            com.fresh.algorithm.SupplierScore.Row row = rowOf(card, sp.getId());
+            // 需关注/D 级供应商整体降权：仍可能被选中（一家都没有时不能不推荐），但排在后面
+            double score = (row == null || row.score() == null ? 50 : row.score())
+                    + (row != null && row.recommendable() ? 1000 : 0);
             long c = useCount.getOrDefault(sp.getId(), 0L);
-            if (c > bestCount || (c == bestCount && best != null && sp.getId() < best.getId())) {
+            if (score > bestScore || (score == bestScore && c > bestCount)
+                    || (score == bestScore && c == bestCount && best != null && sp.getId() < best.getId())) {
                 best = sp;
+                bestScore = score;
                 bestCount = c;
             }
         }
         return best;
+    }
+
+    /** 取某供应商的评分行（无记录返回 null） */
+    private com.fresh.algorithm.SupplierScore.Row rowOf(
+            List<com.fresh.algorithm.SupplierScore.Row> card, Long supplierId) {
+        if (card == null || supplierId == null) {
+            return null;
+        }
+        for (com.fresh.algorithm.SupplierScore.Row r : card) {
+            if (supplierId.equals(r.supplierId())) {
+                return r;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 本店供应商履约评分表。
+     *
+     * <p>退货量取采购单 {@code returned_qty}；损耗量取「保质期已过但批次仍有剩余」的量
+     * ——Java 的 EXPIRE 流水不带 batchId 无法回溯供应商，故与镜像统一改用这个可复现定义。</p>
+     */
+    private List<com.fresh.algorithm.SupplierScore.Row> supplierCard(Long merchantId) {
+        LocalDate today = LocalDate.now();
+        Map<Long, com.fresh.algorithm.SupplierScore.Raw> raws = new LinkedHashMap<>();
+        Map<Long, String> names = new LinkedHashMap<>();
+        for (Supplier s : supplierMapper.selectList(new LambdaQueryWrapper<Supplier>()
+                .eq(Supplier::getMerchantId, merchantId))) {
+            names.put(s.getId(), s.getName());
+        }
+        for (PurchaseOrder po : purchaseOrderMapper.selectList(new LambdaQueryWrapper<PurchaseOrder>()
+                .eq(PurchaseOrder::getMerchantId, merchantId)
+                // 只认已入库单：未到货的单没有履约事实，计入分母等于给新供应商白发 100 分/A 级
+                // （与镜像 routes/ops.js 的 supplierScoreRows 同口径）
+                .eq(PurchaseOrder::getStatus, "STOCKED")
+                .isNotNull(PurchaseOrder::getSupplierId))) {
+            if (po.getSupplierId() == null || !names.containsKey(po.getSupplierId())) {
+                continue;
+            }
+            com.fresh.algorithm.SupplierScore.Raw old = raws.get(po.getSupplierId());
+            int qty = po.getQuantity() == null ? 0 : po.getQuantity();
+            int ret = po.getReturnedQty() == null ? 0 : po.getReturnedQty();
+            raws.put(po.getSupplierId(), new com.fresh.algorithm.SupplierScore.Raw(
+                    (old == null ? 0 : old.purchaseCount()) + 1,
+                    (old == null ? 0 : old.purchaseQty()) + qty,
+                    (old == null ? 0 : old.returnedQty()) + ret,
+                    old == null ? 0 : old.lossQty()));
+        }
+        Map<Long, Integer> expiredLoss = new LinkedHashMap<>();
+        for (com.fresh.entity.ProductBatch b : productBatchMapper.selectList(
+                new LambdaQueryWrapper<com.fresh.entity.ProductBatch>()
+                        .eq(com.fresh.entity.ProductBatch::getMerchantId, merchantId)
+                        .isNotNull(com.fresh.entity.ProductBatch::getSupplierId)
+                        .isNotNull(com.fresh.entity.ProductBatch::getExpiresAt)
+                        .lt(com.fresh.entity.ProductBatch::getExpiresAt, today))) {
+            if (b.getSupplierId() == null) {
+                continue;
+            }
+            int left = b.getAvailableQty() == null ? 0 : Math.max(0, b.getAvailableQty());
+            expiredLoss.merge(b.getSupplierId(), left, Integer::sum);
+        }
+        for (Map.Entry<Long, com.fresh.algorithm.SupplierScore.Raw> e : raws.entrySet()) {
+            com.fresh.algorithm.SupplierScore.Raw r = e.getValue();
+            raws.put(e.getKey(), new com.fresh.algorithm.SupplierScore.Raw(
+                    r.purchaseCount(), r.purchaseQty(), r.returnedQty(),
+                    expiredLoss.getOrDefault(e.getKey(), 0)));
+        }
+        return com.fresh.algorithm.SupplierScore.scorecard(raws, names);
+    }
+
+    @Override
+    public List<com.fresh.algorithm.SupplierScore.Row> supplierScorecard(Long userId) {
+        Merchant m = resolveMerchant(userId);
+        return m == null ? List.of() : supplierCard(m.getId());
     }
 
     /** 本店采购单的供应商使用次数统计（推荐排序用） */
@@ -331,6 +431,7 @@ public class StockAlertServiceImpl implements StockAlertService {
         // 无历史/资质过期时自动推荐合作最多的合格供应商（过期/跨店绝不回填）
         Long effectiveSupplierId = null;
         String supplierName = null;
+        String autoWarn = null;
         if (supplierId != null) {
             Supplier sp = supplierMapper.selectById(supplierId);
             if (sp == null || !Objects.equals(sp.getMerchantId(), m.getId())) {
@@ -343,17 +444,22 @@ public class StockAlertServiceImpl implements StockAlertService {
             effectiveSupplierId = sp.getId();
             supplierName = sp.getName();
         } else {
-            Supplier rec = recommendSupplier(m, productId, supplierUseCount(m.getId()));
+            List<com.fresh.algorithm.SupplierScore.Row> card = supplierCard(m.getId());
+            Supplier rec = recommendSupplier(m, productId, supplierUseCount(m.getId()), card);
             if (rec != null) {
                 effectiveSupplierId = rec.getId();
                 supplierName = rec.getName();
+                // 自动选中的供应商若被评分标记，把提示随采购单落档，便于事后追责与换商
+                com.fresh.algorithm.SupplierScore.Row autoRow = rowOf(card, rec.getId());
+                autoWarn = autoRow == null ? null : autoRow.warning();
             }
         }
         String reason = advice.getReason() == null ? "" : advice.getReason();
         if (reason.length() > 180) {
             reason = reason.substring(0, 180);
         }
-        String remark = "智能补货建议生成：" + advice.getDecisionText() + "；" + reason;
+        String remark = "智能补货建议生成：" + advice.getDecisionText() + "；" + reason
+                + (autoWarn == null ? "" : "；【履约评分提示】" + autoWarn);
         if (remark.length() > 255) {
             remark = remark.substring(0, 255);
         }
@@ -425,7 +531,11 @@ public class StockAlertServiceImpl implements StockAlertService {
             vo.setProductName(p != null ? p.getName() : null);
             vo.setProductImage(p != null ? p.getMainImage() : null);
             vo.setAlertType(a.getAlertType());
-            vo.setAlertTypeText("EXPIRING".equals(a.getAlertType()) ? "临期" : "低库存");
+            vo.setAlertTypeText(switch (String.valueOf(a.getAlertType())) {
+                case "EXPIRING" -> "临期";
+                case "EXPIRING_URGENT" -> "紧急临期";
+                default -> "低库存";
+            });
             vo.setRemark(a.getRemark());
             vo.setAlertThreshold(a.getAlertThreshold());
             vo.setCurrentStock(a.getCurrentStock());

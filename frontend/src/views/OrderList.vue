@@ -1,6 +1,6 @@
 <template>
   <div class="orders-page page-container">
-    <div class="page-head"><span class="page-title">我的订单</span><span class="page-sub">查看订单状态与物流轨迹</span></div>
+    <div class="page-head"><span class="page-title">我的订单</span></div>
 
     <el-card class="custom-card">
       <el-tabs v-model="activeStatus" @tab-change="onTabChange">
@@ -210,6 +210,8 @@ const locateNo = ref('')
 async function locateFromQuery() {
   const target = String(route.query.orderNo || '')
   if (!target) return
+  locateNo.value = '' // 先清掉，确保同页重复点击（_locate 变化）时高亮脉冲重新播放
+  await nextTick()
   try {
     const hit = await orderList({ orderNo: target, page: 1, size: 1 })
     if (!hit.data?.records?.length) {

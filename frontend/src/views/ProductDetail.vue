@@ -72,9 +72,9 @@
                 >冷链配送</el-tag
               >
               <span v-else class="meta-value">普通配送</span>
-              <!-- D4 承诺分层：冷链/冻品单独承诺，超时自动退配送费无需申请 -->
+              <!-- D4 承诺分层：冷链/冻品单独承诺，超时自动兑付无需申请（免运费单改赔券） -->
               <el-tooltip
-                content="承诺时效内送达；超时系统自动全额退还配送费，无需申请"
+                content="承诺时效内送达；超时系统自动退还配送费，满额免运费的单改赔无门槛补偿券，均无需申请"
                 placement="top"
               >
                 <el-tag type="warning" size="small" effect="plain" round style="margin-left: 6px"

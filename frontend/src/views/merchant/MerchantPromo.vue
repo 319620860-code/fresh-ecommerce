@@ -1,21 +1,5 @@
 <template>
   <div class="merchant-promo">
-    <!-- 页面说明 + 预览入口 -->
-    <el-card shadow="never" class="head-card">
-      <div class="head-row">
-        <div>
-          <h3 class="page-title">店铺宣传页</h3>
-          <p class="page-desc">
-            一页品牌宣传（-18℃ 冷链主线 + 品质承诺 + 品类导购），发到微信群 / 朋友圈为店铺引流。
-            页尾的<b>进店按钮</b>和<b>二维码</b>由本页配置，保存后立即生效。
-          </p>
-        </div>
-        <el-button type="primary" plain @click="openPreview">
-          <el-icon style="margin-right: 4px"><View /></el-icon>预览宣传页
-        </el-button>
-      </div>
-    </el-card>
-
     <el-alert
       v-if="unavailable"
       class="unavailable-tip"
@@ -26,28 +10,36 @@
       description="预览仍可打开默认宣传页；请稍后刷新重试。"
     />
 
-    <!-- 进店链接 + 页尾二维码：两块短配置并排，避免各占一整行 -->
+    <!-- 左栏：预览入口 + 进店链接；右栏：页尾二维码（两栏等高） -->
     <div class="promo-grid">
-      <el-card shadow="never" class="block-card">
-        <template #header><span class="block-title">进店链接</span></template>
-        <el-form label-width="90px" @submit.prevent>
-          <el-form-item label="链接地址">
-            <el-input
-              v-model="linkInput"
-              placeholder="https://你的店铺地址 或 weixin:// 商城小程序链接"
-              maxlength="500"
-              clearable
-            />
-          </el-form-item>
-          <el-form-item>
-            <el-button type="primary" :loading="savingLink" :disabled="unavailable" @click="saveLink">保存链接</el-button>
-          </el-form-item>
-        </el-form>
-        <p class="meta link-hint">须以 http://、https:// 或 weixin:// 开头</p>
-        <p class="meta" v-if="updatedAt">最近更新：{{ formatTime(updatedAt) }}</p>
-      </el-card>
+      <div class="left-col">
+        <el-card shadow="never" class="preview-card">
+          <el-button type="primary" plain @click="openPreview">
+            <el-icon style="margin-right: 4px"><View /></el-icon>预览宣传页
+          </el-button>
+        </el-card>
 
-      <el-card shadow="never" class="block-card">
+        <el-card shadow="never" class="block-card link-card">
+          <template #header><span class="block-title">进店链接</span></template>
+          <el-form label-width="90px" @submit.prevent>
+            <el-form-item label="链接地址">
+              <el-input
+                v-model="linkInput"
+                placeholder="https://你的店铺地址 或 weixin:// 商城小程序链接"
+                maxlength="500"
+                clearable
+              />
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" :loading="savingLink" :disabled="unavailable" @click="saveLink">保存链接</el-button>
+            </el-form-item>
+          </el-form>
+          <p class="meta link-hint">须以 http://、https:// 或 weixin:// 开头</p>
+          <p class="meta" v-if="updatedAt">最近更新：{{ formatTime(updatedAt) }}</p>
+        </el-card>
+      </div>
+
+      <el-card shadow="never" class="block-card qr-card">
         <template #header><span class="block-title">页尾二维码</span></template>
         <div class="qr-row">
           <div class="qr-preview">
@@ -264,20 +256,35 @@ onMounted(load)
 </script>
 
 <style scoped>
-.head-card :deep(.el-card__body) { padding: 18px 20px; }
 .unavailable-tip { margin-top: 14px; }
-.head-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.page-title { margin: 0 0 6px; font-size: 17px; }
-.page-desc { margin: 0; color: var(--el-text-color-secondary); font-size: 13px; line-height: 1.7; max-width: 640px; }
 .block-card { margin-top: 14px; }
 .promo-grid {
   margin-top: 14px;
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
   gap: 14px;
-  align-items: start;
+  align-items: stretch;
 }
 .promo-grid .block-card { margin-top: 0; }
+/* 左栏：预览入口 + 进店链接 纵向堆叠，两卡总高与右栏对齐 */
+.left-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+}
+.left-col .block-card { margin-top: 0; }
+.left-col .link-card { flex: 1 1 auto; }
+/* 预览入口：紧凑小卡，按钮居中 */
+.preview-card :deep(.el-card__body) {
+  padding: 13px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+/* 右栏：内容填满拉伸后的高度 */
+.qr-card { display: flex; flex-direction: column; }
+.qr-card :deep(.el-card__body) { flex: 1; }
 .link-hint { margin-top: 0; }
 .block-title { font-weight: 600; }
 .meta { color: var(--el-text-color-secondary); font-size: 12px; margin: 6px 0 0; }

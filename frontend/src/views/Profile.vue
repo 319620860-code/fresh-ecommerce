@@ -2,7 +2,6 @@
   <div class="profile-page page-container">
     <div class="page-head">
       <span class="page-title">个人中心</span>
-      <span class="page-sub">管理你的账号、订单与地址</span>
     </div>
 
     <el-empty v-if="!userStore.isLoggedIn" description="登录后查看个人中心">

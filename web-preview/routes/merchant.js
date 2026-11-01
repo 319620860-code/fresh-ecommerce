@@ -9,6 +9,7 @@ const RC = require('../lib/rider-capacity');
 const AM = require('../lib/amap');
 const FC = require('../lib/factors');
 const { probe } = require('../lib/imgsize');
+const { currentTerm, SEASON_LABEL } = require('../lib/solar-term');
 const fs = require('fs');
 const path = require('path');
 
@@ -516,7 +517,7 @@ module.exports = function register(app) {
     if (!approve) {
       o.refundStatus = 'REJECTED';
       if (refund) { refund.status = 'REJECTED'; refund.auditRemark = remark; refund.auditTime = now; }
-      D.replaceNotification(o.userId, 'ORDER', '退款申请已驳回', `订单 ${o.orderNo} 的退款申请未通过审核：${remark}，可重新申请或申请平台介入`, `/order/${o.orderNo}?escalate=1`, `REFUND_REJECT:${o.orderNo}`);
+      D.replaceNotification(o.userId, 'ORDER', '退款申请已驳回', `订单 ${o.orderNo} 的退款申请未通过审核：${remark}，可重新申请或申请平台介入`, `/merchant/orders?orderNo=${o.orderNo}`, `REFUND_REJECT:${o.orderNo}`);
       db.save();
       ctx.ok(null);
       return;
@@ -635,8 +636,8 @@ module.exports = function register(app) {
 
   /** 本店骑手运力（字段与后端 /api/merchant/riders/capacity 对齐） */
   app.get('/api/merchant/riders/capacity', (ctx) => {
-    ctx.requireMerchant();
-    ctx.ok(RC.overview());
+    const m = ctx.requireMerchant();
+    ctx.ok(RC.overview(m.id));
   });
 
   app.put('/api/merchant/delivery-settings', (ctx) => {
@@ -1415,13 +1416,80 @@ module.exports = function register(app) {
     }
     seckill.sort((a, b) => b.score - a.score);
     presale.sort((a, b) => b.score - a.score);
+
+    // —— 惜食盲盒候选：临期 / 积压慢销商品自动成组 ——
+    const catNameMap = new Map(db.state.categories.map((c) => [c.id, c.name]));
+    const blindBox = [];
+    const boxCands = products
+      .filter((p) => p.stock > 0)
+      .map((p) => {
+        const ad = avgDailyOf(p);
+        const { rate, dte, dts } = pricingRate(p, ad, avgAll);
+        return { p, ad, rate, dte, dts };
+      })
+      .filter((c) => c.dte <= 7 || (c.dts >= 30 && (avgAll > 0 && c.ad < avgAll / 2)))
+      .sort((a, b) => (a.dte - b.dte) || (b.dts - a.dts))
+      .slice(0, 5);
+    if (boxCands.length >= 2) {
+      const items = boxCands.map((c) => ({ productId: c.p.id, productName: c.p.name, productImage: c.p.mainImage, price: c.p.price, quantity: 1 }));
+      const originalTotal = U.round2(items.reduce((s, i) => s + i.price * i.quantity, 0));
+      const suggestPrice = U.round2(Math.max(9.9, Math.min(originalTotal * 0.5, originalTotal - 1)));
+      const savePercent = originalTotal > 0 ? Math.round((1 - suggestPrice / originalTotal) * 100) : 0;
+      const minDte = Math.min(...boxCands.map((c) => c.dte));
+      const urgency = minDte <= 3 ? 'HIGH' : minDte <= 5 ? 'MEDIUM' : 'LOW';
+      blindBox.push({
+        key: 'BLINDBOX-1',
+        suggestTitle: `惜食盲盒 · 临期清仓（${boxCands.length} 件）`,
+        items,
+        itemCount: items.reduce((s, i) => s + i.quantity, 0),
+        originalTotal,
+        suggestPrice,
+        savePercent,
+        suggestStock: Math.min(20, Math.max(5, Math.floor(boxCands.reduce((s, c) => s + c.p.stock, 0) / boxCands.length))),
+        coverImage: items[0].productImage || null,
+        reasons: ['临期 / 积压商品打包清仓', '减少单品损耗，提升毛利', '盲盒形式增强下单转化'],
+        urgency,
+        score: Math.min(95, 70 + boxCands.length * 3 + (minDte <= 3 ? 10 : 0))
+      });
+    }
+
+    // —— 节气推荐：依据当前节气匹配当季时令商品 ——
+    const term = currentTerm(Date.now());
+    const kw = term.keywords.map((k) => k.toLowerCase());
+    const matched = products
+      .filter((p) => p.stock > 0)
+      .filter((p) => {
+        const name = (p.name || '').toLowerCase();
+        const cname = (catNameMap.get(p.categoryId) || '').toLowerCase();
+        return kw.some((k) => name.includes(k) || cname.includes(k));
+      })
+      .slice(0, 6);
+    const solarTerm = [{
+      termName: term.name,
+      nextName: term.nextName,
+      season: term.season,
+      seasonLabel: term.seasonLabel,
+      theme: term.theme,
+      tip: term.tip,
+      suggestTitle: `${term.name}·${term.theme}`,
+      matchedProducts: matched.map((p) => ({ productId: p.id, productName: p.name, productImage: p.mainImage, price: p.price })),
+      matchedCount: matched.length,
+      reasons: [
+        `当前节气：${term.name}（${term.seasonLabel}季，下一个 ${term.nextName}）`,
+        term.tip,
+        matched.length ? `匹配到 ${matched.length} 款当季时令商品，建议做节气体验装 / 主题秒杀` : '本店暂无精确时令品，建议上架当季新品引流'
+      ],
+      urgency: 'LOW',
+      score: matched.length ? 80 : 60
+    }];
+
     ctx.ok({
       generatedAt: U.fmt(Date.now()),
       config: {
         seckillWindowHours: 2, presaleWindowDays: 3, presaleDeliveryLeadDays: 3,
         minRate: 0.50, stockSafetyFactor: 4.0, dataAsOf: U.fmtDate(Date.now()), forecastModel: '加权移动平均'
       },
-      seckill, presale, skipped
+      seckill, presale, skipped, blindBox, solarTerm
     });
   });
 
@@ -1440,7 +1508,7 @@ module.exports = function register(app) {
         productImage: p ? p.mainImage : '', title: sk.title, price: sk.seckillPrice,
         stock: sk.seckillStock, limitPerUser: sk.limitPerUser,
         startTime: sk.startTime, endTime: sk.endTime, deliveryTime: null,
-        status: sk.status, activityStatus, createdAt: sk.createdAt
+        status: sk.status, activityStatus, createdAt: sk.createdAt, source: sk.source || null
       });
     }
     for (const ps of db.state.presales.filter((s) => productIds.has(s.productId))) {
@@ -1454,7 +1522,7 @@ module.exports = function register(app) {
         productImage: p ? p.mainImage : '', title: ps.title, price: ps.presalePrice,
         stock: ps.presaleStock, limitPerUser: ps.limitPerUser,
         startTime: ps.startTime, endTime: ps.endTime, deliveryTime: ps.deliveryTime,
-        status: ps.status, activityStatus, createdAt: ps.createdAt
+        status: ps.status, activityStatus, createdAt: ps.createdAt, source: ps.source || null
       });
     }
     list.sort((a, b) => (a.startTime < b.startTime ? 1 : -1));
@@ -1480,7 +1548,8 @@ module.exports = function register(app) {
       productId: p.id, title: b.title || `${p.name} · ${type === 'SECKILL' ? '秒杀' : '预售'}`,
       price: U.round2(Number(b.price)), stock: U.toInt(b.stock, 0),
       limitPerUser: U.toInt(b.limitPerUser, type === 'SECKILL' ? 1 : 2),
-      startTime: U.fmt(start), endTime: U.fmt(end), status: 1, createdAt: now
+      startTime: U.fmt(start), endTime: U.fmt(end), status: 1, createdAt: now,
+      source: b.source || null
     };
     if (type === 'SECKILL') {
       const sk = { id: db.nextId('seckills'), seckillPrice: common.price, seckillStock: common.stock, soldCount: 0, ...common };
@@ -1898,7 +1967,14 @@ module.exports = function register(app) {
     if (quantity < 1) throw biz('损耗数量须 ≥ 1');
     const lossType = b.lossType === 'EXPIRE' ? 'EXPIRE' : 'DAMAGE';
     if (p.stock < quantity) throw biz(`库存不足，当前仅剩 ${p.stock} 件`);
-    D.pushStockLog(p, -quantity, lossType, null, b.reason || (lossType === 'EXPIRE' ? '过期报废' : '损耗出库'), ctx.user.id);
+    // 原因必须结构化：自由文本只能统计"损耗了多少"，出不了"该改哪一环"的结论
+    const reasonCode = D.normalizeLossReason(b.reasonCode);
+    if (b.reasonCode && !reasonCode) throw biz('报损原因不在枚举内，请重新选择');
+    const note = String(b.reason || '').trim();
+    const remarkText = note
+      ? `${reasonCode ? D.LOSS_REASONS[reasonCode].label + '：' : ''}${note}`
+      : (reasonCode ? D.LOSS_REASONS[reasonCode].label : (lossType === 'EXPIRE' ? '过期报废' : '损耗出库'));
+    D.pushStockLog(p, -quantity, lossType, null, remarkText, ctx.user.id, reasonCode || null);
     // 复查预警
     if (p.stock <= p.alertThreshold && !db.state.stockAlerts.some((a) => a.productId === p.id && a.alertType === 'LOW_STOCK' && a.status === 'PENDING')) {
       db.state.stockAlerts.push({
@@ -1909,6 +1985,19 @@ module.exports = function register(app) {
     }
     db.save();
     ctx.ok(null);
+  });
+
+  /**
+   * 损耗结构表（归因驱动改进）：按报损原因聚合数量/货值/占比，给出占比最高的原因与
+   * 对应动作，并列出损耗 Top5 商品。竞品用它决定"改订货、找供应商还是调动线"。
+   */
+  app.get('/api/merchant/loss/structure', (ctx) => {
+    const m = ctx.requireMerchant();
+    const productIds = new Set(merchantProducts(m).map((p) => p.id));
+    const logs = db.state.stockLogs.filter((l) => productIds.has(l.productId));
+    const products = db.state.products.filter((p) => productIds.has(p.id));
+    const days = Math.min(365, Math.max(1, U.toInt(ctx.q('days'), 30)));
+    ctx.ok(D.lossStructure(logs, products, days));
   });
 
   app.get('/api/merchant/stock-logs/health', (ctx) => {

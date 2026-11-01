@@ -2,6 +2,10 @@
 /**
  * 「模拟 → 真实」落地能力回归探针（对隔离实例跑，默认 http://127.0.0.1:3121）
  *
+ * 必须在「净实例」上跑：本探针自己会消耗夹具——冷链项注入一次超温样本后该商品就建不了冷链单，
+ * 提现项把唯一一张待审核提现单批掉后就再没有可登记的。同一个实例连跑第二次必然假红
+ * （实测第二轮：冷链温度真实上报 / 提现打款凭证登记 双双 FAIL）。
+ *
  * 覆盖 12 项：
  *   1 地址区县由高德校准        2 支付宝待支付单对账        3 骑手端配送上报（令牌）
  *   3b 上报外链 sharecode       4 冷链温度真实上报          5 提现打款凭证登记
@@ -78,14 +82,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const add = await api('/api/addresses', {
     method: 'POST', token: user.token,
     body: {
+      // 必须故意填错区县：routes/user.js 只在「高德返回值 ≠ 手填」时改写并记 regionSource，
+      // 手填本来就对时 regionSource 恒为空，老写法把这条正确行为判成了失败
       receiver: '校准测试', phone: '13800001234', province: '四川省', city: '成都',
-      district: '武侯', detail: `科华北路 ${stamp % 1000} 号`, isDefault: false
+      district: '锦江区', detail: `科华北路 ${stamp % 1000} 号`, isDefault: false
     }
   });
   const list = await api('/api/addresses', { token: user.token });
   const created = (list.json.data || []).find((a) => a.receiver === '校准测试');
   rec('地址区县高德校准',
-    !!created && /区$|市$|县$/.test(created.district || '') && created.regionSource === 'amap',
+    !!created && /区$|市$|县$/.test(created.district || '') && created.regionSource === 'amap'
+    && created.district !== '锦江区',
     created ? `district=${created.district} regionSource=${created.regionSource} cold=${created.inColdZone}`
       : `未建出地址：${add.text.slice(0, 120)}`);
 

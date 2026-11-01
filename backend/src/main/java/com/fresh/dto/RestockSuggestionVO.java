@@ -45,4 +45,13 @@ public class RestockSuggestionVO {
 
     /** 推荐供应商名称（无历史采购时为「待选供应商」占位文案） */
     private String supplierName;
+
+    /** 推荐供应商履约评分（0~100；无采购记录为 null） */
+    private Double supplierScore;
+
+    /** 评分等级 A/B/C/D；无数据为 N */
+    private String supplierGrade;
+
+    /** 超标提示（退货率/过期未售率超观察线时给出，正常为 null） */
+    private String supplierWarning;
 }

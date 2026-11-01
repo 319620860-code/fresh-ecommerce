@@ -70,3 +70,5 @@ runtime.env
 # 走查截图（单张 ~200KB、共 18MB，只本地留证；判据看同目录 report.json / result.json）
 tests/ui_walk/*.png
 tests/ui_walk_ia/*.png
+tests/ui_live_9p/*.png
+tests/ui_live_closure/*.png

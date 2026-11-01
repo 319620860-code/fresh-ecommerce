@@ -480,6 +480,7 @@ CREATE TABLE `stock_log` (
   `biz_type` varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'ORDER_RESERVE-下单预占 ORDER_CANCEL-取消回补 PURCHASE_IN-采购入库 MANUAL-后台调整',
   `biz_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '业务单号',
   `remark` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `reason_code` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '报损原因码：INCOMING_QUALITY-来货质量 STORAGE-仓储问题 SLOW_SHELF-陈列滞销 OVER_ORDER-订货过量 CUSTOMER-顾客损耗；NULL=历史流水未标注',
   `operator_id` bigint DEFAULT NULL,
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
@@ -561,17 +562,21 @@ CREATE TABLE `temperature_record` (
 DROP TABLE IF EXISTS `rider`;
 CREATE TABLE `rider` (
   `id` bigint NOT NULL AUTO_INCREMENT,
-  `merchant_id` bigint NOT NULL COMMENT '鎵?睘鍟嗗? merchant.id锛堣繍鍔涘綊灞烇級',
-  `name` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '楠戞墜濮撳悕',
-  `phone` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '鑱旂郴鐢佃瘽',
-  `latitude` decimal(9,6) DEFAULT NULL COMMENT '褰撳墠绾?害',
-  `longitude` decimal(9,6) DEFAULT NULL COMMENT '褰撳墠缁忓害',
-  `status` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'IDLE' COMMENT '鐘舵?锛欼DLE-绌洪棽 DISPATCHED-宸叉淳鍗',
+  `merchant_id` bigint NOT NULL COMMENT '所属商家 merchant.id（运力归属）',
+  `name` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '骑手姓名',
+  `phone` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '联系电话（骑手端登录凭据之一）',
+  `latitude` decimal(9,6) DEFAULT NULL COMMENT '当前纬度（骑手端上报刷新）',
+  `longitude` decimal(9,6) DEFAULT NULL COMMENT '当前经度（骑手端上报刷新）',
+  `max_load` int NOT NULL DEFAULT '3' COMMENT '同时在途单上限（并单容量），1 表示一人一单',
+  `service_radius_km` decimal(5,2) NOT NULL DEFAULT '3.00' COMMENT '骑手服务半径(km)：收货地址超出该半径不参与派单',
+  `user_id` bigint DEFAULT NULL COMMENT '骑手登录账号 user.id（role=RIDER）',
+  `status` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'IDLE' COMMENT '状态：IDLE-在线可派 DISPATCHED-占用中 OFFLINE-未上线（骑手端自报）',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `idx_merchant` (`merchant_id`),
-  KEY `idx_status` (`status`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='楠戞墜琛?紙妯℃嫙杩愬姏姹狅紝涓嬪崟鏃跺氨杩戣皟搴︼級';
+  KEY `idx_status` (`status`),
+  KEY `idx_merchant_status` (`merchant_id`,`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='骑手表（模拟运力池：并单容量 + 服务半径 + 在线状态）';
 
 -- ---------- 21. 会员等级表（折扣率 + 积分倍率） ----------
 DROP TABLE IF EXISTS `member_level`;

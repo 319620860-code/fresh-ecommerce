@@ -1,12 +1,7 @@
 <template>
   <div class="admin-zones">
     <header class="page-head">
-      <p class="page-desc">
-        这里决定「哪些城市/区县能下单、能不能送冷链、运费与起送价」。下单时按收货地址的城市 + 区县命中区域，
-        命中不到会直接拒绝下单。区域名称里请把覆盖的区县逐个写出来（如：成都市近郊（双流/温江/郫都）），
-        冷链判定就是按名称里的区县匹配的。
-      </p>
-      <el-button type="primary" @click="openCreate">新增区域</el-button>
+      <el-button type="primary" style="margin-left:auto" @click="openCreate">新增区域</el-button>
     </header>
 
     <div class="zones-grid">
@@ -220,13 +215,6 @@ onMounted(load)
   justify-content: space-between;
   gap: 16px;
   margin-bottom: 16px;
-}
-.page-desc {
-  margin: 0;
-  color: #909399;
-  font-size: 13px;
-  line-height: 1.6;
-  max-width: 980px;
 }
 .check-card {
   margin-top: 0;

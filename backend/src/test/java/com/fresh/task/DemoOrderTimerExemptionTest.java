@@ -41,6 +41,9 @@ class DemoOrderTimerExemptionTest {
     private OrderService orderService;
     @Mock
     private LogisticsTraceMapper traceMapper;
+    /** OrderTimeoutTask 在超时取消前会先对账支付宝待支付单，缺这个桩会让整任务 NPE（与放行逻辑无关） */
+    @Mock
+    private com.fresh.service.PaymentService paymentService;
 
     @InjectMocks
     private OrderTimeoutTask orderTimeoutTask;

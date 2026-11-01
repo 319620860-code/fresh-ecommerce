@@ -90,6 +90,11 @@ export function stockLossRegister(data) {
   return request.post('/merchant/stock-logs/loss', data)
 }
 
+/** 损耗结构表：按报损原因聚合数量/货值/占比，并给出占比最高者的改进动作 */
+export function stockLossStructure(days = 30) {
+  return request.get('/merchant/loss/structure', { params: { days } })
+}
+
 /** 库存健康度（损耗率 vs 缺货风险） */
 export function stockHealth() {
   return request.get('/merchant/stock-logs/health')

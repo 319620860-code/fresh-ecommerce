@@ -482,20 +482,24 @@ public class OrderServiceImpl implements OrderService {
                         + Math.round(distanceKm) + " km，超过配送半径 " + radius + " km，请更换收货地址或联系商家。");
             }
         }
-        // 就近调度并占用一名空闲骑手（CAS 抢占；运力已满或并发抢占失败则本单不挂骑手，
-        // 订单照常创建，商家端运力视图会提示满载），同时估算 ETA（坐标缺失时跳过）
+        // 就近调度并占用一名运力（在线 + 有并单余量 + 服务半径内 + 赶得上承诺时间），
+        // 未命中时订单照常创建，商家端运力视图会给出未挂骑手的原因
         Long riderId = null;
         String riderName = null;
         Integer etaMinutes = null;
         if (distanceKm >= 0 && address.getLatitude() != null && address.getLongitude() != null) {
-            Rider rider = riderCapacityService.claim(merchantId,
-                    address.getLatitude().doubleValue(), address.getLongitude().doubleValue());
-            if (rider != null) {
-                riderId = rider.getId();
-                riderName = rider.getName();
+            boolean halfHour = "HALF_HOUR".equals(deliveryMode);
+            etaMinutes = geoService.etaMinutes(distanceKm, halfHour);
+            // 半小时达的硬承诺是 30 分钟；标准配送的送达时间由 ETA 推导，不额外设约束
+            int promiseMinutes = halfHour ? 30 : 0;
+            RiderCapacityService.ClaimOutcome claimed = riderCapacityService.claim(merchantId,
+                    address.getLatitude().doubleValue(), address.getLongitude().doubleValue(),
+                    etaMinutes, promiseMinutes);
+            if (claimed.rider() != null) {
+                riderId = claimed.rider().getId();
+                riderName = claimed.rider().getName();
             }
-            etaMinutes = geoService.etaMinutes(distanceKm, "HALF_HOUR".equals(deliveryMode));
-            if (!"HALF_HOUR".equals(deliveryMode)) {
+            if (!halfHour) {
                 // 标准配送：用估算 ETA 给出预计送达时间（半小时达沿用 30 分钟规则）
                 expectedArrivalTime = LocalDateTime.now().plusMinutes(etaMinutes);
             }

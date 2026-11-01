@@ -412,7 +412,8 @@ function orderVO(o) {
     orderTypeText: ORDER_TYPE_TEXT[o.orderType],
     deliveryTypeText: DELIVERY_TYPE_TEXT[o.deliveryType],
     deliveryModeText: DELIVERY_MODE_TEXT[o.deliveryMode],
-    refundStatusText: REFUND_STATUS_TEXT[o.refundStatus] || '无退款'
+    refundStatusText: REFUND_STATUS_TEXT[o.refundStatus] || '无退款',
+    coldAbnormal: o.coldAbnormal ? 1 : 0
   };
   if (o.status === 'CREATED') {
     const created = new Date(o.createdAt.replace(' ', 'T') + '+08:00').getTime();
@@ -471,16 +472,125 @@ function replaceNotification(userId, type, title, content, link, bizNo) {
 }
 
 /** 库存流水 */
-function pushStockLog(product, changeQty, bizType, bizNo, remark, operatorId) {
+function pushStockLog(product, changeQty, bizType, bizNo, remark, operatorId, reasonCode) {
   const before = product.stock;
   const after = before + changeQty;
   product.stock = after;
   db.state.stockLogs.push({
     id: db.nextId('stockLogs'), merchantId: product.merchantId, productId: product.id,
     changeQty, beforeStock: before, afterStock: after, bizType, bizNo: bizNo || null,
-    remark: remark || null, operatorId: operatorId || null, createdAt: U.fmt(Date.now())
+    remark: remark || null, operatorId: operatorId || null,
+    reasonCode: reasonCode || null, createdAt: U.fmt(Date.now())
   });
+  notifyArrivalReminders(product, before, after);
   db.save();
+}
+
+/**
+ * 到货提醒触发器：断货→有货的那一刻，通知所有登记过的用户并注销订阅。
+ *
+ * 登记侧（routes/catalog.js 的 POST /api/products/:id/arrival-reminder）只写了一条
+ * bizNo=ARRIVAL:{userId}:{productId} 的「已登记」站内信，此前全仓没有任何地方读它——
+ * 用户点了提醒、商家补了货，谁也不会收到通知。这里补上那个消费方。
+ * 订阅是一次性的：触发即删除登记记录，避免同一商品反复打扰。
+ */
+function notifyArrivalReminders(product, before, after) {
+  if (!(Number(before) <= 0 && Number(after) > 0)) return 0;
+  const suffix = `:${product.id}`;
+  const subs = (db.state.notifications || []).filter(
+    (n) => String(n.bizNo || '').startsWith('ARRIVAL:') && String(n.bizNo || '').endsWith(suffix)
+  );
+  if (!subs.length) return 0;
+  for (const s of subs) {
+    const uid = Number(String(s.bizNo).split(':')[1]);
+    if (!uid) continue;
+    // bizNo 必须每次触发都不同：订阅本身已按「触发即注销」保证不重复，
+    // 若沿用固定 bizNo，第二次到货会被 pushNotification 判重丢弃，用户再也收不到提醒。
+    pushNotification(uid, 'STOCK', '你关注的商品已到货',
+      `「${product.name}」已恢复供应（当前库存 ${product.stock}${product.unit || '件'}），可以下单了。`,
+      `/product/${product.id}`, `ARRIVAL_FIRED:${uid}:${product.id}:${Date.now()}`);
+    const i = db.state.notifications.indexOf(s);
+    if (i >= 0) db.state.notifications.splice(i, 1);
+  }
+  return subs.length;
+}
+
+/**
+ * 报损原因枚举：目录与判存函数已抽到 lib/loss-reasons.js（无依赖模块），
+ * 这里只做再导出，保持 `D.LOSS_REASONS` / `D.normalizeLossReason` 的既有用法不变。
+ * 抽出去是为了打断 store.js → demo-extras → domain → store 的循环 require。
+ */
+const LossReasons = require('./loss-reasons');
+const LOSS_REASONS = LossReasons.LOSS_REASONS;
+const normalizeLossReason = LossReasons.normalizeLossReason;
+
+/**
+ * 损耗结构聚合（纯函数）：把库存流水里的 DAMAGE/EXPIRE 按原因归类。
+ * 未标注原因的归入 UNRECORDED（历史数据/系统自动报废），单列而不混进五类，
+ * 否则"改哪一环"的结论会被脏数据带偏。
+ *
+ * @param {Array} logs 库存流水（含 bizType、changeQty、reasonCode、productId）
+ * @param {Array} products 商品（用于按成本价折算货值）
+ */
+/**
+ * 流水时间归一：运行态（pushStockLog）写的是 'YYYY-MM-DD HH:mm:ss'，
+ * 而老种子把 createdAt 直接落成了毫秒数（data/seed.js 里 U.daysAgo(n) 有 26 处）。
+ * 窗口比较是字符串比较，"1793362674008" < "2026-10-30 20:00:00" 恒成立，
+ * 于是数字时间戳的流水会被当成「太旧」整条丢弃——线上损耗结构实测 totalQty=0 就是这个原因。
+ */
+function lossTime(v) {
+  if (v === null || v === undefined || v === '') return '';
+  const s = String(v);
+  return /^\d{10,13}$/.test(s) ? U.fmt(Number(s)) : s;
+}
+
+function lossStructure(logs, products, days) {
+  const costOf = new Map((products || []).map((p) => [p.id, Number(p.costPrice ?? p.price ?? 0)]));
+  const buckets = {};
+  for (const key of Object.keys(LOSS_REASONS)) {
+    buckets[key] = { code: key, label: LOSS_REASONS[key].label, action: LOSS_REASONS[key].action, qty: 0, value: 0 };
+  }
+  buckets.UNRECORDED = { code: 'UNRECORDED', label: '未标注原因', action: '补录原因后才能定位该改哪一环', qty: 0, value: 0 };
+  const byProduct = new Map();
+  let totalQty = 0;
+  let totalValue = 0;
+  const window = days && days > 0 ? days : 30;
+  const since = new Date(Date.now() - window * 86400e3);
+  const sinceStr = U.fmt(since);
+  for (const l of logs || []) {
+    if (!['DAMAGE', 'EXPIRE'].includes(l.bizType)) continue;
+    const at = lossTime(l.createdAt);
+    if (at && at < sinceStr) continue;
+    const qty = Math.abs(Number(l.changeQty) || 0);
+    if (!qty) continue;
+    const code = normalizeLossReason(l.reasonCode) ? normalizeLossReason(l.reasonCode) : 'UNRECORDED';
+    const value = Math.round(qty * (costOf.get(l.productId) || 0) * 100) / 100;
+    buckets[code].qty += qty;
+    buckets[code].value = Math.round((buckets[code].value + value) * 100) / 100;
+    totalQty += qty;
+    totalValue = Math.round((totalValue + value) * 100) / 100;
+    const row = byProduct.get(l.productId) || { productId: l.productId, qty: 0, value: 0 };
+    row.qty += qty;
+    row.value = Math.round((row.value + value) * 100) / 100;
+    byProduct.set(l.productId, row);
+  }
+  const rows = Object.values(buckets)
+    .filter((b) => b.qty > 0)
+    .map((b) => ({ ...b, share: totalQty > 0 ? Math.round((b.qty / totalQty) * 1000) / 10 : 0 }));
+  rows.sort((a, b) => b.qty - a.qty);
+  const top = [...byProduct.values()].sort((a, b) => b.qty - a.qty).slice(0, 5)
+    .map((r) => ({ ...r, productName: (products.find((p) => p.id === r.productId) || {}).name || `#${r.productId}` }));
+  const dominant = rows[0] || null;
+  return {
+    windowDays: window,
+    totalQty,
+    totalValue,
+    rows,
+    topProducts: top,
+    dominantCode: dominant ? dominant.code : null,
+    dominantShare: dominant ? dominant.share : 0,
+    action: dominant ? dominant.action : '窗口内没有报损记录'
+  };
 }
 
 /** 近 N 天日均销量（基于 salesDaily） */
@@ -516,5 +626,7 @@ module.exports = {
   productDetailVO, cartItemVO, activePresaleOf, userCouponVO, availableCoupons, computePromotion,
   zoneFor, freightFor, coldChainBreach, coldChainIssue, COLD_ZONE_BOUNDS, orderVO, notifyVO, pushNotification, replaceNotification, pushStockLog,
   qualificationStatus, hasExpiredQualification, earliestQualExpiry, supplierVO,
+  LOSS_REASONS, normalizeLossReason, lossStructure, lossTime,
+  notifyArrivalReminders,
   avgDaily, daysToExpiry, fundOf, FREE_FREIGHT_THRESHOLD
 };

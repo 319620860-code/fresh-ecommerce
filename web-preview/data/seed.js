@@ -234,12 +234,18 @@ function buildSeed() {
     { id: 3, zoneName: '北京市朝阳区', city: '北京', coldChainSupported: 1, halfHourSupported: 0, deliveryFee: 8.00, minOrderAmount: 49.00, createdAt: U.daysAgo(90) }
   );
   st.riders.push(
-    { id: 1, name: '骑手小鲜', phone: '13800000001', latitude: 30.6000, longitude: 103.9800, status: 'IDLE' },
-    { id: 2, name: '骑手阿冷', phone: '13800000002', latitude: 30.6200, longitude: 104.0200, status: 'IDLE' },
-    { id: 3, name: '骑手老周', phone: '13800000003', latitude: 30.5700, longitude: 103.9300, status: 'IDLE' },
-    { id: 4, name: '骑手阿速', phone: '13700000001', latitude: 30.6586, longitude: 104.0650, status: 'IDLE' },
-    { id: 5, name: '骑手小满', phone: '13700000002', latitude: 30.5500, longitude: 104.0000, status: 'IDLE' }
+    { id: 1, merchantId: 1, name: '骑手小鲜', phone: '13910000001', latitude: 30.6000, longitude: 103.9800, maxLoad: 3, serviceRadiusKm: 3.0, userId: null, status: 'IDLE' },
+    { id: 2, merchantId: 1, name: '骑手阿冷', phone: '13910000002', latitude: 30.6200, longitude: 104.0200, maxLoad: 3, serviceRadiusKm: 3.0, userId: null, status: 'IDLE' },
+    { id: 3, merchantId: 1, name: '骑手老周', phone: '13910000003', latitude: 30.5700, longitude: 103.9300, maxLoad: 3, serviceRadiusKm: 3.0, userId: null, status: 'IDLE' },
+    { id: 4, merchantId: 1, name: '骑手阿速', phone: '13910000004', latitude: 30.6586, longitude: 104.0650, maxLoad: 4, serviceRadiusKm: 5.0, userId: null, status: 'IDLE' },
+    { id: 5, merchantId: 1, name: '骑手小满', phone: '13910000005', latitude: 30.5500, longitude: 104.0000, maxLoad: 2, serviceRadiusKm: 2.5, userId: null, status: 'IDLE' }
   );
+  // 骑手端账号（role=RIDER，用户名 rider01…，初始密码 123456）：
+  // 骑手作业是独立端（与竞品形态一致），归属校验依赖 rider.userId ↔ user.id 这条链路。
+  st.riders.forEach((r, i) => {
+    const uname = `rider${String(i + 1).padStart(2, '0')}`;
+    r.userId = mkUser(uname, r.name, 'RIDER', r.phone);
+  });
 
   /* ---------- 收货地址（演示用户 3 个，均在冷链区） ---------- */
   st.addresses.push(

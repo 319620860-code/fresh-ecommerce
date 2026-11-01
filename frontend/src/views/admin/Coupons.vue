@@ -2,7 +2,6 @@
   <div class="admin-coupons">
     <header class="page-head">
       <div>
-        <h2>优惠券</h2>
         <p>创建全场券、会员专属券或定向券。定向券（指定分类/商品）的优惠仅按适用商品小计计算，不会带全单打折；专属券仅对应等级及以上的用户可领取。</p>
       </div>
       <el-button type="primary" @click="openCreate">新建优惠券</el-button>

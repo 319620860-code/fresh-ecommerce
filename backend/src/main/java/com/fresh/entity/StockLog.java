@@ -44,6 +44,13 @@ public class StockLog {
     /** 备注 */
     private String remark;
 
+    /**
+     * 报损原因码：INCOMING_QUALITY-来货质量 STORAGE-仓储问题 SLOW_SHELF-陈列滞销
+     * OVER_ORDER-订货过量 CUSTOMER-顾客损耗；null 表示历史流水或系统自动报废，
+     * 聚合损耗结构时单列"未标注原因"，不混进五类。
+     */
+    private String reasonCode;
+
     /** 操作人 user.id */
     private Long operatorId;
 

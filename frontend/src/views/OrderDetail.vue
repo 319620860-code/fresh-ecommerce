@@ -131,6 +131,28 @@
         </div>
       </el-alert>
 
+      <!-- 运输途中冷链超温：已启动品质保障，提供赔付入口 -->
+      <el-alert
+        v-if="order.coldAbnormal"
+        class="cold-abnormal-alert"
+        type="error"
+        show-icon
+        :closable="false"
+        title="运输途中冷链温度异常，平台已启动品质保障"
+      >
+        <div class="cold-hold-body">
+          <span>该订单在运输途中出现超温，可能影响商品品质。您可申请品质赔付，平台将优先审核并原路退款。</span>
+          <el-button
+            v-if="canRefund"
+            type="danger"
+            size="small"
+            :loading="qualitySubmitting"
+            style="margin-top: 8px"
+            @click="onQualityCompensation"
+          >申请品质赔付</el-button>
+        </div>
+      </el-alert>
+
       <!-- 平台介入：处理中进度 / 严重超时 / 退款被拒 / 售后被拒 的兜底入口 -->
       <el-alert
         v-if="platformActive"
@@ -321,9 +343,9 @@
             :key="trace.id"
             :timestamp="formatTraceTime(trace.traceTime)"
             placement="top"
-            :type="trace.node === '已签收' ? 'success' : 'primary'"
+            :type="trace.status === 'WARN' || trace.node === '温控异常' ? 'danger' : (trace.node === '已签收' ? 'success' : 'primary')"
           >
-            <div class="trace-node">{{ trace.node }}</div>
+            <div class="trace-node" :class="{ 'trace-warn': trace.status === 'WARN' || trace.node === '温控异常' }">{{ trace.node }}</div>
             <div class="trace-desc">{{ trace.description }}</div>
             <div class="trace-meta">
               <span>{{ trace.location }}</span>
@@ -341,6 +363,15 @@
             <el-tag size="small" type="primary" effect="plain" round>
               {{ order.waybillNo ? `运单 ${order.waybillNo}` : '待发货生成运单' }}
             </el-tag>
+            <span class="cold-toggle-spacer" />
+            <el-button
+              v-if="coldChainRecords.length > COLD_FOLD"
+              link
+              type="primary"
+              size="small"
+              @click="coldExpanded = !coldExpanded"
+              >{{ coldExpanded ? '收起' : `展开全部 ${coldChainRecords.length} 条` }}</el-button
+            >
           </div>
         </template>
         <el-alert
@@ -350,7 +381,7 @@
           show-icon
           title="暂无在途温度记录：发货后 IoT 探针将按运单持续采样（每 5 分钟）"
         />
-        <el-table v-else :data="coldChainRecords" size="small" stripe>
+        <el-table v-else :data="coldTableData" size="small" stripe>
           <el-table-column label="采样时间" min-width="160">
             <template #default="{ row }">{{ formatTraceTime(row.recordedAt) }}</template>
           </el-table-column>
@@ -359,6 +390,9 @@
           </el-table-column>
           <el-table-column label="温区" width="110">
             <template #default="{ row }">{{ zoneText(row.zone) }}</template>
+          </el-table-column>
+          <el-table-column label="节点" width="100">
+            <template #default="{ row }">{{ row.node || '—' }}</template>
           </el-table-column>
           <el-table-column label="温度" width="100">
             <template #default="{ row }">
@@ -376,6 +410,12 @@
             <template #default="{ row }">{{ sourceText(row.source) }}</template>
           </el-table-column>
         </el-table>
+        <div v-if="coldChainRecords.length > COLD_FOLD" class="cold-more">
+          <el-button link type="primary" size="small" @click="coldExpanded = !coldExpanded">
+            {{ coldExpanded ? '收起' : `查看全部 ${coldChainRecords.length} 条采样记录` }}
+          </el-button>
+          <span class="cold-more-hint">仅展示最新 {{ COLD_FOLD }} 条，点击展开完整追溯</span>
+        </div>
       </el-card>
 
       <!-- P3-1 部分退款：只退选中的几件，订单其余商品继续履约 -->
@@ -870,13 +910,14 @@
           <div class="info-item">
             <span class="label">配送方式</span><span>{{ order.deliveryTypeText }}</span>
           </div>
-          <!-- D4 履约承诺分层：预计到达 + 超时自动退配送费 -->
+          <!-- D4 履约承诺分层：预计到达 + 超时自动兑付（有运费退运费，免运费赔券） -->
           <div v-if="order.expectedArrivalTime" class="info-item">
             <span class="label">承诺送达</span>
             <span
               >{{ formatTime(order.expectedArrivalTime) }}
-              <el-tag size="small" type="warning" effect="plain" style="margin-left: 6px"
-                >超时自动退配送费</el-tag
+              <el-tag size="small" type="warning" effect="plain" style="margin-left: 6px">{{
+                Number(order.freightAmount) > 0 ? '超时自动退配送费' : '本单免运费，超时自动赔券'
+              }}</el-tag
               ></span
             >
           </div>
@@ -947,6 +988,12 @@ const traces = ref([])
 
 // 冷链在途温度记录（订单/运单绑定）
 const coldChainRecords = ref([])
+// 追溯表折叠：默认只展示最新若干条，超过则提供展开/收起
+const COLD_FOLD = 6
+const coldExpanded = ref(false)
+const coldTableData = computed(() =>
+  coldExpanded.value ? coldChainRecords.value : coldChainRecords.value.slice(0, COLD_FOLD)
+)
 
 // 保鲜与食用建议（只读，订单本人）
 const storageAdvice = ref(null)
@@ -1124,7 +1171,10 @@ function zoneText(zone) {
 }
 
 function sourceText(source) {
-  return { IOT_MOCK: '探针', MQTT: 'IoT 网关', MANUAL: '人工' }[source] || source
+  return {
+    IOT_MOCK: '探针', MQTT: 'IoT 网关', MANUAL: '人工',
+    REPORT: '设备上报', TRACE: '轨迹节点'
+  }[source] || source
 }
 
 function formatTraceTime(t) {
@@ -1219,6 +1269,22 @@ const canRefund = computed(() => {
   }
   return false
 })
+
+const qualitySubmitting = ref(false)
+/** 运输途中冷链超温：一键申请品质赔付（复用整单退款通道，reason 标记温控） */
+async function onQualityCompensation() {
+  qualitySubmitting.value = true
+  try {
+    const reason = `冷链运输超温品质保障赔付（订单 ${order.value.orderNo}，运输途中温度异常）`
+    await orderRefundApply(order.value.orderNo, reason)
+    ElMessage.success('品质赔付申请已提交，平台将优先审核')
+    await load()
+  } catch (e) {
+    ElMessage.error(e?.message || '申请失败，请稍后重试')
+  } finally {
+    qualitySubmitting.value = false
+  }
+}
 
 async function onRefundApply() {
   const { value } = await ElMessageBox.prompt('请填写退款原因，商家将尽快审核', '申请退款', {
@@ -2262,10 +2328,30 @@ watch(
   gap: 8px;
 }
 
+.cold-toggle-spacer {
+  flex: 1;
+}
+
+.cold-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.cold-more-hint {
+  font-size: var(--fs-xs);
+  color: var(--text-4);
+}
+
 .trace-node {
   font-size: var(--fs-base);
   font-weight: 600;
   color: var(--text-1);
+}
+.trace-node.trace-warn {
+  color: var(--el-color-danger);
 }
 
 .trace-desc {

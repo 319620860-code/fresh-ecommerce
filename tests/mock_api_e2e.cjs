@@ -662,14 +662,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const ds = await api('PUT', '/api/merchant/delivery-settings', { token: global.shopToken, body: { halfHourEnabled: true, businessStart: '08:00', businessEnd: '22:00' } });
     ok(ds.json.code === 200, '配送设置');
 
-    // 骑手运力视图：字段齐平 + 口径不变量（一名骑手同一时刻只承载一单，状态位随在途单纠偏）
+    // 骑手运力视图：字段齐平 + 并单口径不变量（状态位 IDLE=仍有余量、DISPATCHED=满载、OFFLINE=未上线）
     const cap = await api('GET', '/api/merchant/riders/capacity', { token: global.shopToken });
     const capData = cap.json.data || {};
-    ok(cap.json.code === 200 && capData.total > 0 && capData.riders.length === capData.total && !!capData.note, '运力视图字段', JSON.stringify({ total: capData.total, idle: capData.idle, busy: capData.busy, inFlight: capData.inFlightOrders }));
-    ok(capData.idle + capData.busy === capData.total, '运力空闲/忙碌计数自洽');
-    ok(capData.riders.every((r) => r.status === 'IDLE' ? r.activeOrders === 0 : true), '空闲骑手无在途单');
-    ok(capData.riders.every((r) => r.activeOrders > 0 ? r.status === 'DISPATCHED' : true), '有在途单的骑手状态位为已派单');
-    ok(capData.riders.every((r) => r.id != null && r.name && ['IDLE', 'DISPATCHED'].includes(r.status)), '运力行字段完整');
+    ok(cap.json.code === 200 && capData.total > 0 && capData.riders.length === capData.total && !!capData.note, '运力视图字段', JSON.stringify({ total: capData.total, idle: capData.idle, busy: capData.busy, inFlight: capData.inFlightOrders, totalCapacity: capData.totalCapacity, freeCapacity: capData.freeCapacity }));
+    ok(capData.idle + capData.busy === capData.total, '运力可派/不可派计数自洽');
+    ok(capData.riders.every((r) => r.status === 'IDLE' ? r.activeOrders < r.maxLoad : true), '可派骑手必有余量');
+    ok(capData.riders.every((r) => r.status === 'DISPATCHED' ? r.activeOrders >= r.maxLoad : true), '满载骑手在途单达上限');
+    ok(capData.riders.every((r) => r.headroom === Math.max(0, r.maxLoad - r.activeOrders)), 'headroom 等于上限减在途');
+    ok(capData.totalCapacity === capData.riders.reduce((s, r) => s + r.maxLoad, 0), '总容量等于逐行上限合计');
+    ok(capData.freeCapacity === capData.totalCapacity - capData.inFlightOrders, '剩余容量口径一致');
+    ok(capData.riders.every((r) => r.id != null && r.name && ['IDLE', 'DISPATCHED', 'OFFLINE'].includes(r.status)), '运力行字段完整');
 
     // 商家订单
     const mOrders = await api('GET', '/api/merchant/orders?page=1&size=5', { token: global.shopToken });
@@ -688,7 +691,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const del = await api('DELETE', '/api/merchant/products/' + pid, { token: global.shopToken });
     ok(del.json.code === 200, '删除测试商品');
 
-    // 运力释放闭环：商家取消一单后，该骑手在途单数减一，归零即回空闲
+    // 运力释放闭环：商家取消一单后，该骑手在途单数减一，回落到上限内即重新可派
     const capOrders = await api('GET', '/api/merchant/orders?page=1&size=20', { token: global.shopToken });
     const occupied = capOrders.json.data.records.filter((o) => o.riderId != null && ['CREATED', 'PAID'].includes(o.status));
     if (occupied.length) {
@@ -701,10 +704,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       const riderAfter = after.json.data.riders.find((r) => r.id === target.riderId);
       ok(riderAfter.activeOrders === riderBefore.activeOrders - 1, '取消后该骑手在途单数减一', JSON.stringify({ orderNo: target.orderNo, before: riderBefore.activeOrders, after: riderAfter.activeOrders }));
       if (riderAfter.activeOrders === 0) {
-        ok(riderAfter.status === 'IDLE', '在途单归零后骑手回空闲');
+        ok(riderAfter.status === 'IDLE', '在途单归零后骑手回可派');
       }
-      const reOccupied = after.json.data.riders.every((r) => r.status === 'IDLE' ? r.activeOrders === 0 : r.activeOrders > 0);
-      ok(reOccupied, '释放后运力状态位与在途单仍一一对应');
+      const consistent = after.json.data.riders.every((r) => (r.status === 'IDLE' ? r.activeOrders < r.maxLoad
+        : r.status === 'DISPATCHED' ? r.activeOrders >= r.maxLoad : true));
+      ok(consistent, '释放后状态位仍与并单容量口径一致');
     }
   }
 

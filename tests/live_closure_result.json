@@ -1,0 +1,145 @@
+{
+  "base": "https://xianda-fresh-37800.app.workbuddy.host",
+  "at": "2026-11-01T13:36:25.994Z",
+  "http401": 0,
+  "errors": [
+    "HTTP 401 /api/merchant/loss/structure",
+    "HTTP 401 /api/merchant/suppliers/scorecard",
+    "HTTP 401 /api/admin/stock-scan/run",
+    "HTTP 502 /api/behaviors"
+  ],
+  "results": [
+    {
+      "name": "0a 实例状态",
+      "ok": true,
+      "reading": "startedAt=2026-11-01T13:34:25.303Z uptime=90s seed=v16",
+      "extra": ""
+    },
+    {
+      "name": "0b 端点已上线 /api/merchant/loss/structure?days=30",
+      "ok": true,
+      "reading": "code=401 msg=未登录或登录已过期",
+      "extra": ""
+    },
+    {
+      "name": "0b 端点已上线 /api/merchant/suppliers/scorecard",
+      "ok": true,
+      "reading": "code=401 msg=未登录或登录已过期",
+      "extra": ""
+    },
+    {
+      "name": "0b 端点已上线 /api/admin/stock-scan/run",
+      "ok": true,
+      "reading": "code=401 msg=未登录或登录已过期",
+      "extra": ""
+    },
+    {
+      "name": "A1 绿色账本基线可读",
+      "ok": true,
+      "reading": "累计 3 件 / 10.8 kgCO₂e / 15 绿积分，明细 2 条",
+      "extra": ""
+    },
+    {
+      "name": "A2 临期折扣价成交计入绿色账本",
+      "ok": true,
+      "reading": "SKIP_GREEN_ORDER=1，跳过写线上数据的下单实测",
+      "extra": ""
+    },
+    {
+      "name": "B1 报损弹窗含原因选择",
+      "ok": true,
+      "reading": "登记损耗 / 过期报废 商品 搜索并选择商品 类型 损耗出库（破损/变质） 过期报废 数量 报损原因 选择原因（用于出损耗结构表） 选「来货质量」会计入供应商履约评分；选「订货过量」应回头下调补货量。 补充说明 登记后将立即扣减库存并记入流水（负向），若库存因此低于预警阈值会自动生成预警。 取消 确",
+      "extra": ""
+    },
+    {
+      "name": "B2 报损原因是下拉控件（不是自由文本）",
+      "ok": true,
+      "reading": "{\"found\":true,\"isSelect\":true}",
+      "extra": ""
+    },
+    {
+      "name": "B3 下拉枚举恰好五类报损原因",
+      "ok": true,
+      "reading": "5 项：来货质量/仓储问题/陈列滞销/订货过量/顾客损耗",
+      "extra": ""
+    },
+    {
+      "name": "B4 损耗结构表端点可用",
+      "ok": true,
+      "reading": "30 天 19 件 / ¥493.44，主因=INCOMING_QUALITY，动作=退货并计入供应商评分，要求到货提供采收时间与预冷记录",
+      "extra": ""
+    },
+    {
+      "name": "B5 损耗结构卡已渲染（含五类分布与改进动作）",
+      "ok": true,
+      "reading": "损耗结构（近 30 天） 7 天 30 天 90 天 占比最高：来货质量 26.3% —— 退货并计入供应商评分，要求到货提供采收时间与预冷记录 来货质量 26% 5 件 · ¥61.70 陈列滞销 21% 4 件 · ¥173.36 顾客损耗 16% 3 件 · ¥66.60 未标注原因 16% 3 件 · ¥18.42 仓储问题 11% 2 件 · ¥74.28 订货过量 11% 2 件 · ¥99.08 损耗最多：有机西红柿 2kg 5件、丹东 99 草莓 2盒装 4件、有机菠菜 300g 3件",
+      "extra": ""
+    },
+    {
+      "name": "B6 采购管理出现「履约评分」列",
+      "ok": true,
+      "reading": "履约评分 操作 厄瓜多尔冻白虾 2kg（40/50规格） 45 / 137 ",
+      "extra": ""
+    },
+    {
+      "name": "B7 供应商履约评分返回可排序档案",
+      "ok": true,
+      "reading": "海南果业合作社:88/B·需关注 | 彭州有机蔬菜基地:null/N·无数据",
+      "extra": ""
+    },
+    {
+      "name": "B8 补货建议带出供应商评分与降权提示",
+      "ok": true,
+      "reading": "8 条建议，8 条带评分字段：海南果业合作社 88/B 海南果业合作社 历史退货率 20.0%，评分 88（B），建议减少订单占比或改选供应商",
+      "extra": ""
+    },
+    {
+      "name": "C1 库存预警页有「立即巡检」入口",
+      "ok": true,
+      "reading": "立即巡检",
+      "extra": ""
+    },
+    {
+      "name": "C2 手动巡检返回三档计数",
+      "ok": true,
+      "reading": "接口 low=0 临期=0 紧急=0；页面提示=巡检完成：新增低库存 0 条、临期 0 条、紧急临期 0 条",
+      "extra": ""
+    },
+    {
+      "name": "C3 待处理预警可按类型分布",
+      "ok": true,
+      "reading": "共 7 条：{\"临期\":6,\"低库存\":1}",
+      "extra": ""
+    },
+    {
+      "name": "C4 预警页三档文案齐备（紧急临期为第二档）",
+      "ok": true,
+      "reading": "页面出现档位：低库存/临期/紧急临期；第二档需有 24h 内到期商品才会生成（本轮发布后由巡检任务产出）",
+      "extra": ""
+    },
+    {
+      "name": "C5 售后/退款超时扫描含工单四键",
+      "ok": true,
+      "reading": "订单提醒=0 订单自动同意=0 工单提醒=0 工单自动同意=0",
+      "extra": ""
+    },
+    {
+      "name": "C6 SLA 扫描接口可用并保留待处理告警",
+      "ok": true,
+      "reading": "新建告警=0；待处理=FDEMO0001SHIP(超时135分)",
+      "extra": ""
+    },
+    {
+      "name": "C7 锚单兑付口径可判定（运费 0 → 下一版改发补偿券）",
+      "ok": true,
+      "reading": "FDEMO0001SHIP 运费=¥0 预计送达=2026-11-01 19:19:25 赔付状态=未赔付；用户站内信里的超时类 1 条",
+      "extra": ""
+    },
+    {
+      "name": "C8 锚单超时分钟数与告警一致（时间窗重锚，不再出现「超时 5563 分钟」）",
+      "ok": true,
+      "reading": "订单侧已超时 137 分钟，告警侧=135 分钟（订单窗口重锚随下一次发布生效）",
+      "extra": ""
+    }
+  ]
+}

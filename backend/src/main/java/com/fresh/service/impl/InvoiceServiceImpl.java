@@ -46,8 +46,12 @@ public class InvoiceServiceImpl implements InvoiceService {
         if (form == null || form.getOrderNo() == null || form.getOrderNo().isBlank()) {
             throw new BizException("请指定要开票的订单");
         }
+        // FOR UPDATE 锁订单行：一单一票的 selectCount→insert 是先查后插（invoice 表无
+        // order_id 唯一键，红冲重开语义加不了），并发双开会同时通过检查各插一张（红队
+        // BIZ-47d 取证：同单同秒两张 APPLIED）。锁到事务提交，第二个并发进来时已能
+        // 数到有效票被拒；订单不存在/非本人时同样拒绝，锁不会放大越权信息。
         Order order = orderMapper.selectOne(new LambdaQueryWrapper<Order>()
-                .eq(Order::getOrderNo, form.getOrderNo()).last("limit 1"));
+                .eq(Order::getOrderNo, form.getOrderNo()).last("limit 1 for update"));
         if (order == null || !userId.equals(order.getUserId())) {
             throw new BizException("订单不存在");
         }

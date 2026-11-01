@@ -378,6 +378,11 @@ public class CouponServiceImpl implements CouponService {
     @Override
     @Transactional
     public int grantCompensation(Long userId, Long orderId) {
+        return grantCompensation(userId, orderId, null);
+    }
+
+    @Override
+    public int grantCompensation(Long userId, Long orderId, String scene) {
         if (userId == null || orderId == null) {
             return 0;
         }
@@ -387,8 +392,8 @@ public class CouponServiceImpl implements CouponService {
         if (tpl == null || tpl.getStatus() != 1) {
             return -1;
         }
-        // 幂等闸门：同一订单只补一次（补偿码 = SLA-{orderId}-{templateId}）
-        String code = "SLA-" + orderId + "-" + tpl.getId();
+        // 幂等闸门：同一订单同一场景只补一次（补偿码 = {场景前缀}-{orderId}-{templateId}）
+        String code = ("FREEFREIGHT".equals(scene) ? "SLAFF-" : "SLA-") + orderId + "-" + tpl.getId();
         Long existed = userCouponMapper.selectCount(new LambdaQueryWrapper<UserCoupon>()
                 .eq(UserCoupon::getCouponCode, code));
         if (existed != null && existed > 0) {

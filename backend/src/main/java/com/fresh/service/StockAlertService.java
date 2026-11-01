@@ -39,4 +39,11 @@ public interface StockAlertService {
      */
     com.fresh.dto.PurchaseVO restockPurchase(Long userId, Long productId, Integer quantity, Long supplierId,
             java.math.BigDecimal unitPrice);
+
+    /**
+     * 本店供应商履约评分表（损耗反哺上游）：按采购退货量与「保质期已过但批次仍有剩余」的
+     * 过期未售量算退货率/损耗率，加权成 0~100 分与 A/B/C/D 等级，超观察线标记需关注。
+     * 评分驱动补货建议的供应商推荐排序（问题供应商降权而不是禁止，避免无供应商可选）。
+     */
+    java.util.List<com.fresh.algorithm.SupplierScore.Row> supplierScorecard(Long userId);
 }

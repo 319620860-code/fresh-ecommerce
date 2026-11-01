@@ -44,7 +44,7 @@ if (!chosenDir) chosenDir = CANDIDATES[CANDIDATES.length - 1];
 const STATE_FILE = process.env.STATE_FILE || path.join(chosenDir, 'state.json');
 const PERSIST = process.env.PERSIST !== '0';
 /** 种子结构版本：调整种子/表结构时 +1，启动时自动重播种子（旧状态不匹配即丢弃重建） */
-const SEED_VERSION = 15;
+const SEED_VERSION = 16;
 
 /** 落盘健康状况（供 /api/system/diag 观测，写入失败不再只是静默 warn） */
 const persistStats = {
@@ -181,14 +181,24 @@ syncSeq();
 })();
 
 /**
- * 骑手运力数据自愈：运力口径是「一名骑手同一时刻只承载一单」，但种子/历史数据里
- * 多条占用中的订单都挂在 riderId=1，运力页会显示「一人挂 4 单」，与口径自相矛盾。
- * 按订单 id 顺序把多余的占用单挪给没有在途单的骑手；都没有空位就解绑（发货时会重新就近挂单）。
+ * 骑手运力数据自愈：
+ * 1) 补齐并单字段（老库里骑手没有 maxLoad/serviceRadiusKm/merchantId）；
+ * 2) 超出「并单容量」的占用单挪给仍有余量的骑手，都没有余量就解绑（发货时会重新就近挂单）。
+ * 运力口径是「一名骑手按 maxLoad 承载多单」，种子/历史数据里多条占用单都挂在 riderId=1，
+ * 运力页会显示「一人挂 4 单」，与口径自相矛盾，故按订单 id 顺序重排。
  */
 (function rebalanceRiderLoad() {
   const OCC = ['CREATED', 'PAID', 'SHIPPED', 'DELIVERED'];
   const riders = (state.riders || []).slice().sort((a, b) => a.id - b.id);
   if (!riders.length) return;
+  const maxLoadOf = (r) => (!r.maxLoad || r.maxLoad < 1 ? 3 : r.maxLoad);
+  let patched = 0;
+  for (const r of riders) {
+    if (!r.maxLoad) { r.maxLoad = 3; patched++; }
+    if (!r.serviceRadiusKm) { r.serviceRadiusKm = 3.0; patched++; }
+    if (r.merchantId == null) { r.merchantId = 1; patched++; }
+    if (r.userId === undefined) { r.userId = null; patched++; }
+  }
   const load = new Map(riders.map((r) => [r.id, []]));
   for (const o of state.orders) {
     if (!OCC.includes(o.status) || o.riderId == null) continue;
@@ -198,25 +208,62 @@ syncSeq();
   }
   let moved = 0;
   for (const [rid, list] of [...load.entries()]) {
-    if (list.length <= 1) continue;
+    const rider = riders.find((r) => r.id === rid);
+    const cap = rider ? maxLoadOf(rider) : 1;
+    if (list.length <= cap) continue;
     list.sort((a, b) => a.id - b.id);
-    for (const o of list.slice(1)) {
-      const free = riders.find((r) => r.id !== rid && (load.get(r.id) || []).length === 0);
+    for (const o of list.slice(cap)) {
+      const free = riders.find((r) => r.id !== rid && (load.get(r.id) || []).length < maxLoadOf(r));
       if (free) {
         o.riderId = free.id;
         o.riderName = free.name;
-        load.set(free.id, [o]);
+        const fl = load.get(free.id) || [];
+        fl.push(o);
+        load.set(free.id, fl);
       } else {
         o.riderId = null;
         o.riderName = null;
       }
       moved++;
     }
-    load.set(rid, [list[0]]);
+    load.set(rid, list.slice(0, cap));
   }
-  if (moved) {
+  if (moved || patched) {
     try { save(); } catch (e) { /* 保存失败不阻断启动 */ }
-    console.log(`[store] 骑手运力已纠偏 ${moved} 单（一人一单）`);
+    if (moved) console.log(`[store] 骑手运力已按并单容量纠偏 ${moved} 单`);
+    if (patched) console.log('[store] 骑手并单字段（maxLoad/serviceRadiusKm/merchantId）已补齐');
+  }
+})();
+
+/**
+ * 骑手端账号自愈：为缺少 userId 的骑手补 role=RIDER 的登录账号（rider01…，初始密码 123456）。
+ * 骑手端接口的归属校验依赖 rider.userId ↔ user.id 这条链路，缺链路会让骑手端整体不可用。
+ * 手机号若已被其他账号占用则留空（骑手端按用户名登录，不影响使用）。
+ */
+(function ensureRiderAccounts() {
+  const riders = (state.riders || []).slice().sort((a, b) => a.id - b.id);
+  if (!riders.length) return;
+  let created = 0;
+  riders.forEach((r, i) => {
+    if (r.userId != null && state.users.some((u) => u.id === r.userId)) return;
+    const uname = `rider${String(i + 1).padStart(2, '0')}`;
+    let user = state.users.find((u) => u.username === uname);
+    if (!user) {
+      const taken = state.users.some((u) => u.phone && u.phone === r.phone);
+      user = {
+        id: nextId('users'), username: uname, password: hashPassword('123456'),
+        nickname: r.name, phone: taken ? null : (r.phone || null), email: `${uname}@fresh.local`,
+        avatar: null, role: 'RIDER', status: 1, points: 0, growth: 0, memberLevelId: 1,
+        createdAt: Date.now(), revokedAt: null
+      };
+      state.users.push(user);
+      created++;
+    }
+    r.userId = user.id;
+  });
+  if (created) {
+    try { save(); } catch (e) { /* 落盘失败不阻断启动 */ }
+    console.log(`[store] 骑手端账号已补齐 ${created} 个（rider01…，初始密码 123456）`);
   }
 })();
 
@@ -275,6 +322,18 @@ syncSeq();
   // 告警时间是播种时一次写死的，落盘状态复用几天后会显示「超时 3361 分钟」这种穿帮（实测线上快照）。
   // 超时分钟数保持原值，只平移预计送达，演示口径不变。
   const parseTime = (s) => new Date(String(s).replace(' ', 'T') + '+08:00').getTime();
+  // 演示锚单的「预计送达」也要跟着重锚：告警行有下面的 reanchor，但 SLA 扫描算超时用的是订单字段，
+  // 订单不重锚的话服务挂着几天就变成「超时 5563 分钟」（Java 库实测），赔付通知与告警页一起穿帮。
+  // 超时分钟数取该单待处理告警的原值，两侧种子不同（镜像 135 / MySQL 45），跟着告警才不会自相矛盾。
+  if (ship && ship.status === 'SHIPPED' && ship.expectedArrivalTime) {
+    const anchorAlert = (state.slaAlerts || []).find((a) => a.orderId === ship.id && a.status === 'PENDING');
+    const pinned = anchorAlert && anchorAlert.overdueMinutes > 0 ? anchorAlert.overdueMinutes : 135;
+    if (Math.abs((NOW - parseTime(ship.expectedArrivalTime)) - pinned * 60e3) > 2 * 60e3) {
+      ship.expectedArrivalTime = U.fmt(NOW - pinned * 60e3);
+      ship.delayMinutes = pinned;
+      n++;
+    }
+  }
   let re = 0;
   for (const a of state.slaAlerts || []) {
     if (a.status !== 'PENDING' || !a.overdueMinutes) continue;
@@ -290,23 +349,9 @@ syncSeq();
 })();
 
 /**
- * SLA 补偿券模板行级自愈（与 Java migration_p0p1_ops.sql 的幂等种子同口径）：
- * 该模板是后补的配置行，而 couponTemplates 走表级守卫（非空即整表跳过），已落盘的演示状态
- * 不会因新增种子而补上这行。缺它时 admin 的 SLA 扫描只能发无主券（templateId 解析不到模板），
- * 用户收到「已发放补偿券」通知却永久用不掉。按 templateCode 判存补行，不重建整表。
+ * SLA 补偿券模板自愈已收进 lib/demo-extras.js（ensureSlaCompTemplate，与 data/seed.js 共用）：
+ * 只写在这里时离线 buildSeed 不产，体检看不见 → 对新功能就是假绿。
  */
-(function ensureSlaCompTemplate() {
-  if (!Array.isArray(state.couponTemplates)) return;
-  if (state.couponTemplates.some((t) => t.templateCode === 'SLA_TIMEOUT_COMP')) return;
-  state.couponTemplates.push({
-    id: nextId('couponTemplates'), templateCode: 'SLA_TIMEOUT_COMP', name: '履约超时补偿券',
-    type: 'FULL_REDUCTION', threshold: 0, amount: 5, discountRate: null, discountCap: null,
-    scope: 'ALL', perLimit: 99, totalCount: 0, claimedCount: 0, validDays: 30, status: 1,
-    memberLevelId: 0, startTime: U.fmt(U.daysAgo(1)), endTime: U.fmt(U.daysAfter(365))
-  });
-  try { flush(); } catch (e) { /* 保存失败不阻断启动 */ }
-  console.log('[store] 已补种 SLA 补偿券模板 SLA_TIMEOUT_COMP（¥5 无门槛）');
-})();
 
 /**
  * 积分流水判存补行：老状态里用户有积分余额但没有流水（积分页会空空如也）。
@@ -338,11 +383,14 @@ syncSeq();
  */
 (function applyDemoExtras() {
   const added = require('./demo-extras').apply(state, nextId);
-  if (!added.boxes && !added.green && !added.invite) return;
+  if (!added.boxes && !added.green && !added.invite && !added.lossRows && !added.supplierReturns && !added.slaTemplate) return;
   try { flush(); } catch (e) { /* 保存失败不阻断启动 */ }
   if (added.boxes) console.log('[store] 已补种 ' + added.boxes + ' 个惜食盲盒（演示）');
   if (added.green) console.log('[store] 已补种绿色账本演示行（临期折扣成交 2 件）');
   if (added.invite) console.log('[store] 已补种邀请关系 ' + added.invite + ' 条');
+  if (added.lossRows) console.log('[store] 已补种报损原因流水 ' + added.lossRows + ' 条（损耗结构表演示前置）');
+  if (added.supplierReturns) console.log('[store] 已为采购量最大的供应商补历史退货 ' + added.supplierReturns + ' 张单（履约评分演示前置）');
+  if (added.slaTemplate) console.log('[store] 已补种 SLA 补偿券模板 SLA_TIMEOUT_COMP（¥5 无门槛）');
 })();
 
 let saveTimer = null;
@@ -483,6 +531,15 @@ function restoreAll(data) {
     total += arr.length;
   }
   if (!total) throw new Error('状态对象为空，拒绝导入');
+  // 密码保护：导出快照会把 password 置空（脱敏），若导入时某用户 password 为空，
+  // 则沿用当前运行态中同 id/用户名用户的密码，避免全员登录失效。
+  const oldById = new Map((state.users || []).map((u) => [u.id, u]));
+  const oldByName = new Map((state.users || []).map((u) => [u.username, u]));
+  for (const u of (next.users || [])) {
+    if (!u || u.password) continue;
+    const old = (u.id != null && oldById.get(u.id)) || (u.username && oldByName.get(u.username));
+    if (old && old.password) u.password = old.password;
+  }
   for (const t of TABLES) state[t] = next[t];
   state.seq = data.seq && typeof data.seq === 'object' ? data.seq : {};
   state.seedVersion = SEED_VERSION;

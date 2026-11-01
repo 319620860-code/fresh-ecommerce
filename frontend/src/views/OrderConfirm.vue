@@ -1,6 +1,6 @@
 <template>
   <div class="confirm-page page-container" v-loading="loading">
-    <div class="page-head"><span class="page-title">确认订单</span><span class="page-sub">核对商品与收货信息，提交后完成支付</span></div>
+    <div class="page-head"><span class="page-title">确认订单</span></div>
 
     <!-- 收货地址 -->
     <el-card class="section custom-card">

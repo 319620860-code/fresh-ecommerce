@@ -101,7 +101,7 @@ function ensureGreenLedger(state, nextId) {
     refundNo: null, refundAmount: null, refundTime: null
   });
   state.traces.push({
-    id: nextId('traces'), orderId, node: 'PAID', description: '订单支付成功，等待商家备货',
+    id: nextId('traces'), orderId, node: '已支付', description: '订单支付成功，等待商家备货',
     location: '成都仓', coldTemp: null, traceTime: U.fmt(created + 10 * 60e3)
   });
   const unitKg = prod.specWeight > 0 ? prod.specWeight / 1000 : 0.5;
@@ -167,12 +167,118 @@ function ensureInviteRecords(state, nextId) {
   return added;
 }
 
+/**
+ * 损耗治理闭环的演示前置（本轮新加的三张「反哺」屏在冷启状态下全是空的，体检看不见）：
+ *
+ *   · 损耗结构表（routes/merchant.js → /api/merchant/loss/structure）：种子只有 1 条 DAMAGE
+ *     流水且不带原因码，五种原因一个都没有 → 商家侧「损耗结构」卡与「改哪一环」结论无从展示。
+ *     这里按 lib/domain.js 的 LOSS_REASONS 五类各补一条流水（原因码 + 与既有一致的
+ *     beforeStock/afterStock 落点：末值 = 商品当前库存），保留那条无码老行，让 UNRECORDED
+ *     档也在图上可见。
+ *   · 供应商履约评分（lib/supplier-score.js）：种子里 returnedQty/writtenOffQty 全 0，
+ *     scorecard 人人 100 分 A 级 → 「差供应商降权」这条闭环没有可演示的证据。
+ *     给采购量最大的那家常备单补 20% 退货量（> WATCH_RATE 10% 的观察线，评级落到 B 且标记需关注）。
+ *     货损率不补：报废一旦处理掉，两侧口径都是「当前过期未售存量」的快照值，
+ *     演示数据今天补、半小时后就被到期报废任务清零，反而变成穿帮。
+ *
+ * 全部按固定 bizNo / 判存条件幂等，重复启动零增长。
+ */
+const LOSS_FIXTURES = [
+  { key: 'DEMOLOSS-F1', productId: 3, bizType: 'EXPIRE', qty: 4, daysAgo: 1, code: 'SLOW_SHELF', note: '陈列末位、到点没折扣出去' },
+  { key: 'DEMOLOSS-F2', productId: 14, bizType: 'EXPIRE', qty: 2, daysAgo: 2, code: 'STORAGE', note: '冷柜后段温度偏高，叶菜与奶品先受影响' },
+  { key: 'DEMOLOSS-F3', productId: 13, bizType: 'DAMAGE', qty: 5, daysAgo: 4, code: 'INCOMING_QUALITY', note: '到货即有压伤，需向供应商退货并计入评分' },
+  { key: 'DEMOLOSS-F4', productId: 7, bizType: 'DAMAGE', qty: 3, daysAgo: 6, code: 'CUSTOMER', note: '拣货与包装防护不足造成的破损' },
+  { key: 'DEMOLOSS-F5', productId: 4, bizType: 'EXPIRE', qty: 2, daysAgo: 18, code: 'OVER_ORDER', note: '补货量高于动销，整盒压到期' }
+];
+
+function ensureLossAndSupplierFixtures(state, nextId) {
+  if (!Array.isArray(state.stockLogs) || !Array.isArray(state.products)) return { lossRows: 0, supplierReturns: 0 };
+  const shop = state.merchants.find((m) => (m.shopName || '').includes('优选')) || state.merchants[0];
+  if (!shop) return { lossRows: 0, supplierReturns: 0 };
+  const LR = require('./loss-reasons');
+  let lossRows = 0;
+  for (const f of LOSS_FIXTURES) {
+    if (state.stockLogs.some((l) => l.bizNo === f.key)) continue;
+    const p = state.products.find((x) => x.id === f.productId && x.merchantId === shop.id && x.status === 1);
+    if (!p) continue;
+    const label = LR.labelOf(f.code) || f.code;
+    const at = Date.now() - f.daysAgo * 86400e3;
+    state.stockLogs.push({
+      id: nextId('stockLogs'), merchantId: shop.id, productId: p.id, changeQty: -f.qty,
+      beforeStock: (p.stock || 0) + f.qty, afterStock: p.stock || 0,
+      bizType: f.bizType, bizNo: f.key, remark: `${label}：${f.note}`,
+      reasonCode: f.code, operatorId: null, createdAt: U.fmt(at)
+    });
+    lossRows += 1;
+  }
+  // 退货量补给「采购量最大」的供应商：评分卡按采购总量聚合，补给小单量供应商会被单行噪声淹没
+  let supplierReturns = 0;
+  if (Array.isArray(state.purchases) && Array.isArray(state.suppliers)) {
+    const stocked = state.purchases.filter((x) => x.merchantId === shop.id && x.status === 'STOCKED' && x.supplierId);
+    const bySupplier = new Map();
+    for (const x of stocked) {
+      const r = bySupplier.get(x.supplierId) || { qty: 0, rows: [], already: 0 };
+      r.qty += U0(x.quantity);
+      r.already += U0(x.returnedQty);
+      r.rows.push(x);
+      bySupplier.set(x.supplierId, r);
+    }
+    const top = [...bySupplier.entries()].filter(([, r]) => r.already === 0 && r.rows.length >= 2)
+      .sort((a, b) => b[1].qty - a[1].qty)[0];
+    if (top) {
+      const rows = top[1].rows.slice().sort((a, b) => U0(b.quantity) - U0(a.quantity)).slice(0, 2);
+      const target = Math.round(top[1].qty * 0.2);
+      let left = target;
+      for (const x of rows) {
+        const take = Math.min(left, Math.max(1, Math.floor(U0(x.quantity) * 0.35)));
+        x.returnedQty = take;
+        left -= take;
+        supplierReturns += 1;
+      }
+      if (supplierReturns) {
+        const s = state.suppliers.find((y) => y.id === top[0]);
+        console.log(`[demo-extras] 已为供应商「${(s || {}).name || top[0]}」补 ${target - left} 件历史退货量（履约评分演示前置）`);
+      }
+    }
+  }
+  return { lossRows, supplierReturns };
+}
+
+function U0(v) {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
 /** 一次性补齐这几张后加表的演示行，返回各表新增行数供调用方打印 */
 function apply(state, nextId) {
   const boxes = ensureBlindBoxes(state, nextId);
   const green = ensureGreenLedger(state, nextId);
   const invite = ensureInviteRecords(state, nextId);
-  return { boxes, green, invite };
+  const slaTemplate = ensureSlaCompTemplate(state, nextId);
+  const loop = ensureLossAndSupplierFixtures(state, nextId);
+  return { boxes, green, invite, slaTemplate, lossRows: loop.lossRows, supplierReturns: loop.supplierReturns };
 }
 
-module.exports = { apply, ensureBlindBoxes, ensureGreenLedger, ensureInviteRecords, GREEN_ORDER_NO };
+/**
+ * SLA 补偿券模板（与 Java migration_p0p1_ops.sql 的幂等种子同口径）。
+ * 这张模板是「超时必赔」两档兑付的载体：模板缺失时 admin 扫描只能发无主券
+ * （templateId 解析不到模板），用户收到「已发放补偿券」通知却永久用不掉（T30）。
+ * 原先这段只写在 lib/store.js 的载入自愈里，离线 buildSeed 不产 → 体检看不见，
+ * 正是本文件开头记录的假绿形态，故一并收进来两处共用。按 templateCode 判存补行，不重建整表。
+ */
+function ensureSlaCompTemplate(state, nextId) {
+  if (!Array.isArray(state.couponTemplates)) return 0;
+  if (state.couponTemplates.some((t) => t.templateCode === 'SLA_TIMEOUT_COMP')) return 0;
+  state.couponTemplates.push({
+    id: nextId('couponTemplates'), templateCode: 'SLA_TIMEOUT_COMP', name: '履约超时补偿券',
+    type: 'FULL_REDUCTION', threshold: 0, amount: 5, discountRate: null, discountCap: null,
+    scope: 'ALL', perLimit: 99, totalCount: 0, claimedCount: 0, validDays: 30, status: 1,
+    memberLevelId: 0, startTime: U.fmt(U.daysAgo(1)), endTime: U.fmt(U.daysAfter(365))
+  });
+  return 1;
+}
+
+module.exports = {
+  apply, ensureBlindBoxes, ensureGreenLedger, ensureInviteRecords, ensureSlaCompTemplate,
+  ensureLossAndSupplierFixtures, GREEN_ORDER_NO, LOSS_FIXTURES
+};

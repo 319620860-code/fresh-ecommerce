@@ -1,11 +1,7 @@
 <template>
   <div class="activity-recommend">
     <div class="page-head">
-      <div class="head-left">
-        <h2 class="page-title">活动推荐</h2>
-        <p class="page-sub">系统基于库存、销量、临期与销量预测自动推荐秒杀 / 预售；列表仅展示摘要，点击「查看详情」可查看完整计算依据并调整后采纳。</p>
-      </div>
-      <el-button type="primary" :loading="loading" @click="load">
+      <el-button type="primary" :loading="loading" style="margin-left:auto" @click="load">
         <el-icon><Refresh /></el-icon> 重新计算推荐
       </el-button>
     </div>
@@ -66,11 +62,11 @@
             </div>
           </div>
           <div class="chain-section">
-            <div class="chain-sec-title">③ 输出结构 ActivityRecommendationVO</div>
+            <div class="chain-sec-title">③ 推荐结果怎么读</div>
             <div class="chain-grid">
-              <div><b>config</b>：引擎参数（窗口 / 系数 / 折扣下限 / 采用模型）；</div>
-              <div><b>seckill[] / presale[]</b>：建议标题 / 价 / 库存 / 限购 / 起止（预售含发货）+ inputs 快照 + reasons 依据 + urgency + score；</div>
-              <div><b>skipped[]</b>：未入选商品及原因（如"库存紧俏，维持原价"）。</div>
+              <div><b>秒杀建议</b>：每条含建议标题、秒杀价、库存、限购与起止时间，并附推荐理由与预估效果；</div>
+              <div><b>预售建议</b>：含开订时间、截单与发货安排（按预测需求锁定库存）；</div>
+              <div><b>未入选商品</b>：附原因说明（如"库存紧俏，维持原价"），可直接采纳建议一键创建活动。</div>
             </div>
           </div>
         </el-collapse-item>
@@ -84,6 +80,8 @@
           <el-radio-group v-model="recTab" size="small">
             <el-radio-button value="seckill">秒杀 {{ rec.seckill.length }}</el-radio-button>
             <el-radio-button value="presale">预售 {{ rec.presale.length }}</el-radio-button>
+            <el-radio-button value="blindbox">惜食盲盒 {{ rec.blindBox.length }}</el-radio-button>
+            <el-radio-button value="solarterm">节气推荐 {{ rec.solarTerm.length }}</el-radio-button>
           </el-radio-group>
         </div>
       </template>
@@ -164,13 +162,96 @@
             </div>
           </div>
         </el-tab-pane>
+
+        <el-tab-pane label="惜食盲盒推荐" name="blindbox">
+          <div v-if="!rec.blindBox.length" class="empty-tip">暂无盲盒推荐（需有 2 件及以上临期 / 积压商品可成组）</div>
+          <div class="rec-list">
+            <div v-for="item in pagedBlindBox" :key="item.key" class="rec-row is-blindbox">
+              <span class="type-ribbon">盲盒</span>
+              <div class="row-thumb">
+                <LazyImg v-if="isImageRef(item.coverImage)" :src="item.coverImage" class="thumb-img" />
+                <span v-else class="prod-emoji"><el-icon><Box /></el-icon></span>
+              </div>
+              <div class="row-main">
+                <div class="row-name">
+                  <span class="nm">{{ item.suggestTitle }}</span>
+                  <el-tag size="small" :type="urgencyType(item.urgency)">{{ urgencyText(item.urgency) }}</el-tag>
+                  <span class="row-score">推荐强度 {{ item.score }}</span>
+                </div>
+                <div class="row-chips">
+                  <span class="chip">内含 <b>{{ item.itemCount }}</b> 件</span>
+                  <span class="chip">原价合计 <b>¥{{ fmt2(item.originalTotal) }}</b></span>
+                  <span class="chip">建议份数 <b>{{ item.suggestStock }}</b></span>
+                </div>
+                <div class="box-items">
+                  <span v-for="it in item.items" :key="it.productId" class="box-item">
+                    <LazyImg v-if="isImageRef(it.productImage)" :src="it.productImage" class="box-item-img" />
+                    <span v-else class="box-item-emoji"><el-icon><Box /></el-icon></span>
+                    <span class="box-item-name">{{ it.productName }}</span>
+                  </span>
+                </div>
+                <div class="row-reasons">
+                  <el-tag v-for="(r, ri) in item.reasons" :key="ri" size="small" type="info" effect="plain" class="reason-tag">{{ r }}</el-tag>
+                </div>
+              </div>
+              <div class="row-price">
+                <span class="price-now">¥{{ fmt2(item.suggestPrice) }}</span>
+                <span class="price-was">¥{{ fmt2(item.originalTotal) }}</span>
+                <el-tag size="small" type="success" effect="dark">省 {{ item.savePercent }}%</el-tag>
+              </div>
+              <el-button type="primary" size="small" @click="goDetail(item, 'BLINDBOX')">
+                查看详情<el-icon><ArrowRight /></el-icon>
+              </el-button>
+            </div>
+          </div>
+        </el-tab-pane>
+
+        <el-tab-pane label="节气推荐" name="solarterm">
+          <div v-if="!rec.solarTerm.length" class="empty-tip">暂无节气推荐</div>
+          <div class="rec-list">
+            <div v-for="item in pagedSolarTerm" :key="item.termName" class="rec-row is-solarterm">
+              <span class="type-ribbon">节气</span>
+              <div class="row-thumb season-thumb">
+                <span class="season-badge">{{ item.seasonLabel }}</span>
+              </div>
+              <div class="row-main">
+                <div class="row-name">
+                  <span class="nm">{{ item.suggestTitle }}</span>
+                  <el-tag size="small" type="warning" effect="plain">{{ item.termName }}</el-tag>
+                  <span class="row-score">推荐强度 {{ item.score }}</span>
+                </div>
+                <div class="row-chips">
+                  <span class="chip">节气 <b>{{ item.termName }}→{{ item.nextName }}</b></span>
+                  <span class="chip">当季时令品 <b>{{ item.matchedCount }}</b> 款</span>
+                </div>
+                <div class="box-items">
+                  <span v-for="it in item.matchedProducts" :key="it.productId" class="box-item">
+                    <LazyImg v-if="isImageRef(it.productImage)" :src="it.productImage" class="box-item-img" />
+                    <span v-else class="box-item-emoji"><el-icon><Box /></el-icon></span>
+                    <span class="box-item-name">{{ it.productName }}</span>
+                  </span>
+                  <span v-if="!item.matchedProducts.length" class="box-item box-item-empty">暂无精确匹配，建议上架当季新品</span>
+                </div>
+                <div class="row-reasons">
+                  <el-tag v-for="(r, ri) in item.reasons" :key="ri" size="small" type="info" effect="plain" class="reason-tag">{{ r }}</el-tag>
+                </div>
+              </div>
+              <div class="row-price solar-price">
+                <span class="season-tip">{{ item.tip }}</span>
+              </div>
+              <el-button type="primary" size="small" @click="goDetail(item, 'SOLARTERM')">
+                查看详情<el-icon><ArrowRight /></el-icon>
+              </el-button>
+            </div>
+          </div>
+        </el-tab-pane>
       </el-tabs>
 
       <el-pagination
-        v-if="(recTab === 'seckill' ? rec.seckill.length : rec.presale.length) > REC_PAGE_SIZE"
+        v-if="currentListLength > REC_PAGE_SIZE"
         v-model:current-page="recPage"
         :page-size="REC_PAGE_SIZE"
-        :total="recTab === 'seckill' ? rec.seckill.length : rec.presale.length"
+        :total="currentListLength"
         layout="total, prev, pager, next"
         class="rec-pager"
         @current-change="recPage = $event"
@@ -199,7 +280,7 @@ import { isImageRef } from '@/utils/productImage'
 import { activityRecommendations } from '@/api/merchantActivity'
 
 const router = useRouter()
-const rec = reactive({ config: null, seckill: [], presale: [], skipped: [] })
+const rec = reactive({ config: null, seckill: [], presale: [], skipped: [], blindBox: [], solarTerm: [] })
 const loading = ref(false)
 const recTab = ref('seckill')
 
@@ -214,6 +295,20 @@ const pagedPresale = computed(() => {
   const start = (recPage.value - 1) * REC_PAGE_SIZE
   return rec.presale.slice(start, start + REC_PAGE_SIZE)
 })
+const pagedBlindBox = computed(() => {
+  const start = (recPage.value - 1) * REC_PAGE_SIZE
+  return rec.blindBox.slice(start, start + REC_PAGE_SIZE)
+})
+const pagedSolarTerm = computed(() => {
+  const start = (recPage.value - 1) * REC_PAGE_SIZE
+  return rec.solarTerm.slice(start, start + REC_PAGE_SIZE)
+})
+const currentListLength = computed(() => {
+  if (recTab.value === 'seckill') return rec.seckill.length
+  if (recTab.value === 'presale') return rec.presale.length
+  if (recTab.value === 'blindbox') return rec.blindBox.length
+  return rec.solarTerm.length
+})
 watch(recTab, () => { recPage.value = 1 })
 
 async function load() {
@@ -224,15 +319,18 @@ async function load() {
     rec.seckill = r.data.seckill || []
     rec.presale = r.data.presale || []
     rec.skipped = r.data.skipped || []
+    rec.blindBox = r.data.blindBox || []
+    rec.solarTerm = r.data.solarTerm || []
     recPage.value = 1
   } finally {
     loading.value = false
   }
 }
 
-/** 跳转该推荐的详情页（详情页按 productId + type 重新取数，保证内容与所选卡片对应） */
+/** 跳转该推荐的详情页（详情页按 id + type 重新取数，保证内容与所选卡片对应） */
 function goDetail(item, type) {
-  router.push({ path: '/merchant/activity-recommend/detail', query: { productId: item.productId, type } })
+  const id = type === 'BLINDBOX' ? item.key : type === 'SOLARTERM' ? item.termName : item.productId
+  router.push({ path: '/merchant/activity-recommend/detail', query: { productId: id, type } })
 }
 
 function fmt2(v) {
@@ -258,21 +356,6 @@ onMounted(load)
   align-items: flex-start;
   gap: 16px;
   margin-bottom: 16px;
-}
-.head-left {
-  min-width: 0;
-}
-.page-title {
-  margin: 0 0 4px;
-  font-size: var(--fs-xl);
-  color: var(--text-1);
-}
-.page-sub {
-  margin: 0;
-  font-size: var(--fs-sm);
-  color: var(--text-3);
-  max-width: 720px;
-  line-height: 1.6;
 }
 .engine-row {
   margin-bottom: 8px;
@@ -379,6 +462,76 @@ onMounted(load)
 }
 .rec-row.is-presale {
   border-left-color: var(--brand-accent);
+}
+.rec-row.is-blindbox {
+  border-left-color: var(--brand-green);
+}
+.rec-row.is-solarterm {
+  border-left-color: var(--brand-accent-deep);
+}
+.is-blindbox .type-ribbon {
+  background: var(--brand-green);
+}
+.is-solarterm .type-ribbon {
+  background: var(--brand-accent-deep);
+}
+/* 盲盒 / 节气内含商品预览 */
+.box-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+.box-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--bg-hover);
+  border-radius: var(--radius-full);
+  padding: 2px 10px 2px 2px;
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+}
+.box-item-img {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.box-item-emoji {
+  font-size: 16px;
+  line-height: 1;
+  padding-left: 4px;
+}
+.box-item-name {
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.box-item-empty {
+  background: transparent;
+  color: var(--text-4);
+}
+/* 节气缩略角标 */
+.season-thumb {
+  background: var(--brand-green-tint);
+}
+.season-badge {
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--brand-green-deep);
+  line-height: 1;
+}
+.solar-price {
+  justify-content: flex-end;
+}
+.season-tip {
+  font-size: var(--fs-xs);
+  color: var(--brand-accent-text);
+  text-align: right;
+  max-width: 150px;
+  line-height: 1.5;
 }
 .type-ribbon {
   position: absolute;
