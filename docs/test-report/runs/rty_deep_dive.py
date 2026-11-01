@@ -9,7 +9,7 @@ import json, urllib.request, urllib.error, subprocess, threading, random, string
 
 BASE = os.environ.get("RT_BASE", "http://127.0.0.1:8091")
 ONLINE = "https://xianda-fresh-37800.app.workbuddy.host"
-SHARE = "***REMOVED-CREDENTIAL***"
+SHARE = os.environ.get("LIVE_SC", "")  # 站点分享码是网关凭证，不入库；打线上前显式注入
 DB = os.environ.get("RT_DB", "fresh_ecommerce_rt14")
 MYSQL = ["mysql", "-h127.0.0.1", "-P3306", "-uroot", "-p123456", "--default-character-set=utf8", DB, "-N", "-e"]
 RUNID = "".join(random.choices(string.ascii_lowercase + string.digits, k=6))
