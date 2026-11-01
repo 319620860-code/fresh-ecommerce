@@ -1,5 +1,5 @@
 const B = 'https://fresh-ecommerce.app.workbuddy.host';
-const SC = 'sharecode=***REMOVED-CREDENTIAL***';
+const SC = require('./lib/live-site').scParam();
 let pass = 0, fail = 0;
 function ok(c, name, extra) { if (c) { pass++; console.log('  ✔ ' + name); } else { fail++; console.log('  ✘ ' + name + (extra ? ' | ' + extra : '')); } }
 async function api(method, path, opts = {}) {
