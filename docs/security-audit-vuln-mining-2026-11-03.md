@@ -212,6 +212,15 @@
   - SQL 注入探针 → 空安全结果，无泄露
 - **前端无回归**：`frontend/src/api/request.js` 拦截器对 403/500 均走「展示文案 + reject」分支，UX 不变；既有测试仅断言 `code != 200` 判定拒绝，全部仍通过。
 
+### 9.3 线上站点同步（2026-11-03，git commit `fccba5c`）
+- **线上架构事实**：线上演示站（`web-online/` → 分享链接 `https://xianda-fresh-37800.app.workbuddy.host/?sharecode=JGKTZ5IOFX`）是**零依赖 Node 单端口演示后端（server.js + routes/ + Mock API）**，**不跑 Spring Boot 后端**。因此后端 403 修复不会自动生效，需把「角色拒绝→403」语义也带到线上 mock。
+- **线上 mock 修复**：`web-preview/lib/core.js` 原 `requireRole`/`requireMerchant` 拒绝分支用 `biz(...)` → `HttpError(200,500)`（即线上同样返回 500）。新增 `forbidden()` 助手（`HttpError(403,403)`）并替换两处拒绝分支；`publish_preprocess.cjs --skip-build` 将 `web-preview → web-online` 的 Node 代码同步（仅 `lib/core.js` 一处差异需搬运，静态资产已齐平）。
+- **本地单测**：`Ctx.requireRole` 对 USER/MERCHANT 越权 → `HttpError HTTP=403,code=403`；无登录 → `401`；ADMIN 正常通过。
+- **线上端到端复验（真实分享链接）**：
+  - 普通用户 → `/api/admin/overview` → **HTTP 403, `{"code":403,"message":"无权执行该操作"}`**（原 500）✅
+  - 无 token → **HTTP 401** ✅
+- **已重新发布** web-online（app `wbapp_ArTgh65Dp2gPO7e1N0iYRU`，链接不变），并 git 提交 `fccba5c`（6 文件：后端 403 修复 + mock 403 修复 + start.bat 密钥熵 + 本报告）。
+
 ---
 
 *本报告为对自有系统的授权安全自检，所有结论均附代码证据。与 `security-audit-readonly-2026-10-31.md`、`05-安全审计与漏洞修复.md` 互为补充，不重复已闭环项。*
