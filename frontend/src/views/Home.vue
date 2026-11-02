@@ -57,55 +57,64 @@
       </div>
     </section>
 
-    <!-- 盒马式限时秒杀楼层：倒计时 + 横滑卡片 -->
-    <section class="page-container" v-if="seckills.length">
-      <div class="flash custom-card">
-        <div class="flash-side" @click="$router.push('/promotion?type=seckill')">
-          <div class="flash-title">
-            <el-icon :size="20"><Timer /></el-icon>
-            <span>限时秒杀</span>
-          </div>
-          <div class="flash-count">
-            <em class="flash-count-label">{{ flashUpcoming ? '距开抢' : '距结束' }}</em>
-            <i>{{ flashCountdown.h }}</i>:<i>{{ flashCountdown.m }}</i>:<i>{{ flashCountdown.s }}</i>
-          </div>
-          <span class="flash-more">{{ flashUpcoming ? '好货即将开抢 &gt;' : '全场好货一元起 &gt;' }}</span>
-          <span class="flash-solar" v-if="hasSolarSeckill" @click.stop="$router.push('/solar-term')">节气专场 ›</span>
-        </div>
-        <div class="flash-track">
-          <div
-            class="flash-card"
-            v-for="s in seckills"
-            :key="s.id"
-            @click="$router.push(`/product/${s.productId}`)"
-          >
-            <div class="flash-img">
-              <LazyImg :src="s.productImage" alt="" />
-              <span class="flash-badge hot" v-if="!flashUpcoming && s.progressPercent >= 60">抢手</span>
-              <span class="flash-badge soon" v-else-if="flashUpcoming">即将开始</span>
-              <span class="flash-badge solar" v-if="s.source === 'solar-term'">节气</span>
+    <!-- 活动楼层：四个会场轮播（限时秒杀 / 产地预售 / 节气专场 / 惜食盲盒）。
+         同一楼层几何（左信息栏 + 右横滑卡片），配色与会场主题对应；数据缺哪个会场就少一页。 -->
+    <section class="page-container" v-if="activitySlides.length">
+      <el-carousel height="258px" :autoplay="false" arrow="hover" trigger="click" class="activity-carousel">
+        <el-carousel-item v-for="slide in activitySlides" :key="slide.key">
+          <div class="flash custom-card" :class="'flash--' + slide.key">
+            <div class="flash-side" @click="$router.push(slide.route)">
+              <div class="flash-title">
+                <el-icon :size="20"><component :is="slide.icon" /></el-icon>
+                <span>{{ slide.title }}</span>
+              </div>
+              <template v-if="slide.key === 'seckill'">
+                <div class="flash-count">
+                  <em class="flash-count-label">{{ flashUpcoming ? '距开抢' : '距结束' }}</em>
+                  <i>{{ flashCountdown.h }}</i>:<i>{{ flashCountdown.m }}</i>:<i>{{ flashCountdown.s }}</i>
+                </div>
+                <span class="flash-more">{{ flashUpcoming ? '好货即将开抢 &gt;' : '全场好货一元起 &gt;' }}</span>
+              </template>
+              <template v-else>
+                <span class="flash-desc">{{ slide.desc }}</span>
+                <span class="flash-more">{{ slide.more }} &gt;</span>
+              </template>
             </div>
-            <div class="flash-price">
-              <span class="fp-now"><i>¥</i>{{ fmtPrice(s.seckillPrice) }}</span>
-              <del class="fp-old" v-if="s.originalPrice">¥{{ fmtPrice(s.originalPrice) }}</del>
+            <div class="flash-track">
+              <div
+                class="flash-card"
+                v-for="s in slide.items"
+                :key="s.id"
+                @click="slide.go(s)"
+              >
+                <div class="flash-img">
+                  <LazyImg :src="slide.img(s)" alt="" />
+                  <span v-if="slide.badge(s)" class="flash-badge" :class="slide.badgeClass(s)">{{ slide.badge(s) }}</span>
+                </div>
+                <div class="flash-price">
+                  <span class="fp-now"><i>¥</i>{{ fmtPrice(slide.now(s)) }}</span>
+                  <del class="fp-old" v-if="slide.old(s)">¥{{ fmtPrice(slide.old(s)) }}</del>
+                </div>
+                <el-progress
+                  v-if="slide.percent"
+                  :percentage="Math.min(100, slide.percent(s))"
+                  :stroke-width="6"
+                  :show-text="false"
+                  :color="slide.barColor"
+                  class="flash-progress"
+                />
+                <span class="flash-sold">{{ slide.sold(s) }}</span>
+              </div>
+              <!-- 尾卡：商品不足一屏时补位，避免右侧整片留白 -->
+              <div class="flash-all" @click="$router.push(slide.route)">
+                <el-icon :size="24"><ArrowRight /></el-icon>
+                <strong>查看全部</strong>
+                <span>{{ slide.allText }}</span>
+              </div>
             </div>
-            <el-progress
-              :percentage="Math.min(100, s.progressPercent)"
-              :stroke-width="6"
-              :show-text="false"
-              :color="flashUpcoming ? '#e6a23c' : '#f56c6c'"
-              class="flash-progress"
-            />
-            <span class="flash-sold">{{ flashUpcoming ? '限量 ' + ((s.soldCount || 0) + (s.seckillStock || 0)) + ' 件' : '已抢 ' + s.progressPercent + '%' }}</span>
           </div>
-          <!-- 尾卡：商品不足一屏时补位，避免右侧整片留白 -->
-          <div class="flash-all" @click="$router.push('/promotion?type=seckill')">
-            <el-icon :size="24"><ArrowRight /></el-icon>
-            <strong>查看全部</strong>
-            <span>更多秒杀好货</span>
-          </div>
-        </div>
-      </div>
+        </el-carousel-item>
+      </el-carousel>
     </section>
 
     <!-- 会员日提醒：会员日前一天 / 当天各一条，点击进入会员中心或加购 -->
@@ -212,6 +221,8 @@ import { useUserStore } from '@/stores/user'
 import { productRecommend, invalidateProductCache } from '@/api/product'
 import { categoryTree } from '@/api/category'
 import { seckillList } from '@/api/seckill'
+import { presaleList } from '@/api/presale'
+import { blindBoxList } from '@/api/blindBox'
 import { repurchaseReminders, pushRepurchaseReminders } from '@/api/growth'
 import { cartAdd } from '@/api/cart'
 import { memberInfo } from '@/api/member'
@@ -316,12 +327,12 @@ function goCategory(cat) {
   router.push({ path: '/products', query: { categoryId: cat.id } })
 }
 
-/* ===== 盒马式限时秒杀楼层：进行中场次横滑 + 整点倒计时 ===== */
+/* ===== 首页活动楼层：四个会场轮播（限时秒杀/产地预售/节气专场/惜食盲盒） ===== */
 const seckills = ref([])
 const flashRemain = ref(0)
 const flashUpcoming = ref(false)
-// 秒杀楼层里有采纳「节气推荐」生成的场次时，给专场页留一个入口（按活动行的 source 判定，不看标题）
-const hasSolarSeckill = computed(() => seckills.value.some((s) => s.source === 'solar-term'))
+// 节气专场独立成页：秒杀楼层里有采纳「节气推荐」生成的场次时单独一页（按活动行的 source 判定，不看标题）
+const solarSeckills = computed(() => seckills.value.filter((s) => s.source === 'solar-term'))
 let flashTimer = null
 
 async function loadSeckills() {
@@ -346,6 +357,116 @@ async function loadSeckills() {
   }
 }
 
+/* 预售 / 盲盒数据：与秒杀并行加载，缺哪个会场就少一页轮播 */
+const presales = ref([])
+const boxes = ref([])
+
+async function loadPresales() {
+  try {
+    const res = await presaleList()
+    presales.value = (res.data || []).slice(0, 8)
+  } catch (e) {
+    presales.value = []
+  }
+}
+
+async function loadBoxes() {
+  try {
+    const res = await blindBoxList()
+    boxes.value = (res.data || []).slice(0, 8)
+  } catch (e) {
+    boxes.value = []
+  }
+}
+
+/** 轮播页配置：每页 = 左信息栏 + 右横滑卡片（同一几何，按会场配色） */
+const activitySlides = computed(() => {
+  const slides = []
+  if (seckills.value.length) {
+    slides.push({
+      key: 'seckill',
+      icon: 'Timer',
+      title: '限时秒杀',
+      route: '/promotion?type=seckill',
+      allText: '更多秒杀好货',
+      items: seckills.value,
+      img: (s) => s.productImage,
+      badge: (s) => (s.source === 'solar-term' ? '节气' : !flashUpcoming.value && s.progressPercent >= 60 ? '抢手' : flashUpcoming.value ? '即将开始' : ''),
+      badgeClass: (s) => (s.source === 'solar-term' ? 'solar' : flashUpcoming.value ? 'soon' : 'hot'),
+      now: (s) => s.seckillPrice,
+      old: (s) => s.originalPrice,
+      percent: (s) => s.progressPercent,
+      barColor: flashUpcoming.value ? '#e6a23c' : '#f56c6c',
+      sold: (s) => (flashUpcoming.value ? '限量 ' + ((s.soldCount || 0) + (s.seckillStock || 0)) + ' 件' : '已抢 ' + s.progressPercent + '%'),
+      go: (s) => router.push(`/product/${s.productId}`)
+    })
+  }
+  if (presales.value.length) {
+    slides.push({
+      key: 'presale',
+      icon: 'AlarmClock',
+      title: '产地预售',
+      route: '/promotion?type=presale',
+      desc: '产地直发 · 先订先摘',
+      more: '坏果包赔 按需采摘',
+      allText: '更多产地预售',
+      items: presales.value,
+      img: (p) => p.productImage,
+      badge: () => '预售',
+      badgeClass: () => 'presale',
+      now: (p) => p.presalePrice,
+      old: (p) => p.originalPrice,
+      percent: (p) => p.progressPercent,
+      barColor: '#e6a23c',
+      sold: (p) => '已预约 ' + p.progressPercent + '%',
+      go: (p) => router.push(`/product/${p.productId}`)
+    })
+  }
+  if (solarSeckills.value.length) {
+    slides.push({
+      key: 'solar',
+      icon: 'Sunny',
+      title: '节气专场',
+      route: '/solar-term',
+      desc: '当季时令好物 · 节气直降',
+      more: '跟着节气吃',
+      allText: '进专场看全场',
+      items: solarSeckills.value,
+      img: (s) => s.productImage,
+      badge: () => '节气',
+      badgeClass: () => 'solar',
+      now: (s) => s.seckillPrice,
+      old: (s) => s.originalPrice,
+      percent: (s) => s.progressPercent,
+      barColor: '#f56c6c',
+      sold: (s) => '已抢 ' + s.progressPercent + '%',
+      go: (s) => router.push(`/product/${s.productId}`)
+    })
+  }
+  if (boxes.value.length) {
+    slides.push({
+      key: 'blindbox',
+      icon: 'Box',
+      title: '惜食盲盒',
+      route: '/blind-box',
+      desc: '临期不浪费 · 打包更划算',
+      more: '手气开盒 省着吃',
+      allText: '更多盲盒好物',
+      items: boxes.value,
+      img: (b) => b.coverImage,
+      badge: (b) => (b.savePercent ? '立省 ' + b.savePercent + '%' : '盲盒'),
+      badgeClass: () => 'blind',
+      now: (b) => b.price,
+      old: (b) => b.originalTotal,
+      percent: null,
+      barColor: '',
+      sold: (b) => (b.soldOut ? '已抢光' : '剩 ' + (b.stock || 0) + ' 份'),
+      go: () => router.push('/blind-box')
+    })
+  }
+  return slides
+})
+
 const flashCountdown = computed(() => {
   const t = Math.max(0, flashRemain.value)
   const h = String(Math.floor(t / 3600)).padStart(2, '0')
@@ -364,6 +485,8 @@ onMounted(() => {
   loadMemberDay()
   loadKingkong()
   loadSeckills()
+  loadPresales()
+  loadBoxes()
   flashTimer = setInterval(() => {
     if (flashRemain.value > 0) flashRemain.value -= 1
   }, 1000)
@@ -699,13 +822,70 @@ const features = [
   color: var(--text-2);
 }
 
-/* ===== 盒马式限时秒杀楼层 ===== */
+/* ===== 首页活动楼层（四会场轮播） ===== */
+.activity-carousel :deep(.el-carousel__container) {
+  border-radius: var(--radius-md);
+}
+
+.activity-carousel :deep(.el-carousel__indicators--inside) {
+  bottom: 6px;
+}
+
+/* 会场主题：同一楼层几何，配色随页切换 */
 .flash {
-  margin-top: 20px;
+  margin-top: 0;
+  height: 100%;
   display: flex;
   gap: 0;
   overflow: hidden;
   background: linear-gradient(135deg, #fff7f0 0%, var(--bg-card) 34%);
+}
+
+.flash--presale {
+  background: linear-gradient(135deg, #fff6e6 0%, var(--bg-card) 34%);
+}
+.flash--presale .flash-title {
+  color: var(--brand-accent-deep);
+}
+.flash--presale .fp-now {
+  color: var(--brand-accent-deep);
+}
+.flash--presale .flash-all {
+  border-color: rgba(230, 162, 60, 0.4);
+  background: linear-gradient(160deg, rgba(230, 162, 60, 0.1), rgba(230, 162, 60, 0.16));
+  color: var(--brand-accent-deep);
+}
+.flash--presale .flash-all:hover {
+  background: linear-gradient(160deg, rgba(230, 162, 60, 0.18), rgba(230, 162, 60, 0.26));
+}
+
+.flash--solar,
+.flash--blindbox {
+  background: linear-gradient(135deg, #edf6ec 0%, var(--bg-card) 34%);
+}
+.flash--solar .flash-title,
+.flash--blindbox .flash-title {
+  color: var(--brand-green-deep);
+}
+.flash--solar .fp-now,
+.flash--blindbox .fp-now {
+  color: var(--brand-green-deep);
+}
+.flash--solar .flash-all,
+.flash--blindbox .flash-all {
+  border-color: rgba(90, 155, 100, 0.4);
+  background: linear-gradient(160deg, rgba(90, 155, 100, 0.1), rgba(90, 155, 100, 0.16));
+  color: var(--brand-green-deep);
+}
+.flash--solar .flash-all:hover,
+.flash--blindbox .flash-all:hover {
+  background: linear-gradient(160deg, rgba(90, 155, 100, 0.18), rgba(90, 155, 100, 0.26));
+}
+
+.flash-desc {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-2);
 }
 
 .flash-side {
@@ -755,15 +935,12 @@ const features = [
   background: var(--brand-accent-deep);
 }
 
-.flash-solar {
-  margin-top: 6px;
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  color: var(--brand-accent-deep);
+.flash-badge.presale {
+  background: var(--brand-accent-deep);
 }
 
-.flash-side:hover .flash-solar {
-  text-decoration: underline;
+.flash-badge.blind {
+  background: var(--brand-green-deep);
 }
 
 .flash-count i {
