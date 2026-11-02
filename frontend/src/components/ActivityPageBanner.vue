@@ -144,6 +144,11 @@ defineProps({
   background: linear-gradient(135deg, var(--brand-accent) 0%, var(--brand-accent-deep) 60%, var(--brand-accent-text) 100%);
 }
 
+/* 霜降特配：秋令收官「枫红入冬」，橙起步、深红收尾，与预售橙（b45309 收尾）区分 */
+.act-banner.season-FROST {
+  background: linear-gradient(135deg, var(--orange-mid) 0%, var(--brand-accent-deep) 45%, var(--red-800) 100%);
+}
+
 .act-banner.season-WINTER {
   background: linear-gradient(135deg, var(--brand-green-identity) 0%, var(--brand-green-deep) 60%, var(--brand-green-dark) 100%);
 }

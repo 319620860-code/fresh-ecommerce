@@ -27,7 +27,7 @@
       </div>
       <ActivityPageBanner
         v-else
-        :theme="'solar season-' + (data.season || 'AUTUMN')"
+        :theme="bannerTheme"
         :title="data.displayName || '节气秒杀专场'"
         :subtitle="data.tip"
       >
@@ -173,6 +173,11 @@ let timer = null
 const clock = ref({ h: '00', m: '00', s: '00' })
 
 const anyOngoing = computed(() => items.value.some((x) => x.activityStatus === 'ONGOING'))
+/** 横幅主题：默认按季分配色；霜降是秋令收官，特配「枫红入冬」深秋渐变（区别于预售橙） */
+const bannerTheme = computed(() => {
+  const season = data.value.season || 'AUTUMN'
+  return 'solar ' + (data.value.termName === '霜降' ? 'season-FROST' : 'season-' + season)
+})
 const limitText = computed(() => {
   const set = [...new Set(items.value.map((x) => x.limitPerUser).filter((v) => Number(v) > 0))]
   return set.length === 1 ? `${set[0]} 件` : `${set.join(' / ') || 1} 件`
