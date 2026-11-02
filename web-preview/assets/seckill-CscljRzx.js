@@ -1,0 +1,1 @@
+import{k as s}from"./index-B-RB5DJo.js";function t(){return s.get("/seckills")}function c(){return s.get("/seckills/solar-term")}function n(e,l){const i=l?`?addressId=${l}`:"";return s.post(`/seckills/${e}/kill${i}`)}export{n as a,c as b,t as s};

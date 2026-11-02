@@ -1,8 +1,10 @@
 <template>
-  <div class="solar-page">
+  <div class="solar-page page-container">
     <!-- ===== 页头：当前节气上下文（由后端按公历当天算出，与演示镜像同一张节气表）。
-         横幅用四页统一的 ActivityPageBanner 几何；季节渐变经 theme 类带入。 ===== -->
-    <section class="page-container">
+         横幅用四页统一的 ActivityPageBanner 几何；季节渐变经 theme 类带入。
+         与其他活动页一致：单容器包住横幅+频道条+列表，section 不再各带 page-container 内边距
+         （此前三段各 20px 叠加，横幅与频道条之间多出一条空隙）。 ===== -->
+    <section>
       <!-- 首屏就绪前渲染同几何骨架屏：避免兜底横幅（00:00:00 / 共 0 场 / 默认橙渐变）闪一帧 -->
       <div v-if="!ready" class="act-banner banner-skeleton" aria-hidden="true">
         <div class="ab-main">
@@ -44,12 +46,12 @@
     </section>
 
     <!-- ===== 活动域频道条：四个活动页统一 UI（本页高亮「节气专场」） ===== -->
-    <section class="page-container">
+    <section>
       <ActivityChannelBar active="solar-term" />
     </section>
 
     <!-- ===== 专场场次 ===== -->
-    <section class="page-container">
+    <section>
       <el-card class="custom-card list-card" shadow="never" v-loading="loading">
         <template #header>
           <div class="list-head">
@@ -301,9 +303,7 @@ onUnmounted(() => clearInterval(timer))
 </script>
 
 <style scoped>
-.solar-page {
-  padding-bottom: 24px;
-}
+/* 页面外壳与其他活动页一致：仅用全局 .page-container 的 20px 内边距 */
 
 /* 页头横幅样式已抽到共用组件 components/ActivityPageBanner.vue（四个活动页统一几何） */
 
