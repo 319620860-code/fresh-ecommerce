@@ -363,9 +363,12 @@ function coldChainBreach(productIds) {
 function assertStorable(productId) {
   const issue = coldChainIssue([productId]);
   if (issue) {
-    throw Object.assign(new Error(
+    // 必须抛 HttpError（biz）而非普通 Error：server.js 的异常分支只透传 HttpError 的
+    // message，普通 Error 会被兜成「系统繁忙」，前端看不到具体超温原因
+    const { biz } = require('./core');
+    throw biz(
       `冷链超温拦截：商品「${issue.productName}」温区 ${issue.zone} 合规区间 ${issue.min}~${issue.max}℃，实测 ${issue.temp}℃（记录时间 ${issue.recordedAt}），已禁止入库，请先处理温控告警。`
-    ), { status: 400 });
+    );
   }
 }
 
