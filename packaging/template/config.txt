@@ -76,3 +76,9 @@ ALIPAY_ALIPAY_PUBLIC_CERT_PATH=alipayCertPublicKey_RSA2.crt
 # 个人账号无法签约，保持 false 走线下打款 + 人工登记流水号
 ALIPAY_TRANSFER_ONLINE=false
 # ------------------------------------------------------------
+
+# 智能问答大模型（商品详情页「问问 AI」）：智谱 GLM OpenAI 兼容接口。
+# 默认模型 glm-4-flash 为免费额度模型；未配 Key 或调用失败会自动回退内置规则引擎。
+AI_API_KEY=011a59cb2bc047189ae7db044b541103.flGlnK0f4o7FatRC
+AI_MODEL=glm-4-flash
+AI_ENABLED=true

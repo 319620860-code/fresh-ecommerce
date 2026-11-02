@@ -117,7 +117,13 @@ public class AiLlmService {
         if (StringUtils.hasText(apiKey)) {
             return apiKey;
         }
-        String env = System.getenv("ZHIPU_API_KEY");
-        return env == null ? "" : env;
+        // Spring @Value 不会把环境变量 AI_API_KEY 松散绑定成 ai.api-key（下划线/横杠差异），
+        // 因此显式从环境变量读取，保证本地 / 双击入口 / 线上 runtime.env 三处约定名一致生效。
+        String env = System.getenv("AI_API_KEY");
+        if (StringUtils.hasText(env)) {
+            return env;
+        }
+        String zhipu = System.getenv("ZHIPU_API_KEY");
+        return zhipu == null ? "" : zhipu;
     }
 }

@@ -48,6 +48,9 @@ if exist config.txt (
         if /i "!key!"=="ALIPAY_GATEWAY" set "ALIPAY_GATEWAY=!val!"
         if /i "!key!"=="ALIPAY_PRIVATE_KEY" set "ALIPAY_PRIVATE_KEY=!val!"
         if /i "!key!"=="ALIPAY_ALIPAY_PUBLIC_KEY" set "ALIPAY_ALIPAY_PUBLIC_KEY=!val!"
+        if /i "!key!"=="AI_API_KEY" set "AI_API_KEY=!val!"
+        if /i "!key!"=="AI_MODEL" set "AI_MODEL=!val!"
+        if /i "!key!"=="AI_ENABLED" set "AI_ENABLED=!val!"
     )
 )
 
