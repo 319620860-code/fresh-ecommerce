@@ -41,6 +41,33 @@ def clean_mirror(src, dst, protect_top=None, remove_orphans=False):
                     print("  skip-delete", full, e)
     return removed
 
+
+def prune_assets(dst, src):
+    """只清 dst/assets/ 里 src/assets/ 没有的文件，assets 以外一个字节都不碰。
+
+    为什么限定在 assets/：构建产物是内容寻址的 hash chunk，改名即改引用，
+    旧 chunk 不会被任何现存文件引用（删前用引用面扫描证过：1299 个现存文本文件 0 命中），
+    留着只会一路堆积（实测一次清理 517 个 / 已跟踪，web-online 再 646 个）。
+    而 server.js/lib/routes/products/data 这些不在 dist 里、却必须活着的目录，
+    正是上一轮「按 src 里没有就删」被删光的对象，所以删除面必须锁死在 assets/。
+    """
+    d_assets = os.path.join(dst, "assets")
+    s_assets = os.path.join(src, "assets")
+    if not (os.path.isdir(d_assets) and os.path.isdir(s_assets)):
+        return 0
+    keep = set(os.listdir(s_assets))
+    removed = 0
+    for name in sorted(os.listdir(d_assets)):
+        full = os.path.join(d_assets, name)
+        if name in keep or not os.path.isfile(full):
+            continue
+        try:
+            os.remove(full)
+            removed += 1
+        except OSError as e:
+            print("  skip-prune", full, e)
+    return removed
+
 # Step A: mirror dist -> web-preview (index.html + assets，只覆盖不删)
 print("== A: dist -> web-preview (index.html + assets, copy-only) ==")
 ra = clean_mirror(DIST, PREVIEW)
@@ -49,6 +76,8 @@ print("  web-preview 关键文件仍在:",
       os.path.exists(os.path.join(PREVIEW, "server.js")),
       os.path.isdir(os.path.join(PREVIEW, "lib")),
       os.path.isdir(os.path.join(PREVIEW, "routes")))
+pa = prune_assets(PREVIEW, DIST)
+print("  pruned stale chunks in web-preview/assets:", pa)
 print("  web-preview assets count:", len(os.listdir(os.path.join(PREVIEW,'assets'))))
 
 # Step B: mirror web-preview -> web-online, protect runtime.env + data/uploads/products/products_backup_*
@@ -60,6 +89,8 @@ for name in os.listdir(ONLINE):
         PROTECT.add(name)
 rb = clean_mirror(PREVIEW, ONLINE, protect_top=PROTECT)  # 同样只覆盖；PROTECT 保留给未来显式开启删除时用
 print("  removed orphans in web-online:", rb)
+pb = prune_assets(ONLINE, PREVIEW)
+print("  pruned stale chunks in web-online/assets:", pb)
 print("  web-online assets count:", len(os.listdir(os.path.join(ONLINE,'assets'))))
 print("  runtime.env preserved:", os.path.exists(os.path.join(ONLINE,'runtime.env')))
 

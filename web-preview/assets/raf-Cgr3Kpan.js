@@ -1,1 +1,0 @@
-import{a2 as a}from"./index-DCFWazL8.js";const e="update:modelValue",s="change",n="input",i=t=>a?window.requestAnimationFrame(t):setTimeout(t,16),c=t=>a?window.cancelAnimationFrame(t):clearTimeout(t);export{s as C,n as I,e as U,c,i as r};
