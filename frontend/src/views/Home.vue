@@ -68,12 +68,18 @@
                 <el-icon :size="20"><component :is="slide.icon" /></el-icon>
                 <span>{{ slide.title }}</span>
               </div>
-              <template v-if="slide.key === 'seckill'">
+              <template v-if="slide.cd">
+                <!-- 倒计时两行结构：标签一行、数字块一行——112px 宽度里横排必然把「距结束」压成竖排 -->
                 <div class="flash-count">
-                  <em class="flash-count-label">{{ flashUpcoming ? '距开抢' : '距结束' }}</em>
-                  <i>{{ flashCountdown.h }}</i>:<i>{{ flashCountdown.m }}</i>:<i>{{ flashCountdown.s }}</i>
+                  <em class="flash-count-label">{{ slide.upcoming ? '距开抢' : '距结束' }}</em>
+                  <span class="flash-count-digits">
+                    <i>{{ slide.cd.h }}</i
+                    ><i>{{ slide.cd.m }}</i
+                    ><i>{{ slide.cd.s }}</i
+                    >
+                  </span>
                 </div>
-                <span class="flash-more">{{ flashUpcoming ? '好货即将开抢 &gt;' : '全场好货一元起 &gt;' }}</span>
+                <span class="flash-more">{{ slide.more }} &gt;</span>
               </template>
               <template v-else>
                 <span class="flash-desc">{{ slide.desc }}</span>
@@ -336,6 +342,9 @@ const flashUpcoming = ref(false)
 const flashPool = ref([])
 // 节气专场独立成页：秒杀楼层里有采纳「节气推荐」生成的场次时单独一页（按活动行的 source 判定，不看标题）
 const solarSeckills = ref([])
+// 节气页自己的倒计时：与秒杀页分开算——秒杀页剔除节气场次后，倒计时口径也必须只看普通场次
+const solarRemain = ref(0)
+const solarUpcoming = ref(false)
 let flashTimer = null
 
 async function loadSeckills() {
@@ -351,18 +360,29 @@ async function loadSeckills() {
           .sort((a, b) => (a.remainSeconds || 0) - (b.remainSeconds || 0))
     // 节气专场独立成页：节气场次从秒杀页剔除，避免同一商品在两页重复出现
     flashPool.value = pool
-    seckills.value = pool.filter((s) => s.source !== 'solar-term').slice(0, 8)
-    solarSeckills.value = pool.filter((s) => s.source === 'solar-term').slice(0, 8)
-    flashUpcoming.value = !ongoing.length && !!pool.length
-    const minRemain = Math.min(...pool.map((s) => s.remainSeconds || 0), Infinity)
-    flashRemain.value = Number.isFinite(minRemain) ? minRemain : 0
+    const normalPool = pool.filter((s) => s.source !== 'solar-term')
+    const solarPool = pool.filter((s) => s.source === 'solar-term')
+    seckills.value = normalPool.slice(0, 8)
+    solarSeckills.value = solarPool.slice(0, 8)
+    flashUpcoming.value = !ongoing.length && !!normalPool.length
+    solarUpcoming.value = !ongoing.some((s) => s.source === 'solar-term') && !!solarPool.length
+    flashRemain.value = minRemainOf(normalPool)
+    solarRemain.value = minRemainOf(solarPool)
   } catch (e) {
     flashPool.value = []
     seckills.value = []
     solarSeckills.value = []
     flashUpcoming.value = false
+    solarUpcoming.value = false
     flashRemain.value = 0
+    solarRemain.value = 0
   }
+}
+
+/** 池内最短剩余秒数（空池给 0） */
+function minRemainOf(pool) {
+  if (!pool.length) return 0
+  return Math.min(...pool.map((s) => s.remainSeconds || 0))
 }
 
 /* 预售 / 盲盒数据：与秒杀并行加载，缺哪个会场就少一页轮播 */
@@ -396,6 +416,9 @@ const activitySlides = computed(() => {
       icon: 'Timer',
       title: '限时秒杀',
       route: '/promotion?type=seckill',
+      cd: flashCountdown.value,
+      upcoming: flashUpcoming.value,
+      more: flashUpcoming.value ? '好货即将开抢' : '全场好货一元起',
       allText: '更多秒杀好货',
       items: seckills.value,
       img: (s) => s.productImage,
@@ -436,7 +459,8 @@ const activitySlides = computed(() => {
       icon: 'Sunny',
       title: '节气专场',
       route: '/solar-term',
-      desc: '当季时令好物 · 节气直降',
+      cd: solarCountdown.value,
+      upcoming: solarUpcoming.value,
       more: '跟着节气吃',
       allText: '进专场看全场',
       items: solarSeckills.value,
@@ -483,6 +507,15 @@ const flashCountdown = computed(() => {
   return { h, m, s }
 })
 
+// 节气页倒计时：结构与秒杀页一致，各自独立走秒
+const solarCountdown = computed(() => {
+  const t = Math.max(0, solarRemain.value)
+  const h = String(Math.floor(t / 3600)).padStart(2, '0')
+  const m = String(Math.floor((t % 3600) / 60)).padStart(2, '0')
+  const s = String(t % 60).padStart(2, '0')
+  return { h, m, s }
+})
+
 function fmtPrice(v) {
   return Number(v || 0).toFixed(2).replace(/\.00$/, '')
 }
@@ -497,6 +530,7 @@ onMounted(() => {
   loadBoxes()
   flashTimer = setInterval(() => {
     if (flashRemain.value > 0) flashRemain.value -= 1
+    if (solarRemain.value > 0) solarRemain.value -= 1
   }, 1000)
 })
 
@@ -894,11 +928,16 @@ const features = [
   font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--text-2);
+  /* 副标题限一行：112px 宽度里长句换行成两行很难看，超宽省略 */
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .flash-side {
   flex: none;
-  width: 148px;
+  width: 162px;
   padding: 22px 18px;
   display: flex;
   flex-direction: column;
@@ -919,8 +958,9 @@ const features = [
 
 .flash-count {
   display: flex;
-  align-items: center;
-  gap: 4px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
   font-weight: 800;
   color: var(--brand-flash);
 }
@@ -929,7 +969,13 @@ const features = [
   font-style: normal;
   font-size: var(--fs-xs);
   font-weight: 600;
-  margin-right: 2px;
+  white-space: nowrap;
+}
+
+.flash-count-digits {
+  display: flex;
+  align-items: center;
+  gap: 3px;
 }
 
 .flash-badge.soon {
@@ -960,12 +1006,12 @@ const features = [
 
 .flash-count i {
   font-style: normal;
-  min-width: 26px;
+  min-width: 24px;
   text-align: center;
   background: var(--brand-flash);
   color: #fff;
   border-radius: 6px;
-  padding: 3px 4px;
+  padding: 2px 3px;
   font-size: var(--fs-sm);
   font-variant-numeric: tabular-nums;
 }
