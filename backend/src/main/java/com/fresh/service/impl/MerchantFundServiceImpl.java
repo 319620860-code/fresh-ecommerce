@@ -43,6 +43,12 @@ public class MerchantFundServiceImpl implements MerchantFundService {
     @Value("${settlement.commission-rate:0.05}")
     private BigDecimal commissionRate;
 
+    /** 商家提现是否走支付宝线上实时转账（默认关）。
+     *  「单笔转账到支付宝账户」产品要求非个人认证（营业执照），个人账号调用必报
+     *  isv.insufficient-isv-permissions，因此默认走线下打款 + 人工登记流水号。 */
+    @Value("${alipay.transfer-online:false}")
+    private boolean transferOnline;
+
     @Override
     @Transactional
     public void settleOrder(Order order) {
@@ -255,9 +261,15 @@ public class MerchantFundServiceImpl implements MerchantFundService {
         boolean onlineTransfer = false;
         String serial = bankSerialNo == null || bankSerialNo.isBlank() ? null : bankSerialNo.trim();
         if (approve) {
-            // 资金类转账接口强制公钥证书模式：未配置证书（certMode=false）时调网关必报
-            // isv.missing-app-cert-sn，因此只有证书就绪才走线上转账，否则线下打款分支
-            if (alipayGatewayService.enabled() && alipayGatewayService.certMode()
+            // 打款通道优先级：
+            // 1) 管理员显式给了银行流水号(≥6位) → 线下打款，强制线下（可绕开转账权限问题）
+            // 2) 转账开关打开 + 证书就绪 + 商家设了收款支付宝账号 → 线上实时转账
+            // 3) 其余 → 线下打款，必须登记流水号
+            // 说明：资金类接口「单笔转账到支付宝账户」对个人认证账号不可签约（需营业执照），
+            //      因此线上转账默认关闭，配置 ALIPAY_TRANSFER_ONLINE=true 且账号有权限时才启用。
+            boolean manualSerial = serial != null && serial.length() >= 6;
+            if (!manualSerial && transferOnline && alipayGatewayService.enabled()
+                    && alipayGatewayService.certMode()
                     && payeeAccount != null && !payeeAccount.isBlank()) {
                 // 线上转账：实时转账到商家支付宝账户，凭证登记支付宝转账单号（out_biz_no=提现单号保证幂等）
                 com.fresh.service.AlipayGatewayService.TransferResult tr =
@@ -266,7 +278,9 @@ public class MerchantFundServiceImpl implements MerchantFundService {
                 if (!tr.success()) {
                     // 权限/账户错误：不扣款、保持 APPLIED，把网关原因透出给管理端
                     String reason = tr.subCode() == null ? "unknown" : tr.subCode();
-                    throw new BizException("支付宝转账失败：" + reason + " - "
+                    String hint = "isv.insufficient-isv-permissions".equals(reason)
+                            ? "（该支付宝账号未开通「转账到支付宝账户」权限，个人认证账号无法签约，请改用线下打款并登记流水号）" : "";
+                    throw new BizException("支付宝转账失败：" + reason + hint + " - "
                             + (tr.subMsg() == null ? "未知错误" : tr.subMsg()));
                 }
                 onlineTransfer = true;
@@ -275,7 +289,8 @@ public class MerchantFundServiceImpl implements MerchantFundService {
                         + " → " + payeeAccount;
             } else if (serial == null || serial.length() < 6) {
                 // 线下打款模式：必须有可核对的流水号
-                throw new BizException("商家未设置收款支付宝账户，请线下打款并登记银行流水号（至少 6 位）");
+                throw new BizException("请填写打款流水号（至少 6 位）后确认打款"
+                        + (transferOnline ? "" : "；当前为线下打款模式（线上转账需账号具备「转账到支付宝账户」产品权限）"));
             }
         }
 

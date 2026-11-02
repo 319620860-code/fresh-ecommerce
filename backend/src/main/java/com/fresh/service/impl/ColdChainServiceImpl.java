@@ -116,6 +116,35 @@ public class ColdChainServiceImpl implements ColdChainService {
     }
 
     @Override
+    public void assertStorable(Long productId) {
+        if (productId == null) {
+            return;
+        }
+        Product p = productMapper.selectById(productId);
+        if (p == null || !Integer.valueOf(1).equals(p.getColdChainRequired())) {
+            return; // 仅校验冷链商品
+        }
+        String zone = resolveZone(p);
+        double[] bounds = ZONE_BOUNDS.get(zone);
+        if (bounds == null) {
+            return;
+        }
+        // 与发货拦截同口径：近 3 条采样任一超温即拦截，防偶发超温被后续正常采样"洗白"
+        List<TemperatureRecord> recent = tempMapper.selectList(new LambdaQueryWrapper<TemperatureRecord>()
+                .eq(TemperatureRecord::getProductId, productId)
+                .orderByDesc(TemperatureRecord::getRecordedAt)
+                .last("limit 3"));
+        for (TemperatureRecord last : recent) {
+            double t = last.getTemp() == null ? 0 : last.getTemp().doubleValue();
+            if (t < bounds[0] || t > bounds[1]) {
+                throw new BizException("冷链超温拦截：商品「" + p.getName() + "」温区 " + zone
+                        + " 合规区间 " + bounds[0] + "~" + bounds[1] + "℃，实测 " + t
+                        + "℃（记录时间 " + last.getRecordedAt() + "），已禁止入库，请先处理温控告警。");
+            }
+        }
+    }
+
+    @Override
     public ColdChainIssueVO findBreach(List<Long> productIds) {
         if (productIds == null || productIds.isEmpty()) {
             return null;

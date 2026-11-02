@@ -1111,6 +1111,12 @@ module.exports = function register(app) {
     ctx.ok(list.map((w) => ({ ...w, payeeAccount: (byId.get(w.merchantId) || {}).withdrawAccount || null })));
   });
 
+  // 提现打款模式：镜像端不做证书 sn 推导，恒为线下打款（对齐 Java 的 alipay.transfer-online=false）
+  app.get('/api/admin/withdraw-mode', async (ctx) => {
+    ctx.requireRole('ADMIN');
+    ctx.ok({ transferOnline: false });
+  });
+
   app.post('/api/admin/withdrawals/:id/audit', async (ctx) => {
     ctx.requireRole('ADMIN');
     const w = db.state.withdrawals.find((x) => x.id === Number(ctx.params.id));
@@ -1136,7 +1142,10 @@ module.exports = function register(app) {
         w.receiptUrl = null;
       } else {
         const serial = String(ctx.body.bankSerialNo || '').trim();
-        if (serial.length < 6) throw biz('商家未设置收款支付宝账户，请线下打款并登记银行流水号（至少 6 位）');
+        if (serial.length < 6) {
+          throw biz('请填写打款流水号（至少 6 位）后确认打款；当前为线下打款模式'
+            + '（线上转账需账号具备「转账到支付宝账户」产品权限，个人认证账号不可签约）');
+        }
         w.bankSerialNo = serial.slice(0, 64);
         w.receiptUrl = String(ctx.body.receiptUrl || '').trim().slice(0, 300) || null;
         w.auditRemark = remark;

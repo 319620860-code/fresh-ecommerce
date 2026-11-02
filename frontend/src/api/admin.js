@@ -40,6 +40,11 @@ export function adminWithdrawals(status) {
   return request.get('/admin/withdrawals', { params: { status } })
 }
 
+/** 提现打款模式：transferOnline=true 才走支付宝实时转账，否则线下打款登记流水号 */
+export function adminWithdrawMode() {
+  return request.get('/admin/withdraw-mode')
+}
+
 export function auditWithdrawal(id, approve, remark, extra) {
   return request.post(`/admin/withdrawals/${id}/audit`, {
     approve,

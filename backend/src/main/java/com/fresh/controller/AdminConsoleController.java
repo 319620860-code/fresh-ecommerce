@@ -44,6 +44,18 @@ public class AdminConsoleController {
     @Autowired
     private AdminConsoleService adminConsoleService;
 
+    /** 商家提现打款模式：线上转账需账号具备「转账到支付宝账户」产品权限（个人账号不可签约） */
+    @org.springframework.beans.factory.annotation.Value("${alipay.transfer-online:false}")
+    private boolean transferOnline;
+
+    /** 提现打款模式（前端据此决定弹「支付宝转账」还是「线下打款登记流水号」） */
+    @org.springframework.web.bind.annotation.GetMapping("/withdraw-mode")
+    public Result<java.util.Map<String, Object>> withdrawMode() {
+        java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
+        m.put("transferOnline", transferOnline);
+        return Result.success(m);
+    }
+
     @Autowired
     private FulfillmentSlaService fulfillmentSlaService;
 

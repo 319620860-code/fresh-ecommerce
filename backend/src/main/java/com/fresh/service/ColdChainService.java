@@ -22,6 +22,13 @@ public interface ColdChainService {
      */
     ColdChainIssueVO findBreach(List<Long> productIds);
 
+    /**
+     * 入库前温控合规校验：冷链商品所属温区最近 3 条采样任一超温即抛 BizException 禁止入库。
+     * 温区环境失控时不应收新货进区（与发货拦截同一采样口径，避免「带病入库」）。
+     * 非冷链商品或无温度记录时视为合规。
+     */
+    void assertStorable(Long productId);
+
     /** 某商品最近 N 条温度记录（追溯用） */
     List<TemperatureRecord> recent(Long productId, int limit);
 

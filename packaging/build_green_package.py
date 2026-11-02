@@ -31,6 +31,15 @@ TEXT_FILES = ['config.txt', '使用说明.txt']
 PS_FILES = ['创建桌面快捷方式.ps1']  # 保留 UTF-8 BOM（PowerShell 依赖），不参与 CRLF 转换
 VBS_FILES = ['启动鲜达.vbs', '启动后端.vbs']  # 隐藏窗口启动器（静默启动，无命令行窗口）
 
+# 支付宝公钥证书（证书模式加签三件套，与 config.txt 中 *_CERT_PATH 相对路径对应）。
+# 缺文件时 certMode 自动回落普通公钥模式，不影响启动与扫码支付，仅线上转账不可用。
+CERT_FILES = [
+    'appCertPublicKey_2021007114614181.crt',
+    'alipayRootCert.crt',
+    'alipayCertPublicKey_RSA2.crt',
+]
+CERT_SRC = os.path.join(ROOT, 'secrets', 'alipay')
+
 
 def write_portable_lnk(lnk_path, rel_target, rel_icon=None):
     """写一个「相对路径」Windows 快捷方式（MS-SHLLINK）。
@@ -124,6 +133,15 @@ def main():
     icon_src = os.path.join(TEMPLATE, 'app', 'leaf.ico')
     if os.path.exists(icon_src):
         shutil.copy2(icon_src, os.path.join(pkg, 'app', 'leaf.ico'))
+
+    # 支付宝证书三件套（存在才带，包根目录与 config.txt 相对路径解析一致）
+    for fn in CERT_FILES:
+        src = os.path.join(CERT_SRC, fn)
+        if os.path.exists(src):
+            shutil.copy2(src, os.path.join(pkg, fn))
+            print('复制证书:', fn)
+        else:
+            print('[提示] 缺少证书（按无证书模式分发）:', fn)
 
     # 生成便携相对路径快捷方式（放在包根目录，解压后可直接拖到桌面；指向隐藏启动器）
     print('生成便携桌面快捷方式 ...')

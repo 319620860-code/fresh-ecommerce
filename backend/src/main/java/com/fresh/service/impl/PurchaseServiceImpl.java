@@ -66,6 +66,9 @@ public class PurchaseServiceImpl implements PurchaseService {
     @Autowired
     private BatchStockService batchStockService;
 
+    @Autowired
+    private com.fresh.service.ColdChainService coldChainService;
+
     @Autowired(required = false)
     private com.fresh.common.SimpleCache cache;
 
@@ -284,6 +287,9 @@ public class PurchaseServiceImpl implements PurchaseService {
         if (!"PENDING".equals(po.getStatus())) {
             throw new BizException("该采购单已入库");
         }
+        // 冷链温控准入：温区最近采样超温时暂停收货（与发货拦截同口径，防止"带病入库"；
+        // 放在 CAS 抢占之前，校验失败不产生任何状态变更）
+        coldChainService.assertStorable(po.getProductId());
         // 供应商资质准入：任一证件已过期则拦截入库（未录入资质的历史供应商放行，不阻塞存量业务）
         if (po.getSupplierId() != null) {
             Supplier supplier = supplierMapper.selectById(po.getSupplierId());

@@ -127,6 +127,7 @@ import { onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   adminWithdrawals,
+  adminWithdrawMode,
   auditWithdrawal,
   adminInvoices,
   issueInvoice,
@@ -134,6 +135,9 @@ import {
 } from '@/api/admin'
 
 const tab = ref('withdraw')
+
+// 打款模式：true=支付宝实时转账（需账号已开通「转账到支付宝账户」产品权限）
+const transferOnline = ref(false)
 
 const withdrawals = ref([])
 const withdrawStatus = ref('APPLIED')
@@ -200,9 +204,10 @@ function onTabChange(name) {
 
 async function onAudit(row, approve) {
   if (approve) {
-    // 打款模式由后端自动选择：商家设了收款支付宝账号 → 平台实时转账（凭证自动登记）；
-    // 没设 → 线下银企打款，流水号是这笔支出唯一可核对的证据，必填
-    if (row.payeeAccount) {
+    // 打款模式由后端配置决定：
+    // - 已开启线上转账(transferOnline)且商家设了收款支付宝账号 → 平台实时转账（凭证自动登记）
+    // - 否则线下银企打款，流水号是这笔支出唯一可核对的证据，必填
+    if (transferOnline.value && row.payeeAccount) {
       try {
         await ElMessageBox.confirm(
           `将实时转账 ¥${money(row.amount)} 至商家收款支付宝账号 ${row.payeeAccount}（凭支付宝转账单号入账，商家侧可见）。确认打款？`,
@@ -224,7 +229,9 @@ async function onAudit(row, approve) {
       return
     }
     const { value: serial } = await ElMessageBox.prompt(
-      `该商家未设置收款支付宝账号，请先线下打款 ¥${money(row.amount)}，再登记银行流水号（必填，商家侧可见）`,
+      `请先线下打款 ¥${money(row.amount)} 至商家账户，再登记银行流水号（必填，商家侧可见）。`
+        + (row.payeeAccount ? `商家收款支付宝：${row.payeeAccount}；` : '')
+        + (transferOnline.value ? '' : '当前未开启支付宝线上转账（需「转账到支付宝账户」产品权限，个人账号不可签约）。'),
       '提现通过 · 线下打款登记',
       {
         confirmButtonText: '确认打款',
@@ -283,6 +290,12 @@ async function onCancelInvoice(row) {
 }
 
 onMounted(() => {
+  // 打款模式：默认线下（个人账号无法签约转账产品），后端开启时才切到实时转账
+  adminWithdrawMode()
+    .then((res) => {
+      transferOnline.value = !!(res && res.data && res.data.transferOnline)
+    })
+    .catch(() => { transferOnline.value = false })
   loadWithdrawals()
   loadInvoices()
 })

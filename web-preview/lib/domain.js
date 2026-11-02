@@ -359,6 +359,16 @@ function coldChainBreach(productIds) {
   return issue ? P(issue.productId) : null;
 }
 
+/** 入库前冷链校验（与发货拦截同口径）：温区近 3 条采样任一超温/告警即抛错，防止「带病入库」 */
+function assertStorable(productId) {
+  const issue = coldChainIssue([productId]);
+  if (issue) {
+    throw Object.assign(new Error(
+      `冷链超温拦截：商品「${issue.productName}」温区 ${issue.zone} 合规区间 ${issue.min}~${issue.max}℃，实测 ${issue.temp}℃（记录时间 ${issue.recordedAt}），已禁止入库，请先处理温控告警。`
+    ), { status: 400 });
+  }
+}
+
 /* ================= 供应商资质口径（与后端 com.fresh.common.SupplierQualification 同规则） ================= */
 const QUAL_UNVERIFIED = 'UNVERIFIED';
 const QUAL_VERIFIED = 'VERIFIED';
@@ -629,7 +639,7 @@ module.exports = {
   BIZ_TYPE_TEXT, NOTIFY_TYPE_TEXT,
   P, merchantName, catNameOf, effPrice, hasDiscount, memberLevel, paidActive, effectiveLevelId, checkMemberUpgrade, userVO, productVO, merchantProductVO,
   productDetailVO, cartItemVO, activePresaleOf, userCouponVO, availableCoupons, computePromotion,
-  zoneFor, freightFor, coldChainBreach, coldChainIssue, COLD_ZONE_BOUNDS, orderVO, notifyVO, pushNotification, replaceNotification, pushStockLog,
+  zoneFor, freightFor, coldChainBreach, coldChainIssue, assertStorable, COLD_ZONE_BOUNDS, orderVO, notifyVO, pushNotification, replaceNotification, pushStockLog,
   qualificationStatus, hasExpiredQualification, earliestQualExpiry, supplierVO,
   LOSS_REASONS, normalizeLossReason, lossStructure, lossTime,
   notifyArrivalReminders,

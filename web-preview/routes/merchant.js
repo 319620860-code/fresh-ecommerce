@@ -1908,6 +1908,8 @@ module.exports = function register(app) {
     }
     const p = D.P(x.productId);
     if (!p) throw biz('商品不存在');
+    // 冷链温控准入：温区最近采样超温时暂停收货（与发货拦截同口径，防止"带病入库"）
+    D.assertStorable(p.id);
     /* 移动加权平均成本价：入库前快照旧库存/旧成本 */
     const price = x.unitPrice != null ? Number(x.unitPrice) : null;
     if (price != null && price > 0) {

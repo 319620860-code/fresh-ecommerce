@@ -72,3 +72,4 @@ tests/ui_walk/*.png
 tests/ui_walk_ia/*.png
 tests/ui_live_9p/*.png
 tests/ui_live_closure/*.png
+secrets/

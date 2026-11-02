@@ -73,10 +73,67 @@ public class AlipayGatewayService {
     private String appCertPath;
     @Value("${alipay.root-cert-path:}")
     private String rootCertPath;
+    /** 支付宝公钥证书（alipayCertPublicKey_RSA2.crt）：证书模式下响应验签必需 */
+    @Value("${alipay.alipay-public-cert-path:}")
+    private String alipayPublicCertPath;
     @Value("${server.port:8081}")
     private int serverPort;
 
     private volatile AlipayClient client;
+
+    /** 证书模式签名参数缓存：SDK 4.40 的 certificateExecute 未注入 app_cert_sn，
+     *  且无证书版 pageExecute，因此统一在这里本地算好并挂到请求上。 */
+    private volatile String appCertSn;
+    private volatile String rootCertSn;
+
+    private String certSn() {
+        if (appCertSn == null) {
+            try {
+                java.security.cert.X509Certificate cert =
+                        com.alipay.api.internal.util.AntCertificationUtil.getCertFromPath(appCertPath.trim());
+                appCertSn = com.alipay.api.internal.util.AntCertificationUtil.getCertSN(cert);
+                log.info("[alipay] 本地计算 app_cert_sn={}", appCertSn);
+            } catch (Exception e) {
+                log.warn("[alipay] 计算 app_cert_sn 失败: {}", e.getMessage());
+            }
+        }
+        return appCertSn;
+    }
+
+    private String rootCertSn() {
+        if (rootCertSn == null) {
+            try {
+                String content = new String(java.nio.file.Files.readAllBytes(
+                        java.nio.file.Paths.get(rootCertPath.trim())), java.nio.charset.StandardCharsets.UTF_8);
+                rootCertSn = com.alipay.api.internal.util.AntCertificationUtil.getRootCertSN(content);
+            } catch (Exception e) {
+                log.warn("[alipay] 计算 alipay_root_cert_sn 失败: {}", e.getMessage());
+            }
+        }
+        return rootCertSn;
+    }
+
+    /** 把 app_cert_sn / alipay_root_cert_sn 挂到任意请求上（幂等；证书未就绪时直接跳过）。
+     *  用反射调 putOtherTextParam，兼容所有 AlipayRequest 实现（含 pageExecute 的请求）。 */
+    private void ensureCertParams(Object request) {
+        if (request == null || !certMode()) {
+            return;
+        }
+        try {
+            java.lang.reflect.Method put =
+                    request.getClass().getMethod("putOtherTextParam", String.class, String.class);
+            String appSn = certSn();
+            if (StringUtils.hasText(appSn)) {
+                put.invoke(request, "app_cert_sn", appSn);
+            }
+            String rootSn = rootCertSn();
+            if (StringUtils.hasText(rootSn)) {
+                put.invoke(request, "alipay_root_cert_sn", rootSn);
+            }
+        } catch (Exception e) {
+            log.warn("[alipay] 注入证书签名参数失败: {}", e.getMessage());
+        }
+    }
 
     public boolean enabled() {
         return StringUtils.hasText(appId) && StringUtils.hasText(resolvedPrivateKey())
@@ -151,6 +208,7 @@ public class AlipayGatewayService {
             model.setSubject(subject);
             model.setProductCode("FAST_INSTANT_TRADE_PAY");
             request.setBizModel(model);
+            ensureCertParams(request);
             AlipayTradePagePayResponse response = client().pageExecute(request, "POST");
             if (!response.isSuccess() || !StringUtils.hasText(response.getBody())) {
                 throw new BizException("支付宝下单失败：" + safeMsg(response.getSubCode(), response.getSubMsg()));
@@ -181,6 +239,7 @@ public class AlipayGatewayService {
             model.setTotalAmount(money(amount));
             model.setSubject(subject);
             request.setBizModel(model);
+            ensureCertParams(request);
             AlipayTradePrecreateResponse response = client().execute(request);
             if (!response.isSuccess() || !StringUtils.hasText(response.getQrCode())) {
                 log.info("支付宝当面付预下单未成功 outTradeNo={} subCode={} subMsg={}",
@@ -213,6 +272,7 @@ public class AlipayGatewayService {
             model.setSubject(subject);
             model.setProductCode("FAST_INSTANT_TRADE_PAY");
             request.setBizModel(model);
+            ensureCertParams(request);
             AlipayTradePagePayResponse response = client().pageExecute(request, "GET");
             if (!response.isSuccess() || !StringUtils.hasText(response.getBody())) {
                 throw new BizException("支付宝下单失败：" + safeMsg(response.getSubCode(), response.getSubMsg()));
@@ -255,6 +315,7 @@ public class AlipayGatewayService {
             AlipayTradeQueryModel model = new AlipayTradeQueryModel();
             model.setOutTradeNo(outTradeNo);
             request.setBizModel(model);
+            ensureCertParams(request);
             AlipayTradeQueryResponse response = client().execute(request);
             if (!response.isSuccess()) {
                 return new QueryResult(null, null, null, response.getSubCode(), response.getSubMsg());
@@ -279,6 +340,7 @@ public class AlipayGatewayService {
                 model.setRefundReason(reason.length() > 80 ? reason.substring(0, 80) : reason);
             }
             request.setBizModel(model);
+            ensureCertParams(request);
             AlipayTradeRefundResponse response = client().execute(request);
             return new RefundResult(response.isSuccess(), response.getFundChange(),
                     decimal(response.getRefundFee()), response.getTradeNo(),
@@ -297,6 +359,7 @@ public class AlipayGatewayService {
             model.setOutTradeNo(outTradeNo);
             model.setOutRequestNo(outRequestNo);
             request.setBizModel(model);
+            ensureCertParams(request);
             AlipayTradeFastpayRefundQueryResponse response = client().execute(request);
             return new RefundQueryResult(response.isSuccess(), response.getRefundStatus(),
                     decimal(response.getRefundAmount()), response.getSubCode(), response.getSubMsg());
@@ -313,6 +376,7 @@ public class AlipayGatewayService {
             AlipayTradeCloseModel model = new AlipayTradeCloseModel();
             model.setOutTradeNo(outTradeNo);
             request.setBizModel(model);
+            ensureCertParams(request);
             AlipayTradeCloseResponse response = client().execute(request);
             if (!response.isSuccess()) {
                 log.warn("支付宝关单未成功 outTradeNo={} subCode={} subMsg={}", outTradeNo,
@@ -362,6 +426,8 @@ public class AlipayGatewayService {
             com.alipay.api.request.AlipayFundTransUniTransferRequest request =
                     new com.alipay.api.request.AlipayFundTransUniTransferRequest();
             request.setBizModel(model);
+            // 证书模式兜底：显式挂 app_cert_sn / alipay_root_cert_sn（SDK 未注入时网关会报 isv.missing-app-cert-sn）
+            ensureCertParams(request);
             com.alipay.api.response.AlipayFundTransUniTransferResponse response = certMode()
                     ? client().certificateExecute(request)
                     : client().execute(request);
@@ -400,24 +466,51 @@ public class AlipayGatewayService {
             synchronized (this) {
                 local = client;
                 if (local == null) {
-                    AlipayConfig config = new AlipayConfig();
-                    config.setServerUrl(gateway);
-                    config.setAppId(appId);
-                    config.setPrivateKey(resolvedPrivateKey());
-                    config.setFormat("json");
-                    config.setAlipayPublicKey(resolvedAlipayPublicKey());
-                    config.setCharset(CHARSET);
-                    config.setSignType(SIGN_TYPE);
-                    if (certMode()) {
-                        // 证书模式：资金类接口（转账）强制；SDK 会从证书推导 app_cert_sn / alipay_root_cert_sn
-                        config.setAppCertPath(appCertPath.trim());
-                        config.setRootCertPath(rootCertPath.trim());
-                    }
                     try {
-                        local = new DefaultAlipayClient(config);
+                        boolean useCert = certMode();
+                        log.info("[alipay] 客户端初始化 certMode={} appCertPath={} rootCertPath={}",
+                                useCert, appCertPath, rootCertPath);
+                        if (useCert) {
+                            // 证书模式：资金类接口（转账）强制。SDK 的 AlipayConfig 构造不加载证书，
+                            // 必须用 CertAlipayRequest 构造，客户端初始化时才会计算 app_cert_sn / alipay_root_cert_sn
+                            com.alipay.api.CertAlipayRequest certReq = new com.alipay.api.CertAlipayRequest();
+                            certReq.setServerUrl(gateway);
+                            certReq.setAppId(appId);
+                            certReq.setPrivateKey(resolvedPrivateKey());
+                            certReq.setFormat("json");
+                            certReq.setCharset(CHARSET);
+                            certReq.setSignType(SIGN_TYPE);
+                            certReq.setCertPath(appCertPath.trim());
+                            certReq.setRootCertPath(rootCertPath.trim());
+                            if (StringUtils.hasText(alipayPublicCertPath)
+                                    && new java.io.File(alipayPublicCertPath.trim()).isFile()) {
+                                // 证书模式响应验签依赖支付宝公钥证书；缺省会抛 alipayPublicCertMap NPE
+                                certReq.setAlipayPublicCertPath(alipayPublicCertPath.trim());
+                            }
+                            local = new DefaultAlipayClient(certReq);
+                        } else {
+                            AlipayConfig config = new AlipayConfig();
+                            config.setServerUrl(gateway);
+                            config.setAppId(appId);
+                            config.setPrivateKey(resolvedPrivateKey());
+                            config.setFormat("json");
+                            config.setAlipayPublicKey(resolvedAlipayPublicKey());
+                            config.setCharset(CHARSET);
+                            config.setSignType(SIGN_TYPE);
+                            local = new DefaultAlipayClient(config);
+                        }
                     } catch (AlipayApiException e) {
                         log.warn("支付宝客户端初始化失败: {}", e.getMessage());
                         throw new BizException("支付宝客户端初始化失败，请检查应用配置");
+                    }
+                    // 诊断：证书模式下 SDK 应已算出 app_cert_sn，为空则资金接口必然报 isv.missing-app-cert-sn
+                    try {
+                        java.lang.reflect.Field snField =
+                                com.alipay.api.AbstractAlipayClient.class.getDeclaredField("appCertSN");
+                        snField.setAccessible(true);
+                        log.info("[alipay] 客户端就绪 appCertSN={}", snField.get(local));
+                    } catch (Exception ignore) {
+                        log.info("[alipay] 客户端就绪（appCertSN 反射不可用）");
                     }
                     client = local;
                 }
