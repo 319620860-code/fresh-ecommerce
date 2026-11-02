@@ -3,7 +3,28 @@
     <!-- ===== 页头：当前节气上下文（由后端按公历当天算出，与演示镜像同一张节气表）。
          横幅用四页统一的 ActivityPageBanner 几何；季节渐变经 theme 类带入。 ===== -->
     <section class="page-container">
+      <!-- 首屏就绪前渲染同几何骨架屏：避免兜底横幅（00:00:00 / 共 0 场 / 默认橙渐变）闪一帧 -->
+      <div v-if="!ready" class="act-banner banner-skeleton" aria-hidden="true">
+        <div class="ab-main">
+          <el-skeleton animated style="width: 220px">
+            <template #template>
+              <el-skeleton-item variant="rect" style="width: 110px; height: 22px; border-radius: 11px; margin-bottom: 12px" />
+              <el-skeleton-item variant="h1" style="width: 220px; height: 30px" />
+              <el-skeleton-item variant="text" style="width: 280px; margin-top: 10px" />
+            </template>
+          </el-skeleton>
+        </div>
+        <div class="ab-aside">
+          <el-skeleton animated style="width: 150px">
+            <template #template>
+              <el-skeleton-item variant="text" style="width: 80px; margin-bottom: 8px" />
+              <el-skeleton-item variant="rect" style="width: 150px; height: 34px; border-radius: 6px" />
+            </template>
+          </el-skeleton>
+        </div>
+      </div>
       <ActivityPageBanner
+        v-else
         :theme="'solar season-' + (data.season || 'AUTUMN')"
         :title="data.displayName || '节气秒杀专场'"
         :subtitle="data.tip"
@@ -136,6 +157,8 @@ const userStore = useUserStore()
 const data = ref({})
 const items = computed(() => data.value.items || [])
 const loading = ref(false)
+/** 首屏数据是否就绪：未就绪前横幅出骨架屏，防止兜底值闪一帧 */
+const ready = ref(false)
 const killingId = ref(null)
 const payDialogVisible = ref(false)
 const createdOrder = ref(null)
@@ -169,6 +192,7 @@ async function load() {
     data.value = {}
   } finally {
     loading.value = false
+    ready.value = true
     tick()
   }
 }
@@ -282,6 +306,22 @@ onUnmounted(() => clearInterval(timer))
 }
 
 /* 页头横幅样式已抽到共用组件 components/ActivityPageBanner.vue（四个活动页统一几何） */
+
+/* 首屏骨架横幅：与 ActivityPageBanner 同几何（min-height/圆角/内边距/下边距），加载时不跳版 */
+.banner-skeleton {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  box-sizing: border-box;
+  min-height: 144px;
+  padding: 30px 32px;
+  margin-bottom: 18px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-lg);
+}
 
 /* ===== 列表 ===== */
 .list-card {

@@ -6,21 +6,24 @@
       <el-icon :size="18"><Timer /></el-icon>
       <div class="ch-text">
         <strong>限时秒杀</strong>
-        <span>{{ stats.seckillCount }} 场 · 进行中 {{ stats.seckillOngoing }}</span>
+        <span v-if="statsReady">{{ stats.seckillCount }} 场 · 进行中 {{ stats.seckillOngoing }}</span>
+        <span v-else class="ch-sk" aria-hidden="true"></span>
       </div>
     </div>
     <div class="channel-item" :class="{ active: active === 'presale' }" @click="goPromotion('presale')">
       <el-icon :size="18"><AlarmClock /></el-icon>
       <div class="ch-text">
         <strong>产地预售</strong>
-        <span>{{ stats.presaleCount }} 场 · 预订中 {{ stats.presaleOngoing }}</span>
+        <span v-if="statsReady">{{ stats.presaleCount }} 场 · 预订中 {{ stats.presaleOngoing }}</span>
+        <span v-else class="ch-sk" aria-hidden="true"></span>
       </div>
     </div>
     <div class="channel-item is-venue" @click="go('/solar-term')">
       <el-icon :size="18"><Sunny /></el-icon>
       <div class="ch-text">
         <strong>节气专场</strong>
-        <span>当季时令 · {{ stats.solarCount }} 场</span>
+        <span v-if="statsReady">当季时令 · {{ stats.solarCount }} 场</span>
+        <span v-else class="ch-sk" aria-hidden="true"></span>
       </div>
     </div>
     <div class="channel-item is-venue" @click="go('/blind-box')">
@@ -34,7 +37,7 @@
 </template>
 
 <script setup>
-import { onMounted, reactive } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { seckillList } from '@/api/seckill'
 import { presaleList } from '@/api/presale'
@@ -57,6 +60,8 @@ const local = reactive({
   solarCount: 0
 })
 const stats = props.stats || local
+/** 读数是否就绪：父页面传入 stats 视为已就绪；自取时接口返回前显示微光占位，防止「0 场」闪一帧 */
+const statsReady = ref(Boolean(props.stats))
 
 onMounted(async () => {
   if (props.stats) return
@@ -72,6 +77,8 @@ onMounted(async () => {
     local.solarCount = seckills.filter((x) => x.source === 'solar-term').length
   } catch (e) {
     /* 频道条读数失败不阻塞会场页主体 */
+  } finally {
+    statsReady.value = true
   }
 })
 
@@ -147,5 +154,25 @@ function go(path) {
 .ch-text span {
   font-size: var(--fs-xs);
   color: var(--text-3);
+}
+
+/* 读数未就绪的微光占位：与一行小字同高，返回后替换不跳版 */
+.ch-sk {
+  display: block;
+  width: 104px;
+  height: 13px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--bg-hover) 25%, var(--border-1) 50%, var(--bg-hover) 75%);
+  background-size: 200% 100%;
+  animation: ch-shimmer 1.2s ease-in-out infinite;
+}
+
+@keyframes ch-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
 }
 </style>
