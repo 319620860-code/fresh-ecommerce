@@ -102,15 +102,7 @@
             <el-input v-model="smsForm.phone" placeholder="手机号" :prefix-icon="Iphone" clearable />
             <div class="sms-hint">未注册手机号验证通过后将自动注册</div>
           </el-form-item>
-          <el-form-item prop="code">
-            <div class="code-row">
-              <el-input v-model="smsForm.code" placeholder="验证码" maxlength="6" clearable />
-              <el-button :disabled="countdown > 0" @click="sendSms('LOGIN', smsForm.phone)">
-                {{ countdown > 0 ? countdown + 's' : '发送验证码' }}
-              </el-button>
-            </div>
-          </el-form-item>
-          <!-- 验证码发出后图形码即已完成使命：隐藏它，倒计时结束需要重发时自动换新图 -->
+          <!-- 图形码在前：它是发送短信的前置校验，先填图形码再点发送 -->
           <el-form-item v-if="smsPolicy.captchaRequired && countdown === 0" label-width="0">
             <div class="code-row">
               <el-input v-model="smsCaptcha.input" placeholder="图形验证码" maxlength="4" clearable />
@@ -124,6 +116,15 @@
               <el-button link type="primary" :loading="smsCaptchaLoading" @click="refreshSmsCaptcha"
                 >刷新</el-button
               >
+            </div>
+          </el-form-item>
+          <!-- 验证码发出后图形码即已完成使命：隐藏它，倒计时结束需要重发时自动换新图 -->
+          <el-form-item prop="code">
+            <div class="code-row">
+              <el-input v-model="smsForm.code" placeholder="验证码" maxlength="6" clearable />
+              <el-button :disabled="countdown > 0" @click="sendSms('LOGIN', smsForm.phone)">
+                {{ countdown > 0 ? countdown + 's' : '发送验证码' }}
+              </el-button>
             </div>
           </el-form-item>
           <el-button type="primary" class="submit-btn" :loading="loading" @click="handleSmsLogin">
@@ -149,14 +150,6 @@
             />
             <div class="sms-hint">支持 QQ / 163 / Gmail / Outlook / 企业邮箱；未注册邮箱验证通过后自动注册</div>
           </el-form-item>
-          <el-form-item prop="code">
-            <div class="code-row">
-              <el-input v-model="emailForm.code" placeholder="验证码" maxlength="6" clearable />
-              <el-button :disabled="emailCountdown > 0" @click="sendEmailCode">
-                {{ emailCountdown > 0 ? emailCountdown + 's' : '发送验证码' }}
-              </el-button>
-            </div>
-          </el-form-item>
           <el-form-item v-if="emailPolicy.captchaRequired && emailCountdown === 0">
             <div class="code-row">
               <el-input v-model="emailCaptcha.input" placeholder="图形验证码" maxlength="4" clearable />
@@ -170,6 +163,14 @@
               <el-button link type="primary" :loading="emailCaptchaLoading" @click="refreshEmailCaptcha"
                 >刷新</el-button
               >
+            </div>
+          </el-form-item>
+          <el-form-item prop="code">
+            <div class="code-row">
+              <el-input v-model="emailForm.code" placeholder="验证码" maxlength="6" clearable />
+              <el-button :disabled="emailCountdown > 0" @click="sendEmailCode">
+                {{ emailCountdown > 0 ? emailCountdown + 's' : '发送验证码' }}
+              </el-button>
             </div>
           </el-form-item>
           <el-button type="primary" class="submit-btn" :loading="loading" @click="handleEmailLogin">
@@ -270,14 +271,6 @@
           <el-input v-model="resetForm.phone" maxlength="11" />
         </el-form-item>
         <p class="reset-hint">重置的是该手机号所绑定账号的密码；新密码需与旧密码不同</p>
-        <el-form-item label="验证码" prop="code">
-          <div class="code-row">
-            <el-input v-model="resetForm.code" maxlength="6" />
-            <el-button :disabled="countdown > 0" @click="sendSms('RESET', resetForm.phone)">
-              {{ countdown > 0 ? countdown + 's' : '发送验证码' }}
-            </el-button>
-          </div>
-        </el-form-item>
         <el-form-item v-if="smsPolicy.captchaRequired" label="图形码">
           <div class="code-row">
             <el-input v-model="smsCaptcha.input" maxlength="4" />
@@ -291,6 +284,14 @@
             <el-button link type="primary" :loading="smsCaptchaLoading" @click="refreshSmsCaptcha"
               >刷新</el-button
             >
+          </div>
+        </el-form-item>
+        <el-form-item label="验证码" prop="code">
+          <div class="code-row">
+            <el-input v-model="resetForm.code" maxlength="6" />
+            <el-button :disabled="countdown > 0" @click="sendSms('RESET', resetForm.phone)">
+              {{ countdown > 0 ? countdown + 's' : '发送验证码' }}
+            </el-button>
           </div>
         </el-form-item>
         <el-form-item label="新密码" prop="newPassword">

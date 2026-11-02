@@ -92,7 +92,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import QRCode from 'qrcode'
-import { paymentCreate, paymentConfirm, paymentChannels } from '@/api/payments'
+import { paymentCreate, paymentConfirm, paymentChannels, paymentGet } from '@/api/payments'
 import { QR_DARK, QR_LIGHT } from '@/utils/brandPalette'
 
 const props = defineProps({
