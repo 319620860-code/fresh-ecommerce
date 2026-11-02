@@ -44,6 +44,9 @@ public interface MerchantConsoleService {
     /** 本店订单详情（含售后工单列表与待处理标记） */
     OrderVO orderDetail(Long userId, String orderNo);
 
+    /** 商家端重新派单：自有渠道订单下单时未挂上骑手，运力恢复后商家手动重试调度 */
+    OrderVO redispatchOrder(Long userId, String orderNo);
+
     /**
      * 商家处理售后工单：APPROVE-同意退款（精准赔付）/ REJECT-拒绝。
      * 解析本店 merchantId 后委托售后工单服务，工单须属于本店且为待处理状态。

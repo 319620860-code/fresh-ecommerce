@@ -1,5 +1,18 @@
 <template>
   <div class="merchant-orders">
+    <!-- 满载预警联动：自有运力枯竭时提前告知——此时新订单/重派都会挂不上骑手（平台运力单不受影响） -->
+    <el-alert
+      v-if="capacitySaturated && deliveryChannel !== 'PLATFORM'"
+      type="warning"
+      show-icon
+      :closable="false"
+      style="margin-bottom: 12px"
+    >
+      <template #title>
+        自有运力已满载：空闲骑手 0 / {{ capacity.total }} 人，新订单将不挂骑手（平台运力单不受影响）。
+        <el-button link type="primary" size="small" @click="$router.push('/merchant/dashboard')">查看运力明细</el-button>
+      </template>
+    </el-alert>
     <el-card shadow="never">
       <div style="display: flex; align-items: center; justify-content: space-between">
         <el-tabs v-model="statusFilter" @tab-change="onTabChange">
@@ -63,7 +76,7 @@
             <span v-else class="refund-none">—</span>
           </template>
         </el-table-column>
-        <el-table-column label="配送" width="150">
+        <el-table-column label="配送" width="170">
           <template #default="{ row }">
             <!-- 渠道快照：平台运力显示平台骑手（发单即挂），自有运力显示调度骑手 -->
             <template v-if="row.deliveryChannel === 'PLATFORM'">
@@ -74,6 +87,21 @@
             </template>
             <template v-else>
               <span v-if="row.riderName">{{ row.riderName }}</span>
+              <!-- 自有单未挂骑手：显示原因 + 允许商家在运力恢复后手动重派（调度引擎只在下单瞬间跑一次） -->
+              <template v-else-if="canRedispatch(row)">
+                <el-tooltip :content="capacity.degradeReason || '下单时未匹配到可用骑手（满载/离线/超半径）'" placement="top">
+                  <el-tag type="warning" size="small" effect="plain" round>未挂骑手</el-tag>
+                </el-tooltip>
+                <el-button
+                  link
+                  type="primary"
+                  size="small"
+                  :loading="redispatchingNo === row.orderNo"
+                  style="margin-left: 4px"
+                  @click="onRedispatch(row)"
+                  >重新派单</el-button
+                >
+              </template>
               <span v-else class="refund-none">—</span>
             </template>
           </template>
@@ -347,7 +375,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, nextTick, watch } from 'vue'
+import { ref, reactive, computed, onMounted, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -360,7 +388,10 @@ import {
   merchantRefundAudit,
   merchantCancelOrder,
   merchantRecordWeight,
-  merchantHandleAftersale
+  merchantHandleAftersale,
+  merchantRedispatch,
+  riderCapacity,
+  deliverySettings
 } from '@/api/merchant'
 import { exportCsv } from '@/utils/exportCsv'
 import { merchantOrderReportLink } from '@/api/delivery'
@@ -380,6 +411,27 @@ const shippingNo = ref(null)
 const simulatingNo = ref(null)
 const linkingNo = ref(null)
 const pickingNo = ref(null)
+const redispatchingNo = ref(null)
+
+// ---------- 自有运力快照：满载横幅 + 未挂骑手原因（与工作台运力卡同一接口） ----------
+const capacity = reactive({ total: 0, idle: 0, freeCapacity: 0, degradeReason: '' })
+const deliveryChannel = ref('SELF')
+const capacitySaturated = computed(() => capacity.total > 0 && capacity.idle === 0)
+
+async function loadCapacity() {
+  try {
+    const [cap, settings] = await Promise.all([riderCapacity(), deliverySettings()])
+    Object.assign(capacity, {
+      total: cap.data?.total || 0,
+      idle: cap.data?.idle || 0,
+      freeCapacity: cap.data?.freeCapacity || 0,
+      degradeReason: cap.data?.degradeReason || ''
+    })
+    deliveryChannel.value = settings.data?.deliveryChannel || 'SELF'
+  } catch (e) {
+    // 运力快照失败不阻塞订单列表（横幅/按钮按无数据降级隐藏）
+  }
+}
 const packingNo = ref(null)
 const cancelingNo = ref(null)
 
@@ -618,6 +670,7 @@ function applyStatusQuery() {
 
 onMounted(async () => {
   applyStatusQuery()
+  loadCapacity()
   await load()
   await locateFromQuery()
 })
@@ -707,6 +760,31 @@ async function onSimulate(row) {
     // 流程已走完等错误由拦截器提示
   } finally {
     simulatingNo.value = null
+  }
+}
+
+/** 可重派判定：自有渠道 + 未挂骑手 + 待支付/待发货（已发货后骑手已取货，重派无意义） */
+function canRedispatch(row) {
+  return (
+    row.deliveryChannel !== 'PLATFORM' &&
+    !row.riderName &&
+    (row.status === 'CREATED' || row.status === 'PAID')
+  )
+}
+
+/** 重新派单：复用调度引擎（四硬门槛+就近+行锁），成功原地替换行数据；失败原因由拦截器透传 */
+async function onRedispatch(row) {
+  redispatchingNo.value = row.orderNo
+  try {
+    const res = await merchantRedispatch(row.orderNo)
+    const idx = rows.value.findIndex((r) => r.orderNo === row.orderNo)
+    if (idx >= 0 && res.data) rows.value[idx] = res.data
+    ElMessage.success(`已挂上骑手：${res.data?.riderName || '未知'}`)
+    loadCapacity()
+  } catch (e) {
+    // 仍未挂上的具体原因由拦截器提示（claim 的 detail 已透传）
+  } finally {
+    redispatchingNo.value = null
   }
 }
 

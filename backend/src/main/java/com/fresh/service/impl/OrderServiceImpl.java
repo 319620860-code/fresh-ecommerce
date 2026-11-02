@@ -2009,6 +2009,51 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
+    public OrderVO redispatch(Long merchantId, String orderNo) {
+        Order order = orderMapper.selectOne(new LambdaQueryWrapper<Order>()
+                .eq(Order::getOrderNo, orderNo).last("limit 1"));
+        if (order == null || !order.getMerchantId().equals(merchantId)) {
+            throw new BizException("订单不存在或无权操作");
+        }
+        if ("PLATFORM".equals(order.getDeliveryChannel())) {
+            throw new BizException("平台运力单由平台派送，无需重新派单");
+        }
+        if (order.getRiderId() != null) {
+            throw new BizException("该订单已挂上骑手（" + order.getRiderName() + "），无需重新派单");
+        }
+        String status = order.getStatus();
+        if (!"CREATED".equals(status) && !"PAID".equals(status)) {
+            throw new BizException("当前状态不支持重新派单，仅待支付/待发货订单可重派");
+        }
+        Address address = order.getAddressId() == null ? null : addressMapper.selectById(order.getAddressId());
+        if (address == null || address.getLatitude() == null || address.getLongitude() == null) {
+            throw new BizException("订单收货地址缺少坐标，无法参与派单");
+        }
+        // ETA 沿用下单时的快照口径：订单已存 etaMinutes 直接用；老单缺失则按距离快照补算
+        boolean halfHour = "HALF_HOUR".equals(order.getDeliveryMode());
+        Integer etaMinutes = order.getEtaMinutes();
+        if (etaMinutes == null || etaMinutes <= 0) {
+            BigDecimal distanceKm = order.getDeliveryDistanceKm();
+            if (distanceKm == null || distanceKm.doubleValue() <= 0) {
+                throw new BizException("订单缺少配送距离快照，无法估算送达时效，请联系平台处理");
+            }
+            etaMinutes = geoService.etaMinutes(distanceKm.doubleValue(), halfHour);
+        }
+        // 复用调度引擎（论文 4.4）：四硬门槛 + 就近 + 行锁复核，成功即占用运力并回写骑手
+        RiderCapacityService.ClaimOutcome claimed = riderCapacityService.claim(merchantId,
+                address.getLatitude().doubleValue(), address.getLongitude().doubleValue(),
+                etaMinutes, halfHour ? 30 : 0);
+        if (claimed.rider() == null) {
+            // 失败原因已由 claim 记入本店 lastDegrade（运力卡同步可见），这里透传给商家
+            throw new BizException("仍未挂上骑手：" + claimed.detail());
+        }
+        order.setRiderId(claimed.rider().getId());
+        order.setRiderName(claimed.rider().getName());
+        orderMapper.updateById(order);
+        return merchantDetail(merchantId, orderNo);
+    }
+
+    @Override
     public DispatchMapVO dispatchMap(Long userId, String orderNo) {
         Order order = orderMapper.selectOne(new LambdaQueryWrapper<Order>()
                 .eq(Order::getOrderNo, orderNo).last("limit 1"));

@@ -174,6 +174,12 @@ public class MerchantConsoleController {
         return Result.success(merchantConsoleService.orderDetail(UserContext.getUserId(), orderNo));
     }
 
+    /** 重新派单：自有渠道订单下单时未挂上骑手（运力满载/骑手离线等），商家手动重试调度引擎 */
+    @PostMapping("/orders/{orderNo}/redispatch")
+    public Result<OrderVO> redispatch(@PathVariable String orderNo) {
+        return Result.success(merchantConsoleService.redispatchOrder(UserContext.getUserId(), orderNo));
+    }
+
     /**
      * 商家处理售后工单。body: { "action": "APPROVE" | "REJECT", "remark": "处理说明" }
      * APPROVE 同意退款（精准赔付，不取消订单）；REJECT 拒绝。仅待处理工单可操作。

@@ -125,6 +125,11 @@ export function merchantCancelOrder(orderNo, reason) {
   return request.post(`/merchant/orders/${orderNo}/cancel`, { reason })
 }
 
+/** 重新派单：自有渠道订单下单时未挂上骑手，商家手动重试调度引擎（成功返回更新后的订单） */
+export function merchantRedispatch(orderNo) {
+  return request.post(`/merchant/orders/${orderNo}/redispatch`)
+}
+
 /** 拣货称重录入实重（D2 规格透明：克），用于缺重公示与售后自动补差比对 */
 export function merchantRecordWeight(orderItemId, actualWeight) {
   return request.post(`/merchant/order-items/${orderItemId}/weight`, { actualWeight })

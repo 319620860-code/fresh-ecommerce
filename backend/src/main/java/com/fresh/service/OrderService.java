@@ -120,6 +120,13 @@ public interface OrderService {
     OrderVO merchantDetail(Long merchantId, String orderNo);
 
     /**
+     * 商家端「重新派单」：下单瞬间调度未命中（如运力满载/骑手离线）的自有渠道订单，
+     * 商家可在运力恢复后手动重试调度。复用 claim() 的四硬门槛 + 行锁复核；
+     * 仅 CREATED/PAID 且未挂骑手的自有单可重派，平台运力单与已发货单拒绝。
+     */
+    OrderVO redispatch(Long merchantId, String orderNo);
+
+    /**
      * 配送地图数据（论文 4.4 可视化）：门店坐标 + 配送半径、收货地址坐标、骑手坐标。
      * 仅限订单本人查看；坐标缺失的项返回 null，前端降级隐藏。
      */
