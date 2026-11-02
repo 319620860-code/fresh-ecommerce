@@ -1,0 +1,33 @@
+# 鲜达生鲜：Windows 项目，统一文本文件 CRLF 行尾，避免 autocrlf 启发式误判中文密集文件导致行尾震荡
+* text=auto eol=crlf
+*.sh text eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.py text eol=crlf
+*.md text eol=crlf
+*.java text eol=crlf
+*.vue text eol=crlf
+*.js text eol=crlf
+*.ts text eol=crlf
+*.json text eol=crlf
+*.yml text eol=crlf
+*.yaml text eol=crlf
+*.csv text eol=crlf
+*.xml text eol=crlf
+*.html text eol=crlf
+*.css text eol=crlf
+
+# 二进制资源不转换
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.eot binary
+*.jar binary
+*.zip binary
+*.pdf binary

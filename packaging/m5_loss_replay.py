@@ -9,7 +9,7 @@
 两臂唯一差异是「闭环开不开」：订货策略、需求序列、效期、成本售价完全相同。
 对照组损耗率若偏离 ERS 基线超过 TOL_PP，脚本打 WARNING —— 标定不成立就不该报结论。
 """
-import csv, os, random, statistics, sys, datetime, json
+import csv, os, random, statistics, sys, datetime, json, math
 
 try:  # Windows 控制台默认 cp936，⚠ 这类字符会直接抛 UnicodeEncodeError
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -111,13 +111,17 @@ def simulate(series, life, price, cost, arm, rng, alpha, p=PARAMS):
     batches = []                      # [[剩余件数, 剩余寿命天数, 折扣深度]]
     sold_units = sold_rev = waste_units = waste_cost = disc_loss = bought = 0.0
     demand_total = 0.0
+    # 阈值按「剩余天数」取整：直接用 left/life ≤ 0.2 在 4 天效期下永远取不到
+    # （整数 left 只能取 4/3/2/1，0.2×4=0.8 落在 1 以下），实测会让二级预警完全不触发。
+    warn_days = max(1, math.ceil(p["warn_ratio"] * life))
+    crit_days = max(1, int(round(p["critical_ratio"] * life)))
     for t in range(DAYS):
         demand = poisson(series[t], rng)
         demand_total += demand
         if t > 0:
             ma7 = statistics.mean(series[max(0, t - 7):t])
             onhand = sum(b[0] for b in batches)
-            near = sum(b[0] for b in batches if b[1] <= life * p["critical_ratio"])
+            near = sum(b[0] for b in batches if b[1] <= crit_days)
             a = alpha
             if arm == "loop" and onhand > 0 and near / onhand > 0.15:
                 a = p["near_expiry_order_cut"]     # 临期水位高 → 收紧订货
@@ -125,18 +129,9 @@ def simulate(series, life, price, cost, arm, rng, alpha, p=PARAMS):
             if q:
                 batches.append([q, life, 0.0])
                 bought += q
-        # 1) 日终标记降价（次日生效）：越过阈值才降价，降过就不回升
-        if arm == "loop":
-            for b in batches:
-                if b[0] <= 0 or b[2] > 0:
-                    continue
-                ratio = b[1] / life
-                if ratio <= p["critical_ratio"]:
-                    b[2] = p["disc2"]
-                elif ratio <= p["warn_ratio"]:
-                    b[2] = p["disc1"]
-        # 2) 主需求 FEFO：降价批次**照样进主通道**，只是按成交价计收入
-        #    （早先把它剔除，等于人为减少供给，才会出现「闭环反而更糟」的假结果）
+        # 1) 主需求 FEFO：降价批次照样进主通道，按**昨日日终已定**的成交价计收入
+        #    （两处历史缺陷都改过：把降价批次剔除主通道 → 人为减供给，出现「闭环更糟」的假结果；
+        #      把降价标记放在销售之前 → 当天本可全价卖掉的件被记成折价，让利被高估）
         budget = float(demand)
         for b in sorted(batches, key=lambda x: x[1]):
             if budget <= 0 or b[0] <= 0:
@@ -166,7 +161,7 @@ def simulate(series, life, price, cost, arm, rng, alpha, p=PARAMS):
                 disc_loss += take * price * d
             # 4) 惜食盲盒：二级预警的残余打包清货
             for b in batches:
-                if b[0] <= 0 or b[2] < p["disc2"]:
+                if b[0] <= 0 or b[1] > crit_days:
                     continue
                 n_box = int(round(b[0] * p["box_sell_rate"]))
                 if n_box <= 0:
@@ -175,7 +170,16 @@ def simulate(series, life, price, cost, arm, rng, alpha, p=PARAMS):
                 sold_units += n_box
                 sold_rev += n_box * price * (1 - p["box_disc"])
                 disc_loss += n_box * price * p["box_disc"]
-        # 4) 老化与到期报废
+        # 5) 日终结算降价：只对**今天没卖掉的残余**生效，明日按新价销售
+        if arm == "loop":
+            for b in batches:
+                if b[0] <= 0 or b[2] > 0:
+                    continue
+                if b[1] <= crit_days:
+                    b[2] = p["disc2"]
+                elif b[1] <= warn_days:
+                    b[2] = p["disc1"]
+        # 6) 老化与到期报废
         aged = []
         for qty, left, d in batches:
             left -= 1
