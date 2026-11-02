@@ -1,0 +1,10 @@
+﻿品类,商品数,观测数,初级→零售损耗%中位,均值,P25,P75,区间,年份,"零售→消费者%中位(含不可食,仅对照)",全链路Total%中位(禁止当报废率),来源文件,来源属性
+叶菜类,11,110,10.0,9.6,7.0,12.0,7.0–12.0,2013–2022,20.2,55.3,ers_vegetables.csv,Loss from primary to retail weight-Percent
+花菜与嫩茎类,4,40,8.0,8.0,7.8,8.2,7.0–9.0,2013–2022,16.5,69.8,ers_vegetables.csv,Loss from primary to retail weight-Percent
+果菜与菌菇类,10,99,8.0,9.1,8.0,10.0,6.0–15.0,2013–2022,14.5,58.9,ers_vegetables.csv,Loss from primary to retail weight-Percent
+根茎与薯类,6,60,5.0,7.5,3.0,10.0,3.0–19.0,2013–2022,6.8,58.4,ers_vegetables.csv,Loss from primary to retail weight-Percent
+浆果与葡萄类,7,63,8.0,7.7,8.0,9.0,4.0–9.0,2013–2021,10.3,46.6,ers_fruit.csv,Loss from primary to retail weight-Percent
+柑橘类,5,50,4.0,4.0,3.0,5.0,3.0–5.0,2013–2022,14.7,68.5,ers_fruit.csv,Loss from primary to retail weight-Percent
+仁果与热带果类,10,90,5.0,4.9,5.0,5.0,0.0–9.0,2013–2021,19.1,52.9,ers_fruit.csv,Loss from primary to retail weight-Percent
+甜瓜与瓜类,4,37,10.0,9.0,8.0,10.0,8.0–10.0,2013–2022,18.2,81.3,ers_fruit.csv+ers_vegetables.csv,Loss from primary to retail weight-Percent
+水产（口径不适用，见附注）,2,12,0.0,0.0,0.0,0.0,0.0–0.0,2013–2018,9.0,45.4,ers_meat_fish.csv,Loss from primary to retail weight-Percent
