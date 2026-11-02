@@ -71,6 +71,7 @@ CREATE TABLE `merchant` (
   `frozen_balance` decimal(14,2) NOT NULL DEFAULT '0.00' COMMENT '提现冻结额',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `delivery_channel` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'SELF' COMMENT '配送运力渠道：SELF-自有运力 PLATFORM-平台运力(达达模拟)',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_user_id` (`user_id`),
   KEY `idx_audit_status` (`audit_status`)
@@ -233,6 +234,9 @@ CREATE TABLE `order` (
   `refund_apply_time` datetime DEFAULT NULL COMMENT '退款申请时间',
   `waybill_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '冷链运单号（仅冷链订单）',
   `fulfillment_mode` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'HOLD' COMMENT '履约模式：HOLD-持库（本地现货/半小时达） DROPSHIP-产地直发（跳过平台库存扣减）',
+  `delivery_channel` varchar(16) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '配送渠道快照：SELF-自有运力 PLATFORM-平台运力（NULL=历史单按 SELF）',
+  `platform_ship_no` varchar(40) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '平台运单号（平台运力渠道）',
+  `platform_rider` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '平台骑手（姓名+电话快照）',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_order_no` (`order_no`),
   KEY `idx_user` (`user_id`),
@@ -1035,6 +1039,27 @@ CREATE TABLE `payment_notify_event` (
   UNIQUE KEY `uk_notify_id` (`notify_id`),
   KEY `idx_out_trade_no` (`out_trade_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='支付宝异步通知幂等事件';
+
+-- ---------- platform_shipment ----------
+DROP TABLE IF EXISTS `platform_shipment`;
+CREATE TABLE `platform_shipment` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `order_id` bigint NOT NULL COMMENT '订单 order.id',
+  `order_no` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '订单编号',
+  `merchant_id` bigint NOT NULL COMMENT '商家 merchant.id',
+  `platform_no` varchar(40) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '平台运单号（mock：DD+订单号）',
+  `rider_name` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '平台骑手姓名',
+  `rider_phone` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '平台骑手电话',
+  `status` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'DISPATCHED' COMMENT 'DISPATCHED-已发单(已接单) PICKED_UP-已取货(已发货) DELIVERED-已送达 FAILED-发单失败(降级自有)',
+  `dispatched_at` datetime NOT NULL COMMENT '发单时间（状态流转计时基准）',
+  `picked_at` datetime DEFAULT NULL COMMENT '平台骑手取货时间',
+  `delivered_at` datetime DEFAULT NULL COMMENT '送达时间',
+  `fail_reason` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '发单失败原因（降级自有运力时）',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_order` (`order_id`),
+  KEY `idx_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='平台运力发单流水（市场化运力对接，mock 达达）';
 
 -- ---------- platform_ticket ----------
 DROP TABLE IF EXISTS `platform_ticket`;

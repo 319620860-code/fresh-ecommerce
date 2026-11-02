@@ -67,6 +67,15 @@ public class OrderVO {
     /** 调度骑手名称（就近匹配） */
     private String riderName;
 
+    /** 配送渠道快照：SELF-自有运力 PLATFORM-平台运力（NULL=历史单按 SELF） */
+    private String deliveryChannel;
+
+    /** 平台运单号（平台运力渠道） */
+    private String platformShipNo;
+
+    /** 平台骑手（姓名+电话快照） */
+    private String platformRider;
+
     /** 是否已开始拣货（存在「拣货中/已打包」轨迹） */
     private Boolean pickingStarted;
 

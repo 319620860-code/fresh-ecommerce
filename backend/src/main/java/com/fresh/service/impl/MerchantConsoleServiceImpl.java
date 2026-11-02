@@ -288,6 +288,10 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
             vo.setPayTime(o.getPayTime());
             vo.setShipTime(o.getShipTime());
             vo.setCreatedAt(o.getCreatedAt());
+            // 配送渠道快照（市场化运力对接）：商家端据此前端展示「谁在送」并控制操作按钮
+            vo.setDeliveryChannel(o.getDeliveryChannel());
+            vo.setPlatformShipNo(o.getPlatformShipNo());
+            vo.setPlatformRider(o.getPlatformRider());
             vo.setItems(orderItemMapper.selectList(
                     new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<com.fresh.entity.OrderItem>()
                             .eq(com.fresh.entity.OrderItem::getOrderId, o.getId()))
@@ -671,6 +675,7 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
         vo.setHalfHourEnabled(Integer.valueOf(1).equals(m.getHalfHourEnabled()));
         vo.setBusinessStart(m.getBusinessStart());
         vo.setBusinessEnd(m.getBusinessEnd());
+        vo.setDeliveryChannel("PLATFORM".equals(m.getDeliveryChannel()) ? "PLATFORM" : "SELF");
         return vo;
     }
 
@@ -685,6 +690,13 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
         }
         if (form.getBusinessEnd() != null) {
             m.setBusinessEnd(form.getBusinessEnd());
+        }
+        // 配送运力渠道（市场化运力对接）：SELF-自有运力 PLATFORM-平台运力，非法值拒绝
+        if (form.getDeliveryChannel() != null && !form.getDeliveryChannel().isBlank()) {
+            if (!"SELF".equals(form.getDeliveryChannel()) && !"PLATFORM".equals(form.getDeliveryChannel())) {
+                throw new BizException("配送运力渠道仅支持 SELF（自有运力）或 PLATFORM（平台运力）");
+            }
+            m.setDeliveryChannel(form.getDeliveryChannel());
         }
         merchantMapper.updateById(m);
     }

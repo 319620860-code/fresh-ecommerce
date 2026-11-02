@@ -295,6 +295,16 @@
                 style="width: 130px"
               />
             </el-form-item>
+            <el-form-item label="配送运力">
+              <el-radio-group v-model="halfHourForm.deliveryChannel">
+                <el-radio value="PLATFORM">平台运力（推荐）</el-radio>
+                <el-radio value="SELF">自有骑手</el-radio>
+              </el-radio-group>
+              <span class="half-hour-tip">
+                平台运力：订单自动发单给第三方配送平台（骑手接单/取货/送达全程由平台推进，无需商家操作）；
+                平台运力不可用时自动降级为自有骑手调度兜底。自有骑手：使用本店骑手池就近派单。
+              </span>
+            </el-form-item>
             <el-form-item>
               <el-button type="primary" :loading="savingHalfHour" :disabled="!halfHourDirty" @click="saveHalfHour">
                 保存设置
@@ -691,14 +701,25 @@ function normClock(v, fallback) {
   return /^\d{1,2}:\d{2}/.test(s) ? s.slice(0, 5) : fallback
 }
 
-const halfHourForm = reactive({ halfHourEnabled: false, businessStart: '08:00', businessEnd: '22:00' })
+const halfHourForm = reactive({
+  halfHourEnabled: false,
+  businessStart: '08:00',
+  businessEnd: '22:00',
+  deliveryChannel: 'SELF'
+})
 // 服务端已生效值：判断有没有未保存改动，避免开关拨了没点保存、切走就静默丢失
-const halfHourSaved = reactive({ halfHourEnabled: false, businessStart: '08:00', businessEnd: '22:00' })
+const halfHourSaved = reactive({
+  halfHourEnabled: false,
+  businessStart: '08:00',
+  businessEnd: '22:00',
+  deliveryChannel: 'SELF'
+})
 const halfHourDirty = computed(
   () =>
     halfHourForm.halfHourEnabled !== halfHourSaved.halfHourEnabled ||
     halfHourForm.businessStart !== halfHourSaved.businessStart ||
-    halfHourForm.businessEnd !== halfHourSaved.businessEnd
+    halfHourForm.businessEnd !== halfHourSaved.businessEnd ||
+    halfHourForm.deliveryChannel !== halfHourSaved.deliveryChannel
 )
 const savingHalfHour = ref(false)
 
@@ -708,7 +729,8 @@ async function loadHalfHour() {
     const next = {
       halfHourEnabled: !!res.data.halfHourEnabled,
       businessStart: normClock(res.data.businessStart, '08:00'),
-      businessEnd: normClock(res.data.businessEnd, '22:00')
+      businessEnd: normClock(res.data.businessEnd, '22:00'),
+      deliveryChannel: res.data.deliveryChannel === 'PLATFORM' ? 'PLATFORM' : 'SELF'
     }
     Object.assign(halfHourForm, next)
     Object.assign(halfHourSaved, next)
@@ -737,12 +759,13 @@ async function saveHalfHour() {
     await updateDeliverySettings({
       halfHourEnabled: halfHourForm.halfHourEnabled,
       businessStart: halfHourForm.businessStart,
-      businessEnd: halfHourForm.businessEnd
+      businessEnd: halfHourForm.businessEnd,
+      deliveryChannel: halfHourForm.deliveryChannel
     })
     // 保存后回读一次，确认落库值（脏标记随之清空）
     await loadHalfHour()
     ElMessage.success(
-      `已保存并生效：半小时达${halfHourForm.halfHourEnabled ? '已开启' : '已关闭'}，营业时段 ${halfHourForm.businessStart}–${halfHourForm.businessEnd}`
+      `已保存并生效：半小时达${halfHourForm.halfHourEnabled ? '已开启' : '已关闭'}，营业时段 ${halfHourForm.businessStart}–${halfHourForm.businessEnd}，运力渠道${halfHourForm.deliveryChannel === 'PLATFORM' ? '平台运力' : '自有骑手'}`
     )
   } finally {
     savingHalfHour.value = false

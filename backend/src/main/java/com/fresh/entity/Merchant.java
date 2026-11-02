@@ -59,6 +59,9 @@ public class Merchant {
     /** 配送半径（km）：收货地址超出此半径则被地理围栏拦截（论文 4.4） */
     private java.math.BigDecimal deliveryRadiusKm;
 
+    /** 配送运力渠道：SELF-自有运力(默认) PLATFORM-平台运力(达达模拟，自有调度降级为兜底) */
+    private String deliveryChannel;
+
     /** 审核状态：PENDING-待审核 APPROVED-通过 REJECTED-驳回 */
     private String auditStatus;
 

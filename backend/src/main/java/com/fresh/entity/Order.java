@@ -76,6 +76,15 @@ public class Order {
     /** 调度骑手名称 */
     private String riderName;
 
+    /** 配送渠道快照：SELF-自有运力 PLATFORM-平台运力（NULL=历史单按 SELF 理解） */
+    private String deliveryChannel;
+
+    /** 平台运单号（平台运力渠道，mock 达达） */
+    private String platformShipNo;
+
+    /** 平台骑手（姓名+电话快照） */
+    private String platformRider;
+
     /** 收货人（快照） */
     private String receiverName;
 

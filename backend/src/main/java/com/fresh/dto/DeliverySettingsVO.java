@@ -18,4 +18,7 @@ public class DeliverySettingsVO {
 
     /** 营业结束时间 */
     private LocalTime businessEnd;
+
+    /** 配送运力渠道：SELF-自有运力(默认) PLATFORM-平台运力(达达模拟) */
+    private String deliveryChannel;
 }

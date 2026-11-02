@@ -63,6 +63,21 @@
             <span v-else class="refund-none">—</span>
           </template>
         </el-table-column>
+        <el-table-column label="配送" width="150">
+          <template #default="{ row }">
+            <!-- 渠道快照：平台运力显示平台骑手（发单即挂），自有运力显示调度骑手 -->
+            <template v-if="row.deliveryChannel === 'PLATFORM'">
+              <el-tag type="primary" size="small" effect="plain" round>平台运力</el-tag>
+              <div class="receiver-cell" style="margin-top: 2px">
+                <span>{{ row.platformRider || '待平台接单' }}</span>
+              </div>
+            </template>
+            <template v-else>
+              <span v-if="row.riderName">{{ row.riderName }}</span>
+              <span v-else class="refund-none">—</span>
+            </template>
+          </template>
+        </el-table-column>
         <el-table-column label="下单时间" width="135">
           <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
         </el-table-column>
@@ -90,7 +105,11 @@
                   >发起退款</el-button
                 >
               </template>
-              <!-- 履约按阶段只显示「下一步」：未拣货 → 拣货完成 → 发货，避免三个按钮并排误点 -->
+              <!-- 履约按阶段只显示「下一步」：未拣货 → 拣货完成 → 发货，避免三个按钮并排误点；
+                   平台运力单由平台骑手取货自动发货，商家无需手动点发货 -->
+              <template v-else-if="row.deliveryChannel === 'PLATFORM'">
+                <el-tag type="primary" size="small" effect="plain" round>平台骑手将取货发货</el-tag>
+              </template>
               <template v-else>
                 <el-button
                   v-if="!row.pickingStarted"
@@ -127,8 +146,9 @@
               round
               >售后处理中</el-tag
             >
+            <!-- 平台运力单：配送由平台推进（模拟任务自动取货/送达），无需商家代推或转发上报链接 -->
             <el-button
-              v-if="row.status === 'SHIPPED'"
+              v-if="row.status === 'SHIPPED' && row.deliveryChannel !== 'PLATFORM'"
               link
               type="warning"
               :loading="simulatingNo === row.orderNo"
@@ -136,7 +156,7 @@
               >推进配送（演示）</el-button
             >
             <el-button
-              v-if="row.status === 'SHIPPED'"
+              v-if="row.status === 'SHIPPED' && row.deliveryChannel !== 'PLATFORM'"
               link
               type="primary"
               :loading="linkingNo === row.orderNo"

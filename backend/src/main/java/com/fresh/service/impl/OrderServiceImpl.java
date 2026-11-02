@@ -84,6 +84,7 @@ import com.fresh.service.CouponService;
 import com.fresh.service.ColdChainService;
 import com.fresh.service.MemberService;
 import com.fresh.service.NotificationService;
+import com.fresh.service.PlatformDeliveryService;
 import org.springframework.scheduling.annotation.Scheduled;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -148,6 +149,9 @@ public class OrderServiceImpl implements OrderService {
 
     @Autowired
     private RiderCapacityService riderCapacityService;
+
+    @Autowired
+    private PlatformDeliveryService platformDeliveryService;
 
     @Autowired
     private SalesDailyMapper salesDailyMapper;
@@ -486,22 +490,28 @@ public class OrderServiceImpl implements OrderService {
                         + Math.round(distanceKm) + " km，超过配送半径 " + radius + " km，请更换收货地址或联系商家。");
             }
         }
+        // 配送渠道分流（市场化运力对接）：商家选「平台运力」时发单给平台（mock 达达），
+        // 自有骑手池（RiderCapacity 调度引擎，论文 4.4）降级为兜底渠道——平台不可用时自动接管。
+        // 渠道快照写在订单上（NULL=历史单，按 SELF 理解）。
+        boolean platformChannel = "PLATFORM".equals(merchant == null ? null : merchant.getDeliveryChannel());
+        boolean halfHour = "HALF_HOUR".equals(deliveryMode);
         // 就近调度并占用一名运力（在线 + 有并单余量 + 服务半径内 + 赶得上承诺时间），
         // 未命中时订单照常创建，商家端运力视图会给出未挂骑手的原因
         Long riderId = null;
         String riderName = null;
         Integer etaMinutes = null;
         if (distanceKm >= 0 && address.getLatitude() != null && address.getLongitude() != null) {
-            boolean halfHour = "HALF_HOUR".equals(deliveryMode);
             etaMinutes = geoService.etaMinutes(distanceKm, halfHour);
-            // 半小时达的硬承诺是 30 分钟；标准配送的送达时间由 ETA 推导，不额外设约束
-            int promiseMinutes = halfHour ? 30 : 0;
-            RiderCapacityService.ClaimOutcome claimed = riderCapacityService.claim(merchantId,
-                    address.getLatitude().doubleValue(), address.getLongitude().doubleValue(),
-                    etaMinutes, promiseMinutes);
-            if (claimed.rider() != null) {
-                riderId = claimed.rider().getId();
-                riderName = claimed.rider().getName();
+            if (!platformChannel) {
+                // 半小时达的硬承诺是 30 分钟；标准配送的送达时间由 ETA 推导，不额外设约束
+                int promiseMinutes = halfHour ? 30 : 0;
+                RiderCapacityService.ClaimOutcome claimed = riderCapacityService.claim(merchantId,
+                        address.getLatitude().doubleValue(), address.getLongitude().doubleValue(),
+                        etaMinutes, promiseMinutes);
+                if (claimed.rider() != null) {
+                    riderId = claimed.rider().getId();
+                    riderName = claimed.rider().getName();
+                }
             }
             if (!halfHour) {
                 // 标准配送：用估算 ETA 给出预计送达时间（半小时达沿用 30 分钟规则）。
@@ -559,6 +569,7 @@ public class OrderServiceImpl implements OrderService {
         order.setEtaMinutes(etaMinutes);
         order.setRiderId(riderId);
         order.setRiderName(riderName);
+        order.setDeliveryChannel(platformChannel ? "PLATFORM" : "SELF");
         order.setReceiverName(address.getReceiver());
         order.setReceiverPhone(address.getPhone());
         order.setReceiverAddress(buildFullAddress(address));
@@ -567,6 +578,34 @@ public class OrderServiceImpl implements OrderService {
         order.setDeliveryDate(deliveryDate);
         order.setDeliverySlot(deliverySlot);
         orderMapper.insert(order);
+
+        // 平台运力发单（mock 达达）：成功即挂平台骑手；平台不可用时自动降级自有运力
+        // 调度引擎（RiderCapacity，论文 4.4）兜底——「市场化运力优先，自有运力兜底」双通道闭环。
+        if (platformChannel) {
+            try {
+                platformDeliveryService.dispatch(order);
+            } catch (PlatformDeliveryService.PlatformDeliveryException e) {
+                log.warn("平台运力发单失败，降级自有运力 orderNo={} 原因={}", orderNo, e.getMessage());
+                if (distanceKm >= 0 && address.getLatitude() != null && address.getLongitude() != null) {
+                    int promiseMinutes = halfHour ? 30 : 0;
+                    RiderCapacityService.ClaimOutcome claimed = riderCapacityService.claim(merchantId,
+                            address.getLatitude().doubleValue(), address.getLongitude().doubleValue(),
+                            etaMinutes, promiseMinutes);
+                    if (claimed.rider() != null) {
+                        order.setDeliveryChannel("SELF");
+                        order.setRiderId(claimed.rider().getId());
+                        order.setRiderName(claimed.rider().getName());
+                        orderMapper.update(null, new LambdaUpdateWrapper<Order>()
+                                .eq(Order::getId, order.getId())
+                                .set(Order::getDeliveryChannel, "SELF")
+                                .set(Order::getRiderId, order.getRiderId())
+                                .set(Order::getRiderName, order.getRiderName()));
+                    }
+                }
+                // 平台与自有都不可用：订单保持 PLATFORM 标记但不挂运力，
+                // 商家端可手动发货（与无骑手旧口径一致），不做阻断
+            }
+        }
 
         for (OrderItem oi : orderItems) {
             oi.setOrderId(order.getId());
@@ -1713,6 +1752,9 @@ public class OrderServiceImpl implements OrderService {
         vo.setDeliveryDistanceKm(o.getDeliveryDistanceKm());
         vo.setEtaMinutes(o.getEtaMinutes());
         vo.setRiderName(o.getRiderName());
+        vo.setDeliveryChannel(o.getDeliveryChannel());
+        vo.setPlatformShipNo(o.getPlatformShipNo());
+        vo.setPlatformRider(o.getPlatformRider());
         vo.setPickingStarted(pickingStarted(o));
         vo.setPacked(packed(o));
 
