@@ -229,7 +229,7 @@ import { memberInfo } from '@/api/member'
 import { ElMessage } from 'element-plus'
 import { trackExpose, trackClick, TRACK_SOURCE } from '@/utils/track'
 import LazyImg from '@/components/LazyImg.vue'
-import { FEATURE_TINT } from '@/utils/brandPalette'
+import { FEATURE_TINT, PROGRESS } from '@/utils/brandPalette'
 
 const router = useRouter()
 const userStore = useUserStore()
@@ -331,8 +331,10 @@ function goCategory(cat) {
 const seckills = ref([])
 const flashRemain = ref(0)
 const flashUpcoming = ref(false)
+// 完整场次池（含节气）：倒计时与「是否有场次」的判定都用它
+const flashPool = ref([])
 // 节气专场独立成页：秒杀楼层里有采纳「节气推荐」生成的场次时单独一页（按活动行的 source 判定，不看标题）
-const solarSeckills = computed(() => seckills.value.filter((s) => s.source === 'solar-term'))
+const solarSeckills = ref([])
 let flashTimer = null
 
 async function loadSeckills() {
@@ -346,12 +348,17 @@ async function loadSeckills() {
       : all
           .filter((s) => s.activityStatus === 'UPCOMING')
           .sort((a, b) => (a.remainSeconds || 0) - (b.remainSeconds || 0))
-    seckills.value = pool.slice(0, 8)
-    flashUpcoming.value = !ongoing.length && !!seckills.value.length
+    // 节气专场独立成页：节气场次从秒杀页剔除，避免同一商品在两页重复出现
+    flashPool.value = pool
+    seckills.value = pool.filter((s) => s.source !== 'solar-term').slice(0, 8)
+    solarSeckills.value = pool.filter((s) => s.source === 'solar-term').slice(0, 8)
+    flashUpcoming.value = !ongoing.length && !!pool.length
     const minRemain = Math.min(...pool.map((s) => s.remainSeconds || 0), Infinity)
     flashRemain.value = Number.isFinite(minRemain) ? minRemain : 0
   } catch (e) {
+    flashPool.value = []
     seckills.value = []
+    solarSeckills.value = []
     flashUpcoming.value = false
     flashRemain.value = 0
   }
@@ -396,7 +403,7 @@ const activitySlides = computed(() => {
       now: (s) => s.seckillPrice,
       old: (s) => s.originalPrice,
       percent: (s) => s.progressPercent,
-      barColor: flashUpcoming.value ? '#e6a23c' : '#f56c6c',
+      barColor: flashUpcoming.value ? PROGRESS.warning : PROGRESS.danger,
       sold: (s) => (flashUpcoming.value ? '限量 ' + ((s.soldCount || 0) + (s.seckillStock || 0)) + ' 件' : '已抢 ' + s.progressPercent + '%'),
       go: (s) => router.push(`/product/${s.productId}`)
     })
@@ -417,7 +424,7 @@ const activitySlides = computed(() => {
       now: (p) => p.presalePrice,
       old: (p) => p.originalPrice,
       percent: (p) => p.progressPercent,
-      barColor: '#e6a23c',
+      barColor: PROGRESS.warning,
       sold: (p) => '已预约 ' + p.progressPercent + '%',
       go: (p) => router.push(`/product/${p.productId}`)
     })
@@ -438,7 +445,7 @@ const activitySlides = computed(() => {
       now: (s) => s.seckillPrice,
       old: (s) => s.originalPrice,
       percent: (s) => s.progressPercent,
-      barColor: '#f56c6c',
+      barColor: PROGRESS.danger,
       sold: (s) => '已抢 ' + s.progressPercent + '%',
       go: (s) => router.push(`/product/${s.productId}`)
     })
@@ -925,7 +932,7 @@ const features = [
 }
 
 .flash-badge.soon {
-  background: #e6a23c;
+  background: var(--el-color-warning);
 }
 
 /* 节气角标落在右上角：与左上角的「抢手/即将开始」错开，两个标记都能看全 */
@@ -983,10 +990,11 @@ const features = [
   cursor: pointer;
 }
 
-/* 尾卡：秒杀商品不足一屏时补满剩余宽度，避免右侧整片空白 */
+/* 尾卡：与商品卡同宽的固定尺寸入口（高度随行内内容对齐），不再撑满剩余宽度——
+   商品越少卡越大既不美观，也会让「查看全部」比商品还抢眼 */
 .flash-all {
-  flex: 1 1 160px;
-  min-width: 160px;
+  flex: 0 0 132px;
+  width: 132px;
   border-radius: var(--radius-sm);
   border: 1px dashed rgba(245, 108, 108, 0.35);
   background: linear-gradient(160deg, rgba(245, 108, 108, 0.08), rgba(230, 162, 60, 0.12));

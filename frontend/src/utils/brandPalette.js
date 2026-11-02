@@ -133,6 +133,12 @@ export const GREEN_MID = '#16a34a'
 export const RED_800 = '#9e2b2b'
 export const STAR_RAMP = [STATUS.success, GREEN_MID, STATUS.warning, STATUS.danger, RED_800]
 
+/** 活动楼层横滑卡片进度条语义色（对应 Element warning/danger 基准值，el-progress :color 用） */
+export const PROGRESS = {
+  warning: '#e6a23c',
+  danger: '#f56c6c'
+}
+
 /** 图片编辑器「生鲜预设」按钮色标（与预设语义对应） */
 export const PRESET_SWATCH = {
   origin: '#8a938e', // 原图·灰
