@@ -9,6 +9,7 @@ const R = require('../lib/refund');
 const CK = require('../lib/cardkey');
 const DL = require('../lib/delivery');
 const EMAIL = require('../lib/email');
+const ALI = require('../lib/alipay');
 
 /** 邮箱脱敏（只用于回显与日志，绝不回显完整地址） */
 function maskEmail(e) {
@@ -1005,31 +1006,51 @@ module.exports = function register(app) {
   });
 
   /* ---------- 提现审核 ---------- */
-  app.get('/api/admin/withdrawals', (ctx) => {
+  app.get('/api/admin/withdrawals', async (ctx) => {
     ctx.requireRole('ADMIN');
     let list = [...db.state.withdrawals];
     if (ctx.q('status')) list = list.filter((w) => w.status === ctx.q('status'));
     list.sort((a, b) => b.id - a.id).slice(0, 200);
-    ctx.ok(list.map((w) => ({ ...w })));
+    // 收款账户快照：管理端据此区分「支付宝转账」与「线下打款」两种打款模式
+    const byId = new Map(db.state.merchants.map((m) => [m.id, m]));
+    ctx.ok(list.map((w) => ({ ...w, payeeAccount: (byId.get(w.merchantId) || {}).withdrawAccount || null })));
   });
 
-  app.post('/api/admin/withdrawals/:id/audit', (ctx) => {
+  app.post('/api/admin/withdrawals/:id/audit', async (ctx) => {
     ctx.requireRole('ADMIN');
     const w = db.state.withdrawals.find((x) => x.id === Number(ctx.params.id));
     if (!w) throw biz('提现单不存在');
     if (w.status !== 'APPLIED') throw biz('该提现单已审核，请勿重复操作');
     const approve = U.toBool(ctx.body.approve);
-    const remark = ctx.body.remark || (approve ? '审核通过，已打款' : '审核驳回');
     const m = db.state.merchants.find((x) => x.id === w.merchantId);
     const now = U.fmt(Date.now());
+    let remark = ctx.body.remark || (approve ? '审核通过，已打款' : '审核驳回');
     w.status = approve ? 'PAID' : 'REJECTED';
-    w.auditRemark = remark;
-    w.auditTime = now;
-    // 打款凭证链：银行流水号 + 回单图片（平台是记账方，钱走线下银企，凭证必须可核对）
     if (approve) {
-      w.bankSerialNo = String(ctx.body.bankSerialNo || '').trim().slice(0, 64) || null;
-      w.receiptUrl = String(ctx.body.receiptUrl || '').trim().slice(0, 300) || null;
+      // 打款模式自动选择（对齐 Java auditWithdrawal）：商家设了收款支付宝账号且证书模式可用
+      // → alipay.fund.trans.uni.transfer 实时转账，凭证登记支付宝转账单号；
+      // 否则走线下打款，要求银行流水号（至少 6 位）。镜像端不做证书 sn 推导，certMode 恒 false。
+      if (ALI.enabled() && ALI.certMode() && m && m.withdrawAccount) {
+        const tr = await ALI.transferToAlipay(w.withdrawalNo, w.amount, m.withdrawAccount,
+          '商家提现打款', remark || '鲜达生鲜商家提现');
+        if (!tr.success) {
+          throw biz(`支付宝转账失败：${tr.subCode || 'unknown'} - ${tr.subMsg || '未知错误'}`);
+        }
+        w.bankSerialNo = tr.orderId || w.withdrawalNo;
+        w.auditRemark = remark = `支付宝转账${tr.status === 'DEALING' ? '受理中（资金已出平台）' : '已到账'} → ${m.withdrawAccount}`;
+        w.receiptUrl = null;
+      } else {
+        const serial = String(ctx.body.bankSerialNo || '').trim();
+        if (serial.length < 6) throw biz('商家未设置收款支付宝账户，请线下打款并登记银行流水号（至少 6 位）');
+        w.bankSerialNo = serial.slice(0, 64);
+        w.receiptUrl = String(ctx.body.receiptUrl || '').trim().slice(0, 300) || null;
+        w.auditRemark = remark;
+      }
+      w.auditTime = now;
       w.paidAt = now;
+    } else {
+      w.auditRemark = remark;
+      w.auditTime = now;
     }
     if (m) {
       const fund = D.fundOf(m);

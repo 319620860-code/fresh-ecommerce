@@ -36,6 +36,8 @@ public class MerchantFundServiceImpl implements MerchantFundService {
     private MerchantSettlementMapper settlementMapper;
     @Autowired
     private MerchantWithdrawalMapper withdrawalMapper;
+    @Autowired
+    private com.fresh.service.AlipayGatewayService alipayGatewayService;
 
     /** 平台佣金率（默认 5%，可用 SETTLEMENT_COMMISSION_RATE 覆盖） */
     @Value("${settlement.commission-rate:0.05}")
@@ -141,6 +143,7 @@ public class MerchantFundServiceImpl implements MerchantFundService {
         vo.setBalance(nz(merchant.getBalance()));
         vo.setFrozenBalance(nz(merchant.getFrozenBalance()));
         vo.setCommissionRate(commissionRate);
+        vo.setWithdrawAccount(merchant.getWithdrawAccount());
         BigDecimal settled = BigDecimal.ZERO;
         BigDecimal commission = BigDecimal.ZERO;
         for (MerchantSettlement s : settlementMapper.selectList(
@@ -215,7 +218,15 @@ public class MerchantFundServiceImpl implements MerchantFundService {
         if (status != null && !status.isBlank()) {
             q.eq(MerchantWithdrawal::getStatus, status);
         }
-        return withdrawalMapper.selectList(q);
+        List<MerchantWithdrawal> list = withdrawalMapper.selectList(q);
+        // 管理端打款展示收款账户快照（商家端列表同样带出，便于商家核对）
+        for (MerchantWithdrawal w : list) {
+            Merchant m = merchantMapper.selectById(w.getMerchantId());
+            if (m != null) {
+                w.setPayeeAccount(m.getWithdrawAccount());
+            }
+        }
+        return list;
     }
 
     @Override
@@ -237,6 +248,37 @@ public class MerchantFundServiceImpl implements MerchantFundService {
         }
         String status = approve ? "PAID" : "REJECTED";
         LocalDateTime now = LocalDateTime.now();
+
+        // ---- 打款模式自动选择 ----
+        Merchant merchant = merchantMapper.selectById(w.getMerchantId());
+        String payeeAccount = merchant == null ? null : merchant.getWithdrawAccount();
+        boolean onlineTransfer = false;
+        String serial = bankSerialNo == null || bankSerialNo.isBlank() ? null : bankSerialNo.trim();
+        if (approve) {
+            // 资金类转账接口强制公钥证书模式：未配置证书（certMode=false）时调网关必报
+            // isv.missing-app-cert-sn，因此只有证书就绪才走线上转账，否则线下打款分支
+            if (alipayGatewayService.enabled() && alipayGatewayService.certMode()
+                    && payeeAccount != null && !payeeAccount.isBlank()) {
+                // 线上转账：实时转账到商家支付宝账户，凭证登记支付宝转账单号（out_biz_no=提现单号保证幂等）
+                com.fresh.service.AlipayGatewayService.TransferResult tr =
+                        alipayGatewayService.transferToAlipay(w.getWithdrawalNo(), w.getAmount(), payeeAccount,
+                                "商家提现打款", remark == null || remark.isBlank() ? "鲜达生鲜商家提现" : remark.trim());
+                if (!tr.success()) {
+                    // 权限/账户错误：不扣款、保持 APPLIED，把网关原因透出给管理端
+                    String reason = tr.subCode() == null ? "unknown" : tr.subCode();
+                    throw new BizException("支付宝转账失败：" + reason + " - "
+                            + (tr.subMsg() == null ? "未知错误" : tr.subMsg()));
+                }
+                onlineTransfer = true;
+                serial = tr.orderId();
+                remark = "支付宝转账" + ("DEALING".equals(tr.status()) ? "受理中（资金已出平台）" : "已到账")
+                        + " → " + payeeAccount;
+            } else if (serial == null || serial.length() < 6) {
+                // 线下打款模式：必须有可核对的流水号
+                throw new BizException("商家未设置收款支付宝账户，请线下打款并登记银行流水号（至少 6 位）");
+            }
+        }
+
         int rows = withdrawalMapper.update(null, new LambdaUpdateWrapper<MerchantWithdrawal>()
                 .eq(MerchantWithdrawal::getId, withdrawalId)
                 .eq(MerchantWithdrawal::getStatus, "APPLIED")
@@ -244,20 +286,17 @@ public class MerchantFundServiceImpl implements MerchantFundService {
                 .set(MerchantWithdrawal::getAuditRemark,
                         remark == null || remark.isBlank() ? (approve ? "审核通过，已打款" : "审核驳回") : remark.trim())
                 .set(MerchantWithdrawal::getAuditTime, now)
-                // 打款凭证只在通过时登记：流水号/回单/打款时间构成商家侧可核对的证据链
-                .set(approve && bankSerialNo != null && !bankSerialNo.isBlank(),
-                        MerchantWithdrawal::getBankSerialNo,
-                        bankSerialNo == null ? null : bankSerialNo.trim())
-                .set(approve && receiptUrl != null && !receiptUrl.isBlank(),
-                        MerchantWithdrawal::getReceiptUrl,
-                        receiptUrl == null ? null : receiptUrl.trim())
+                // 打款凭证：线上转账登记支付宝转账单号，线下打款登记银行流水号；商家侧可核对
+                .set(approve && serial != null && !serial.isBlank(), MerchantWithdrawal::getBankSerialNo, serial)
+                .set(approve && !onlineTransfer && receiptUrl != null && !receiptUrl.isBlank(),
+                        MerchantWithdrawal::getReceiptUrl, receiptUrl == null ? null : receiptUrl.trim())
                 .set(approve, MerchantWithdrawal::getPaidAt, now));
         if (rows == 0) {
             throw new BizException("提现状态已变更，请刷新后重试");
         }
         String amount = nz(w.getAmount()).toPlainString();
         if (approve) {
-            // 打款：冻结额扣除（钱已离开平台）
+            // 打款：冻结额扣除（线上转账资金已实时出平台；线下打款视为同刻出平台）
             merchantMapper.update(null, new LambdaUpdateWrapper<Merchant>()
                     .eq(Merchant::getId, w.getMerchantId())
                     .setSql("frozen_balance = GREATEST(frozen_balance - " + amount + ", 0)"));
@@ -268,6 +307,17 @@ public class MerchantFundServiceImpl implements MerchantFundService {
                     .setSql("frozen_balance = GREATEST(frozen_balance - " + amount + ", 0)"
                             + ", balance = balance + " + amount));
         }
+    }
+
+    @Override
+    public void updateWithdrawAccount(Long merchantId, String account) {
+        String trimmed = account == null ? null : account.trim();
+        if (trimmed != null && trimmed.length() > 64) {
+            throw new BizException("收款账号过长（最多 64 位）");
+        }
+        merchantMapper.update(null, new LambdaUpdateWrapper<Merchant>()
+                .eq(Merchant::getId, merchantId)
+                .set(Merchant::getWithdrawAccount, trimmed == null || trimmed.isEmpty() ? null : trimmed));
     }
 
     private static BigDecimal nz(BigDecimal v) {

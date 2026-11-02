@@ -671,7 +671,8 @@ module.exports = function register(app) {
       balance: U.round2(f.balance || 0), frozenBalance: U.round2(f.frozenBalance || 0),
       totalSettled: U.round2(rows.reduce((s, x) => s + (x.amount || 0), 0)),
       totalCommission: U.round2(rows.reduce((s, x) => s + (x.commission || 0), 0)),
-      totalWithdrawn: U.round2(f.totalWithdrawn || 0), commissionRate: m.commissionRate || 0.05
+      totalWithdrawn: U.round2(f.totalWithdrawn || 0), commissionRate: m.commissionRate || 0.05,
+      withdrawAccount: m.withdrawAccount || null
     });
   });
 
@@ -709,6 +710,16 @@ module.exports = function register(app) {
     db.state.withdrawals.push(w);
     db.save();
     ctx.ok({ ...w });
+  });
+
+  /** 设置提现收款支付宝账号（空串清除；运行期字段，不改 seed 结构、不动 SEED_VERSION） */
+  app.put('/api/merchant/funds/withdraw-account', (ctx) => {
+    const m = ctx.requireMerchant();
+    const raw = String((ctx.body && ctx.body.account) || '').trim();
+    if (raw.length > 64) throw biz('收款账号过长（最多 64 位）');
+    m.withdrawAccount = raw || null;
+    db.save();
+    ctx.ok(null);
   });
 
   /* ================= 履约 SLA ================= */

@@ -60,6 +60,15 @@ function enabled() {
   return !!(env('ALIPAY_APP_ID') && privateKeyPem() && alipayPublicKeyPem());
 }
 
+/**
+ * 公钥证书模式检测（资金类接口强制）。Node 端零依赖实现里不做 app_cert_sn / alipay_root_cert_sn
+ * 的证书指纹推导，因此镜像端即使证书就绪也不发起线上转账，审核自动回退线下打款分支；
+ * 真实转账统一走本地/绿包 Java 端（AlipayGatewayService 原生证书支持）。
+ */
+function certMode() {
+  return false;
+}
+
 function gateway() {
   return env('ALIPAY_GATEWAY') || DEFAULT_GATEWAY;
 }
@@ -198,6 +207,70 @@ async function precreate(outTradeNo, totalAmount, subject) {
     return '';
   }
   return body.qr_code;
+}
+
+/**
+ * 单笔转账到支付宝账户（alipay.fund.trans.uni.transfer）：把平台资金实时转给商家收款账户。
+ * 收款账户为 2088 开头纯数字时按 ALIPAY_USER_ID 直传；否则视为支付宝登录账号，
+ * 按接口要求用支付宝公钥做 RSA(PKCS1) 加密后传 ALIPAY_LOGON_ID。
+ * 返回 {success, orderId, status, subCode, subMsg}：SUCCESS-到账 DEALING-受理中；
+ * 未签约「转账到支付宝账户」时报 ISV 权限错误（success=false），调用方据此兜底线下打款。
+ */
+async function transferToAlipay(outBizNo, amount, payeeAccount, title, remark) {
+  if (!enabled()) return { success: false, orderId: null, status: null, subCode: 'NOT_CONFIGURED', subMsg: '支付宝未配置' };
+  const account = String(payeeAccount || '').trim();
+  if (!account) return { success: false, orderId: null, status: null, subCode: 'NO_PAYEE', subMsg: '收款账户为空' };
+  let identity;
+  let identityType;
+  if (/^2088\d{11,15}$/.test(account)) {
+    identity = account;
+    identityType = 'ALIPAY_USER_ID';
+  } else {
+    try {
+      identity = crypto.publicEncrypt(
+        { key: alipayPublicKeyPem(), padding: crypto.constants.RSA_PKCS1_PADDING },
+        Buffer.from(account, 'utf8'),
+      ).toString('base64');
+    } catch (e) {
+      console.warn(`[alipay] 收款账号加密失败: ${e.message}`);
+      return { success: false, orderId: null, status: null, subCode: 'ENCRYPT_ERROR', subMsg: e.message };
+    }
+    identityType = 'ALIPAY_LOGON_ID';
+  }
+  const biz = JSON.stringify({
+    out_biz_no: outBizNo,
+    trans_amount: money(amount),
+    product_code: 'TRANS_ACCOUNT_NO_PWD',
+    biz_scene: 'DIRECT_TRANSFER',
+    order_title: title || '商家提现打款',
+    remark: String(remark || '').slice(0, 200) || undefined,
+    payee_info: { identity, identity_type: identityType },
+  });
+  const params = commonParams('alipay.fund.trans.uni.transfer', biz);
+  let raw;
+  try {
+    raw = await postForm(gateway(), toQuery(params));
+  } catch (e) {
+    console.warn(`[alipay] transfer 请求异常: ${e.message}`);
+    return { success: false, orderId: null, status: null, subCode: 'TRANSFER_ERROR', subMsg: e.message };
+  }
+  const node = extractNode(raw, 'alipay_fund_trans_uni_transfer_response');
+  if (!node) return { success: false, orderId: null, status: null, subCode: 'BAD_RESPONSE', subMsg: '响应格式异常' };
+  let body;
+  try {
+    body = JSON.parse(node);
+  } catch (e) {
+    return { success: false, orderId: null, status: null, subCode: 'BAD_RESPONSE', subMsg: '响应解析失败' };
+  }
+  if (body.code !== '10000') {
+    console.info(`[alipay] transfer 未成功 subCode=${body.sub_code || ''} subMsg=${body.sub_msg || ''}`);
+    return { success: false, orderId: null, status: null, subCode: body.sub_code || body.code, subMsg: body.sub_msg || body.msg };
+  }
+  if (!verify(node, signOf(raw))) {
+    console.warn('[alipay] transfer 响应验签未通过，按失败处理');
+    return { success: false, orderId: null, status: null, subCode: 'VERIFY_FAIL', subMsg: '响应验签未通过' };
+  }
+  return { success: true, orderId: body.order_id || null, status: body.status || null, subCode: null, subMsg: null };
 }
 
 /**
@@ -422,7 +495,7 @@ async function refundQuery(outTradeNo, outRequestNo) {
 }
 
 module.exports = {
-  enabled, gateway, pagePayForm, pagePayUrl, precreate, query, close, refund, refundQuery,
+  enabled, certMode, gateway, pagePayForm, pagePayUrl, precreate, query, close, refund, refundQuery, transferToAlipay,
   // 以下导出供单测与探针直接判据
   signContent, sign, verify, extractNode, toPem, money, timestamp, privateKeyPem, alipayPublicKeyPem,
 };

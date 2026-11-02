@@ -49,4 +49,8 @@ public class MerchantWithdrawal {
     private LocalDateTime paidAt;
 
     private LocalDateTime createdAt;
+
+    /** 打款收款账户快照（非表字段，列表接口从 merchant.withdraw_account 填充，管理端打款展示用） */
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String payeeAccount;
 }

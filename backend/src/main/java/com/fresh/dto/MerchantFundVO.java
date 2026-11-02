@@ -31,4 +31,7 @@ public class MerchantFundVO {
 
     /** 当前平台佣金率（0.05 = 5%） */
     private BigDecimal commissionRate;
+
+    /** 提现收款支付宝账号（为空提示商家设置，设置后审核通过自动转账） */
+    private String withdrawAccount;
 }

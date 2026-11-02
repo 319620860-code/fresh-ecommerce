@@ -67,6 +67,12 @@ public class AlipayGatewayService {
     private String sellerId;
     @Value("${alipay.seller-email:}")
     private String sellerEmail;
+    /** 应用公钥证书（appCertPublicKey_*.crt）与支付宝根证书（alipayRootCert.crt）路径。
+     *  资金类接口（转账）强制证书模式；两个都配置时 client 初始化为证书模式。 */
+    @Value("${alipay.app-cert-path:}")
+    private String appCertPath;
+    @Value("${alipay.root-cert-path:}")
+    private String rootCertPath;
     @Value("${server.port:8081}")
     private int serverPort;
 
@@ -320,6 +326,58 @@ public class AlipayGatewayService {
     }
 
     /**
+     * 单笔转账到支付宝账户（alipay.fund.trans.uni.transfer）：把平台资金实时转给商家收款账户。
+     * 收款账户为 2088 开头纯数字时按 ALIPAY_USER_ID 直传；否则视为支付宝登录账号，
+     * 按接口要求用支付宝公钥做 RSA 加密后传 ALIPAY_LOGON_ID。
+     * 返回支付宝转账受理状态：SUCCESS-到账 DEALING-受理中（T+0 排队，资金已出平台）；
+     * 权限/参数失败返回 fail=false 并带 subCode/subMsg（未签约「转账到支付宝账户」时报 ISV 权限错误）。
+     */
+    public TransferResult transferToAlipay(String outBizNo, BigDecimal amount, String payeeAccount,
+                                           String title, String remark) {
+        requireConfigured();
+        if (!StringUtils.hasText(payeeAccount)) {
+            return new TransferResult(false, null, null, "NO_PAYEE", "收款账户为空");
+        }
+        try {
+            com.alipay.api.domain.AlipayFundTransUniTransferModel model =
+                    new com.alipay.api.domain.AlipayFundTransUniTransferModel();
+            model.setOutBizNo(outBizNo);
+            model.setTransAmount(money(amount));
+            model.setProductCode("TRANS_ACCOUNT_NO_PWD");
+            model.setBizScene("DIRECT_TRANSFER");
+            model.setOrderTitle(StringUtils.hasText(title) ? title : "商家提现打款");
+            if (StringUtils.hasText(remark)) {
+                model.setRemark(remark.length() > 200 ? remark.substring(0, 200) : remark);
+            }
+            com.alipay.api.domain.Participant payee = new com.alipay.api.domain.Participant();
+            String account = payeeAccount.trim();
+            if (account.matches("2088\\d{11,15}")) {
+                payee.setIdentity(account);
+                payee.setIdentityType("ALIPAY_USER_ID");
+            } else {
+                payee.setIdentity(AlipaySignature.rsaEncrypt(account, resolvedAlipayPublicKey(), CHARSET));
+                payee.setIdentityType("ALIPAY_LOGON_ID");
+            }
+            model.setPayeeInfo(payee);
+            com.alipay.api.request.AlipayFundTransUniTransferRequest request =
+                    new com.alipay.api.request.AlipayFundTransUniTransferRequest();
+            request.setBizModel(model);
+            com.alipay.api.response.AlipayFundTransUniTransferResponse response = certMode()
+                    ? client().certificateExecute(request)
+                    : client().execute(request);
+            if (!response.isSuccess()) {
+                log.warn("支付宝转账未成功 outBizNo={} subCode={} subMsg={}", outBizNo,
+                        response.getSubCode(), response.getSubMsg());
+                return new TransferResult(false, null, null, response.getSubCode(), response.getSubMsg());
+            }
+            return new TransferResult(true, response.getOrderId(), response.getStatus(), null, null);
+        } catch (Exception e) {
+            log.warn("支付宝转账调用异常 outBizNo={}: {}", outBizNo, e.getMessage());
+            return new TransferResult(false, null, null, "TRANSFER_ERROR", e.getMessage());
+        }
+    }
+
+    /**
      * 验证支付宝异步通知/同步回跳签名。验签前不得删改参数；
      * 参数中的 sign/sign_type 由 SDK 排除。
      */
@@ -350,6 +408,11 @@ public class AlipayGatewayService {
                     config.setAlipayPublicKey(resolvedAlipayPublicKey());
                     config.setCharset(CHARSET);
                     config.setSignType(SIGN_TYPE);
+                    if (certMode()) {
+                        // 证书模式：资金类接口（转账）强制；SDK 会从证书推导 app_cert_sn / alipay_root_cert_sn
+                        config.setAppCertPath(appCertPath.trim());
+                        config.setRootCertPath(rootCertPath.trim());
+                    }
                     try {
                         local = new DefaultAlipayClient(config);
                     } catch (AlipayApiException e) {
@@ -361,6 +424,12 @@ public class AlipayGatewayService {
             }
         }
         return local;
+    }
+
+    /** 公钥证书模式（应用公钥证书 + 支付宝根证书均已配置为存在的文件路径） */
+    public boolean certMode() {
+        return StringUtils.hasText(appCertPath) && new java.io.File(appCertPath.trim()).isFile()
+                && StringUtils.hasText(rootCertPath) && new java.io.File(rootCertPath.trim()).isFile();
     }
 
     private void requireConfigured() {
@@ -409,5 +478,9 @@ public class AlipayGatewayService {
         public boolean refundSucceeded() {
             return "REFUND_SUCCESS".equals(refundStatus);
         }
+    }
+
+    public record TransferResult(boolean success, String orderId, String status,
+                                 String subCode, String subMsg) {
     }
 }

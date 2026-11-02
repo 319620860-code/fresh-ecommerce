@@ -365,6 +365,18 @@ public class MerchantConsoleController {
                 remark == null ? null : String.valueOf(remark)));
     }
 
+    /**
+     * 设置提现收款支付宝账号（body: { "account": "手机号/邮箱/2088用户ID" }，空串清除）。
+     * 设置后平台审核提现时自动转账到该账户；不设置则走线下打款登记模式。
+     */
+    @PutMapping("/funds/withdraw-account")
+    public Result<Void> updateWithdrawAccount(@RequestBody java.util.Map<String, Object> body) {
+        Object account = body == null ? null : body.get("account");
+        merchantFundService.updateWithdrawAccount(currentFundMerchantId(),
+                account == null ? null : String.valueOf(account));
+        return Result.success();
+    }
+
     /** 履约 SLA（近 30 天按时率 / 迟到 / 在途超时 / 冷链按时率） */
     @GetMapping("/fulfillment/sla")
     public Result<SlaOverviewVO> fulfillmentSla() {

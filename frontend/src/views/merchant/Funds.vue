@@ -35,6 +35,22 @@
         <el-button type="primary" @click="openWithdraw">申请提现</el-button>
       </div>
 
+      <el-alert
+        class="account-bar"
+        :type="funds.withdrawAccount ? 'success' : 'warning'"
+        :closable="false"
+        show-icon
+      >
+        <template #title>
+          <span>
+            提现收款账户：{{
+              funds.withdrawAccount || '未设置（平台将走线下打款登记，到账较慢）'
+            }}
+          </span>
+          <el-button link type="primary" size="small" @click="openAccount">设置 / 修改</el-button>
+        </template>
+      </el-alert>
+
       <el-tabs v-model="tab">
         <el-tab-pane label="结算流水" name="settle">
           <el-table :data="settlements" v-loading="loading" border stripe max-height="460">
@@ -98,9 +114,37 @@
       </el-tabs>
     </el-card>
 
+    <el-dialog v-model="accountVisible" title="提现收款支付宝账号" width="440px">
+      <el-form label-width="92px">
+        <el-form-item label="支付宝账号">
+          <el-input
+            v-model="accountInput"
+            placeholder="手机号 / 邮箱 / 2088 开头用户 ID"
+            maxlength="64"
+            clearable
+          />
+        </el-form-item>
+      </el-form>
+      <el-alert
+        type="info"
+        :closable="false"
+        show-icon
+        title="设置后平台审核通过时自动实时转账到该支付宝账户；留空则走线下打款登记模式。"
+      />
+      <template #footer>
+        <el-button @click="accountVisible = false">取消</el-button>
+        <el-button type="primary" :loading="accountSaving" @click="saveAccount">保存</el-button>
+      </template>
+    </el-dialog>
+
     <el-dialog v-model="withdrawVisible" title="申请提现" width="460px">
       <el-form label-width="92px">
         <el-form-item label="可提现">¥{{ money(funds.balance) }}</el-form-item>
+        <el-form-item label="收款账户">
+          <span :class="funds.withdrawAccount ? '' : 'account-warn'">{{
+            funds.withdrawAccount || '未设置，建议先设置收款支付宝账号'
+          }}</span>
+        </el-form-item>
         <el-form-item label="提现金额">
           <el-input-number
             v-model="withdrawAmount"
@@ -135,7 +179,8 @@ import {
   merchantFunds,
   merchantSettlements,
   merchantWithdrawals,
-  merchantWithdraw
+  merchantWithdraw,
+  setWithdrawAccount
 } from '@/api/merchant'
 
 const funds = ref({ balance: 0, frozenBalance: 0, totalSettled: 0, totalCommission: 0 })
@@ -143,6 +188,10 @@ const settlements = ref([])
 const withdrawals = ref([])
 const loading = ref(false)
 const tab = ref('settle')
+
+const accountVisible = ref(false)
+const accountInput = ref('')
+const accountSaving = ref(false)
 
 const withdrawVisible = ref(false)
 const withdrawAmount = ref(0.01)
@@ -200,6 +249,25 @@ function openWithdraw() {
   withdrawVisible.value = true
 }
 
+function openAccount() {
+  accountInput.value = funds.value.withdrawAccount || ''
+  accountVisible.value = true
+}
+
+async function saveAccount() {
+  accountSaving.value = true
+  try {
+    await setWithdrawAccount(accountInput.value.trim())
+    ElMessage.success(accountInput.value.trim() ? '收款账户已保存' : '收款账户已清除')
+    accountVisible.value = false
+    await load()
+  } catch (e) {
+    console.warn('[merchant/Funds] 收款账户保存失败', e)
+  } finally {
+    accountSaving.value = false
+  }
+}
+
 async function submitWithdraw() {
   if (Number(funds.value.balance || 0) < 0.01) {
     ElMessage.warning('可提现余额不足，暂无法申请提现')
@@ -212,7 +280,11 @@ async function submitWithdraw() {
   // 资金出账属破坏性操作：二次确认明确金额与到账账户，避免误触全额提现
   try {
     await ElMessageBox.confirm(
-      `确认申请提现 ¥${Number(withdrawAmount.value).toFixed(2)}？款项将退回店铺绑定的结算账户，提交后需平台审核。`,
+      `确认申请提现 ¥${Number(withdrawAmount.value).toFixed(2)}？${
+        funds.value.withdrawAccount
+          ? '审核通过后将自动转账至收款支付宝账号 ' + funds.value.withdrawAccount
+          : '平台将线下打款，建议先设置收款支付宝账号加快到账'
+      }，提交后金额立即冻结。`,
       '确认提现',
       { type: 'warning', confirmButtonText: '确认提现', cancelButtonText: '再想想' }
     )
@@ -290,5 +362,14 @@ onMounted(load)
 
 .minus {
   color: var(--el-color-danger);
+}
+
+.account-bar {
+  margin-bottom: 10px;
+  border-radius: var(--radius-sm);
+}
+
+.account-warn {
+  color: var(--el-color-warning);
 }
 </style>

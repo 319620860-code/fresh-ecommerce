@@ -31,6 +31,13 @@
               </template>
             </el-table-column>
             <el-table-column prop="remark" label="收款备注" min-width="100" show-overflow-tooltip />
+            <el-table-column label="收款账户" min-width="140" show-overflow-tooltip>
+              <template #default="{ row }">
+                <el-tag v-if="row.payeeAccount" size="small" type="success">支付宝转账</el-tag>
+                <span v-else class="muted-col">线下打款</span>
+                <div v-if="row.payeeAccount" class="payee">{{ row.payeeAccount }}</div>
+              </template>
+            </el-table-column>
             <el-table-column prop="auditRemark" label="审核备注" min-width="100" show-overflow-tooltip />
             <el-table-column label="打款凭证" min-width="150" show-overflow-tooltip>
               <template #default="{ row }">
@@ -193,10 +200,32 @@ function onTabChange(name) {
 
 async function onAudit(row, approve) {
   if (approve) {
-    // 打款凭证链：平台是记账方，钱走线下银企，流水号是这笔支出唯一可核对的证据
+    // 打款模式由后端自动选择：商家设了收款支付宝账号 → 平台实时转账（凭证自动登记）；
+    // 没设 → 线下银企打款，流水号是这笔支出唯一可核对的证据，必填
+    if (row.payeeAccount) {
+      try {
+        await ElMessageBox.confirm(
+          `将实时转账 ¥${money(row.amount)} 至商家收款支付宝账号 ${row.payeeAccount}（凭支付宝转账单号入账，商家侧可见）。确认打款？`,
+          '提现通过 · 支付宝转账',
+          { type: 'warning', confirmButtonText: '确认转账', cancelButtonText: '取消' }
+        )
+      } catch (e) {
+        return
+      }
+      const { value: remark } = await ElMessageBox.prompt('备注（可选）', '提现通过', {
+        confirmButtonText: '提交',
+        cancelButtonText: '跳过',
+        inputPlaceholder: '备注（可选）'
+      }).catch(() => ({ value: '' }))
+      // 线上转账不传流水号：后端调转账成功后自动登记支付宝转账单号
+      await auditWithdrawal(row.id, true, remark || '支付宝实时转账打款', {})
+      ElMessage.success('转账已发起，凭证已登记')
+      await loadWithdrawals()
+      return
+    }
     const { value: serial } = await ElMessageBox.prompt(
-      `确认已向商家 ${row.merchantId} 打款 ¥${money(row.amount)}？请填写银行流水号（必填，商家侧可见）`,
-      '提现通过 · 登记凭证',
+      `该商家未设置收款支付宝账号，请先线下打款 ¥${money(row.amount)}，再登记银行流水号（必填，商家侧可见）`,
+      '提现通过 · 线下打款登记',
       {
         confirmButtonText: '确认打款',
         cancelButtonText: '取消',
@@ -276,5 +305,16 @@ onMounted(() => {
 .done {
   color: var(--text-4);
   font-size: 12px;
+}
+
+.muted-col {
+  color: var(--text-4);
+  font-size: 12px;
+}
+
+.payee {
+  color: var(--text-2);
+  font-size: 12px;
+  margin-top: 2px;
 }
 </style>

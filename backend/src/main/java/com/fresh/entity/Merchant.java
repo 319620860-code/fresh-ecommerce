@@ -74,6 +74,9 @@ public class Merchant {
     /** 提现审核中冻结额 */
     private java.math.BigDecimal frozenBalance;
 
+    /** 提现收款支付宝账号（支付宝登录账号或 2088 用户 ID）；为空时提现走线下打款登记模式 */
+    private String withdrawAccount;
+
     private LocalDateTime createdAt;
 
     private LocalDateTime updatedAt;

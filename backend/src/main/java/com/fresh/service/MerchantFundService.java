@@ -50,9 +50,16 @@ public interface MerchantFundService {
     /**
      * 管理端：提现审核并登记打款凭证。
      *
-     * @param bankSerialNo 银行流水号（平台是记账方、钱走线下银企，凭证让这笔支出可被核对）
+     * <p>打款模式自动选择：支付宝通道可用且商家已设置收款账户时，调
+     * alipay.fund.trans.uni.transfer 实时转账（凭证自动登记支付宝转账单号）；
+     * 否则走线下银企打款，要求传入 bankSerialNo。</p>
+     *
+     * @param bankSerialNo 银行流水号（线下打款模式必填；线上转账模式自动覆盖为支付宝转账单号）
      * @param receiptUrl   银行回单图片 URL（可空）
      */
     void auditWithdrawal(Long withdrawalId, boolean approve, String remark,
                          String bankSerialNo, String receiptUrl);
+
+    /** 更新商家提现收款支付宝账号（登录账号或 2088 用户 ID） */
+    void updateWithdrawAccount(Long merchantId, String account);
 }

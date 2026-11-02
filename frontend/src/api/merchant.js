@@ -286,6 +286,11 @@ export function merchantWithdraw(data) {
   return request.post('/merchant/funds/withdraw', data)
 }
 
+/** 设置提现收款支付宝账号（空串清除） */
+export function setWithdrawAccount(account) {
+  return request.put('/merchant/funds/withdraw-account', { account })
+}
+
 
 /* ================= 店铺宣传页 ================= */
 /** 读取宣传页配置（进店链接 / 页尾二维码） */
