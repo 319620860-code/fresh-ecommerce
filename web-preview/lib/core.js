@@ -14,6 +14,7 @@ class HttpError extends Error {
 
 const biz = (msg) => new HttpError(200, 500, msg);       // 业务失败：HTTP 200 + code 500
 const unauth = (msg = '未登录或登录已过期') => new HttpError(401, 401, msg);
+const forbidden = (msg = '无权执行该操作') => new HttpError(403, 403, msg);  // 权限不足：HTTP 403 + code 403（与后端 RoleInterceptor.ForbiddenException 对齐）
 
 function send(res, status, obj, extraHeaders) {
   const body = JSON.stringify(obj);
@@ -101,7 +102,7 @@ class Ctx {
 
   requireRole(...roles) {
     const u = this.requireUser();
-    if (!roles.includes(u.role)) throw biz('无权执行该操作');
+    if (!roles.includes(u.role)) throw forbidden('无权执行该操作');
     return u;
   }
 
@@ -109,7 +110,7 @@ class Ctx {
   requireMerchant() {
     const u = this.requireRole('MERCHANT');
     const m = db.state.merchants.find((x) => x.userId === u.id);
-    if (!m || m.auditStatus !== 'APPROVED') throw biz('商家店铺尚未通过平台审核，暂无法使用商家中心');
+    if (!m || m.auditStatus !== 'APPROVED') throw forbidden('商家店铺尚未通过平台审核，暂无法使用商家中心');
     return m;
   }
 

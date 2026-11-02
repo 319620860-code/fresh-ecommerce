@@ -35,8 +35,8 @@ echo [2/3] 启动后端（端口 8081）...
 REM F-3 2026-10-30application.yml  DB_PASSWORD
 REM ---
 if not defined DB_PASSWORD set "DB_PASSWORD=123456"
-REM JWT_SECRETyml
-if not defined JWT_SECRET set "JWT_SECRET=%RANDOM%%RANDOM%%RANDOM%%RANDOM%%RANDOM%%RANDOM%%RANDOM%%RANDOM%"
+REM JWT_SECRET：yml 无默认值（缺失即启动失败）；本地未注入则用 CSPRNG 生成 64 位十六进制强随机密钥（每次启动轮换）。
+if not defined JWT_SECRET for /f "usebackq delims=" %%I in (`powershell -NoProfile -Command "$b=new-object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [BitConverter]::ToString($b).Replace('-','').ToLower()"`) do set "JWT_SECRET=%%I"
 REM --- opt-in real integrations (OFF by default: everything falls back to mock) ---
 REM set REAL_INTEGRATIONS=1 to inject credentials from .secrets before launching
 REM inspect without launching: python packaging/run_with_secrets.py --check

@@ -32,6 +32,15 @@ public class GlobalExceptionHandler {
         return Result.error(e.getMessage());
     }
 
+    /**
+     * 角色不满足（已登录但无权访问）：返回 403 语义，与内部告警鉴权拒绝保持一致。
+     * 区别于 BusinessException 的 500：此处是「身份合法但权限不足」，应明确为 403。
+     */
+    @ExceptionHandler(ForbiddenException.class)
+    public Result<Void> handleForbidden(ForbiddenException e) {
+        return Result.error(403, e.getMessage());
+    }
+
     /** @Valid 参数校验失败：取第一个字段的错误提示 */
     @ExceptionHandler({MethodArgumentNotValidException.class, BindException.class})
     public Result<Void> handleValidation(Exception e) {

@@ -1,6 +1,6 @@
 package com.fresh.interceptor;
 
-import com.fresh.common.BizException;
+import com.fresh.common.ForbiddenException;
 import com.fresh.common.RequireRole;
 import com.fresh.common.UserContext;
 import jakarta.servlet.http.HttpServletRequest;
@@ -43,6 +43,6 @@ public class RoleInterceptor implements HandlerInterceptor {
         if (message == null || message.isBlank()) {
             message = "仅 " + String.join(" / ", requireRole.value()) + " 角色可访问该模块";
         }
-        throw new BizException(message);
+        throw new ForbiddenException(message);
     }
 }
