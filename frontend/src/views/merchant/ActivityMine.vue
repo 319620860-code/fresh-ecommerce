@@ -1,15 +1,14 @@
 <template>
   <div class="activity-mine">
-    <div class="page-head">
-      <el-button type="primary" plain style="margin-left:auto" @click="goRecommend">
+    <div class="tabs-row">
+      <el-tabs v-model="activeTab" class="mine-tabs" @tab-change="onTabChange">
+        <el-tab-pane label="秒杀 / 预售" name="seckill" />
+        <el-tab-pane label="惜食盲盒" name="blind-box" />
+      </el-tabs>
+      <el-button type="primary" plain class="go-rec" @click="goRecommend">
         <el-icon><Promotion /></el-icon> 去采纳推荐
       </el-button>
     </div>
-
-    <el-tabs v-model="activeTab" class="mine-tabs" @tab-change="onTabChange">
-      <el-tab-pane label="秒杀 / 预售" name="seckill" />
-      <el-tab-pane label="惜食盲盒" name="blind-box" />
-    </el-tabs>
 
     <el-card v-if="activeTab === 'seckill'" class="mine-card" shadow="never" v-loading="loading">
       <template #header>
@@ -252,15 +251,22 @@ onMounted(load)
 </script>
 
 <style scoped>
-.mine-tabs {
+/* 页签行：tabs 占满左侧，操作按钮右对齐、与页签同一行 */
+.tabs-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
   margin-bottom: 12px;
 }
-.page-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px;
-  margin-bottom: 16px;
+.mine-tabs {
+  flex: 1;
+  margin-bottom: 0;
+}
+.mine-tabs :deep(.el-tabs__header) {
+  margin-bottom: 0;
+}
+.go-rec {
+  flex: none;
 }
 .mine-card {
   border-radius: var(--radius-md);
@@ -340,8 +346,9 @@ onMounted(load)
   margin-top: 14px;
 }
 @media (max-width: 768px) {
-  .page-head {
+  .tabs-row {
     flex-direction: column;
+    align-items: stretch;
   }
 }
 </style>

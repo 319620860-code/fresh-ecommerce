@@ -1,6 +1,6 @@
 <template>
   <div class="activity-recommend">
-    <div class="page-head">
+    <div class="toolbar">
       <el-button type="primary" :loading="loading" style="margin-left:auto" @click="load">
         <el-icon><Refresh /></el-icon> 重新计算推荐
       </el-button>
@@ -350,7 +350,7 @@ onMounted(load)
 </script>
 
 <style scoped>
-.page-head {
+.toolbar {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
@@ -658,7 +658,7 @@ onMounted(load)
   margin: 0 6px 6px 0;
 }
 @media (max-width: 768px) {
-  .page-head {
+  .toolbar {
     flex-direction: column;
   }
   .rec-row {
