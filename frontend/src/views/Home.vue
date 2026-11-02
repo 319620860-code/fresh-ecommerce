@@ -69,7 +69,7 @@
                 <span>{{ slide.title }}</span>
               </div>
               <template v-if="slide.cd">
-                <!-- 倒计时两行结构：标签一行、数字块一行——112px 宽度里横排必然把「距结束」压成竖排 -->
+                <!-- 倒计时两行结构：标签一行、数字块一行——窄栏里横排必然把「距结束」压成竖排 -->
                 <div class="flash-count">
                   <em class="flash-count-label">{{ slide.upcoming ? '距开抢' : '距结束' }}</em>
                   <span class="flash-count-digits">
@@ -79,11 +79,11 @@
                     >
                   </span>
                 </div>
-                <span class="flash-more">{{ slide.more }} &gt;</span>
+                <span class="flash-more">{{ slide.more }} · 查看全部 &gt;</span>
               </template>
               <template v-else>
                 <span class="flash-desc">{{ slide.desc }}</span>
-                <span class="flash-more">{{ slide.more }} &gt;</span>
+                <span class="flash-more">查看全部 &gt;</span>
               </template>
             </div>
             <div class="flash-track">
@@ -111,12 +111,6 @@
                   class="flash-progress"
                 />
                 <span class="flash-sold">{{ slide.sold(s) }}</span>
-              </div>
-              <!-- 尾卡：商品不足一屏时补位，避免右侧整片留白 -->
-              <div class="flash-all" @click="$router.push(slide.route)">
-                <el-icon :size="24"><ArrowRight /></el-icon>
-                <strong>查看全部</strong>
-                <span>{{ slide.allText }}</span>
               </div>
             </div>
           </div>
@@ -407,8 +401,10 @@ async function loadBoxes() {
   }
 }
 
-/** 轮播页配置：每页 = 左信息栏 + 右横滑卡片（同一几何，按会场配色） */
+/** 轮播页配置：每页 = 左信息栏 + 右横滑卡片（同一几何，按会场配色）。
+ *  more 用「动态真实最低价」而非口号（「全场一元起」属虚假宣传：显示实际秒杀价 X.X 起） */
 const activitySlides = computed(() => {
+  const minPriceOf = (items, pick) => fmtPrice(Math.min(...items.map(pick)))
   const slides = []
   if (seckills.value.length) {
     slides.push({
@@ -418,8 +414,7 @@ const activitySlides = computed(() => {
       route: '/promotion?type=seckill',
       cd: flashCountdown.value,
       upcoming: flashUpcoming.value,
-      more: flashUpcoming.value ? '好货即将开抢' : '全场好货一元起',
-      allText: '更多秒杀好货',
+      more: flashUpcoming.value ? '即将开抢' : `¥${minPriceOf(seckills.value, (s) => s.seckillPrice)} 起`,
       items: seckills.value,
       img: (s) => s.productImage,
       badge: (s) => (s.source === 'solar-term' ? '节气' : !flashUpcoming.value && s.progressPercent >= 60 ? '抢手' : flashUpcoming.value ? '即将开始' : ''),
@@ -439,8 +434,6 @@ const activitySlides = computed(() => {
       title: '产地预售',
       route: '/promotion?type=presale',
       desc: '产地直发 · 先订先摘',
-      more: '坏果包赔 按需采摘',
-      allText: '更多产地预售',
       items: presales.value,
       img: (p) => p.productImage,
       badge: () => '预售',
@@ -461,8 +454,7 @@ const activitySlides = computed(() => {
       route: '/solar-term',
       cd: solarCountdown.value,
       upcoming: solarUpcoming.value,
-      more: '跟着节气吃',
-      allText: '进专场看全场',
+      more: `¥${minPriceOf(solarSeckills.value, (s) => s.seckillPrice)} 起`,
       items: solarSeckills.value,
       img: (s) => s.productImage,
       badge: () => '节气',
@@ -481,9 +473,7 @@ const activitySlides = computed(() => {
       icon: 'Box',
       title: '惜食盲盒',
       route: '/blind-box',
-      desc: '临期不浪费 · 打包更划算',
-      more: '手气开盒 省着吃',
-      allText: '更多盲盒好物',
+      desc: '临期不浪费 · 更划算',
       items: boxes.value,
       img: (b) => b.coverImage,
       badge: (b) => (b.savePercent ? '立省 ' + b.savePercent + '%' : '盲盒'),
@@ -892,15 +882,6 @@ const features = [
 .flash--presale .fp-now {
   color: var(--brand-accent-deep);
 }
-.flash--presale .flash-all {
-  border-color: rgba(230, 162, 60, 0.4);
-  background: linear-gradient(160deg, rgba(230, 162, 60, 0.1), rgba(230, 162, 60, 0.16));
-  color: var(--brand-accent-deep);
-}
-.flash--presale .flash-all:hover {
-  background: linear-gradient(160deg, rgba(230, 162, 60, 0.18), rgba(230, 162, 60, 0.26));
-}
-
 .flash--solar,
 .flash--blindbox {
   background: linear-gradient(135deg, #edf6ec 0%, var(--bg-card) 34%);
@@ -913,17 +894,6 @@ const features = [
 .flash--blindbox .fp-now {
   color: var(--brand-green-deep);
 }
-.flash--solar .flash-all,
-.flash--blindbox .flash-all {
-  border-color: rgba(90, 155, 100, 0.4);
-  background: linear-gradient(160deg, rgba(90, 155, 100, 0.1), rgba(90, 155, 100, 0.16));
-  color: var(--brand-green-deep);
-}
-.flash--solar .flash-all:hover,
-.flash--blindbox .flash-all:hover {
-  background: linear-gradient(160deg, rgba(90, 155, 100, 0.18), rgba(90, 155, 100, 0.26));
-}
-
 .flash-desc {
   font-size: var(--fs-sm);
   font-weight: 600;
@@ -1019,10 +989,30 @@ const features = [
 .flash-more {
   font-size: var(--fs-xs);
   color: var(--text-3);
+  /* 「查看全部」入口固定沉底：不参与横滑（商品再多也不会被挤出视野，
+     也不会落在轮播右箭头位置被误触） */
+  margin-top: auto;
+  cursor: pointer;
 }
 
 .flash-side:hover .flash-more {
   color: var(--brand-flash);
+}
+
+/* 轮播指示条：默认过淡过窄（浅色卡片上几乎看不见），加宽加深 + 激活态拉长 */
+.activity-carousel :deep(.el-carousel__indicator) {
+  padding: 8px 3px;
+}
+.activity-carousel :deep(.el-carousel__button) {
+  width: 20px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--border-2);
+  opacity: 1;
+}
+.activity-carousel :deep(.el-carousel__indicator.is-active .el-carousel__button) {
+  width: 30px;
+  background: var(--brand-green-deep);
 }
 
 .flash-track {
@@ -1042,34 +1032,6 @@ const features = [
   flex: none;
   width: 132px;
   cursor: pointer;
-}
-
-/* 尾卡：与商品卡同宽的固定尺寸入口（高度随行内内容对齐），不再撑满剩余宽度——
-   商品越少卡越大既不美观，也会让「查看全部」比商品还抢眼 */
-.flash-all {
-  flex: 0 0 132px;
-  width: 132px;
-  border-radius: var(--radius-sm);
-  border: 1px dashed rgba(245, 108, 108, 0.35);
-  background: linear-gradient(160deg, rgba(245, 108, 108, 0.08), rgba(230, 162, 60, 0.12));
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  color: var(--brand-flash);
-  cursor: pointer;
-  transition: background var(--transition-fast);
-}
-.flash-all:hover {
-  background: linear-gradient(160deg, rgba(245, 108, 108, 0.16), rgba(230, 162, 60, 0.22));
-}
-.flash-all strong {
-  font-size: 15px;
-}
-.flash-all span {
-  font-size: var(--fs-xs);
-  color: var(--text-3);
 }
 
 .flash-img {
