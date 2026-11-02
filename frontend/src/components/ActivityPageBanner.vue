@@ -15,7 +15,7 @@
 defineProps({
   title: { type: String, required: true },
   subtitle: { type: String, default: '' },
-  /** 主题类：'seckill' | 'presale' | 'solar season-AUTUMN' | 'blindbox'（可叠加季节类） */
+  /** 主题类：'seckill' | 'presale' | 'solar term-shuangjiang'（24 节气各一段）| 'solar season-AUTUMN'（四季兜底）| 'blindbox' */
   theme: { type: String, default: 'seckill' }
 })
 </script>
@@ -145,9 +145,36 @@ defineProps({
 }
 
 /* 霜降特配：秋令收官「枫红入冬」，橙起步、深红收尾，与预售橙（b45309 收尾）区分 */
-.act-banner.season-FROST {
-  background: linear-gradient(135deg, var(--orange-mid) 0%, var(--brand-accent-deep) 45%, var(--red-800) 100%);
+.act-banner.season-FROST,
+.act-banner.term-shuangjiang {
+  background: var(--grad-shuangjiang);
 }
+
+/* ===== 24 节气专属渐变（--grad-* 令牌见 index.css；色相随季节流转，
+        未命中时仍由上方四季 season-* 类兜底） ===== */
+.act-banner.term-lichun { background: var(--grad-lichun); }
+.act-banner.term-yushui { background: var(--grad-yushui); }
+.act-banner.term-jingzhe { background: var(--grad-jingzhe); }
+.act-banner.term-chunfen { background: var(--grad-chunfen); }
+.act-banner.term-qingming { background: var(--grad-qingming); }
+.act-banner.term-guyu { background: var(--grad-guyu); }
+.act-banner.term-lixia { background: var(--grad-lixia); }
+.act-banner.term-xiaoman { background: var(--grad-xiaoman); }
+.act-banner.term-mangzhong { background: var(--grad-mangzhong); }
+.act-banner.term-xiazhi { background: var(--grad-xiazhi); }
+.act-banner.term-xiaoshu { background: var(--grad-xiaoshu); }
+.act-banner.term-dashu { background: var(--grad-dashu); }
+.act-banner.term-liqiu { background: var(--grad-liqiu); }
+.act-banner.term-chushu { background: var(--grad-chushu); }
+.act-banner.term-bailu { background: var(--grad-bailu); }
+.act-banner.term-qiufen { background: var(--grad-qiufen); }
+.act-banner.term-hanlu { background: var(--grad-hanlu); }
+.act-banner.term-lidong { background: var(--grad-lidong); }
+.act-banner.term-xiaoxue { background: var(--grad-xiaoxue); }
+.act-banner.term-daxue { background: var(--grad-daxue); }
+.act-banner.term-dongzhi { background: var(--grad-dongzhi); }
+.act-banner.term-xiaohan { background: var(--grad-xiaohan); }
+.act-banner.term-dahan { background: var(--grad-dahan); }
 
 .act-banner.season-WINTER {
   background: linear-gradient(135deg, var(--brand-green-identity) 0%, var(--brand-green-deep) 60%, var(--brand-green-dark) 100%);

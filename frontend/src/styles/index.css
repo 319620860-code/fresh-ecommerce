@@ -127,6 +127,33 @@
   --bg-neutral: #f0f0f0; /* 中性底 */
   --text-invert: #ffffff; /* 深色底上的反白文字 */
 
+  /* —— 节气横幅渐变（24 节气各一段专属渐变，色相随季节流转：春绿→夏青蓝→秋金红→冬深藏）——
+     仅由 ActivityPageBanner 的 term-* 类消费；四季兜底渐变见该组件。 */
+  --grad-lichun: linear-gradient(135deg, #34d399 0%, #059669 60%, #065f46 100%); /* 立春·嫩绿初生 */
+  --grad-yushui: linear-gradient(135deg, #10b981 0%, #059669 60%, #064e3b 100%); /* 雨水·润绿 */
+  --grad-jingzhe: linear-gradient(135deg, #22c55e 0%, #16a34a 60%, #15803d 100%); /* 惊蛰·草木醒 */
+  --grad-chunfen: linear-gradient(135deg, #84cc16 0%, #65a30d 60%, #3f6212 100%); /* 春分·黄绿平分 */
+  --grad-qingming: linear-gradient(135deg, #a3e635 0%, #84cc16 60%, #4d7c0f 100%); /* 清明·踏青草色 */
+  --grad-guyu: linear-gradient(135deg, #2dd4bf 0%, #14b8a6 60%, #0f766e 100%); /* 谷雨·雨后茶青 */
+  --grad-lixia: linear-gradient(135deg, #34d399 0%, #0d9488 60%, #115e59 100%); /* 立夏·绿意转深 */
+  --grad-xiaoman: linear-gradient(135deg, #22d3ee 0%, #0891b2 60%, #155e75 100%); /* 小满·麦青转凉 */
+  --grad-mangzhong: linear-gradient(135deg, #38bdf8 0%, #0284c7 60%, #075985 100%); /* 芒种·梅雨蓝 */
+  --grad-xiazhi: linear-gradient(135deg, #60a5fa 0%, #2563eb 60%, #1e40af 100%); /* 夏至·盛夏蓝天 */
+  --grad-xiaoshu: linear-gradient(135deg, #38bdf8 0%, #0ea5e9 60%, #0c4a6e 100%); /* 小暑·临水消暑 */
+  --grad-dashu: linear-gradient(135deg, #0ea5e9 0%, #0369a1 60%, #082f49 100%); /* 大暑·深水冰蓝 */
+  --grad-liqiu: linear-gradient(135deg, #fbbf24 0%, #f59e0b 60%, #b45309 100%); /* 立秋·金秋初起 */
+  --grad-chushu: linear-gradient(135deg, #fb923c 0%, #f97316 60%, #c2410c 100%); /* 处暑·暑去橙暖 */
+  --grad-bailu: linear-gradient(135deg, #fbbf24 0%, #d97706 60%, #92400e 100%); /* 白露·琥珀凝露 */
+  --grad-qiufen: linear-gradient(135deg, #fb923c 0%, #ea580c 60%, #9a3412 100%); /* 秋分·平分秋色 */
+  --grad-hanlu: linear-gradient(135deg, #f87171 0%, #dc2626 60%, #7f1d1d 100%); /* 寒露·柿红秋深 */
+  --grad-shuangjiang: linear-gradient(135deg, #f97316 0%, #ea580c 45%, #9e2b2b 100%); /* 霜降·枫红入冬 */
+  --grad-lidong: linear-gradient(135deg, #0d9488 0%, #0f766e 60%, #134e4a 100%); /* 立冬·补冬深青 */
+  --grad-xiaoxue: linear-gradient(135deg, #94a3b8 0%, #64748b 60%, #334155 100%); /* 小雪·初雪青灰 */
+  --grad-daxue: linear-gradient(135deg, #64748b 0%, #475569 60%, #1e293b 100%); /* 大雪·雪夜藏蓝 */
+  --grad-dongzhi: linear-gradient(135deg, #0f766e 0%, #115e59 60%, #042f2e 100%); /* 冬至·数九深青 */
+  --grad-xiaohan: linear-gradient(135deg, #334155 0%, #1e293b 60%, #0f172a 100%); /* 小寒·寒夜藏青 */
+  --grad-dahan: linear-gradient(135deg, #164e63 0%, #083344 60%, #082f49 100%); /* 大寒·岁末冰蓝 */
+
   /* —— 字阶 Type Scale（新组件统一引用；存量页面字号分批迁移至 P1）—— */
   --fs-xs: 12px; /* 标签 / 辅助 */
   --fs-sm: 13px; /* 次要说明 */

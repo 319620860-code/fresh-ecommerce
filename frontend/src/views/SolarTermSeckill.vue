@@ -173,10 +173,17 @@ let timer = null
 const clock = ref({ h: '00', m: '00', s: '00' })
 
 const anyOngoing = computed(() => items.value.some((x) => x.activityStatus === 'ONGOING'))
-/** 横幅主题：默认按季分配色；霜降是秋令收官，特配「枫红入冬」深秋渐变（区别于预售橙） */
+/** 24 节气 → 横幅主题类（--grad-* 渐变令牌见 index.css）；未命中回落四季 season-* 兜底色 */
+const TERM_THEME = {
+  立春: 'lichun', 雨水: 'yushui', 惊蛰: 'jingzhe', 春分: 'chunfen', 清明: 'qingming', 谷雨: 'guyu',
+  立夏: 'lixia', 小满: 'xiaoman', 芒种: 'mangzhong', 夏至: 'xiazhi', 小暑: 'xiaoshu', 大暑: 'dashu',
+  立秋: 'liqiu', 处暑: 'chushu', 白露: 'bailu', 秋分: 'qiufen', 寒露: 'hanlu', 霜降: 'shuangjiang',
+  立冬: 'lidong', 小雪: 'xiaoxue', 大雪: 'daxue', 冬至: 'dongzhi', 小寒: 'xiaohan', 大寒: 'dahan'
+}
+/** 横幅主题：每个节气一段专属渐变，缺 termName 时按季分配色兜底 */
 const bannerTheme = computed(() => {
-  const season = data.value.season || 'AUTUMN'
-  return 'solar ' + (data.value.termName === '霜降' ? 'season-FROST' : 'season-' + season)
+  const term = TERM_THEME[data.value.termName]
+  return 'solar ' + (term ? 'term-' + term : 'season-' + (data.value.season || 'AUTUMN'))
 })
 const limitText = computed(() => {
   const set = [...new Set(items.value.map((x) => x.limitPerUser).filter((v) => Number(v) > 0))]
