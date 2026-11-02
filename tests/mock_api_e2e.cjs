@@ -320,26 +320,33 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   {
     console.log('  … 等待下单频控窗口（10s）');
     await sleep(10500);
-    const sks = await api('GET', '/api/seckills');
-    const ongoing = sks.json.data.find((s) => s.activityStatus === 'ONGOING');
-    ok(!!ongoing, '秒杀列表含进行中场次', JSON.stringify(sks.json.data.map((s) => s.activityStatus)));
+    // 带 token 取列表：限购/剩余库存都是「本账号视角」的状态，匿名读数会把它抹成 0。
+    // user 是常驻演示账号（不是每轮新建），上一轮抢过的场次这一轮必然限购——
+    // 早先用匿名 find(ONGOING) 挑第一场，跑到第二轮就变成「限购拦截」假红 + 崩在 null 上。
+    const sks = await api('GET', '/api/seckills', { token: global.userToken });
+    const ongoingAll = sks.json.data.filter((s) => s.activityStatus === 'ONGOING');
+    const ongoing = ongoingAll.find((s) => s.myKilledCount < s.limitPerUser && s.soldCount < s.seckillStock);
+    ok(!!ongoing, '秒杀列表含可抢的进行中场次', JSON.stringify(ongoingAll.map((s) => [s.id, s.myKilledCount, s.soldCount, s.seckillStock])));
     ok(sks.json.data.some((s) => s.activityStatus === 'UPCOMING') && sks.json.data.some((s) => s.activityStatus === 'ENDED'), '秒杀含即将开始/已结束场次');
-    ok(ongoing.progressPercent >= 0 && ongoing.myKilledCount === 0, '秒杀进度与我的参与数');
+    ok(ongoing.progressPercent >= 0 && ongoing.myKilledCount < ongoing.limitPerUser, '秒杀进度与我的参与数');
 
     const kill = await api('POST', `/api/seckills/${ongoing.id}/kill?addressId=1`, { token: global.userToken });
-    ok(kill.json.code === 200 && kill.json.data.orderType === 'SECKILL', '秒杀抢购');
-    ok(kill.json.data.items[0].price === ongoing.seckillPrice, '秒杀价成交');
+    ok(kill.json.code === 200 && !!kill.json.data && kill.json.data.orderType === 'SECKILL',
+      '秒杀抢购', JSON.stringify(kill.json).slice(0, 160));
+    ok(kill.json.data && kill.json.data.items[0].price === ongoing.seckillPrice, '秒杀价成交');
     const kill2 = await api('POST', `/api/seckills/${ongoing.id}/kill?addressId=1`, { token: global.userToken });
     ok(kill2.json.code === 500 && kill2.json.message.includes('限购'), '秒杀限购拦截');
 
     console.log('  … 等待下单频控窗口（10s）');
     await sleep(10500);
-    const pss = await api('GET', '/api/presales');
-    const psOngoing = pss.json.data.find((s) => s.activityStatus === 'ONGOING');
-    ok(!!psOngoing, '预售列表含进行中场次');
+    const pss = await api('GET', '/api/presales', { token: global.userToken });
+    const psOngoing = pss.json.data.find((s) => s.activityStatus === 'ONGOING'
+      && s.myReservedCount < s.limitPerUser && s.soldCount < s.presaleStock);
+    ok(!!psOngoing, '预售列表含可订的进行中场次', JSON.stringify(pss.json.data.map((s) => [s.activityStatus, s.myReservedCount])));
     const reserve = await api('POST', `/api/presales/${psOngoing.id}/reserve?addressId=1`, { token: global.userToken });
-    ok(reserve.json.code === 200 && reserve.json.data.orderType === 'PRESALE', '预售预约');
-    ok(reserve.json.data.expectedDeliveryTime, '预售单带预计发货时间');
+    ok(reserve.json.code === 200 && !!reserve.json.data && reserve.json.data.orderType === 'PRESALE',
+      '预售预约', JSON.stringify(reserve.json).slice(0, 160));
+    ok(reserve.json.data && reserve.json.data.expectedDeliveryTime, '预售单带预计发货时间');
     const reserve2 = await api('POST', `/api/presales/${psOngoing.id}/reserve`, { token: global.newToken });
     ok(reserve2.json.code === 200, '另一账号可预约（限购维度正确）', JSON.stringify(reserve2.json).slice(0, 120));
   }

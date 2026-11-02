@@ -61,7 +61,8 @@ const routes = [
         path: 'promotion',
         name: 'Promotions',
         component: () => import('@/views/Promotions.vue'),
-        meta: { title: '限时促销' }
+        // 一级导航名：活动（内含秒杀/预售两种形态 + 节气专场、惜食盲盒两个会场入口）
+        meta: { title: '活动' }
       },
       {
         // 节气秒杀专场：只收商家采纳「节气推荐」生成的场次（活动行带 source=solar-term）

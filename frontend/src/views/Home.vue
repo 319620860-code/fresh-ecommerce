@@ -1070,7 +1070,8 @@ const features = [
 }
 
 .rp-due.overdue {
-  color: var(--danger);
+  /* --danger 从未在本仓库定义过，逾期文案一直继承正文色不显红；改用品牌价格红 */
+  color: var(--brand-price);
 }
 
 .rp-actions {

@@ -98,17 +98,38 @@ async function main() {
   }
   log('促销页某个场次里，秒杀卡片带「节气」角标（解决商城里认不出专场的问题）',
     promoSolar >= 1, seenOnSession > 0 ? `第 ${seenOnSession} 组：角标 ${promoSolar} / 卡片 ${promoCards}` : '所有场次都没有角标')
-  const bannerEntry = p2.locator('.banner-solar')
+  const bannerEntry = p2.locator('.channel-bar .channel-item', { hasText: '节气专场' })
   const hasEntry = (await bannerEntry.count()) > 0
-  log('促销页横幅上有「节气专场」入口', hasEntry)
+  log('活动页频道区有「节气专场」入口', hasEntry)
+  const solarCountText = (await bannerEntry.first().textContent().catch(() => '')) || ''
+  log('频道区把专场场次数直接读出来（不用点进去才知道有没有货）',
+    /当季时令 · \d+ 场/.test(solarCountText.replace(/\s+/g, ' ')), solarCountText.replace(/\s+/g, ' ').trim())
   if (hasEntry) {
     await bannerEntry.first().click()
     await p2.waitForURL('**/solar-term', { timeout: 8000 })
     log('点入口跳进专场页', p2.url().includes('/solar-term'), p2.url())
+    // 一级导航收敛后：专场页必须仍被「活动」这个一级项认领，不能成为导航上的孤儿页
+    const activeText = (await p2.locator('.header-menu .el-menu-item.is-active').allInnerTexts())
+      .join('').replace(/\s+/g, '')
+    log('桌面端停在专场页时一级导航高亮「活动」', activeText.includes('活动'), `高亮项=${activeText || '（无）'}`)
   } else {
-    log('点入口跳进专场页', false, '入口缺失')
+    log('点入口跳进专场页', false, '频道入口缺失')
   }
   await p2.close()
+
+  // ---------- 2b) 移动端（≤760px 底部标签栏）：文案与激活态 ----------
+  const p2b = await newPage(browser, errors)
+  await p2b.setViewportSize({ width: 390, height: 844 })
+  await p2b.goto(`${BASE}/solar-term`, { waitUntil: 'networkidle' })
+  const tabTexts = (await p2b.locator('.mobile-tabbar .mt-item').allInnerTexts()).map((t) => t.replace(/\s+/g, ''))
+  log('移动端底部标签用「活动」（与桌面一级同名，不再单叫「秒杀」）',
+    tabTexts.some((t) => t.includes('活动')), tabTexts.join('|'))
+  const activeTabs = (await p2b.locator('.mobile-tabbar .mt-item.active').allInnerTexts())
+    .map((t) => t.replace(/\s+/g, ''))
+  log('移动端停在专场页时「活动」标签唯一高亮',
+    activeTabs.length === 1 && activeTabs[0].includes('活动'), `激活=${activeTabs.join('|') || '（无）'}`)
+  await p2b.screenshot({ path: path.join(OUT, '02-mobile-solar-term.png') })
+  await p2b.close()
 
   // ---------- 3) 首页：楼层角标 + 楼层入口 ----------
   const p3 = await newPage(browser, errors)
@@ -116,11 +137,13 @@ async function main() {
   await p3.waitForTimeout(800)
   const railSolar = await p3.locator('.flash-card .flash-badge.solar').count()
   log('首页秒杀楼层卡片带「节气」角标', railSolar >= 1, `角标 ${railSolar} 个`)
-  // 顶部导航与页脚都要有入口：只靠楼层小链接不算「加了活动页」
-  const navCount = await p3.locator('.header-menu li', { hasText: '节气专场' }).count()
-  log('顶部导航有「节气专场」菜单项', navCount >= 1, `命中 ${navCount} 项`)
+  // 一级导航已收敛：桌面不再单列「节气专场」，页脚保留二级入口（同一促销域不给两个一级位）
+  const navSolar = await p3.locator('.header-menu li', { hasText: '节气专场' }).count()
+  const navAct = await p3.locator('.header-menu li', { hasText: '活动' }).count()
+  log('一级导航收敛为「活动」且不再单列「节气专场」', navSolar === 0 && navAct >= 1,
+    `一级「节气专场」${navSolar} 项 / 「活动」${navAct} 项`)
   const footLink = await p3.locator('a, li', { hasText: '节气专场' }).count()
-  log('页脚「特色服务」里有节气专场入口', footLink >= 1, `命中 ${footLink} 处`)
+  log('页脚「特色服务」仍保留节气专场二级入口', footLink >= 1, `命中 ${footLink} 处`)
   const railLink = p3.locator('.flash-solar')
   log('首页秒杀楼层有「节气专场」入口', (await railLink.count()) > 0)
   if ((await railLink.count()) > 0) {

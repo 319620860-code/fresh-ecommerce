@@ -17,19 +17,16 @@
           <el-menu-item index="/home">
             <el-icon><HomeFilled /></el-icon><span>首页</span>
           </el-menu-item>
-          <!-- 点击直达秒杀聚合页（默认进行中场次）；产地预售入口在聚合页页签与页脚 -->
+          <!-- 一级「活动」：聚合页内含场次时间轴与频道区（秒杀/预售/节气专场/惜食盲盒）。
+               节气专场不再单列一级——它是活动域的子会场，与父级并列会让用户判断不出主入口。 -->
           <el-menu-item index="/promotion?type=seckill">
-            <el-icon><Timer /></el-icon><span>限时促销</span>
+            <el-icon><Timer /></el-icon><span>活动</span>
           </el-menu-item>
           <el-menu-item index="/products">
             <el-icon><Goods /></el-icon><span>全部商品</span>
           </el-menu-item>
           <el-menu-item index="/blind-box">
             <el-icon><Box /></el-icon><span>惜食盲盒</span>
-          </el-menu-item>
-          <!-- 节气秒杀专场：只收商家采纳「节气推荐」生成的场次（活动行带 source=solar-term） -->
-          <el-menu-item index="/solar-term">
-            <el-icon><Sunny /></el-icon><span>节气专场</span>
           </el-menu-item>
           <el-menu-item index="/cart">
             <el-icon><ShoppingTrolley /></el-icon><span>购物车</span>
@@ -162,7 +159,7 @@
       </button>
       <button class="mt-item" :class="{ active: isTabActive('/promotion') }" @click="$router.push('/promotion?type=seckill')">
         <el-icon :size="20"><Timer /></el-icon>
-        <span>秒杀</span>
+        <span>活动</span>
       </button>
       <button class="mt-item" :class="{ active: isTabActive('/cart') }" @click="$router.push('/cart')">
         <el-icon :size="20"><ShoppingTrolley /></el-icon>
@@ -209,6 +206,9 @@ const activeMenu = computed(() => {
   if (route.path === '/promotion') {
     return route.query.type === 'presale' ? '/promotion?type=presale' : '/promotion?type=seckill'
   }
+  // 节气专场是「活动」下的子会场：一级导航已收敛，停在专场页时仍要认领到「活动」，
+  // 否则该页在导航上没有任何高亮，用户不知道自己从哪进来
+  if (route.path === '/solar-term') return '/promotion?type=seckill'
   return route.path
 })
 
@@ -224,7 +224,9 @@ onUnmounted(() => window.removeEventListener('scroll', onScroll))
 function isTabActive(prefix) {
   if (prefix === '/home') return route.path === '/home' || route.path === '/'
   if (prefix === '/products') return route.path.startsWith('/products') || route.path.startsWith('/product/')
-  if (prefix === '/promotion') return route.path.startsWith('/promotion')
+  // 节气专场是活动域的子会场（一级导航已收敛到「活动」），停在专场页时该 tab 仍算激活，
+  // 否则移动端会出现「五个 tab 全不高亮」的悬空态
+  if (prefix === '/promotion') return route.path.startsWith('/promotion') || route.path === '/solar-term'
   return route.path.startsWith(prefix)
 }
 
@@ -260,7 +262,6 @@ const footerCols = [
       { label: '限时秒杀', to: '/promotion?type=seckill' },
       { label: '节气专场', to: '/solar-term' },
       { label: '产地预售', to: '/promotion?type=presale' },
-      { label: '全部商品', to: '/products' },
       { label: '惜食盲盒', to: '/blind-box' }
     ]
   },
