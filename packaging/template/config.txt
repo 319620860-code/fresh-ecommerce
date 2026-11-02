@@ -21,3 +21,45 @@ DB_NAME=fresh_ecommerce
 
 # 服务访问端口（默认 8081）
 SRV_PORT=8081
+
+# ============================================================
+# 验证码通道（与线上演示站同款配置）
+# SMS：cloud=真实短信（WorkBuddy 云 OTP，需联网）；mock=演示回显（不出真实短信）
+# EMAIL：smtp=真实邮件；mock=演示回显
+# 切换 mock 只需把 provider 值改掉并重启。
+# ============================================================
+
+SMS_PROVIDER=cloud
+
+SMS_CLOUD_ENDPOINT=https://fresh-ecommerce.app.workbuddy.host
+
+SMS_CLOUD_PUBLISHABLE_KEY=wbpk_8W30nrfyUqpHIglhfYiTwg_iFEObbazYUWPXsNei7uPcy6xyfC2BYLF
+
+EMAIL_PROVIDER=smtp
+
+EMAIL_SMTP_HOST=smtp.ethereal.email
+
+EMAIL_SMTP_PORT=587
+
+EMAIL_SMTP_STARTTLS=true
+
+EMAIL_SMTP_USERNAME=ov6q3o52ovlqvtyx@ethereal.email
+
+EMAIL_SMTP_PASSWORD=QVXrkqBfQbw3J7snz5
+
+EMAIL_FROM=ov6q3o52ovlqvtyx@ethereal.email
+
+# ============================================================
+# 支付宝网页收款（与线上演示站同款配置，真实生产网关）
+# 配置齐全时收银台支付宝为真实通道（alipay.trade.page.pay）；
+# 删除/清空下面任意一行即可停用，收银台回落为演示通道。
+# 回跳地址无需配置：默认回本机 http://127.0.0.1:8081/.../alipay/return
+# ============================================================
+
+ALIPAY_APP_ID=2021007114614181
+
+ALIPAY_GATEWAY=https://openapi.alipay.com/gateway.do
+
+ALIPAY_PRIVATE_KEY=MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQCivpTYeiO2mI/LOv7XyRxHYTf0NdSnLnOpv+I57Svtn4dHD7qlrEMOLZeo3/zwFXJ6myu+Ph5k1MlJSzIdnht7TOj00rU0DYz9R37zBIGst9uhMhDIh2QJT43Zb9u9fSoF0Y8j1NSHKGxGjSYmxyOelTXXYHQ4WJQQkaYrsWC95w/DWBuOmjQKBsG3WzDAV+Twb3Ric8EZtyXudREUV3eN852FKZzKcm12MDzkhcuEdGq2LLULzNIolehGOSTWM/jq1REJ/bkE2g73d1snDINaQLRCIQx3sd0mi5Z56T2pl8W7n/rd05SVw5NsFdC+blJasJlVv5YaSnd6+T1aERdLAgMBAAECggEAGtPm7o6n33xjy+FETGcbMcsdcbUEArE+IOAAV4M46BmRr82we4obnbU3WH/gDuXCMuLsgZZ05TNMoTfzoX1EU32Ys28ert+C++eyzjXSeJnwazC5Io1rGLvUCuGNLD37VO04NvRpOoSX4MN45BCU1xoKv5/nWLiFY/vWlEJPy84NWs8tVQypePA1e5hNzRwqrwW3PsfHK3Ez25gg0UU0HcBSTBro4dQfe9e47yVDB2wOTQSPJnOFtfJ+fz6RATj8D9Wt+hLsWfpD1QARWZA2KN3dTPt1ojRFTu2Ch4O3bjN4GAxYrpr/9QbC+22cX0OFh4IX8OmS8Il2iCHQv3DHbQKBgQDYVnPtDrlm9D5Z/ddqIxeeOyWNc7A3nuxEMkBnLRexUV3fNc7bj5XYeLWBtzT/WYEkgdvaE1zGZojkwYe6Stp6OYq+QV3EcdlZAnu29MoK3LULiCAr4WTg/9h5VpLq5jSEgy8ilS/NJPkVeyW4g38ZrxXJGwE4M+IGl1mIkQp4ZwKBgQDAlMtwi/ynv+d172GAgvkTFPa5AoaXj81Tw+hCCME6eoQWtbFXIx48fH9AI3ccICqlhRZJYcAlgSR/cWEXtUGaQVs/LlquiwCq+rtMYzndHR0vK2sUg1iekiRJfAyePK2eJN6KRw9GS/BAWcdapCvIDeSXmIg5kkcNOK8xw40rfQKBgQCuF2w0sWurmRNwEeE/DTxdXhWLLjT5nY9eFd5T6Squy96x2Dg94d9hE0plN4yTjHBrc4D7jidTlYHGLKNP3BrSzumCz1Fo24FfqqrqATVx5khfHk1dYoVutxR6GJwkIdrTZEoTF2EfQgicK7ygLlmizo3Gh0/E7aOPUE6Bos59MwKBgQCdj19e5nlA+cYyfDamgQGtdgJh3comaFXSSb9Vf3owERrOxbqhEy9ix20JGbsSvNKHd3qDcUFWrfEhf66zSe2xefVgnNk+YqWaPedNmQU3feFpvTkvoEK6AdFEegSM1hIqB/o24eqCVhDrZUiwRQ847vzudrJFgAM3sv/LVDXEtQKBgFLaSpxCuPGga9Gk/Sdr86g5okwlmPhEMpQ1XwuR4xaxNViI3jGMXoBEOgzQRPGjYs21ijOZu+wHGqa/9f2g86T1AEMslCumixpiwHyA/LaFjSwvHx1ryw3ItQHGxG9ocndJvKE45UVRbBxPn5ndi9p7MZrxdD4ziF861oPpPLJp
+
+ALIPAY_ALIPAY_PUBLIC_KEY=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtXrtccDi6DFMBbR80AWmFZtZk4Bb3F+QQ6u32p9/RMzqBya2OuNjn3sVxyE/kJTCmPOIthyMZ2C4XvK58iYdVpp2PWkfbD6izoHJ1EhpxnX0YPpPtE6pKO5wcdO2O1VHEo8NU4ZRikusFjNIjfIAowyeYLrseVqdRJkYWU5TZrEe/jDdLpVu8k1K2Q4TyaEdUap1nDhSZV0PWhX3xZLcpA23IwQi4YG4l+ifjri8kU2853Y3rea+g7+XXYThj9v6G6uqGpoM3h8wrBm29JOwEfjw9LNqpX04OEjUc++jgC0AngAxuleGMwusg2RJLqOkr0Wch8NruQmukl6+/YMvwwIDAQAB

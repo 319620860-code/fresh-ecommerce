@@ -34,6 +34,20 @@ if exist config.txt (
         if /i "!key!"=="DB_PASS" set "DB_PASS=!val!"
         if /i "!key!"=="DB_NAME" set "DB_NAME=!val!"
         if /i "!key!"=="SRV_PORT" set "SRV_PORT=!val!"
+        if /i "!key!"=="SMS_PROVIDER" set "SMS_PROVIDER=!val!"
+        if /i "!key!"=="SMS_CLOUD_ENDPOINT" set "SMS_CLOUD_ENDPOINT=!val!"
+        if /i "!key!"=="SMS_CLOUD_PUBLISHABLE_KEY" set "SMS_CLOUD_PUBLISHABLE_KEY=!val!"
+        if /i "!key!"=="EMAIL_PROVIDER" set "EMAIL_PROVIDER=!val!"
+        if /i "!key!"=="EMAIL_SMTP_HOST" set "EMAIL_SMTP_HOST=!val!"
+        if /i "!key!"=="EMAIL_SMTP_PORT" set "EMAIL_SMTP_PORT=!val!"
+        if /i "!key!"=="EMAIL_SMTP_STARTTLS" set "EMAIL_SMTP_STARTTLS=!val!"
+        if /i "!key!"=="EMAIL_SMTP_USERNAME" set "EMAIL_SMTP_USERNAME=!val!"
+        if /i "!key!"=="EMAIL_SMTP_PASSWORD" set "EMAIL_SMTP_PASSWORD=!val!"
+        if /i "!key!"=="EMAIL_FROM" set "EMAIL_FROM=!val!"
+        if /i "!key!"=="ALIPAY_APP_ID" set "ALIPAY_APP_ID=!val!"
+        if /i "!key!"=="ALIPAY_GATEWAY" set "ALIPAY_GATEWAY=!val!"
+        if /i "!key!"=="ALIPAY_PRIVATE_KEY" set "ALIPAY_PRIVATE_KEY=!val!"
+        if /i "!key!"=="ALIPAY_ALIPAY_PUBLIC_KEY" set "ALIPAY_ALIPAY_PUBLIC_KEY=!val!"
     )
 )
 

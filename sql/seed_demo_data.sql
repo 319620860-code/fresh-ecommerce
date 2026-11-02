@@ -192,7 +192,8 @@ UPDATE seckill_activity
                  '节气专场 · 温补草原羔羊腿2kg')
    AND end_time < NOW();
 
--- 2.3 补建缺失的预售活动（标题判重 + 商品名模糊匹配）INSERT INTO presale_activity
+-- 2.3 补建缺失的预售活动（标题判重 + 商品名模糊匹配）
+INSERT INTO presale_activity
   (title, product_id, presale_price, presale_stock, limit_per_user, start_time, end_time, delivery_time, status)
 SELECT d.title,
        (SELECT p.id FROM product p WHERE p.status = 1 AND p.name LIKE CONCAT('%', d.kw, '%') ORDER BY p.id LIMIT 1),
