@@ -308,6 +308,44 @@ async function query(outTradeNo, expectAmount) {
 }
 
 /**
+ * 交易关闭（alipay.trade.close）：切换支付渠道前调用，确保旧支付宝单不再可付，
+ * 防止用户在旧收银台付款造成重复扣款。返回 { closed, code, subCode, subMsg, signVerified }。
+ * 交易从未创建（ACQ.TRADE_NOT_EXIST）视为「无需关单、可直接作废」。
+ */
+async function close(outTradeNo) {
+  const biz = JSON.stringify({ out_trade_no: outTradeNo });
+  const params = commonParams('alipay.trade.close', biz);
+  let raw;
+  try {
+    raw = await postForm(gateway(), toQuery(params));
+  } catch (e) {
+    return { closed: false, subCode: 'CLOSE_ERROR', subMsg: e.message, signVerified: false };
+  }
+  const node = extractNode(raw, 'alipay_trade_close_response');
+  if (!node) {
+    return { closed: false, subCode: 'BAD_RESPONSE', subMsg: raw.slice(0, 200), signVerified: false };
+  }
+  const verified = verify(node, signOf(raw));
+  let body;
+  try {
+    body = JSON.parse(node);
+  } catch (e) {
+    return { closed: false, subCode: 'BAD_RESPONSE', subMsg: e.message, signVerified: verified };
+  }
+  const out = {
+    signVerified: verified,
+    code: body.code,
+    subCode: body.sub_code || null,
+    subMsg: body.sub_msg || null,
+    tradeNo: body.trade_no || null,
+    closed: false,
+  };
+  // 关单成功（10000）；交易不存在 = 本地单从未在支付宝侧创建，作废本地单是安全的
+  out.closed = verified && (body.code === '10000' || body.sub_code === 'ACQ.TRADE_NOT_EXIST');
+  return out;
+}
+
+/**
  * 交易退款（真实出金）：out_request_no 复用本地退款单号，网络重试可幂等重放。
  * 返回 { accepted, fundChange, refundFee, sendBackFee, tradeNo, code, subCode, subMsg, signVerified }
  * fund_change==='N' 时资金未确认变化，必须再走 refundQuery 判定，不能据此推断退款成功。
@@ -384,7 +422,7 @@ async function refundQuery(outTradeNo, outRequestNo) {
 }
 
 module.exports = {
-  enabled, gateway, pagePayForm, pagePayUrl, precreate, query, refund, refundQuery,
+  enabled, gateway, pagePayForm, pagePayUrl, precreate, query, close, refund, refundQuery,
   // 以下导出供单测与探针直接判据
   signContent, sign, verify, extractNode, toPem, money, timestamp, privateKeyPem, alipayPublicKeyPem,
 };

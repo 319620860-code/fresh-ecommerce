@@ -78,18 +78,34 @@ public class PaymentServiceImpl implements PaymentService {
             if (want.equals(existing)) {
                 PaymentVO vo = PaymentConfirmProcessor.toVO(exist, order.getOrderNo());
                 if (wantAlipay) {
-                    // 复用待支付单时重新取扫码链接：当面付短链优先，未签约当面付降级 page.pay 网关链接
-                    String qr = alipayGatewayService.precreate(exist.getPayNo(), exist.getAmount(),
-                            "鲜达生鲜订单 " + order.getOrderNo());
+                    // 复用待支付单时重新取扫码链接：当面付短链优先，未签约当面付降级 page.pay 网关链接；
+                    // paymentHtml 一并补齐，保证「浏览器打开付款页」兜底按钮重开弹窗后仍可用
+                    String subject = "鲜达生鲜订单 " + order.getOrderNo();
+                    String qr = alipayGatewayService.precreate(exist.getPayNo(), exist.getAmount(), subject);
                     vo.setCodeUrl(qr.isBlank()
-                            ? alipayGatewayService.pagePayUrl(exist.getPayNo(), exist.getAmount(),
-                                    "鲜达生鲜订单 " + order.getOrderNo())
+                            ? alipayGatewayService.pagePayUrl(exist.getPayNo(), exist.getAmount(), subject)
                             : qr);
+                    vo.setPaymentHtml(alipayGatewayService.pagePay(exist.getPayNo(), exist.getAmount(), subject));
                 }
                 return vo;
             }
-            if ("ALIPAY".equals(existing)) {
-                throw new BizException("当前订单已有待支付的支付宝订单，请先完成支付或等待订单超时");
+            if ("ALIPAY".equals(existing) && alipayGatewayService.enabled()) {
+                // 切走前必须确保旧支付宝单不再可付，否则用户可能在旧收银台付款造成重复扣款：
+                // 已支付 → 按成功入账并拒绝切换；未支付 → 调 alipay.trade.close 关单
+                // （或交易从未创建 / 已关闭）后才作废旧单放行切换。
+                // 通道事后被关闭时不做远端操作，按旧口径直接作废本地单（与管理端停用行为一致）。
+                AlipayGatewayService.QueryResult q = alipayGatewayService.query(exist.getPayNo());
+                if (q.paid()) {
+                    paymentEventPublisher.publishConfirmed(userId, exist.getPayNo());
+                    throw new BizException("该支付宝订单已完成支付，请刷新订单状态");
+                }
+                boolean closed = alipayGatewayService.close(exist.getPayNo());
+                boolean safeVoid = closed
+                        || "ACQ.TRADE_NOT_EXIST".equals(q.subCode())
+                        || "TRADE_CLOSED".equals(q.tradeStatus());
+                if (!safeVoid) {
+                    throw new BizException("支付宝订单暂时无法关闭（可能正在支付中），请完成支付或稍后再试");
+                }
             }
             paymentMapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<Payment>()
                     .eq(Payment::getId, exist.getId())

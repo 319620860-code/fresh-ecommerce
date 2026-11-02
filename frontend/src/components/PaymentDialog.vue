@@ -196,6 +196,8 @@ async function createPayment() {
     }
   } catch (e) {
     payment.value = null
+    // 向上抛出：changeChannel 依赖它回滚状态；openDialog 自行接住走「创建失败」空态
+    throw e
   } finally {
     creating.value = false
   }
@@ -203,20 +205,41 @@ async function createPayment() {
 
 async function changeChannel(code) {
   if (!code || creating.value) return
+  // 快照当前状态：切换失败（如支付宝关单未成功）时回滚，避免弹窗变成「创建失败」空态
+  const prev = {
+    channel: selectedChannel.value,
+    payment: payment.value,
+    html: alipayHtml.value,
+    qr: qrDataUrl.value
+  }
   selectedChannel.value = code
   payment.value = null
   alipayHtml.value = ''
   qrDataUrl.value = ''
   stopAlipayPoll()
-  await createPayment()
+  try {
+    await createPayment()
+  } catch (e) {
+    selectedChannel.value = prev.channel
+    payment.value = prev.payment
+    alipayHtml.value = prev.html
+    qrDataUrl.value = prev.qr
+    if (prev.channel === 'ALIPAY' && prev.payment?.status === 'PENDING') startAlipayPoll()
+  }
 }
 
 function reopenAlipay() {
-  if (!alipayHtml.value) {
-    ElMessage.warning('支付宝支付表单未就绪，请关闭后重试')
+  if (alipayHtml.value) {
+    submitAlipayForm(alipayHtml.value)
     return
   }
-  submitAlipayForm(alipayHtml.value)
+  // 无表单时降级：codeUrl（page.pay GET 网关链接）直接新开收银台
+  const url = payment.value?.codeUrl
+  if (url && /^https:\/\//i.test(url)) {
+    window.open(url, '_blank', 'noopener')
+    return
+  }
+  ElMessage.warning('支付宝付款链接未就绪，请关闭弹窗后重新打开')
 }
 
 /** 支付宝扫码支付轮询：每 3 秒查一次支付单状态（后端会顺带向支付宝主动查询补偿） */
@@ -318,7 +341,11 @@ async function openDialog() {
   qrDataUrl.value = ''
   stopAlipayPoll()
   await loadChannels()
-  await createPayment()
+  try {
+    await createPayment()
+  } catch (e) {
+    // 错误消息已由请求拦截器统一弹出，这里保留「创建失败」空态即可
+  }
 }
 
 watch(

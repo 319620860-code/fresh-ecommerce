@@ -1240,14 +1240,34 @@ module.exports = function register(app) {
     if (exist) {
       if ((exist.channel || 'MOCK') === want) {
         // 复用待支付单：旧单可能没有扫码链接（升级前创建/生成失败），补取一次（当面付短链优先，降级 page.pay 网关链接）
-        if (want === 'ALIPAY' && alipayOn && !exist.codeUrl) {
+        if (want === 'ALIPAY' && alipayOn) {
           try {
-            exist.codeUrl = (await ALI.precreate(exist.payNo, exist.amount, alipaySubject(o)))
-              || ALI.pagePayUrl({ outTradeNo: exist.payNo, totalAmount: exist.amount, subject: alipaySubject(o) });
+            if (!exist.codeUrl) {
+              exist.codeUrl = (await ALI.precreate(exist.payNo, exist.amount, alipaySubject(o)))
+                || ALI.pagePayUrl({ outTradeNo: exist.payNo, totalAmount: exist.amount, subject: alipaySubject(o) });
+            }
+            if (!exist.paymentHtml) {
+              exist.paymentHtml = ALI.pagePayForm({ outTradeNo: exist.payNo, totalAmount: exist.amount, subject: alipaySubject(o) });
+            }
             db.save();
           } catch (e) { /* 取码失败保底走收银台表单 */ }
         }
         ctx.ok(paymentVO(exist)); return;
+      }
+      if ((exist.channel || 'MOCK') === 'ALIPAY' && alipayOn) {
+        // 切走前必须确保旧支付宝单不再可付，否则用户可能在旧收银台付款造成重复扣款：
+        // 已支付 → 按成功入账并拒绝切换；未支付 → 关单（或交易从未创建）后才作废放行。
+        const q = await syncAlipayPaid(exist, o, u);
+        if (q.paid) {
+          throw biz('该支付宝订单已完成支付，请刷新订单状态');
+        }
+        const c = await ALI.close(exist.payNo);
+        const safeVoid = c.closed
+          || c.subCode === 'ACQ.TRADE_NOT_EXIST'
+          || q.tradeStatus === 'TRADE_CLOSED';
+        if (!safeVoid) {
+          throw biz('支付宝订单暂时无法关闭（可能正在支付中），请完成支付或稍后再试');
+        }
       }
       // 演示渠道之间切换：旧模拟单直接作废，不涉及真实资金
       exist.status = 'FAILED';
