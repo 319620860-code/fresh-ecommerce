@@ -1,24 +1,30 @@
 <template>
   <div class="solar-page">
-    <!-- ===== 页头：当前节气上下文（由后端按公历当天算出，与演示镜像同一张节气表） ===== -->
+    <!-- ===== 页头：当前节气上下文（由后端按公历当天算出，与演示镜像同一张节气表）。
+         横幅用四页统一的 ActivityPageBanner 几何；季节渐变经 theme 类带入。 ===== -->
     <section class="page-container">
-      <div class="solar-hero custom-card" :class="'season-' + (data.season || 'AUTUMN')">
-        <div class="hero-main">
-          <div class="hero-kicker">
-            <el-tag size="small" effect="plain" round>鲜达 · 时令专场</el-tag>
-            <span class="hero-season">{{ data.seasonLabel }}令 · 下一个节气 {{ data.nextTermName }}</span>
-          </div>
-          <h1 class="hero-title">{{ data.displayName || '节气秒杀专场' }}</h1>
-          <p class="hero-tip">{{ data.tip }}</p>
-        </div>
-        <div class="hero-side">
-          <div class="hero-count-label">{{ anyOngoing ? '本场距结束' : '开抢倒计时' }}</div>
-          <div class="hero-count">
+      <ActivityPageBanner
+        :theme="'solar season-' + (data.season || 'AUTUMN')"
+        :title="data.displayName || '节气秒杀专场'"
+        :subtitle="data.tip"
+      >
+        <template #kicker>
+          <el-tag size="small" effect="plain" round>鲜达 · 时令专场</el-tag>
+          <span>{{ data.seasonLabel }}令 · 下一个节气 {{ data.nextTermName }}</span>
+        </template>
+        <template #aside>
+          <div class="ab-count-label">{{ anyOngoing ? '本场距结束' : '开抢倒计时' }}</div>
+          <div class="ab-count">
             <i>{{ clock.h }}</i><em>:</em><i>{{ clock.m }}</i><em>:</em><i>{{ clock.s }}</i>
           </div>
-          <div class="hero-meta">共 {{ items.length }} 场 · 每人限购 {{ limitText }}</div>
-        </div>
-      </div>
+          <div>共 {{ items.length }} 场 · 每人限购 {{ limitText }}</div>
+        </template>
+      </ActivityPageBanner>
+    </section>
+
+    <!-- ===== 活动域频道条：四个活动页统一 UI（本页高亮「节气专场」） ===== -->
+    <section class="page-container">
+      <ActivityChannelBar active="solar-term" />
     </section>
 
     <!-- ===== 专场场次 ===== -->
@@ -118,6 +124,8 @@ import { addressList } from '@/api/address'
 import { useUserStore } from '@/stores/user'
 import PaymentDialog from '@/components/PaymentDialog.vue'
 import LazyImg from '@/components/LazyImg.vue'
+import ActivityChannelBar from '@/components/ActivityChannelBar.vue'
+import ActivityPageBanner from '@/components/ActivityPageBanner.vue'
 import { STATUS } from '@/utils/brandPalette'
 import { maskPhone } from '@/utils/phone'
 
@@ -273,82 +281,7 @@ onUnmounted(() => clearInterval(timer))
   padding-bottom: 24px;
 }
 
-/* ===== 页头 ===== */
-.solar-hero {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 24px;
-  color: var(--text-invert);
-  flex-wrap: wrap;
-  /* 四季节令各给一段品牌内已有色值的渐变，不新增色板（与 promo-banner 同写法） */
-  background: linear-gradient(135deg, var(--green-mid) 0%, var(--brand-green-deep) 60%, var(--brand-green-dark) 100%);
-}
-.solar-hero.season-SUMMER {
-  background: linear-gradient(135deg, var(--teal-600) 0%, var(--brand-green-deep) 60%, var(--brand-green-dark) 100%);
-}
-.solar-hero.season-AUTUMN {
-  background: linear-gradient(135deg, var(--brand-accent) 0%, var(--brand-accent-deep) 60%, var(--brand-accent-text) 100%);
-}
-.solar-hero.season-WINTER {
-  background: linear-gradient(135deg, var(--brand-green-identity) 0%, var(--brand-green-deep) 60%, var(--brand-green-dark) 100%);
-}
-.hero-kicker {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-.hero-kicker :deep(.el-tag) {
-  background: rgba(255, 255, 255, 0.18);
-  border-color: rgba(255, 255, 255, 0.4);
-  color: var(--text-invert);
-}
-.hero-season {
-  font-size: var(--fs-sm);
-  opacity: 0.92;
-}
-.hero-title {
-  margin: 0;
-  font-size: var(--fs-3xl);
-  font-weight: 700;
-  letter-spacing: 1px;
-}
-.hero-tip {
-  margin: 8px 0 0;
-  font-size: var(--fs-sm);
-  opacity: 0.9;
-}
-.hero-side {
-  text-align: right;
-}
-.hero-count-label {
-  font-size: var(--fs-sm);
-  opacity: 0.9;
-}
-.hero-count {
-  font-size: var(--fs-2xl);
-  font-weight: 700;
-  margin: 4px 0;
-}
-.hero-count i {
-  font-style: normal;
-  display: inline-block;
-  min-width: 1.6em;
-  padding: 2px 6px;
-  border-radius: var(--radius-sm);
-  background: rgba(0, 0, 0, 0.22);
-  text-align: center;
-}
-.hero-count em {
-  font-style: normal;
-  margin: 0 2px;
-}
-.hero-meta {
-  font-size: var(--fs-xs);
-  opacity: 0.88;
-}
+/* 页头横幅样式已抽到共用组件 components/ActivityPageBanner.vue（四个活动页统一几何） */
 
 /* ===== 列表 ===== */
 .list-card {

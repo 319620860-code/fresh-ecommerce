@@ -1,16 +1,16 @@
 <template>
   <div class="blind-page page-container">
-    <el-breadcrumb separator="/" class="breadcrumb">
-      <el-breadcrumb-item :to="{ path: '/' }">首页</el-breadcrumb-item>
-      <el-breadcrumb-item>惜食盲盒</el-breadcrumb-item>
-    </el-breadcrumb>
+    <!-- 横幅用四页统一的 ActivityPageBanner 几何；面包屑移除与其他活动页对齐（入口在「活动」频道区/页脚） -->
+    <ActivityPageBanner
+      theme="blindbox"
+      title="惜食盲盒"
+      subtitle="临期不等于不新鲜：商家把临期好物打包成盲盒，价格直降、内容保密，减少浪费从这一单开始。"
+    >
+      <template #kicker><span>鲜达 · 临期专区</span></template>
+    </ActivityPageBanner>
 
-    <div class="blind-hero">
-      <div class="blind-hero-title">惜食盲盒</div>
-      <div class="blind-hero-sub">
-        临期不等于不新鲜：商家把临期好物打包成盲盒，价格直降、内容保密，减少浪费从这一单开始。
-      </div>
-    </div>
+    <!-- 活动域频道条：四个活动页统一 UI（本页高亮「惜食盲盒」） -->
+    <ActivityChannelBar active="blind-box" />
 
     <div v-loading="loading" class="blind-grid">
       <div v-for="b in boxes" :key="b.id" class="blind-card">
@@ -53,6 +53,8 @@ import { blindBoxList, blindBoxBuy } from '@/api/blindBox'
 import { addressList } from '@/api/address'
 import { useUserStore } from '@/stores/user'
 import LazyImg from '@/components/LazyImg.vue'
+import ActivityChannelBar from '@/components/ActivityChannelBar.vue'
+import ActivityPageBanner from '@/components/ActivityPageBanner.vue'
 
 const router = useRouter()
 const userStore = useUserStore()
@@ -107,26 +109,7 @@ onMounted(load)
 </script>
 
 <style scoped>
-.breadcrumb {
-  margin-bottom: 16px;
-}
-.blind-hero {
-  background: linear-gradient(120deg, #0e7a4d, #1aa76a);
-  border-radius: 14px;
-  color: #fff;
-  padding: 22px 26px;
-  margin-bottom: 18px;
-}
-.blind-hero-title {
-  font-size: 22px;
-  font-weight: 700;
-  margin-bottom: 6px;
-}
-.blind-hero-sub {
-  font-size: 13px;
-  opacity: 0.92;
-  line-height: 1.7;
-}
+/* 横幅样式已抽到共用组件 components/ActivityPageBanner.vue（四个活动页统一几何） */
 .blind-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));

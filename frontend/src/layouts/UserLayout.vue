@@ -25,9 +25,7 @@
           <el-menu-item index="/products">
             <el-icon><Goods /></el-icon><span>全部商品</span>
           </el-menu-item>
-          <el-menu-item index="/blind-box">
-            <el-icon><Box /></el-icon><span>惜食盲盒</span>
-          </el-menu-item>
+          <!-- 惜食盲盒不再单列一级：它是活动域的子会场，入口统一在「活动」聚合页频道区与页脚 -->
           <el-menu-item index="/cart">
             <el-icon><ShoppingTrolley /></el-icon><span>购物车</span>
           </el-menu-item>
