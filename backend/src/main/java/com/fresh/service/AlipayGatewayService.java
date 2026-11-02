@@ -7,17 +7,20 @@ import com.alipay.api.DefaultAlipayClient;
 import com.alipay.api.domain.AlipayTradeCloseModel;
 import com.alipay.api.domain.AlipayTradeFastpayRefundQueryModel;
 import com.alipay.api.domain.AlipayTradePagePayModel;
+import com.alipay.api.domain.AlipayTradePrecreateModel;
 import com.alipay.api.domain.AlipayTradeQueryModel;
 import com.alipay.api.domain.AlipayTradeRefundModel;
 import com.alipay.api.internal.util.AlipaySignature;
 import com.alipay.api.request.AlipayTradeCloseRequest;
 import com.alipay.api.request.AlipayTradeFastpayRefundQueryRequest;
 import com.alipay.api.request.AlipayTradePagePayRequest;
+import com.alipay.api.request.AlipayTradePrecreateRequest;
 import com.alipay.api.request.AlipayTradeQueryRequest;
 import com.alipay.api.request.AlipayTradeRefundRequest;
 import com.alipay.api.response.AlipayTradeCloseResponse;
 import com.alipay.api.response.AlipayTradeFastpayRefundQueryResponse;
 import com.alipay.api.response.AlipayTradePagePayResponse;
+import com.alipay.api.response.AlipayTradePrecreateResponse;
 import com.alipay.api.response.AlipayTradeQueryResponse;
 import com.alipay.api.response.AlipayTradeRefundResponse;
 import com.fresh.common.BizException;
@@ -151,6 +154,68 @@ public class AlipayGatewayService {
             throw e;
         } catch (AlipayApiException e) {
             log.warn("支付宝 page.pay 调用异常: {}", e.getMessage());
+            throw new BizException("支付宝下单失败，请稍后重试");
+        }
+    }
+
+    /**
+     * 当面付预下单（alipay.trade.precreate）：返回支付宝官方收款二维码短链（https://qr.alipay.com/...），
+     * 直接渲染成付款二维码即可被支付宝 App 扫码支付。应用未签约「当面付」时网关会拒绝，
+     * 本方法返回空串（不抛异常），由调用方降级 {@link #pagePayUrl}。响应验签 fail-closed。
+     */
+    public String precreate(String outTradeNo, BigDecimal amount, String subject) {
+        requireConfigured();
+        try {
+            AlipayTradePrecreateRequest request = new AlipayTradePrecreateRequest();
+            if (StringUtils.hasText(notifyUrl)) {
+                request.setNotifyUrl(notifyUrl);
+            }
+            AlipayTradePrecreateModel model = new AlipayTradePrecreateModel();
+            model.setOutTradeNo(outTradeNo);
+            model.setTotalAmount(money(amount));
+            model.setSubject(subject);
+            request.setBizModel(model);
+            AlipayTradePrecreateResponse response = client().execute(request);
+            if (!response.isSuccess() || !StringUtils.hasText(response.getQrCode())) {
+                log.info("支付宝当面付预下单未成功 outTradeNo={} subCode={} subMsg={}",
+                        outTradeNo, response.getSubCode(), response.getSubMsg());
+                return "";
+            }
+            return response.getQrCode();
+        } catch (AlipayApiException e) {
+            log.warn("支付宝 precreate 调用异常: {}", e.getMessage());
+            return "";
+        }
+    }
+
+    /**
+     * 网页支付 GET 网关链接（pageExecute 的 GET 形态）：链接本身携带全部签名参数，
+     * 可直接编码为二维码，支付宝 App 扫码后在内置浏览器打开收银台，桌面浏览器同样可用。
+     * 与 {@link #pagePay} 同一产品（FAST_INSTANT_TRADE_PAY），入账判定共用 query。
+     */
+    public String pagePayUrl(String outTradeNo, BigDecimal amount, String subject) {
+        requireConfigured();
+        try {
+            AlipayTradePagePayRequest request = new AlipayTradePagePayRequest();
+            if (StringUtils.hasText(notifyUrl)) {
+                request.setNotifyUrl(notifyUrl);
+            }
+            request.setReturnUrl(returnUrl());
+            AlipayTradePagePayModel model = new AlipayTradePagePayModel();
+            model.setOutTradeNo(outTradeNo);
+            model.setTotalAmount(money(amount));
+            model.setSubject(subject);
+            model.setProductCode("FAST_INSTANT_TRADE_PAY");
+            request.setBizModel(model);
+            AlipayTradePagePayResponse response = client().pageExecute(request, "GET");
+            if (!response.isSuccess() || !StringUtils.hasText(response.getBody())) {
+                throw new BizException("支付宝下单失败：" + safeMsg(response.getSubCode(), response.getSubMsg()));
+            }
+            return response.getBody();
+        } catch (BizException e) {
+            throw e;
+        } catch (AlipayApiException e) {
+            log.warn("支付宝 pagePayUrl 调用异常: {}", e.getMessage());
             throw new BizException("支付宝下单失败，请稍后重试");
         }
     }

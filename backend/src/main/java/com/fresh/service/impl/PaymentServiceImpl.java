@@ -76,7 +76,17 @@ public class PaymentServiceImpl implements PaymentService {
         if (exist != null) {
             String existing = exist.getChannel();
             if (want.equals(existing)) {
-                return PaymentConfirmProcessor.toVO(exist, order.getOrderNo());
+                PaymentVO vo = PaymentConfirmProcessor.toVO(exist, order.getOrderNo());
+                if (wantAlipay) {
+                    // 复用待支付单时重新取扫码链接：当面付短链优先，未签约当面付降级 page.pay 网关链接
+                    String qr = alipayGatewayService.precreate(exist.getPayNo(), exist.getAmount(),
+                            "鲜达生鲜订单 " + order.getOrderNo());
+                    vo.setCodeUrl(qr.isBlank()
+                            ? alipayGatewayService.pagePayUrl(exist.getPayNo(), exist.getAmount(),
+                                    "鲜达生鲜订单 " + order.getOrderNo())
+                            : qr);
+                }
+                return vo;
             }
             if ("ALIPAY".equals(existing)) {
                 throw new BizException("当前订单已有待支付的支付宝订单，请先完成支付或等待订单超时");
@@ -97,10 +107,18 @@ public class PaymentServiceImpl implements PaymentService {
             payment.setChannel("ALIPAY");
             payment.setMock(0);
             paymentMapper.insert(payment);
-            String html = alipayGatewayService.pagePay(payment.getPayNo(), payment.getAmount(),
-                    "鲜达生鲜订单 " + order.getOrderNo());
+            String subject = "鲜达生鲜订单 " + order.getOrderNo();
+            String html = alipayGatewayService.pagePay(payment.getPayNo(), payment.getAmount(), subject);
             PaymentVO vo = PaymentConfirmProcessor.toVO(payment, order.getOrderNo());
             vo.setPaymentHtml(html);
+            // 扫码付款：当面付官方短链优先（qr.alipay.com/...，二维码稀疏易扫）；
+            // 应用未签约当面付时降级为 page.pay GET 网关链接（链接长，二维码稠密但同样可扫）。
+            String qr = alipayGatewayService.precreate(payment.getPayNo(), payment.getAmount(), subject);
+            if (!qr.isBlank()) {
+                vo.setCodeUrl(qr);
+            } else {
+                vo.setCodeUrl(alipayGatewayService.pagePayUrl(payment.getPayNo(), payment.getAmount(), subject));
+            }
             return vo;
         }
 

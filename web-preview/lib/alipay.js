@@ -163,6 +163,61 @@ function money(v) {
 }
 
 /**
+ * 当面付预下单（alipay.trade.precreate）：返回支付宝官方收款二维码短链（https://qr.alipay.com/...），
+ * 直接渲染成付款二维码即可被支付宝 App 扫码。应用未签约「当面付」时网关会拒绝，
+ * 返回空串由调用方降级 pagePayUrl。响应验签 fail-closed（防伪造响应投放恶意二维码）。
+ */
+async function precreate(outTradeNo, totalAmount, subject) {
+  const biz = JSON.stringify({
+    out_trade_no: outTradeNo,
+    total_amount: money(totalAmount),
+    subject,
+  });
+  const params = commonParams('alipay.trade.precreate', biz);
+  let raw;
+  try {
+    raw = await postForm(gateway(), toQuery(params));
+  } catch (e) {
+    console.warn(`[alipay] precreate 请求异常: ${e.message}`);
+    return '';
+  }
+  const node = extractNode(raw, 'alipay_trade_precreate_response');
+  if (!node) return '';
+  let body;
+  try {
+    body = JSON.parse(node);
+  } catch (e) {
+    return '';
+  }
+  if (body.code !== '10000' || !body.qr_code) {
+    console.info(`[alipay] precreate 未成功 subCode=${body.sub_code || ''} subMsg=${body.sub_msg || ''}`);
+    return '';
+  }
+  if (!verify(node, signOf(raw))) {
+    console.warn('[alipay] precreate 响应验签未通过，忽略二维码');
+    return '';
+  }
+  return body.qr_code;
+}
+
+/**
+ * 网页支付 GET 网关链接：链接携带全部签名参数，可编码为二维码由支付宝 App 扫码
+ * 在内置浏览器打开收银台；桌面浏览器直接打开同样可用。入账判定与 pagePayForm 共用 query。
+ */
+function pagePayUrl({ outTradeNo, totalAmount, subject }) {
+  const extra = { return_url: env('ALIPAY_RETURN_URL') };
+  if (env('ALIPAY_NOTIFY_URL')) extra.notify_url = env('ALIPAY_NOTIFY_URL');
+  const biz = JSON.stringify({
+    out_trade_no: outTradeNo,
+    total_amount: money(totalAmount),
+    subject,
+    product_code: 'FAST_INSTANT_TRADE_PAY',
+  });
+  const params = commonParams('alipay.trade.page.pay', biz, extra);
+  return `${gateway()}?charset=${encodeURIComponent(CHARSET)}&${toQuery(params)}`;
+}
+
+/**
  * 网页支付：返回一个自提交 POST 表单（与 Java pageExecute(...,"POST") 同形态）。
  * 表单字段必须与签名时完全一致，故直接由同一份 params 生成。
  *
@@ -329,7 +384,7 @@ async function refundQuery(outTradeNo, outRequestNo) {
 }
 
 module.exports = {
-  enabled, gateway, pagePayForm, query, refund, refundQuery,
+  enabled, gateway, pagePayForm, pagePayUrl, precreate, query, refund, refundQuery,
   // 以下导出供单测与探针直接判据
   signContent, sign, verify, extractNode, toPem, money, timestamp, privateKeyPem, alipayPublicKeyPem,
 };

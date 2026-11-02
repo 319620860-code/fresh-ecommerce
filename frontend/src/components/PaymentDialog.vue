@@ -23,13 +23,26 @@
           <span class="amount">¥{{ format(payment.amount) }}</span>
         </div>
         <template v-if="payment.channel === 'ALIPAY'">
-          <div class="alipay-box">
+          <div class="qr-box" v-if="qrDataUrl">
+            <div class="qr-frame alipay-qr">
+              <img :src="qrDataUrl" class="qr-img" alt="支付宝付款二维码" />
+              <span class="alipay-badge">支</span>
+            </div>
+            <p class="qr-tip">请用支付宝 App「扫一扫」识别付款，支付后本页自动确认</p>
+          </div>
+          <div class="alipay-box" v-else>
             <p class="alipay-title">支付宝网页支付</p>
             <p class="alipay-hint">
               点击下方按钮前往支付宝收银台扫码支付；支付完成后返回订单页查看结果。
             </p>
-            <el-button type="primary" size="large" @click="reopenAlipay">打开支付宝收银台</el-button>
           </div>
+          <div class="pay-countdown" v-if="remainSeconds > 0">
+            支付剩余时间：<span class="countdown">{{ formatCountdown(remainSeconds) }}</span>
+            ，超时订单将自动取消
+          </div>
+          <el-button text type="primary" class="alipay-open" @click="reopenAlipay">
+            在浏览器打开支付宝付款页
+          </el-button>
         </template>
         <template v-else>
           <div class="qr-box">
@@ -100,6 +113,7 @@ const channels = ref([])
 const selectedChannel = ref('')
 const alipayHtml = ref('')
 let timer = null
+let alipayPoll = null
 
 const enabledChannels = computed(() => channels.value.filter((c) => c.enabled))
 
@@ -170,9 +184,11 @@ async function createPayment() {
     remainSeconds.value = props.order.remainSeconds || 0
     alipayHtml.value = data.paymentHtml || ''
     if (data.channel === 'ALIPAY') {
-      // 支付宝默认排第一：弹窗先展示「打开支付宝收银台」，由用户点击再跳转。
-      // 若这里自动提交，弹窗一开就被带走，微信/云闪付两个渠道根本来不及选。
+      // 支付宝：优先把收款二维码直接展示在弹窗里（当面付短链/page.pay 网关链接），
+      // 用户在页面内扫码即可；保留「浏览器打开付款页」作为兜底。
+      await renderQr(data.codeUrl || '')
       startCountdown()
+      startAlipayPoll()
     } else {
       // 二维码内容：优先用后端返回的支付链接（codeUrl），缺失时用订单号构造模拟收银台链接
       await renderQr(data.codeUrl || `mockpay://cashier?payNo=${data.payNo || ''}&amount=${data.amount ?? ''}`)
@@ -191,6 +207,7 @@ async function changeChannel(code) {
   payment.value = null
   alipayHtml.value = ''
   qrDataUrl.value = ''
+  stopAlipayPoll()
   await createPayment()
 }
 
@@ -200,6 +217,39 @@ function reopenAlipay() {
     return
   }
   submitAlipayForm(alipayHtml.value)
+}
+
+/** 支付宝扫码支付轮询：每 3 秒查一次支付单状态（后端会顺带向支付宝主动查询补偿） */
+function startAlipayPoll() {
+  stopAlipayPoll()
+  alipayPoll = setInterval(async () => {
+    if (!payment.value || payment.value.status !== 'PENDING') {
+      stopAlipayPoll()
+      return
+    }
+    try {
+      const res = await paymentGet(payment.value.payNo)
+      const next = res.data || {}
+      if (next.status && next.status !== 'PENDING') {
+        payment.value = next
+        stopAlipayPoll()
+        if (next.status === 'SUCCESS') {
+          clearInterval(timer)
+          ElMessage.success('支付成功')
+          emit('paid', next)
+        }
+      }
+    } catch (e) {
+      // 单次查询失败静默重试，不打断扫码流程
+    }
+  }, 3000)
+}
+
+function stopAlipayPoll() {
+  if (alipayPoll) {
+    clearInterval(alipayPoll)
+    alipayPoll = null
+  }
 }
 
 function startCountdown() {
@@ -244,17 +294,20 @@ async function onBeforeClose() {
     }
   }
   clearInterval(timer)
+  stopAlipayPoll()
   emit('update:modelValue', false)
 }
 
 function goOrders() {
   clearInterval(timer)
+  stopAlipayPoll()
   emit('update:modelValue', false)
   router.push('/orders')
 }
 
 function goHome() {
   clearInterval(timer)
+  stopAlipayPoll()
   emit('update:modelValue', false)
   router.push('/home')
 }
@@ -262,6 +315,8 @@ function goHome() {
 async function openDialog() {
   payment.value = null
   alipayHtml.value = ''
+  qrDataUrl.value = ''
+  stopAlipayPoll()
   await loadChannels()
   await createPayment()
 }
@@ -348,6 +403,27 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.alipay-qr {
+  position: relative;
+}
+
+.alipay-badge {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 34px;
+  height: 34px;
+  line-height: 34px;
+  border-radius: 8px;
+  background: var(--alipay-blue);
+  color: #fff;
+  font-size: 20px;
+  font-weight: 700;
+  text-align: center;
+  box-shadow: 0 0 0 3px var(--bg-card);
 }
 
 .qr-img {

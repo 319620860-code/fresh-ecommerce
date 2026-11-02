@@ -1221,7 +1221,7 @@ module.exports = function register(app) {
   });
 
   /* ---------- 支付 ---------- */
-  app.post('/api/payments/create', (ctx) => {
+  app.post('/api/payments/create', async (ctx) => {
     const u = ctx.requireUser();
     expireOrders();
     const o = db.state.orders.find((x) => x.id === Number(ctx.body.orderId) && x.userId === u.id);
@@ -1238,7 +1238,17 @@ module.exports = function register(app) {
     }
     const exist = db.state.payments.find((p) => p.orderId === o.id && p.status === 'PENDING');
     if (exist) {
-      if ((exist.channel || 'MOCK') === want) { ctx.ok(paymentVO(exist)); return; }
+      if ((exist.channel || 'MOCK') === want) {
+        // 复用待支付单：旧单可能没有扫码链接（升级前创建/生成失败），补取一次（当面付短链优先，降级 page.pay 网关链接）
+        if (want === 'ALIPAY' && alipayOn && !exist.codeUrl) {
+          try {
+            exist.codeUrl = (await ALI.precreate(exist.payNo, exist.amount, alipaySubject(o)))
+              || ALI.pagePayUrl({ outTradeNo: exist.payNo, totalAmount: exist.amount, subject: alipaySubject(o) });
+            db.save();
+          } catch (e) { /* 取码失败保底走收银台表单 */ }
+        }
+        ctx.ok(paymentVO(exist)); return;
+      }
       // 演示渠道之间切换：旧模拟单直接作废，不涉及真实资金
       exist.status = 'FAILED';
     }
@@ -1253,6 +1263,10 @@ module.exports = function register(app) {
     if (want === 'ALIPAY') {
       try {
         pay.paymentHtml = ALI.pagePayForm({ outTradeNo: payNo, totalAmount: o.payAmount, subject: alipaySubject(o) });
+        // 扫码付款：当面付官方短链优先（qr.alipay.com/...，二维码稀疏易扫）；
+        // 应用未签约当面付时降级为 page.pay GET 网关链接（二维码稠密但同样可扫）。
+        pay.codeUrl = (await ALI.precreate(payNo, o.payAmount, alipaySubject(o)))
+          || ALI.pagePayUrl({ outTradeNo: payNo, totalAmount: o.payAmount, subject: alipaySubject(o) });
       } catch (e) {
         throw biz('支付宝下单失败：' + e.message);
       }
@@ -1328,7 +1342,7 @@ module.exports = function register(app) {
 
   /* ---------- 支付方式管理（偏好写在用户记录上，随 state 落盘，重启不丢） ---------- */
   const PAY_CHANNELS = [
-    { code: 'ALIPAY', name: '支付宝', desc: ALI.enabled() ? '真实通道：alipay.trade.page.pay 网页收款' : '需应用签约，演示环境未开通', enabled: ALI.enabled(), demo: false },
+    { code: 'ALIPAY', name: '支付宝', desc: ALI.enabled() ? '支付宝网页支付（AI 网页应用收款）' : '需配置支付宝应用 APPID / 私钥 / 支付宝公钥', enabled: ALI.enabled(), demo: false },
     { code: 'WECHAT', name: '微信支付（演示）', desc: '演示通道：不发起真实扣款，仅用于流程展示', enabled: true, demo: true },
     { code: 'UNIONPAY', name: '云闪付（演示）', desc: '演示通道：不发起真实扣款，仅用于流程展示', enabled: true, demo: true }
   ];
