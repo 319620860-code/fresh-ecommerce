@@ -237,23 +237,164 @@ public class SlaAlertServiceImpl implements SlaAlertService {
 
     @Override
     public int merchantPendingCount(Long userId) {
+        // 已责令（URGED）对商家同样是待办：平台责令后商家要接力处理
         Long count = slaAlertMapper.selectCount(new LambdaQueryWrapper<SlaAlert>()
                 .eq(SlaAlert::getMerchantId, merchantIdOf(userId))
-                .eq(SlaAlert::getStatus, "PENDING"));
+                .in(SlaAlert::getStatus, "PENDING", "URGED"));
         return count == null ? 0 : count.intValue();
     }
 
+    /**
+     * 平台处理闭环（对齐平台介入工单的「处理方式 + 处理说明 + 真实副作用」）：
+     * <ul>
+     *   <li>URGE 责令商家限时处理：PENDING → URGED，商家收到 24h 限时通知，
+     *       商家在己端处理完成后标记已处理（状态机接力）；</li>
+     *   <li>COMPENSATE 平台主动赔付：重跑「超时必赔」链路（退配送费/免运费补偿券/硬超时补偿券，
+     *       三条幂等闸门保证不重复扣付），完结告警并知会商家；</li>
+     *   <li>CLOSE 关闭告警：误报或订单已恢复履约，纯标记。</li>
+     * </ul>
+     */
     @Override
     @Transactional
-    public void handle(Long alertId) {
+    public String handle(Long alertId, String action, String remark, Long adminUserId) {
+        String act = action == null ? "" : action.trim().toUpperCase();
+        if (!java.util.Set.of("URGE", "COMPENSATE", "CLOSE").contains(act)) {
+            throw new BizException("无效的处理方式");
+        }
+        SlaAlert alert = slaAlertMapper.selectById(alertId);
+        if (alert == null) {
+            throw new BizException("告警不存在");
+        }
+        String status = alert.getStatus();
+        if ("URGE".equals(act) && !"PENDING".equals(status)) {
+            throw new BizException("仅待处理的告警可责令商家，当前状态：" + statusText(status));
+        }
+        if (!"PENDING".equals(status) && !"URGED".equals(status)) {
+            throw new BizException("该告警已处理完成，请勿重复操作");
+        }
+        String note = remark == null ? "" : remark.trim();
+        // 处理说明下限对齐平台工单：责令/赔付 ≥2 字、关闭必须给出充分理由 ≥4 字
+        int minLen = "CLOSE".equals(act) ? 4 : 2;
+        if (note.length() < minLen) {
+            throw new BizException("请填写处理说明（至少 " + minLen + " 个字），处理留痕会同步给商家");
+        }
+        String opName = operatorName(adminUserId);
+
+        if ("URGE".equals(act)) {
+            int rows = slaAlertMapper.update(null, new LambdaUpdateWrapper<SlaAlert>()
+                    .eq(SlaAlert::getId, alertId)
+                    .eq(SlaAlert::getStatus, status)
+                    .set(SlaAlert::getStatus, "URGED")
+                    .set(SlaAlert::getHandleAction, act)
+                    .set(SlaAlert::getHandleRemark, note)
+                    .set(SlaAlert::getHandledBy, opName));
+            if (rows == 0) {
+                throw new BizException("告警状态已变更，请刷新后重试");
+            }
+            notifyMerchant(alert, "平台责令限时处理",
+                    "订单 " + alert.getOrderNo() + " 已超预计送达 " + alert.getOverdueMinutes()
+                            + " 分钟，平台责令你店在 24 小时内联系用户并处理：" + note
+                            + "。处理后请在商家端 SLA 告警页标记完成，逾期平台将直接赔付并计入履约考核。",
+                    "SLA_URGE:" + alert.getId(), "/merchant/sla-alerts");
+            return "已责令商家限时处理，商家会收到站内通知";
+        }
+
+        if ("COMPENSATE".equals(act)) {
+            Order order = orderMapper.selectById(alert.getOrderId());
+            if (order == null) {
+                throw new BizException("关联订单不存在，无法执行赔付，请改为关闭告警");
+            }
+            // 已取消/未支付订单无「履约中」语义且赔付链路会污染事务：明确拒绝，引导走关闭告警
+            if (!java.util.Set.of("PAID", "SHIPPED", "DELIVERED", "COMPLETED").contains(order.getStatus())) {
+                throw new BizException("订单当前状态为「" + ORDER_STATUS_TEXT.getOrDefault(order.getStatus(), order.getStatus())
+                        + "」，无法执行赔付，请改为关闭告警");
+            }
+            // 赔付前三条幂等闸门状态：赔付链路以「通知 bizNo 存在」为已赔凭据
+            boolean freightDone = notificationService.existsByBizNo("SLA_COMPENSATE:" + order.getId());
+            boolean freeFreightDone = notificationService.existsByBizNo("SLA_FREEFREIGHT_COMP:" + order.getId());
+            boolean couponDone = notificationService.existsByBizNo("SLA_COUPON:" + order.getId());
+            // 重跑「超时必赔」链路：内部幂等，已赔过的档位自动跳过，不会重复扣付
+            compensateFreight(order, alert.getOverdueMinutes());
+            compensateFreeFreightCoupon(order, alert.getOverdueMinutes());
+            compensateCoupon(order, alert.getOverdueMinutes());
+            StringBuilder summary = new StringBuilder();
+            if (!freightDone && notificationService.existsByBizNo("SLA_COMPENSATE:" + order.getId())) {
+                summary.append("配送费 ¥").append(order.getFreightAmount() == null ? "0"
+                        : order.getFreightAmount().toPlainString()).append("已原路退回；");
+            }
+            if (!freeFreightDone && notificationService.existsByBizNo("SLA_FREEFREIGHT_COMP:" + order.getId())) {
+                summary.append("免运费单改发履约补偿券；");
+            }
+            if (!couponDone && notificationService.existsByBizNo("SLA_COUPON:" + order.getId())) {
+                summary.append("硬超时追加补偿券；");
+            }
+            String result;
+            if (summary.length() == 0) {
+                // 三个闸门全部已存在：此前的自动赔付已覆盖，如实告知，不造假「已赔付」
+                result = "该订单的「超时必赔」此前已由系统自动兑付（幂等闸门拦截，未重复赔付）";
+            } else {
+                result = "平台赔付完成：" + summary.substring(0, summary.length() - 1);
+                notifyMerchant(alert, "平台已主动赔付用户",
+                        "订单 " + alert.getOrderNo() + " 履约超时，平台已按「超时必赔」承诺向用户赔付（"
+                                + note + "），费用计入平台履约赔付，请注意后续履约时效。",
+                        "SLA_RESULT:" + alert.getId(), "/merchant/sla-alerts");
+            }
+            finish(alertId, act, note, opName);
+            return result;
+        }
+
+        // CLOSE
+        finish(alertId, act, note, opName);
+        return "告警已关闭";
+    }
+
+    /** 完结告警（COMPENSATE/CLOSE 共用）：PENDING/URGED → HANDLED */
+    private void finish(Long alertId, String action, String remark, String opName) {
         int rows = slaAlertMapper.update(null, new LambdaUpdateWrapper<SlaAlert>()
                 .eq(SlaAlert::getId, alertId)
-                .eq(SlaAlert::getStatus, "PENDING")
+                .in(SlaAlert::getStatus, "PENDING", "URGED")
                 .set(SlaAlert::getStatus, "HANDLED")
+                .set(SlaAlert::getHandleAction, action)
+                .set(SlaAlert::getHandleRemark, remark)
+                .set(SlaAlert::getHandledBy, opName)
                 .set(SlaAlert::getHandledAt, LocalDateTime.now()));
         if (rows == 0) {
-            throw new BizException("告警不存在或已处理");
+            throw new BizException("告警状态已变更，请刷新后重试");
         }
+    }
+
+    /** 给告警所属商家发站内通知（bizNo 按事件区分，避免幂等吞掉后续通知） */
+    private void notifyMerchant(SlaAlert alert, String title, String content, String bizNo, String link) {
+        try {
+            Merchant m = merchantMapper.selectById(alert.getMerchantId());
+            if (m == null || m.getUserId() == null) {
+                return;
+            }
+            notificationService.create(m.getUserId(), "SLA", title, content, bizNo, link);
+        } catch (Exception ignored) {
+            // 通知失败不影响处理主流程
+        }
+    }
+
+    private String operatorName(Long adminUserId) {
+        if (adminUserId == null) {
+            return "平台管理员";
+        }
+        User admin = userMapper.selectById(adminUserId);
+        if (admin == null) {
+            return "管理员" + adminUserId;
+        }
+        return admin.getNickname() != null && !admin.getNickname().isBlank()
+                ? admin.getNickname() : admin.getUsername();
+    }
+
+    private String statusText(String status) {
+        return switch (status == null ? "" : status) {
+            case "PENDING" -> "待处理";
+            case "URGED" -> "已责令商家";
+            case "HANDLED" -> "已处理";
+            default -> status;
+        };
     }
 
     /**
@@ -263,10 +404,11 @@ public class SlaAlertServiceImpl implements SlaAlertService {
     @Override
     @Transactional
     public void handleForMerchant(Long alertId, Long userId) {
+        // 平台责令（URGED）的告警同样由商家处理后完结——状态机接力闭环
         int rows = slaAlertMapper.update(null, new LambdaUpdateWrapper<SlaAlert>()
                 .eq(SlaAlert::getId, alertId)
                 .eq(SlaAlert::getMerchantId, merchantIdOf(userId))
-                .eq(SlaAlert::getStatus, "PENDING")
+                .in(SlaAlert::getStatus, "PENDING", "URGED")
                 .set(SlaAlert::getStatus, "HANDLED")
                 .set(SlaAlert::getHandledAt, LocalDateTime.now()));
         if (rows == 0) {
@@ -309,9 +451,14 @@ public class SlaAlertServiceImpl implements SlaAlertService {
         vo.setOrderId(a.getOrderId());
         vo.setOrderNo(a.getOrderNo());
         vo.setMerchantId(a.getMerchantId());
+        vo.setHandleAction(a.getHandleAction());
+        vo.setHandleRemark(a.getHandleRemark());
+        vo.setHandledBy(a.getHandledBy());
         if (order != null) {
             vo.setReceiverName(order.getReceiverName());
             vo.setReceiverPhone(order.getReceiverPhone());
+            vo.setOrderStatus(order.getStatus());
+            vo.setOrderStatusText(ORDER_STATUS_TEXT.getOrDefault(order.getStatus(), order.getStatus()));
         }
         vo.setExpectedArrivalTime(a.getExpectedArrivalTime());
         vo.setOverdueMinutes(a.getOverdueMinutes());
@@ -320,6 +467,15 @@ public class SlaAlertServiceImpl implements SlaAlertService {
         vo.setHandledAt(a.getHandledAt());
         return vo;
     }
+
+    private static final java.util.Map<String, String> ORDER_STATUS_TEXT = java.util.Map.of(
+            "CREATED", "待支付",
+            "PAID", "待发货",
+            "SHIPPED", "配送中",
+            "DELIVERED", "已送达",
+            "COMPLETED", "已完成",
+            "CANCELLED", "已取消"
+    );
 
     private Long merchantIdOf(Long userId) {
         Merchant merchant = merchantMapper.selectOne(new LambdaQueryWrapper<Merchant>()

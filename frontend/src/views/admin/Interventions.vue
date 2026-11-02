@@ -82,45 +82,60 @@
           <div class="toolbar">
             <el-radio-group v-model="slaStatus" @change="loadSla">
               <el-radio-button value="PENDING">待处理</el-radio-button>
+              <el-radio-button value="URGED">已责令</el-radio-button>
               <el-radio-button value="HANDLED">已处理</el-radio-button>
               <el-radio-button value="">全部</el-radio-button>
             </el-radio-group>
             <div class="toolbar-right">
-              <span class="hint">定时任务每 5 分钟扫描一次在途超时订单</span>
+              <span class="hint">定时任务每 5 分钟扫描一次在途超时订单；处理须选择处理方式并留痕说明</span>
               <el-button :loading="slaScanning" @click="runSlaScan">立即扫描</el-button>
               <el-button @click="loadSla">刷新</el-button>
             </div>
           </div>
           <el-table :data="slaAlerts" v-loading="slaLoading" border stripe>
-            <el-table-column prop="orderNo" label="订单号" min-width="190" />
-            <el-table-column label="预计送达" min-width="170">
+            <el-table-column prop="orderNo" label="订单号" min-width="180" />
+            <el-table-column label="订单状态" width="100">
+              <template #default="{ row }">{{ row.orderStatusText || '--' }}</template>
+            </el-table-column>
+            <el-table-column label="预计送达" min-width="165">
               <template #default="{ row }">{{ row.expectedArrivalTime || '--' }}</template>
             </el-table-column>
-            <el-table-column label="超时" width="110" align="center">
+            <el-table-column label="超时" width="100" align="center">
               <template #default="{ row }">
                 <span class="overdue">{{ row.overdueMinutes }} 分钟</span>
               </template>
             </el-table-column>
-            <el-table-column label="状态" width="110">
+            <el-table-column label="状态" width="100">
               <template #default="{ row }">
-                <el-tag :type="row.status === 'PENDING' ? 'warning' : 'success'" size="small">
-                  {{ row.status === 'PENDING' ? '待处理' : '已处理' }}
+                <el-tag :type="slaStatusType(row.status)" size="small">
+                  {{ slaStatusText(row.status) }}
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="告警时间" min-width="170">
+            <el-table-column label="处理方式" width="110">
+              <template #default="{ row }">
+                <el-tag v-if="row.handleAction" :type="slaActionType(row.handleAction)" size="small" effect="plain">
+                  {{ slaActionText(row.handleAction) }}
+                </el-tag>
+                <span v-else class="cell-sub">--</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="处理说明 / 处理人" min-width="190" show-overflow-tooltip>
+              <template #default="{ row }">
+                <span v-if="row.handleRemark">{{ row.handleRemark }}</span>
+                <span v-else class="cell-sub">--</span>
+                <div v-if="row.handledBy" class="cell-sub">{{ row.handledBy }}</div>
+              </template>
+            </el-table-column>
+            <el-table-column label="告警时间" min-width="165">
               <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
             </el-table-column>
-            <el-table-column label="处理时间" min-width="170">
+            <el-table-column label="处理时间" min-width="165">
               <template #default="{ row }">{{ formatTime(row.handledAt, '--') }}</template>
             </el-table-column>
             <el-table-column label="操作" width="100" align="center" fixed="right">
               <template #default="{ row }">
-                <el-button
-                  v-if="row.status === 'PENDING'"
-                  link
-                  type="primary"
-                  @click="handleSla(row)"
+                <el-button v-if="row.status !== 'HANDLED'" link type="primary" @click="openSlaHandle(row)"
                   >处理</el-button
                 >
                 <span v-else class="cell-sub">已处理</span>
@@ -203,6 +218,76 @@
       <template #footer>
         <el-button @click="handleVisible = false">取消</el-button>
         <el-button type="primary" :loading="handleSubmitting" @click="submitHandle">确认处理</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 处理 SLA 告警（闭环：处理方式 + 处理说明 + 真实副作用） -->
+    <el-dialog v-model="slaVisible" title="处理 SLA 履约告警" width="600px" append-to-body>
+      <template v-if="slaRow">
+        <el-descriptions :column="1" border size="small" class="handle-desc">
+          <el-descriptions-item label="订单">
+            {{ slaRow.orderNo }}（{{ slaRow.orderStatusText || '状态未知' }}）
+          </el-descriptions-item>
+          <el-descriptions-item label="履约情况">
+            预计送达 {{ slaRow.expectedArrivalTime || '--' }}，已超时
+            <span class="overdue">{{ slaRow.overdueMinutes }} 分钟</span>
+            <el-tag v-if="slaRow.status === 'URGED'" type="warning" size="small" style="margin-left: 8px"
+              >已责令商家</el-tag
+            >
+          </el-descriptions-item>
+          <el-descriptions-item label="联系人">
+            {{ slaRow.receiverName || '--' }} {{ slaRow.receiverPhone }}
+          </el-descriptions-item>
+          <el-descriptions-item v-if="slaRow.handleRemark" label="上次处理">
+            {{ slaActionText(slaRow.handleAction) }}：{{ slaRow.handleRemark }}（{{ slaRow.handledBy }}）
+          </el-descriptions-item>
+        </el-descriptions>
+
+        <el-form label-width="96px" class="handle-form">
+          <el-form-item label="处理方式">
+            <el-radio-group v-model="slaForm.action">
+              <el-radio value="URGE" :disabled="slaRow.status !== 'PENDING'">责令商家限时处理</el-radio>
+              <el-radio value="COMPENSATE">平台主动赔付</el-radio>
+              <el-radio value="CLOSE">关闭告警</el-radio>
+            </el-radio-group>
+          </el-form-item>
+          <el-form-item label="处理说明" required>
+            <el-input
+              v-model="slaForm.remark"
+              type="textarea"
+              :rows="3"
+              maxlength="500"
+              show-word-limit
+              :placeholder="slaRemarkPlaceholder"
+            />
+          </el-form-item>
+        </el-form>
+
+        <el-alert
+          v-if="slaForm.action === 'URGE'"
+          type="warning"
+          :closable="false"
+          show-icon
+          title="商家会收到 24 小时限时处理通知，告警转「已责令」；商家在商家端处理完成后标记已处理"
+        />
+        <el-alert
+          v-else-if="slaForm.action === 'COMPENSATE'"
+          type="info"
+          :closable="false"
+          show-icon
+          title="按「超时必赔」链路赔付（退配送费/发补偿券），幂等防重不会重复扣付；赔付结果会通知用户与商家"
+        />
+        <el-alert
+          v-else
+          type="info"
+          :closable="false"
+          show-icon
+          title="仅关闭告警，不做任何赔付或通知；适用于误报或订单已恢复履约"
+        />
+      </template>
+      <template #footer>
+        <el-button @click="slaVisible = false">取消</el-button>
+        <el-button type="primary" :loading="slaSubmitting" @click="submitSlaHandle">确认处理</el-button>
       </template>
     </el-dialog>
   </div>
@@ -297,6 +382,69 @@ function onTabChange(name) {
   else loadSla()
 }
 
+/* ---------- SLA 告警闭环处理 ---------- */
+const slaVisible = ref(false)
+const slaRow = ref(null)
+const slaSubmitting = ref(false)
+const slaForm = ref({ action: 'URGE', remark: '' })
+
+const SLA_STATUS = {
+  PENDING: { text: '待处理', type: 'warning' },
+  URGED: { text: '已责令', type: 'primary' },
+  HANDLED: { text: '已处理', type: 'success' }
+}
+const SLA_ACTION = {
+  URGE: { text: '责令商家', type: 'warning' },
+  COMPENSATE: { text: '主动赔付', type: 'danger' },
+  CLOSE: { text: '关闭告警', type: 'info' }
+}
+const slaStatusText = (s) => SLA_STATUS[s]?.text || s
+const slaStatusType = (s) => SLA_STATUS[s]?.type || 'info'
+const slaActionText = (a) => SLA_ACTION[a]?.text || a
+const slaActionType = (a) => SLA_ACTION[a]?.type || 'info'
+
+const slaRemarkPlaceholder = computed(() => {
+  if (slaForm.value.action === 'URGE') return '如：已警告商家履约风险，请 24 小时内联系用户并给出补送方案'
+  if (slaForm.value.action === 'COMPENSATE') return '如：用户等待超 2 小时且商家无响应，平台按超时必赔执行赔付'
+  return '关闭理由（至少 4 个字），如：误报 / 订单已送达，无需处理'
+})
+
+function openSlaHandle(row) {
+  slaRow.value = row
+  // 已责令的告警不能再重复责令，默认转主动赔付
+  slaForm.value = { action: row.status === 'URGED' ? 'COMPENSATE' : 'URGE', remark: '' }
+  slaVisible.value = true
+}
+
+async function submitSlaHandle() {
+  const f = slaForm.value
+  const min = f.action === 'CLOSE' ? 4 : 2
+  if (!f.remark || f.remark.trim().length < min) {
+    ElMessage.warning(`请填写处理说明（至少 ${min} 个字）`)
+    return
+  }
+  const tips = {
+    URGE: `确认责令商家限时处理订单 ${slaRow.value.orderNo} 的超时告警？`,
+    COMPENSATE: `确认对订单 ${slaRow.value.orderNo} 执行平台赔付？赔付幂等，不会重复扣付。`,
+    CLOSE: `确认关闭订单 ${slaRow.value.orderNo} 的超时告警？`
+  }
+  await ElMessageBox.confirm(tips[f.action], '请确认', { type: 'warning' })
+  slaSubmitting.value = true
+  try {
+    const res = await adminHandleSlaAlert(slaRow.value.id, {
+      action: f.action,
+      remark: f.remark.trim()
+    })
+    ElMessage.success(res.data || '处理完成')
+    slaVisible.value = false
+    await loadSla()
+  } catch (e) {
+    /* 响应拦截器已提示错误 */
+  } finally {
+    slaSubmitting.value = false
+  }
+}
+
 function openHandle(row) {
   handleRow.value = row
   handleForm.value = {
@@ -338,15 +486,6 @@ async function submitHandle() {
   } finally {
     handleSubmitting.value = false
   }
-}
-
-async function handleSla(row) {
-  await ElMessageBox.confirm(`确认将订单 ${row.orderNo} 的 SLA 告警标记为已处理？`, '处理告警', {
-    type: 'warning'
-  })
-  await adminHandleSlaAlert(row.id)
-  ElMessage.success('已处理')
-  await loadSla()
 }
 
 onMounted(loadTickets)

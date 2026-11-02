@@ -288,11 +288,15 @@ public class AdminConsoleController {
         return Result.success(slaAlertService.platformList(status));
     }
 
-    /** 处理 SLA 告警（PENDING → HANDLED） */
+    /**
+     * 处理 SLA 告警（闭环）：URGE 责令商家限时处理 / COMPENSATE 平台主动赔付（幂等）/
+     * CLOSE 关闭告警；处理说明必填，返回处理结果摘要供前端展示。
+     */
     @PutMapping("/sla-alerts/{id}/handle")
-    public Result<Void> handleSlaAlert(@PathVariable Long id) {
-        slaAlertService.handle(id);
-        return Result.success();
+    public Result<String> handleSlaAlert(@PathVariable Long id,
+                                         @RequestBody java.util.Map<String, String> body) {
+        return Result.success(slaAlertService.handle(id,
+                body.get("action"), body.get("remark"), UserContext.getUserId()));
     }
 
     /** 平台运营数据分析（多表关联查询：销量排行/分类占比/商家排行/用户排行/趋势/评价统计） */

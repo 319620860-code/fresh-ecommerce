@@ -19,6 +19,13 @@ public class SlaAlertVO {
     private LocalDateTime expectedArrivalTime;
     private Long overdueMinutes;
     private String status;
+    /** 处理方式：URGE/COMPENSATE/CLOSE */
+    private String handleAction;
+    private String handleRemark;
+    private String handledBy;
+    /** 关联订单当前状态（弹窗展示用） */
+    private String orderStatus;
+    private String orderStatusText;
     private LocalDateTime createdAt;
     private LocalDateTime handledAt;
 }

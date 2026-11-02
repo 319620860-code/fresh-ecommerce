@@ -29,8 +29,17 @@ public class SlaAlert {
     /** 超时时长（分钟） */
     private Long overdueMinutes;
 
-    /** PENDING-待处理 HANDLED-已处理 */
+    /** PENDING-待处理 URGED-已责令商家 HANDLED-已处理 */
     private String status;
+
+    /** 处理方式：URGE-责令商家限时处理 COMPENSATE-平台主动赔付 CLOSE-关闭告警 */
+    private String handleAction;
+
+    /** 处理说明（必填，平台处理留痕） */
+    private String handleRemark;
+
+    /** 处理人（管理员昵称/用户名） */
+    private String handledBy;
 
     private LocalDateTime createdAt;
 

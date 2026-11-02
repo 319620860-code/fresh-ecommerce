@@ -840,14 +840,16 @@ module.exports = function register(app) {
 
   app.get('/api/merchant/sla-alerts/pending-count', (ctx) => {
     const m = ctx.requireMerchant();
-    ctx.ok(db.state.slaAlerts.filter((a) => a.merchantId === m.id && a.status === 'PENDING').length);
+    // 已责令（URGED）对商家同样是待办：平台责令后商家要接力处理
+    ctx.ok(db.state.slaAlerts.filter((a) => a.merchantId === m.id && a.status !== 'HANDLED').length);
   });
 
   app.put('/api/merchant/sla-alerts/:id/handle', (ctx) => {
     const m = ctx.requireMerchant();
     const a = db.state.slaAlerts.find((x) => x.id === Number(ctx.params.id) && x.merchantId === m.id);
     if (!a) throw biz('告警不存在');
-    if (a.status !== 'PENDING') throw biz('该告警已处理');
+    // 平台责令（URGED）的告警同样由商家处理后完结——状态机接力闭环
+    if (a.status !== 'PENDING' && a.status !== 'URGED') throw biz('该告警已处理');
     a.status = 'HANDLED';
     a.handledAt = U.fmt(Date.now());
     db.save();

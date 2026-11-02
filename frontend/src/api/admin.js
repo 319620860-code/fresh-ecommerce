@@ -126,9 +126,13 @@ export function adminImageAuditNotify(productIds) {
   return request.post('/admin/images/audit/notify', productIds ? { productIds } : {})
 }
 
-/** 处理 SLA 告警（PENDING → HANDLED） */
-export function adminHandleSlaAlert(id) {
-  return request.put(`/admin/sla-alerts/${id}/handle`)
+/**
+ * 处理 SLA 告警（闭环，对齐平台介入工单）：
+ * action: URGE-责令商家限时处理（→已责令）| COMPENSATE-平台主动赔付（幂等）| CLOSE-关闭告警
+ * 返回处理结果摘要（如赔付了什么）
+ */
+export function adminHandleSlaAlert(id, data) {
+  return request.put(`/admin/sla-alerts/${id}/handle`, data)
 }
 
 /** 转化率漏斗（P1-3 访问→加购→下单，含样本量披露） */

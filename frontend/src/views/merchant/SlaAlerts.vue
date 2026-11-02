@@ -75,6 +75,7 @@
       <div class="toolbar">
         <el-radio-group v-model="statusFilter" @change="loadList">
           <el-radio-button value="PENDING">待处理</el-radio-button>
+          <el-radio-button value="URGED">已责令</el-radio-button>
           <el-radio-button value="HANDLED">已处理</el-radio-button>
           <el-radio-button value="">全部</el-radio-button>
         </el-radio-group>
@@ -112,9 +113,15 @@
         </el-table-column>
         <el-table-column label="状态" width="100" align="center">
           <template #default="{ row }">
-            <el-tag :type="row.status === 'PENDING' ? 'warning' : 'success'">
-              {{ row.status === 'PENDING' ? '待处理' : '已处理' }}
+            <el-tag :type="row.status === 'PENDING' ? 'warning' : row.status === 'URGED' ? 'danger' : 'success'">
+              {{ row.status === 'PENDING' ? '待处理' : row.status === 'URGED' ? '已责令' : '已处理' }}
             </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="平台处理说明" min-width="180" show-overflow-tooltip>
+          <template #default="{ row }">
+            <span v-if="row.handleRemark">{{ row.handleRemark }}</span>
+            <span v-else class="tel-empty">--</span>
           </template>
         </el-table-column>
         <el-table-column label="处理时间" min-width="170">
@@ -122,7 +129,7 @@
         </el-table-column>
         <el-table-column label="操作" width="180" fixed="right">
           <template #default="{ row }">
-            <el-button v-if="row.status === 'PENDING'" link type="primary" @click="onHandle(row)"
+            <el-button v-if="row.status !== 'HANDLED'" link type="primary" @click="onHandle(row)"
               >标记已处理</el-button
             >
             <el-button link type="primary" @click="goOrder(row)">查看订单</el-button>

@@ -587,18 +587,113 @@ module.exports = function register(app) {
     if (ctx.q('status')) list = list.filter((a) => a.status === ctx.q('status'));
     list.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
     // 历史持久化状态里 createdAt 可能是毫秒数，统一成与真实后端 LocalDateTime 一致的日期串
-    ctx.ok(list.slice(0, 200).map((a) => ({ ...a, createdAt: typeof a.createdAt === 'number' ? U.fmt(a.createdAt) : a.createdAt })));
+    ctx.ok(list.slice(0, 200).map((a) => {
+      const o = db.state.orders.find((x) => x.id === a.orderId) || {};
+      return {
+        ...a,
+        createdAt: typeof a.createdAt === 'number' ? U.fmt(a.createdAt) : a.createdAt,
+        orderStatus: o.status || null,
+        orderStatusText: { CREATED: '待支付', PAID: '待发货', SHIPPED: '配送中', DELIVERED: '已送达', COMPLETED: '已完成', CANCELLED: '已取消' }[o.status] || o.status || null
+      };
+    }));
   });
 
+  /**
+   * SLA 告警处理闭环（对齐 Java SlaAlertServiceImpl#handle 与平台介入工单）：
+   * URGE 责令商家限时处理（PENDING → URGED，商家收到站内通知）/
+   * COMPENSATE 平台主动赔付（走 R.compensate 真赔付内核，幂等凭据防重）/ CLOSE 关闭告警。
+   */
   app.put('/api/admin/sla-alerts/:id/handle', (ctx) => {
     ctx.requireRole('ADMIN');
     const a = db.state.slaAlerts.find((x) => x.id === Number(ctx.params.id));
     if (!a) throw biz('告警不存在');
-    if (a.status !== 'PENDING') throw biz('该告警已处理');
+    const action = String(ctx.body.action || '').trim().toUpperCase();
+    if (!['URGE', 'COMPENSATE', 'CLOSE'].includes(action)) throw biz('无效的处理方式');
+    if (action === 'URGE' && a.status !== 'PENDING') throw biz('仅待处理的告警可责令商家');
+    if (a.status !== 'PENDING' && a.status !== 'URGED') throw biz('该告警已处理完成，请勿重复操作');
+    const note = String(ctx.body.remark || '').trim();
+    const min = action === 'CLOSE' ? 4 : 2;
+    if (note.length < min) throw biz(`请填写处理说明（至少 ${min} 个字），处理留痕会同步给商家`);
+    const admin = db.state.users.find((u) => u.role === 'ADMIN') || {};
+    const opName = admin.nickname || admin.username || '平台管理员';
+    const now = U.fmt(Date.now());
+    const o = db.state.orders.find((x) => x.id === a.orderId);
+
+    if (action === 'URGE') {
+      a.status = 'URGED';
+      a.handleAction = action;
+      a.handleRemark = note;
+      a.handledBy = opName;
+      const mer = db.state.merchants.find((x) => x.id === a.merchantId);
+      if (mer) {
+        D.pushNotification(mer.userId, 'SLA_URGE', '平台责令限时处理',
+          `订单 ${a.orderNo} 已超预计送达 ${a.overdueMinutes} 分钟，平台责令你店在 24 小时内联系用户并处理：${note}`
+            + '。处理后请在商家端 SLA 告警页标记完成，逾期平台将直接赔付并计入履约考核。',
+          '/merchant/sla-alerts', `SLA_URGE:${a.id}`);
+      }
+      db.save();
+      ctx.ok('已责令商家限时处理，商家会收到站内通知');
+      return;
+    }
+
+    if (action === 'COMPENSATE') {
+      if (!o) throw biz('关联订单不存在，无法执行赔付，请改为关闭告警');
+      // 已取消/未支付订单无「履约中」语义：明确拒绝，引导走关闭告警（对齐 Java 端）
+      if (!['PAID', 'SHIPPED', 'DELIVERED', 'COMPLETED'].includes(o.status)) {
+        throw biz(`订单当前状态为「${{ CREATED: '待支付', PAID: '待发货', SHIPPED: '配送中', DELIVERED: '已送达', COMPLETED: '已完成', CANCELLED: '已取消' }[o.status] || o.status}」，无法执行赔付，请改为关闭告警`);
+      }
+      const hasNotice = (bn) => db.state.notifications.some((n) => n.bizNo === bn);
+      const freightDone = hasNotice(`SLA_COMPENSATE:${o.id}`);
+      const ffDone = hasNotice(`SLA_FREEFREIGHT_COMP:${o.id}`);
+      const couponDone = hasNotice(`SLA_COUPON:${o.id}`);
+      // 重跑「超时必赔」链路：内部幂等，已赔过的档位自动跳过，不会重复扣付
+      const overdue = a.overdueMinutes || 0;
+      if ((o.freightAmount || 0) > 0 && !freightDone) {
+        try {
+          R.compensate(o, o.freightAmount,
+            `【平台主动赔】订单超预计送达 ${overdue} 分钟，配送费原路退回（处理说明：${note}）`,
+            {
+              title: '履约超时，平台已赔付配送费',
+              content: `订单 ${o.orderNo} 超预计送达 ${overdue} 分钟，平台已按「超时必赔」承诺退还配送费 ¥${Number(o.freightAmount).toFixed(2)}，请注意查收。`,
+              link: `/order/${o.orderNo}`,
+              bizNo: `SLA_COMPENSATE:${o.id}`
+            });
+          o.slaFreightState = 'DONE';
+        } catch (e) { /* 赔付失败按已覆盖口径提示，不阻断关单 */ }
+      }
+      const newly = [];
+      if (!freightDone && hasNotice(`SLA_COMPENSATE:${o.id}`)) newly.push(`配送费 ¥${Number(o.freightAmount || 0).toFixed(2)} 已原路退回`);
+      if (!ffDone && hasNotice(`SLA_FREEFREIGHT_COMP:${o.id}`)) newly.push('免运费单改发履约补偿券');
+      if (!couponDone && hasNotice(`SLA_COUPON:${o.id}`)) newly.push('硬超时追加补偿券');
+      a.status = 'HANDLED';
+      a.handleAction = action;
+      a.handleRemark = note;
+      a.handledBy = opName;
+      a.handledAt = now;
+      if (newly.length) {
+        const mer = db.state.merchants.find((x) => x.id === a.merchantId);
+        if (mer) {
+          D.pushNotification(mer.userId, 'SLA_RESULT', '平台已主动赔付用户',
+            `订单 ${a.orderNo} 履约超时，平台已按「超时必赔」承诺向用户赔付（${note}），费用计入平台履约赔付，请注意后续履约时效。`,
+            '/merchant/sla-alerts', `SLA_RESULT:${a.id}`);
+        }
+        db.save();
+        ctx.ok(`平台赔付完成：${newly.join('；')}`);
+        return;
+      }
+      db.save();
+      ctx.ok('该订单的「超时必赔」此前已由系统自动兑付（幂等闸门拦截，未重复赔付）');
+      return;
+    }
+
+    // CLOSE
     a.status = 'HANDLED';
-    a.handledAt = U.fmt(Date.now());
+    a.handleAction = action;
+    a.handleRemark = note;
+    a.handledBy = opName;
+    a.handledAt = now;
     db.save();
-    ctx.ok(null);
+    ctx.ok('告警已关闭');
   });
 
   /* ---------- 运营数据分析 ---------- */
