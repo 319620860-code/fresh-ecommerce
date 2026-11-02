@@ -125,20 +125,7 @@ def simulate(series, life, price, cost, arm, rng, alpha, p=PARAMS):
             if q:
                 batches.append([q, life, 0.0])
                 bought += q
-        # 1) 全价承接：只在未越窗的批次里按 FEFO 取货
-        budget = float(demand)
-        for b in sorted(batches, key=lambda x: x[1]):
-            if budget <= 0 or b[0] <= 0 or b[2] > 0:
-                continue
-            take = min(b[0], budget)
-            take = int(take) if take >= 1 else (1 if rng.random() < take else 0)
-            if take <= 0:
-                continue
-            b[0] -= take
-            sold_units += take
-            sold_rev += take * price
-            budget -= take
-        # 2) 日终降价，折扣吃增量需求
+        # 1) 日终标记降价（次日生效）：越过阈值才降价，降过就不回升
         if arm == "loop":
             for b in batches:
                 if b[0] <= 0 or b[2] > 0:
@@ -148,11 +135,28 @@ def simulate(series, life, price, cost, arm, rng, alpha, p=PARAMS):
                     b[2] = p["disc2"]
                 elif ratio <= p["warn_ratio"]:
                     b[2] = p["disc1"]
-            for b in sorted(batches, key=lambda x: x[1]):
+        # 2) 主需求 FEFO：降价批次**照样进主通道**，只是按成交价计收入
+        #    （早先把它剔除，等于人为减少供给，才会出现「闭环反而更糟」的假结果）
+        budget = float(demand)
+        for b in sorted(batches, key=lambda x: x[1]):
+            if budget <= 0 or b[0] <= 0:
+                continue
+            take = min(b[0], budget)
+            take = int(take) if take >= 1 else (1 if rng.random() < take else 0)
+            if take <= 0:
+                continue
+            b[0] -= take
+            sold_units += take
+            sold_rev += take * price * (1 - b[2])
+            disc_loss += take * price * b[2]
+            budget -= take
+        # 3) 折扣带来的增量需求（折扣客群），只作用于已降价批次
+        if arm == "loop":
+            for b in batches:
                 d = b[2]
                 if b[0] <= 0 or d <= 0:
                     continue
-                extra = poisson(p["elasticity"] * d * series[t], rng)   # 折扣客群
+                extra = poisson(p["elasticity"] * d * series[t], rng)
                 take = min(b[0], extra)
                 if take <= 0:
                     continue
@@ -160,7 +164,7 @@ def simulate(series, life, price, cost, arm, rng, alpha, p=PARAMS):
                 sold_units += take
                 sold_rev += take * price * (1 - d)
                 disc_loss += take * price * d
-            # 3) 惜食盲盒：二级预警的残余打包清货
+            # 4) 惜食盲盒：二级预警的残余打包清货
             for b in batches:
                 if b[0] <= 0 or b[2] < p["disc2"]:
                     continue
