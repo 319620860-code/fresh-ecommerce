@@ -60,8 +60,30 @@
           </div>
         </template>
 
-        <el-row :gutter="16" class="solar-grid" v-if="items.length">
-          <el-col v-for="item in items" :key="item.id" :xs="24" :sm="12" :md="8">
+        <!-- 场次时间轴：与秒杀页同款页签（进行中带结束倒计时 / 即将开抢 / 已结束），点击切换场次 -->
+        <div class="session-bar" v-if="solarSessions.length > 1">
+          <div
+            v-for="s in solarSessions"
+            :key="s.key"
+            class="session-item"
+            :class="{
+              active: currentSolarSession && s.key === currentSolarSession.key,
+              ongoing: s.status === 'ONGOING',
+              ended: s.status === 'ENDED'
+            }"
+            @click="activeSolarSession = s.key"
+          >
+            <span class="session-name">{{ s.label }}</span>
+            <span class="session-time">
+              <template v-if="s.status === 'ONGOING'">{{ fmtCountdown(s.minRemain) }}</template>
+              <template v-else-if="s.status === 'UPCOMING'">即将开抢</template>
+              <template v-else>已结束</template>
+            </span>
+          </div>
+        </div>
+
+        <el-row :gutter="16" class="solar-grid" v-if="shownItems.length">
+          <el-col v-for="item in shownItems" :key="item.id" :xs="24" :sm="12" :md="8">
             <el-card class="solar-card custom-card" shadow="hover" :class="{ ended: item.activityStatus === 'ENDED' }">
               <div class="card-image" @click="goDetail(item)">
                 <LazyImg :src="item.productImage" class="prod-img" alt="" />
@@ -240,6 +262,53 @@ function fmtCountdown(sec) {
   return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`
 }
 
+/** 日期前缀：今天/明天/昨天，其余显示 M/D（与秒杀页 dayLabel 同口径） */
+function dayLabel(d) {
+  const now = new Date()
+  const t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+  const t = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  const diff = Math.round((t - t0) / 86400000)
+  if (diff === 0) return '今天'
+  if (diff === 1) return '明天'
+  if (diff === -1) return '昨天'
+  return `${d.getMonth() + 1}/${d.getDate()}`
+}
+
+/**
+ * 场次时间轴：节气场次与秒杀同一套机制（限时限量、到点开抢），
+ * 按「日期+小时」归并成场次页签，进行中给最短结束倒计时，与秒杀页 session-bar 同款交互。
+ */
+const solarSessions = computed(() => {
+  const map = new Map()
+  for (const item of items.value) {
+    const d = new Date(String(item.startTime).replace(' ', 'T'))
+    const dayStart = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+    const key = `${dayStart}-${d.getHours()}`
+    if (!map.has(key)) map.set(key, { key, dayStart, hour: d.getHours(), items: [], status: 'ENDED', minRemain: 0 })
+    map.get(key).items.push(item)
+  }
+  const list = [...map.values()].sort((a, b) => a.dayStart - b.dayStart || a.hour - b.hour)
+  for (const s of list) {
+    s.label = `${dayLabel(new Date(s.dayStart))} ${s.hour}点场`
+    if (s.items.some((i) => i.activityStatus === 'ONGOING')) s.status = 'ONGOING'
+    else if (s.items.every((i) => i.activityStatus === 'UPCOMING')) s.status = 'UPCOMING'
+    const remains = s.items.map((i) => i.remainSeconds || 0).filter((n) => n > 0)
+    s.minRemain = remains.length ? Math.min(...remains) : 0
+  }
+  return list
+})
+
+/** 选中场次：默认盯进行中的第一场，没有则第一场；点页签切换 */
+const activeSolarSession = ref(null)
+const currentSolarSession = computed(
+  () =>
+    solarSessions.value.find((s) => s.key === activeSolarSession.value) ||
+    solarSessions.value.find((s) => s.status === 'ONGOING') ||
+    solarSessions.value[0] ||
+    null
+)
+const shownItems = computed(() => (currentSolarSession.value ? currentSolarSession.value.items : items.value))
+
 function goDetail(item) {
   router.push(`/product/${item.productId}`)
 }
@@ -356,6 +425,57 @@ onUnmounted(() => clearInterval(timer))
 .solar-grid {
   margin-top: 8px;
 }
+
+/* 场次时间轴页签：与秒杀页 session-bar 同款几何，选中态走品牌绿（节气会场色） */
+.session-bar {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 2px 10px;
+  margin-bottom: 8px;
+  scrollbar-width: none;
+}
+.session-bar::-webkit-scrollbar {
+  display: none;
+}
+.session-item {
+  flex-shrink: 0;
+  min-width: 96px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-1);
+  text-align: center;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+.session-item:hover {
+  border-color: var(--brand-green);
+}
+.session-item.active {
+  background: linear-gradient(135deg, var(--green-mid), var(--brand-green-deep));
+  border-color: var(--brand-green-deep);
+  color: var(--text-invert);
+}
+.session-item.ended {
+  opacity: 0.55;
+}
+.session-name {
+  display: block;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.session-time {
+  display: block;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.session-item.active .session-time {
+  color: rgba(255, 255, 255, 0.85);
+}
+
 .solar-card {
   margin-bottom: 16px;
 }

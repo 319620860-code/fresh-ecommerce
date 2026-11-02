@@ -53,6 +53,7 @@
           <el-card class="seckill-card custom-card" shadow="hover" :class="{ ended: item.activityStatus === 'ENDED' }">
             <div class="card-image" :class="imgClass(item)" @click="goDetail(item)">
               <LazyImg :src="item.productImage" class="prod-img" alt="" />
+              <el-tag class="seckill-tag" size="small" effect="dark" round>秒杀</el-tag>
               <el-tag
                 v-if="item.coldChainRequired === 1"
                 type="primary"
@@ -279,7 +280,8 @@ const route = useRoute()
 const userStore = useUserStore()
 
 // 两类活动各自加载，页面上按「时间线」统一组织
-const seckillItems = ref([])
+const allSeckills = ref([]) // 秒杀接口全量（含节气场次，供节气频道读数）
+const seckillItems = ref([]) // 本页展示的秒杀场次（已剔除节气专场）
 const presaleItems = ref([])
 const loading = ref(false)
 
@@ -305,10 +307,13 @@ async function load() {
   loading.value = true
   try {
     const [sk, ps] = await Promise.all([seckillList(), presaleList()])
-    seckillItems.value = sk.data || []
+    allSeckills.value = sk.data || []
+    // 节气场次归节气专场页（/solar-term），秒杀列表不再混入，避免同一活动两处重复
+    seckillItems.value = allSeckills.value.filter((x) => x.source !== 'solar-term')
     presaleItems.value = ps.data || []
   } catch (e) {
     console.warn('[Promotions] 活动场次加载失败', e)
+    allSeckills.value = []
     seckillItems.value = []
     presaleItems.value = []
   } finally {
@@ -424,7 +429,7 @@ const bannerSub = computed(() => {
   return '产地直发 · 手慢无 · 当前场次正在抢'
 })
 // 频道区读数：节气专场场次按活动行的来源标记统计（不猜标题），盲盒/预售只给入口不给数
-const solarCount = computed(() => seckillItems.value.filter((x) => x.source === 'solar-term').length)
+const solarCount = computed(() => allSeckills.value.filter((x) => x.source === 'solar-term').length)
 /** 频道条高亮：聚合页两种形态 → 'seckill' | 'presale'，已结束态不高亮任何频道 */
 const channelActive = computed(() => (currentMode.value === 'PRESALE' ? 'presale' : currentMode.value === 'SECKILL' ? 'seckill' : ''))
 /** 频道条读数直接复用本页已加载的数据，组件不再重复请求 */
@@ -860,6 +865,15 @@ onUnmounted(() => clearInterval(timer))
   position: absolute;
   top: 10px;
   left: 10px;
+}
+
+/* 秒杀角标：红底白字，与「冷链」分居两侧（节气角标仅当数据仍带来源时兜底显示） */
+.seckill-tag {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background: var(--brand-price);
+  border-color: var(--brand-price);
 }
 
 /* 节气角标：与「冷链」分居两侧，避免两个角标叠在一起看不清 */

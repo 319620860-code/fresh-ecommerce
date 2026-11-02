@@ -90,6 +90,7 @@
                 <div class="flash-img">
                   <LazyImg :src="slide.img(s)" alt="" />
                   <span v-if="slide.badge(s)" class="flash-badge" :class="slide.badgeClass(s)">{{ slide.badge(s) }}</span>
+                  <span v-if="slide.key === 'seckill'" class="flash-badge kill">秒杀</span>
                 </div>
                 <div class="flash-price">
                   <span class="fp-now"><i>¥</i>{{ fmtPrice(slide.now(s)) }}</span>
@@ -940,6 +941,13 @@ const features = [
   left: auto;
   right: 6px;
   background: var(--brand-accent-deep);
+}
+
+/* 秒杀角标：秒杀页商品固定右上角标（红底），左上仍留给「抢手/即将开始」 */
+.flash-badge.kill {
+  left: auto;
+  right: 6px;
+  background: var(--brand-price);
 }
 
 .flash-badge.presale {
