@@ -45,8 +45,11 @@ function buildSeed() {
     id: nid('merchants'), userId: SHOP, shopName: '优选生鲜旗舰店', logo: '🏪',
     description: '产地直供，全程冷链，当日采当日发。', contactName: '王店长', contactPhone: '13800000002',
     address: '四川省成都市双流区航空港南路 88 号', coldChainCertified: 1, auditStatus: 'APPROVED',
-    auditRemark: null, latitude: 30.5789, longitude: 103.9476, deliveryRadiusKm: 30.0,
+    auditRemark: null,     latitude: 30.5789, longitude: 103.9476, deliveryRadiusKm: 30.0,
     halfHourEnabled: 1, businessStart: '08:00', businessEnd: '22:00', commissionRate: 0.05,
+    // 演示站默认让旗舰店走「平台运力」主通道（第三方配送平台 mock 达达），自有骑手作为兜底；
+    // 这样评审/访客一进店就能看到双通道都活着（PLATFORM + SELF 并存）。
+    deliveryChannel: 'PLATFORM',
     fund: { balance: 0, frozenBalance: 0, totalSettled: 0, totalCommission: 0, totalWithdrawn: 0 },
     createdAt: U.daysAgo(60), updatedAt: U.daysAgo(60)
   });

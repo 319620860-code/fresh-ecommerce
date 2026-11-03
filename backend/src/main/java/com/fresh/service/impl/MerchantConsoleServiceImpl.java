@@ -682,6 +682,8 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
         vo.setBusinessStart(m.getBusinessStart());
         vo.setBusinessEnd(m.getBusinessEnd());
         vo.setDeliveryChannel("PLATFORM".equals(m.getDeliveryChannel()) ? "PLATFORM" : "SELF");
+        // 演示环境平台运力在线；真实部署下此处应反映第三方配送平台（达达等）的实时连通性
+        vo.setPlatformOnline(true);
         return vo;
     }
 

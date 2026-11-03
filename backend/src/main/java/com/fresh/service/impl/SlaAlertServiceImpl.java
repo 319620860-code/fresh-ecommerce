@@ -305,8 +305,11 @@ public class SlaAlertServiceImpl implements SlaAlertService {
                 throw new BizException("关联订单不存在，无法执行赔付，请改为关闭告警");
             }
             // 已取消/未支付订单无「履约中」语义且赔付链路会污染事务：明确拒绝，引导走关闭告警
-            if (!java.util.Set.of("PAID", "SHIPPED", "DELIVERED", "COMPLETED").contains(order.getStatus())) {
-                throw new BizException("订单当前状态为「" + ORDER_STATUS_TEXT.getOrDefault(order.getStatus(), order.getStatus())
+            // 注意：Set.of()/Map.of() 建的不可变集合连 null 键都不允许查（contains(null)、
+            // getOrDefault(null,..) 都直接 NPE），历史告警里订单状态为空是有的，不能因此打挂接口
+            String st = order.getStatus();
+            if (st == null || !java.util.Set.of("PAID", "SHIPPED", "DELIVERED", "COMPLETED").contains(st)) {
+                throw new BizException("订单当前状态为「" + orderStatusText(st)
                         + "」，无法执行赔付，请改为关闭告警");
             }
             // 赔付前三条幂等闸门状态：赔付链路以「通知 bizNo 存在」为已赔凭据
@@ -458,7 +461,7 @@ public class SlaAlertServiceImpl implements SlaAlertService {
             vo.setReceiverName(order.getReceiverName());
             vo.setReceiverPhone(order.getReceiverPhone());
             vo.setOrderStatus(order.getStatus());
-            vo.setOrderStatusText(ORDER_STATUS_TEXT.getOrDefault(order.getStatus(), order.getStatus()));
+            vo.setOrderStatusText(orderStatusText(order.getStatus()));
         }
         vo.setExpectedArrivalTime(a.getExpectedArrivalTime());
         vo.setOverdueMinutes(a.getOverdueMinutes());
@@ -476,6 +479,11 @@ public class SlaAlertServiceImpl implements SlaAlertService {
             "COMPLETED", "已完成",
             "CANCELLED", "已取消"
     );
+
+    /** 状态文案取值：null 安全（不可变表查 null 键会直接 NPE） */
+    private static String orderStatusText(String status) {
+        return status == null ? "未知" : ORDER_STATUS_TEXT.getOrDefault(status, status);
+    }
 
     private Long merchantIdOf(Long userId) {
         Merchant merchant = merchantMapper.selectOne(new LambdaQueryWrapper<Merchant>()

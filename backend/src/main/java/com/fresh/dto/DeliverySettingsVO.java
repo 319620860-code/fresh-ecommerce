@@ -21,4 +21,7 @@ public class DeliverySettingsVO {
 
     /** 配送运力渠道：SELF-自有运力(默认) PLATFORM-平台运力(达达模拟) */
     private String deliveryChannel;
+
+    /** 平台运力可用性：演示环境平台在线；离线时订单自动降级自有骑手兜底 */
+    private Boolean platformOnline;
 }

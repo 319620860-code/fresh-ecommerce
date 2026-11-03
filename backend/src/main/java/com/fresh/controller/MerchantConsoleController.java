@@ -261,6 +261,16 @@ public class MerchantConsoleController {
         return Result.success(stockLogService.lossStructure(UserContext.getUserId(), days));
     }
 
+    /**
+     * 损耗机制指标（临期去化率 / 到期报废率）：闭环作用点的可观测口径。
+     * 刻意不叫"提升度"——提升度需要反事实基线，单店流水给不出，这里只报能算的数。
+     */
+    @GetMapping("/loss/metrics")
+    public Result<com.fresh.algorithm.LossMetrics.Summary> lossMetrics(
+            @RequestParam(required = false) Integer days) {
+        return Result.success(stockLogService.lossMetrics(UserContext.getUserId(), days));
+    }
+
     /** 损耗顾问简报：临期风险聚合（在险货值 / 预计回收 / 优先动作） */
     @RequireRole("MERCHANT")
     @GetMapping("/loss-advisor/brief")

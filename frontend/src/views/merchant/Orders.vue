@@ -76,34 +76,40 @@
             <span v-else class="refund-none">—</span>
           </template>
         </el-table-column>
-        <el-table-column label="配送" width="170">
+        <el-table-column label="配送" width="190">
           <template #default="{ row }">
-            <!-- 渠道快照：平台运力显示平台骑手（发单即挂），自有运力显示调度骑手 -->
-            <template v-if="row.deliveryChannel === 'PLATFORM'">
-              <el-tag type="primary" size="small" effect="plain" round>平台运力</el-tag>
-              <div class="receiver-cell" style="margin-top: 2px">
+            <!-- 渠道快照：每单常驻一个运力渠道标签，明确是平台运力还是自有骑手（双通道一目了然） -->
+            <el-tag
+              :type="row.deliveryChannel === 'PLATFORM' ? 'primary' : 'success'"
+              size="small"
+              effect="plain"
+              round
+              >{{ row.deliveryChannel === 'PLATFORM' ? '平台运力' : '自有骑手' }}</el-tag
+            >
+            <div class="receiver-cell" style="margin-top: 4px">
+              <template v-if="row.deliveryChannel === 'PLATFORM'">
                 <span>{{ row.platformRider || '待平台接单' }}</span>
-              </div>
-            </template>
-            <template v-else>
-              <span v-if="row.riderName">{{ row.riderName }}</span>
-              <!-- 自有单未挂骑手：显示原因 + 允许商家在运力恢复后手动重派（调度引擎只在下单瞬间跑一次） -->
-              <template v-else-if="canRedispatch(row)">
-                <el-tooltip :content="capacity.degradeReason || '下单时未匹配到可用骑手（满载/离线/超半径）'" placement="top">
-                  <el-tag type="warning" size="small" effect="plain" round>未挂骑手</el-tag>
-                </el-tooltip>
-                <el-button
-                  link
-                  type="primary"
-                  size="small"
-                  :loading="redispatchingNo === row.orderNo"
-                  style="margin-left: 4px"
-                  @click="onRedispatch(row)"
-                  >重新派单</el-button
-                >
               </template>
-              <span v-else class="refund-none">—</span>
-            </template>
+              <template v-else>
+                <span v-if="row.riderName">{{ row.riderName }}</span>
+                <!-- 自有单未挂骑手：显示原因 + 允许商家在运力恢复后手动重派（调度引擎只在下单瞬间跑一次） -->
+                <template v-else-if="canRedispatch(row)">
+                  <el-tooltip :content="capacity.degradeReason || '下单时未匹配到可用骑手（满载/离线/超半径）'" placement="top">
+                    <el-tag type="warning" size="small" effect="plain" round>未挂骑手</el-tag>
+                  </el-tooltip>
+                  <el-button
+                    link
+                    type="primary"
+                    size="small"
+                    :loading="redispatchingNo === row.orderNo"
+                    style="margin-left: 4px"
+                    @click="onRedispatch(row)"
+                    >重新派单</el-button
+                  >
+                </template>
+                <span v-else class="refund-none">—</span>
+              </template>
+            </div>
           </template>
         </el-table-column>
         <el-table-column label="下单时间" width="135">

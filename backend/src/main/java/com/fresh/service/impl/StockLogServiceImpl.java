@@ -225,6 +225,62 @@ public class StockLogServiceImpl implements StockLogService {
         return com.fresh.algorithm.LossReasons.structure(rows, costOf, nameOf, LocalDate.now(), window);
     }
 
+    @Autowired
+    private com.fresh.mapper.ProductBatchMapper productBatchMapper;
+
+    @Autowired
+    private com.fresh.mapper.OrderItemBatchMapper orderItemBatchMapper;
+
+    /**
+     * 损耗机制指标：临期去化率与到期报废率。
+     *
+     * <p>销量按 {@code order_item_batch} 的批次归属回摊（先进先出记账时已落库），报废按
+     * {@code stock_log} 的 EXPIRE/DAMAGE 且带 batch_id 的流水；两边都落到同一个批次上，
+     * 去化率才是"这批货卖掉多少"而不是"这个商品卖了多少"。</p>
+     */
+    @Override
+    public com.fresh.algorithm.LossMetrics.Summary lossMetrics(Long userId, Integer days) {
+        Merchant m = resolveMerchant(userId);
+        int window = days == null || days <= 0 ? 30 : Math.min(365, days);
+        List<com.fresh.entity.ProductBatch> batches = productBatchMapper.selectList(
+                new LambdaQueryWrapper<com.fresh.entity.ProductBatch>()
+                        .eq(com.fresh.entity.ProductBatch::getMerchantId, m.getId()));
+        if (batches.isEmpty()) {
+            return com.fresh.algorithm.LossMetrics.measure(List.of(), Map.of(), LocalDate.now(), window);
+        }
+        List<Long> batchIds = batches.stream().map(com.fresh.entity.ProductBatch::getId).toList();
+
+        Map<Long, Integer> soldBy = new java.util.HashMap<>();
+        for (com.fresh.entity.OrderItemBatch link : orderItemBatchMapper.selectList(
+                new LambdaQueryWrapper<com.fresh.entity.OrderItemBatch>()
+                        .in(com.fresh.entity.OrderItemBatch::getBatchId, batchIds))) {
+            soldBy.merge(link.getBatchId(), link.getQuantity() == null ? 0 : link.getQuantity(), Integer::sum);
+        }
+        Map<Long, Integer> wastedBy = new java.util.HashMap<>();
+        for (StockLog l : stockLogMapper.selectList(new LambdaQueryWrapper<StockLog>()
+                .eq(StockLog::getMerchantId, m.getId())
+                .in(StockLog::getBizType, List.of("DAMAGE", "EXPIRE"))
+                .isNotNull(StockLog::getBatchId))) {
+            if (l.getBatchId() == null) {
+                continue;
+            }
+            wastedBy.merge(l.getBatchId(), Math.abs(l.getChangeQty() == null ? 0 : l.getChangeQty()), Integer::sum);
+        }
+
+        List<com.fresh.algorithm.LossMetrics.Batch> rows = new ArrayList<>();
+        for (com.fresh.entity.ProductBatch b : batches) {
+            rows.add(new com.fresh.algorithm.LossMetrics.Batch(b.getId(), b.getProductId(),
+                    b.getQuantity(), b.getAvailableQty(), b.getExpiresAt(), b.getUnitCost(),
+                    soldBy.getOrDefault(b.getId(), 0), wastedBy.getOrDefault(b.getId(), 0)));
+        }
+        Map<Long, String> nameOf = new java.util.HashMap<>();
+        for (Product p : productMapper.selectBatchIds(rows.stream()
+                .map(com.fresh.algorithm.LossMetrics.Batch::productId).distinct().toList())) {
+            nameOf.put(p.getId(), p.getName());
+        }
+        return com.fresh.algorithm.LossMetrics.measure(rows, nameOf, LocalDate.now(), window);
+    }
+
     @Override
     public IPage<StockLog> pageByMerchant(Long userId, Long productId, String bizType, int page, int size) {
         Merchant m = resolveMerchant(userId);

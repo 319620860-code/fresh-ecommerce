@@ -304,6 +304,25 @@
                 平台运力：订单自动发单给第三方配送平台（骑手接单/取货/送达全程由平台推进，无需商家操作）；
                 平台运力不可用时自动降级为自有骑手调度兜底。自有骑手：使用本店骑手池就近派单。
               </span>
+              <!-- 实时状态提示：当前已生效通道 + 平台运力可用性（与上方待保存的 radio 区分） -->
+              <div class="delivery-status-hint">
+                <el-tag
+                  :type="halfHourSaved.deliveryChannel === 'PLATFORM' ? 'primary' : 'success'"
+                  size="small"
+                  effect="dark"
+                  round
+                  >当前生效：{{ halfHourSaved.deliveryChannel === 'PLATFORM' ? '平台运力' : '自有骑手' }}</el-tag
+                >
+                <el-tag
+                  :type="platformOnline ? 'success' : 'info'"
+                  size="small"
+                  effect="plain"
+                  round
+                  >平台运力{{ platformOnline ? '在线' : '离线' }}</el-tag
+                >
+                <span v-if="!platformOnline" class="status-note">（平台离线，新订单已自动降级自有骑手兜底）</span>
+                <span v-if="halfHourDirty" class="status-note">（已修改未保存，上方为待生效值）</span>
+              </div>
             </el-form-item>
             <el-form-item>
               <el-button type="primary" :loading="savingHalfHour" :disabled="!halfHourDirty" @click="saveHalfHour">
@@ -722,6 +741,9 @@ const halfHourDirty = computed(
     halfHourForm.deliveryChannel !== halfHourSaved.deliveryChannel
 )
 const savingHalfHour = ref(false)
+// 平台运力可用性（实时）：演示环境平台在线；离线时订单自动降级自有骑手兜底。
+// 服务端未返回该字段时（旧后端）默认视为在线，避免误报离线。
+const platformOnline = ref(true)
 
 async function loadHalfHour() {
   try {
@@ -734,6 +756,7 @@ async function loadHalfHour() {
     }
     Object.assign(halfHourForm, next)
     Object.assign(halfHourSaved, next)
+    platformOnline.value = res.data.platformOnline !== false
   } catch (e) {
     // 接口异常时保持默认值
   }
@@ -906,6 +929,19 @@ onBeforeUnmount(() => {
 }
 .half-hour-tip {
   margin-left: 12px;
+  font-size: var(--fs-xs);
+  color: var(--text-4);
+}
+/* —— 配送运力实时状态提示（当前生效通道 + 平台可用性） —— */
+.delivery-status-hint {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  width: 100%;
+}
+.status-note {
   font-size: var(--fs-xs);
   color: var(--text-4);
 }

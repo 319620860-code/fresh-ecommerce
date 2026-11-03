@@ -99,6 +99,10 @@ SUITES = {
     # 消费者端节气专场页的浏览器实测（页头读数/角标/三处入口/无 4xx），BASE 指向被测后端
     "solar_term_ui_verify": dict(path="tests/solar_term_ui_verify.cjs", kind="node",
                                  parse="py_summary", timeout=600),
+    # 损耗机制指标（临期去化率 / 到期报废率）真值夹具：纯函数直连，不起服务、不碰演示数据。
+    # 与后端 LossMetricsTest 同一份夹具、同一组期望常量，两侧同时绿才是双侧同构的证据。
+    "loss_metrics_check": dict(path="tests/loss_metrics_check.cjs", kind="node",
+                               parse="py_summary", timeout=120),
     "p24_boolean_coercion_e2e": dict(path="tests/p24_boolean_coercion_e2e.py", kind="python", parse="py_summary", timeout=600),
     # 全站逐按钮遍历 29 页，每页都要等 networkidle + 逐个点击 450ms，实测约 16 分钟
     "ui_sweep": dict(path="tests/ui_sweep.cjs", kind="node", parse="ui_sweep", timeout=1800),
@@ -118,6 +122,7 @@ TIERS = {
            "aftersale_auto_approve_check", "arrival_reminder_check", "green_ledger_scope_check",
            "supplier_scorecard_check", "loss_structure_check",
            "solar_term_seckill_e2e", "solar_term_source_check", "solar_term_ui_verify",
+           "loss_metrics_check",
            "p24_boolean_coercion_e2e",
            "ui_sweep", "shots_full_sweep", "demo_multi_instance"],
 }

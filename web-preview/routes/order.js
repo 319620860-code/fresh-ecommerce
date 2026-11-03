@@ -265,6 +265,45 @@ function liveRiderPosition(o, route, rider) {
   return { latitude: p.latitude, longitude: p.longitude, progress: Math.round(ratio * 100) / 100, positionSource: 'route' };
 }
 
+/**
+ * 平台运力骑手名（mock 达达）：按订单 id 取模得到稳定的骑手，便于复现与排查。
+ * 仅用于演示「平台运力」通道的展示与自动流转，不参与真实计费。
+ */
+function platformRiderFor(orderId) {
+  const names = ['达达-王师傅', '达达-李师傅', '闪送-赵师傅', '美团-周师傅', '顺丰-陈师傅'];
+  const phones = ['138****0012', '138****0034', '139****0056', '137****0078', '135****0090'];
+  const i = (orderId || 0) % names.length;
+  return `${names[i]} ${phones[i]}`;
+}
+
+/**
+ * 平台运力自动流转（对齐后端 PlatformDeliveryTask）：
+ * PAID → SHIPPED（平台骑手取货）→ DELIVERED（平台骑手送达）。
+ * 与自有骑手走商家手动「发货/推进配送」不同，平台单由模拟任务推进，商家无需操作。
+ * 仅处理 deliveryChannel==='PLATFORM' 的订单，其余（SELF/历史单）不受影响。
+ */
+function advancePlatformOrders() {
+  let n = 0;
+  for (const o of db.state.orders) {
+    if (o.deliveryChannel !== 'PLATFORM') continue;
+    if (o.status === 'PAID') {
+      o.platformRider = o.platformRider || platformRiderFor(o.id);
+      o.riderName = o.platformRider;
+      o.status = 'SHIPPED';
+      o.updatedAt = U.fmt(Date.now());
+      addTrace(o, 'PICKED_UP', '平台骑手已取货，开始配送（第三方运力）');
+      n++;
+    } else if (o.status === 'SHIPPED') {
+      o.status = 'DELIVERED';
+      o.updatedAt = U.fmt(Date.now());
+      addTrace(o, 'DELIVERED', '平台骑手已送达');
+      n++;
+    }
+  }
+  if (n) db.save();
+  return n;
+}
+
 /** 支付超时（30 分钟）懒取消 */
 function expireOrders() {
   const now = Date.now();
@@ -522,6 +561,10 @@ module.exports = function register(app) {
       refundTime: null, refundAuditRemark: null, refundApplyTime: null,
       slaStatus: 'NORMAL', delayMinutes: 0, pickingStarted: 0, updatedAt: U.fmt(now)
     };
+    // 配送运力通道：商家设为平台运力 → 走第三方配送平台发单（mock 达达，自动流转）；否则自有骑手兜底
+    const ch = merchant && merchant.deliveryChannel === 'PLATFORM' ? 'PLATFORM' : 'SELF';
+    order.deliveryChannel = ch;
+    order.platformRider = ch === 'PLATFORM' ? platformRiderFor(order.id) : null;
     db.state.orders.push(order);
     // P0-1 产地直发：向供应商下发采购单（现采现发；供应商沿用最近采购记录，无效则待补选）
     for (const l of lines.filter((x) => x.p.fulfillmentMode === 'DROPSHIP')) {
@@ -1692,6 +1735,10 @@ module.exports = function register(app) {
   // 分享链接网关后收不到支付异步回调，读取路径的懒取消 + 此定时器双保险兜底。
   const orderTimeoutTimer = setInterval(expireOrders, 60 * 1000);
   orderTimeoutTimer.unref();
+
+  // 对齐后端 PlatformDeliveryTask @Scheduled：平台运力订单自动取货/送达（演示环境 30 秒一轮）
+  const platformTimer = setInterval(advancePlatformOrders, 30 * 1000);
+  platformTimer.unref();
 
   /* 手动触发一轮支付宝待支付单对账：查网关决定入账或取消（异步通知进不来时的替代通道） */
   app.post('/api/admin/payment-reconcile/scan', async (ctx) => {

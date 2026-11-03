@@ -630,7 +630,11 @@ module.exports = function register(app) {
     };
     ctx.ok({
       halfHourEnabled: m.halfHourEnabled === 1,
-      businessStart: clock(m.businessStart), businessEnd: clock(m.businessEnd)
+      businessStart: clock(m.businessStart), businessEnd: clock(m.businessEnd),
+      // 配送运力渠道：SELF-自有骑手(默认) PLATFORM-平台运力(第三方配送平台)
+      deliveryChannel: m.deliveryChannel === 'PLATFORM' ? 'PLATFORM' : 'SELF',
+      // 平台运力可用性：演示环境平台在线；离线时订单自动降级自有骑手兜底
+      platformOnline: true
     });
   });
 
@@ -653,6 +657,10 @@ module.exports = function register(app) {
     };
     if (ctx.body.businessStart) m.businessStart = clock(ctx.body.businessStart, '营业开始时间');
     if (ctx.body.businessEnd) m.businessEnd = clock(ctx.body.businessEnd, '营业结束时间');
+    // 配送运力渠道：仅接受 PLATFORM / SELF 两个枚举值，其余按 SELF 兜底
+    if (ctx.body.deliveryChannel) {
+      m.deliveryChannel = ctx.body.deliveryChannel === 'PLATFORM' ? 'PLATFORM' : 'SELF';
+    }
     m.updatedAt = Date.now();
     db.save();
     ctx.ok(null);

@@ -44,7 +44,7 @@ if (!chosenDir) chosenDir = CANDIDATES[CANDIDATES.length - 1];
 const STATE_FILE = process.env.STATE_FILE || path.join(chosenDir, 'state.json');
 const PERSIST = process.env.PERSIST !== '0';
 /** 种子结构版本：调整种子/表结构时 +1，启动时自动重播种子（旧状态不匹配即丢弃重建） */
-const SEED_VERSION = 17;
+const SEED_VERSION = 18;
 
 /** 落盘健康状况（供 /api/system/diag 观测，写入失败不再只是静默 warn） */
 const persistStats = {

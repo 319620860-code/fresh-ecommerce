@@ -493,7 +493,9 @@ public class PlatformTicketServiceImpl implements PlatformTicketService {
         vo.setMerchantName(merchant == null ? "" : merchant.getShopName());
         if (order != null) {
             vo.setOrderStatus(order.getStatus());
-            vo.setOrderStatusText(ORDER_STATUS_TEXT.getOrDefault(order.getStatus(), order.getStatus()));
+            String st = order.getStatus();
+            // 不可变表（Map.of）查 null 键会直接 NPE，历史订单状态为空时不得打挂工单列表
+            vo.setOrderStatusText(st == null ? "未知" : ORDER_STATUS_TEXT.getOrDefault(st, st));
             vo.setOrderPayAmount(order.getPayAmount());
             vo.setReceiverName(order.getReceiverName());
             vo.setReceiverPhone(maskPhone(order.getReceiverPhone()));

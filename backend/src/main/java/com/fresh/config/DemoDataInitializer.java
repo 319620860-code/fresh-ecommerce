@@ -2199,6 +2199,12 @@ public class DemoDataInitializer implements CommandLineRunner {
                 .eq(Merchant::getUserId, shopUserId)
                 .last("limit 1"));
         if (existing != null) {
+            // 双端同步：演示旗舰店默认走「平台运力」主通道（与 web-preview 演示站 seed 对齐），
+            // 自有骑手作为兜底；存量库若仍停留 SELF/ NULL 则补齐为 PLATFORM，保证两部署端体验一致。
+            if (!"PLATFORM".equals(existing.getDeliveryChannel())) {
+                existing.setDeliveryChannel("PLATFORM");
+                merchantMapper.updateById(existing);
+            }
             return existing.getId();
         }
         Merchant merchant = new Merchant();
@@ -2215,6 +2221,8 @@ public class DemoDataInitializer implements CommandLineRunner {
         merchant.setLatitude(new BigDecimal("30.5789"));
         merchant.setLongitude(new BigDecimal("103.9476"));
         merchant.setDeliveryRadiusKm(new BigDecimal("30.00"));
+        // 双端同步：与 mock 演示站一致，旗舰店默认平台运力（PLATFORM）+ 自有骑手兜底
+        merchant.setDeliveryChannel("PLATFORM");
         merchantMapper.insert(merchant);
         return merchant.getId();
     }

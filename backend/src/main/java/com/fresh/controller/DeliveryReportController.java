@@ -232,8 +232,11 @@ public class DeliveryReportController {
             waybill = "CC" + orderNo;
         }
         TemperatureRecord rec = coldChainService.report(order.getId(), coldProductId, temp, waybill);
-        double[] bounds = ColdChainServiceImpl.ZONE_BOUNDS
-                .getOrDefault(rec.getZone(), ColdChainServiceImpl.ZONE_BOUNDS.get("NORMAL"));
+        // ZONE_BOUNDS 是 Map.of() 建的不可变表，查 null 键会直接 NPE
+        String zone = rec.getZone();
+        double[] bounds = zone == null ? ColdChainServiceImpl.ZONE_BOUNDS.get("NORMAL")
+                : ColdChainServiceImpl.ZONE_BOUNDS.getOrDefault(zone,
+                        ColdChainServiceImpl.ZONE_BOUNDS.get("NORMAL"));
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("productId", coldProductId);
         out.put("temp", rec.getTemp());

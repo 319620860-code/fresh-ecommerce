@@ -56,6 +56,12 @@ public interface StockLogService {
      */
     com.fresh.algorithm.LossReasons.Structure lossStructure(Long userId, Integer days);
 
+    /**
+     * 损耗机制指标（临期去化率 / 到期报废率）。
+     * 只算不需要反事实的可观测口径；「提升度」需要对照组，单店流水给不出，故不提供。
+     */
+    com.fresh.algorithm.LossMetrics.Summary lossMetrics(Long userId, Integer days);
+
     /** 商家分页查询本店库存流水 */
     IPage<StockLog> pageByMerchant(Long userId, Long productId, String bizType, int page, int size);
 
