@@ -90,7 +90,30 @@ async function main() {
   log('整段 HTML 里不存在未转义的注入片段',
     !/<title>[^<]*<script>/i.test(inj.html) && !/og:title" content="[^"]*"><script>/i.test(inj.html))
 
-  // ---------- 5) 两侧同口径（给了 BASE_JAVA 才跑这一条腿） ----------
+  // ---------- 5) 绝对地址基座：网关把 Host 换成沙箱名时，按 X-Forwarded-Host 拼 ----------
+  const FWD = { 'X-Forwarded-Host': 'public.example.com', 'X-Forwarded-Proto': 'https', Host: '3000-abcd.sandbox.internal' }
+  const fwd = await fetch(`${BASE}/product/${p.id}`, { headers: FWD }).then((r) => r.text())
+  const fwdImg = (/og:image" content="([^"]*)"/.exec(fwd) || [])[1] || ''
+  log('转发头生效：og:image 用公网域名而不是沙箱内网名（外部爬虫抓得到图）',
+    fwdImg.startsWith('https://public.example.com/'), fwdImg)
+  const poison = await fetch(`${BASE}/product/${p.id}`, {
+    headers: { 'X-Forwarded-Host': 'evil.com/steal', Host: '127.0.0.1:3121' }
+  }).then((r) => r.text())
+  const poisonUrl = (/og:url" content="([^"]*)"/.exec(poison) || [])[1] || ''
+  log('投毒的转发头被整段弃用（退回 Host，绝不拼出可控绝对地址）',
+    poisonUrl.startsWith('http://127.0.0.1:3121/'), poisonUrl)
+
+  // ---------- 6) 盲盒深链的规范地址要带 ?box= ----------
+  const boxes = await fetch(`${BASE}/api/blind-boxes`).then((r) => r.json()).catch(() => ({ data: [] }))
+  const firstBox = (boxes.data || [])[0]
+  if (firstBox) {
+    const bb = await get(BASE, `/blind-box?box=${firstBox.id}`)
+    const bbUrl = (/og:url" content="([^"]*)"/.exec(bb.html) || [])[1] || ''
+    log('盲盒 og:url 保留 box 参数（规范地址指向那一盒，不是会场列表）',
+      bbUrl.endsWith(`/blind-box?box=${firstBox.id}`), bbUrl)
+  }
+
+  // ---------- 7) 两侧同口径（给了 BASE_JAVA 才跑这一条腿） ----------
   if (BASE_JAVA) {
     console.log(`# 对照基址 ${BASE_JAVA}`)
     const pairs = ['/promotion?session=20261103-14', '/solar-term', '/blind-box', '/brand-hall', `/product/${p.id}`]

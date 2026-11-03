@@ -165,7 +165,8 @@ function spaShareMeta(pathname, search) {
       title: '惜食盲盒 · 临期批次打包低价',
       description: '把到期前卖不完的批次打包出售，减少到期报废',
       image: null,
-      url: pathname
+      // 带 ?box= 的分享链接要把参数留在 og:url 上，否则规范地址指向会场列表而不是那一盒
+      url: pathname + (search || '')
     };
   }
   if (pathname === '/products') {
@@ -211,6 +212,34 @@ function applyShareMeta(html, meta, origin) {
   return out;
 }
 
+/** 取 X-Forwarded-* 的第一跳并验形状：这是外部可写的头，直接拼进 og:url 就是主机头注入 */
+function firstHop(v) {
+  const s = String(Array.isArray(v) ? v[0] : (v == null ? '' : v)).split(',')[0].trim();
+  return /^[A-Za-z0-9._-]{1,253}$/.test(s) && !s.includes('..') ? s : '';
+}
+
+/**
+ * og:* 需要的绝对地址基座，三层取值（与 Java SpaMetaController#origin 同口径）：
+ * ① 显式公网基址 SITE_PUBLIC_BASE（发布配置里给，最可靠）；
+ * ② 网关转发的 X-Forwarded-Host（第一跳，形状校验后配 X-Forwarded-Proto）；
+ * ③ 请求自带 Host。
+ * 为什么必须有 ①/②：线上 CloudStudio 网关把 Host 置成沙箱内网名
+ * （http://3000-xxxx.e2b.bj7.sandbox.cloudstudio.club），照它拼出的 og:image 外部爬虫根本抓不到。
+ */
+function publicOrigin(res) {
+  const cfg = String(process.env.SITE_PUBLIC_BASE || '').trim().replace(/\/+$/, '');
+  if (cfg && /^https?:\/\//i.test(cfg)) return cfg;
+  const h = (res.req && res.req.headers) || {};
+  const xfh = firstHop(h['x-forwarded-host']);
+  if (xfh) {
+    const p = firstHop(h['x-forwarded-proto']);
+    const proto = p === 'http' ? 'http' : 'https';
+    return `${proto}://${xfh}`;
+  }
+  const host = h.host || '';
+  return host ? `http://${host}` : '';
+}
+
 function sendSpaHtml(res, indexFile, pathname, search) {
   let html;
   try {
@@ -219,10 +248,7 @@ function sendSpaHtml(res, indexFile, pathname, search) {
     return sendNotFound(res);
   }
   const meta = spaShareMeta(pathname, search);
-  if (meta) {
-    const host = (res.req && res.req.headers && res.req.headers.host) || '';
-    html = applyShareMeta(html, meta, host ? `http://${host}` : '');
-  }
+  if (meta) html = applyShareMeta(html, meta, publicOrigin(res));
   const buf = Buffer.from(html);
   res.writeHead(200, {
     'Content-Type': 'text/html; charset=utf-8',

@@ -9,6 +9,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * 深链分享文案的**字面值**测试：期望串与镜像侧 {@code tests/spa_share_meta_check.cjs}
@@ -113,11 +115,52 @@ class SpaMetaControllerTest {
     }
 
     @Test
-    @DisplayName("标题里带 $ 与反斜杠不被替换语法吃掉（quoteReplacement 的用处）")
+    @DisplayName("标题里带 $ 与反斜杠不被替换语法吃掉（手工 splice 不受替换语法影响）")
     void dollarAndBackslashInTitleAreLiteral() {
         SpaMetaController.Meta meta = new SpaMetaController.Meta(
                 "website", "搜索「a$1\\\\b」 - 鲜达生鲜", "描述", null, "/products");
         String out = SpaMetaController.applyShareMeta(INDEX_HTML, meta, "http://h");
         assertTrue(out.contains("<title>搜索「a$1\\\\b」 - 鲜达生鲜</title>"), out.substring(0, Math.min(out.length(), 260)));
+    }
+
+    @Test
+    @DisplayName("转发头第一跳：取逗号前第一段，形状不对一律丢弃（防主机头注入投毒 og:url）")
+    void firstHopValidates() {
+        assertEquals("live.example.com", SpaMetaController.firstHop("live.example.com, internal.sandbox"));
+        assertEquals("a.b-c_1", SpaMetaController.firstHop("  a.b-c_1  ,x"));
+        assertEquals("", SpaMetaController.firstHop(null));
+        assertEquals("", SpaMetaController.firstHop(""));
+        assertEquals("", SpaMetaController.firstHop("evil.com/steal"));
+        assertEquals("", SpaMetaController.firstHop("a..b"));
+        assertEquals("", SpaMetaController.firstHop("<script>"));
+        assertEquals("", SpaMetaController.firstHop("a".repeat(254)));
+    }
+
+    @Test
+    @DisplayName("绝对地址基座：网关把 Host 换成沙箱名时，按 X-Forwarded-Host 拼公网地址")
+    void originPrefersForwardedHost() {
+        jakarta.servlet.http.HttpServletRequest r = mock(jakarta.servlet.http.HttpServletRequest.class);
+        when(r.getHeader("X-Forwarded-Host")).thenReturn("xianda.example.com");
+        when(r.getHeader("X-Forwarded-Proto")).thenReturn("https");
+        when(r.getHeader("Host")).thenReturn("3000-abcd.e2b.bj7.sandbox.cloudstudio.club");
+        assertEquals("https://xianda.example.com", SpaMetaController.origin(r));
+
+        // 转发头被投毒（带斜杠）→ 整段弃用，退回 Host，绝不拼出可被控制的绝对地址
+        when(r.getHeader("X-Forwarded-Host")).thenReturn("evil.com/x");
+        assertEquals("http://3000-abcd.e2b.bj7.sandbox.cloudstudio.club", SpaMetaController.origin(r));
+
+        when(r.getHeader("X-Forwarded-Host")).thenReturn(null);
+        when(r.getHeader("Host")).thenReturn(null);
+        assertEquals("", SpaMetaController.origin(r), "拿不到基座就不写 og:url，宁缺毋错");
+    }
+
+    @Test
+    @DisplayName("盲盒深链的 og:url 保留 ?box=（规范地址要指向那一盒而不是会场列表）")
+    void blindBoxUrlKeepsQuery() {
+        SpaMetaController.Meta meta = new SpaMetaController.Meta(
+                "website", "惜食盲盒 · 临期批次打包低价", "把到期前卖不完的批次打包出售，减少到期报废",
+                null, "/blind-box?box=1");
+        String out = SpaMetaController.applyShareMeta(INDEX_HTML, meta, "https://h.example");
+        assertTrue(out.contains("<meta property=\"og:url\" content=\"https://h.example/blind-box?box=1\" />"), out);
     }
 }

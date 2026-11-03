@@ -98,8 +98,10 @@ public class SpaMetaController {
                     null, path);
         }
         if ("/blind-box".equals(path)) {
+            String query = request.getQueryString();
             return new Meta("website", "惜食盲盒 · 临期批次打包低价",
-                    "把到期前卖不完的批次打包出售，减少到期报废", null, path);
+                    "把到期前卖不完的批次打包出售，减少到期报废", null,
+                    "/blind-box" + (query == null ? "" : "?" + query));
         }
         if ("/products".equals(path)) {
             String rawKw = request.getParameter("keyword");
@@ -184,11 +186,33 @@ public class SpaMetaController {
                 .replace("\"", "&quot;").replace("'", "&#39;");
     }
 
-    /** og 要绝对地址：同源取 Host，不猜反向代理后面的协议 */
-    private static String origin(HttpServletRequest request) {
+    /**
+     * og:* 需要的绝对地址基座，三层取值（与镜像 {@code server.js#publicOrigin} 同口径）：
+     * ① 显式公网基址 {@code SITE_PUBLIC_BASE}；② 网关转发的 {@code X-Forwarded-Host}（第一跳、形状校验）
+     * 配 {@code X-Forwarded-Proto}；③ 请求自带 Host。
+     * 线上网关把 Host 置成沙箱内网名，照它拼出的 og:image 外部爬虫抓不到，所以 ① 优先。
+     */
+    static String origin(HttpServletRequest request) {
+        String cfg = System.getenv("SITE_PUBLIC_BASE") == null ? "" : System.getenv("SITE_PUBLIC_BASE").trim();
+        if (!cfg.isEmpty()) {
+            cfg = cfg.replaceAll("/+$", "");
+            if (cfg.matches("(?i)^https?://.+")) return cfg;
+        }
+        String xfh = firstHop(request.getHeader("X-Forwarded-Host"));
+        if (!xfh.isEmpty()) {
+            String p = firstHop(request.getHeader("X-Forwarded-Proto"));
+            return ("http".equals(p) ? "http://" : "https://") + xfh;
+        }
         String host = request.getHeader("Host");
-        if (host == null || host.isBlank()) return "";
-        return (request.isSecure() ? "https://" : "http://") + host;
+        return host == null || host.isBlank() ? "" : "http://" + host;
+    }
+
+    /** 取转发头的第一跳并验形状：这是外部可写的头，不校验就是主机头注入（og:url 会被投毒） */
+    static String firstHop(String v) {
+        if (v == null) return "";
+        String s = v.split(",")[0].trim();
+        if (s.length() > 253 || !s.matches("[A-Za-z0-9._-]{1,253}") || s.contains("..")) return "";
+        return s;
     }
 
     private static boolean notBlank(String s) {
