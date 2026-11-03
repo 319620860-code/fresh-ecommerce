@@ -144,7 +144,11 @@ public class AuthController {
             throw e;
         }
         LOGIN_FAIL_BY_USER.remove(un);
-        User user = userService.getByUsername(form.getUsername());
+        // 与 userService.login 同口径解析用户（支持手机号登录），否则手机号登录会 NPE 500
+        User user = userService.getByUsernameOrPhone(form.getUsername());
+        if (user == null) {
+            throw new com.fresh.common.BizException("用户名或密码错误");
+        }
         Map<String, Object> data = new HashMap<>();
         data.put("token", token);
         data.put("user", toVO(user));

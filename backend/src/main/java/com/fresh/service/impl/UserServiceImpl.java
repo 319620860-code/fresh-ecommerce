@@ -107,6 +107,19 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    public User getByUsernameOrPhone(String usernameOrPhone) {
+        User user = getByUsername(usernameOrPhone);
+        if (user == null && usernameOrPhone != null && usernameOrPhone.matches("^1[3-9]\\d{9}$")) {
+            // 与 login() 的手机号回退同口径：验证码自动注册账号用户名为 sms_手机号
+            java.util.List<User> byPhone = listByPhone(usernameOrPhone);
+            if (!byPhone.isEmpty()) {
+                user = byPhone.get(0);
+            }
+        }
+        return user;
+    }
+
+    @Override
     public List<User> listByPhone(String phone) {
         return userMapper.selectList(new LambdaQueryWrapper<User>().eq(User::getPhone, phone));
     }

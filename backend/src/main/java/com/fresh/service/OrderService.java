@@ -127,6 +127,14 @@ public interface OrderService {
     OrderVO redispatch(Long merchantId, String orderNo);
 
     /**
+     * 自有运力自动补派（智能调度闭环）：定时扫描下单瞬间调度未命中（骑手满载/离线/超半径）
+     * 的自有渠道订单，运力恢复后系统自动重跑调度引擎挂上骑手，商家无需手动重派。
+     * 复用与 redispatch 相同的 claim() 四硬门槛 + 就近逻辑；仅处理 CREATED/PAID
+     * 且未挂骑手的非 PLATFORM 单。返回本轮补派成功的订单数。
+     */
+    int autoRetryDispatch();
+
+    /**
      * 配送地图数据（论文 4.4 可视化）：门店坐标 + 配送半径、收货地址坐标、骑手坐标。
      * 仅限订单本人查看；坐标缺失的项返回 null，前端降级隐藏。
      */

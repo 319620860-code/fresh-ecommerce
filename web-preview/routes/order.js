@@ -268,35 +268,72 @@ function liveRiderPosition(o, route, rider) {
 /**
  * 平台运力骑手名（mock 达达）：按订单 id 取模得到稳定的骑手，便于复现与排查。
  * 仅用于演示「平台运力」通道的展示与自动流转，不参与真实计费。
+ * 骑手池统一挂「达达」前缀——演示站只接入达达快送一家平台，避免骑手名与供应商矛盾。
  */
 function platformRiderFor(orderId) {
-  const names = ['达达-王师傅', '达达-李师傅', '闪送-赵师傅', '美团-周师傅', '顺丰-陈师傅'];
+  const names = ['达达-王师傅', '达达-李师傅', '达达-张师傅', '达达-刘师傅', '达达-赵师傅'];
   const phones = ['138****0012', '138****0034', '139****0056', '137****0078', '135****0090'];
   const i = (orderId || 0) % names.length;
   return `${names[i]} ${phones[i]}`;
 }
 
 /**
- * 平台运力自动流转（对齐后端 PlatformDeliveryTask）：
- * PAID → SHIPPED（平台骑手取货）→ DELIVERED（平台骑手送达）。
- * 与自有骑手走商家手动「发货/推进配送」不同，平台单由模拟任务推进，商家无需操作。
+ * 平台运力自动流转（对齐后端 PlatformShipment/PlatformDeliveryTask）：
+ * 发单即 DISPATCHED（已发单·等待骑手接单）→ PICKED_UP（平台骑手到店取货，订单 PAID→SHIPPED）
+ * → DELIVERED（平台骑手送达）。状态与时间戳挂在订单上（platformStatus 等），
+ * 订单列表/详情直接透传给商家端展示「哪家平台 + 发单没有 + 骑手接没接」。
  * 仅处理 deliveryChannel==='PLATFORM' 的订单，其余（SELF/历史单）不受影响。
  */
 function advancePlatformOrders() {
   let n = 0;
+  const now = U.fmt(Date.now());
   for (const o of db.state.orders) {
     if (o.deliveryChannel !== 'PLATFORM') continue;
-    if (o.status === 'PAID') {
+    if (o.status === 'PAID' && (o.platformStatus || 'DISPATCHED') === 'DISPATCHED') {
       o.platformRider = o.platformRider || platformRiderFor(o.id);
       o.riderName = o.platformRider;
+      o.platformStatus = 'PICKED_UP';
+      o.platformPickedAt = now;
       o.status = 'SHIPPED';
-      o.updatedAt = U.fmt(Date.now());
-      addTrace(o, 'PICKED_UP', '平台骑手已取货，开始配送（第三方运力）');
+      o.updatedAt = now;
+      addTrace(o, 'PICKED_UP', `平台骑手 ${String(o.platformRider).split(' ')[0]} 已到店取货，开始配送（达达快送）`);
       n++;
-    } else if (o.status === 'SHIPPED') {
+    } else if (o.status === 'SHIPPED' && o.platformStatus === 'PICKED_UP') {
+      o.platformStatus = 'DELIVERED';
+      o.platformDeliveredAt = now;
       o.status = 'DELIVERED';
-      o.updatedAt = U.fmt(Date.now());
-      addTrace(o, 'DELIVERED', '平台骑手已送达');
+      o.updatedAt = now;
+      addTrace(o, 'DELIVERED', `平台骑手已送达（达达快送运单 ${o.platformShipNo || ''}）`);
+      n++;
+    }
+  }
+  if (n) db.save();
+  return n;
+}
+
+/**
+ * 自有运力自动补派（智能调度闭环）：下单瞬间调度未命中（骑手满载/离线/超半径/赶不上承诺）
+ * 的订单，运力恢复后由系统每分钟自动重跑调度引擎，无需商家手动「重新派单」。
+ * 手动重派保留——商家可对急单立即触发，不等下一轮扫描。
+ * 复用 RC.attach 同一套四硬门槛+就近逻辑：半小时达单若已赶不上 30 分钟承诺，claim 自然拒绝，不会硬塞。
+ * 仅处理 SELF/历史单（deliveryChannel!=='PLATFORM'）且未挂骑手、待支付/待发货的订单。
+ */
+function retrySelfDispatch() {
+  let n = 0;
+  const now = U.fmt(Date.now());
+  for (const o of db.state.orders) {
+    if (o.deliveryChannel === 'PLATFORM' || o.riderId) continue;
+    if (o.status !== 'CREATED' && o.status !== 'PAID') continue;
+    const addr = db.state.addresses.find((a) => a.id === o.addressId);
+    if (!addr) continue;
+    const rider = RC.attach(o, addr.latitude, addr.longitude, {
+      merchantId: o.merchantId,
+      etaMinutes: Number(o.etaMinutes) || 0,
+      promiseMinutes: o.deliveryMode === 'HALF_HOUR' ? 30 : 0
+    });
+    if (rider) {
+      o.updatedAt = now;
+      addTrace(o, '骑手已接单', `运力恢复，系统自动补派骑手 ${o.riderName}（无需人工重派）`);
       n++;
     }
   }
@@ -565,7 +602,18 @@ module.exports = function register(app) {
     const ch = merchant && merchant.deliveryChannel === 'PLATFORM' ? 'PLATFORM' : 'SELF';
     order.deliveryChannel = ch;
     order.platformRider = ch === 'PLATFORM' ? platformRiderFor(order.id) : null;
+    if (ch === 'PLATFORM') {
+      // 发单流水（对齐真实后端 PlatformShipment）：运单号 + 已发单状态 + 时间戳，商家端据此展示「已发单·待接单」
+      order.platformShipNo = `DD${orderNo}`;
+      order.platformStatus = 'DISPATCHED';
+      order.platformDispatchedAt = U.fmt(now);
+      order.platformPickedAt = null;
+      order.platformDeliveredAt = null;
+    }
     db.state.orders.push(order);
+    if (ch === 'PLATFORM') {
+      addTrace(order, '已发单', `已向达达快送发单（运单 ${order.platformShipNo}），等待平台骑手接单`);
+    }
     // P0-1 产地直发：向供应商下发采购单（现采现发；供应商沿用最近采购记录，无效则待补选）
     for (const l of lines.filter((x) => x.p.fulfillmentMode === 'DROPSHIP')) {
       const last = [...db.state.purchases]
@@ -1047,6 +1095,9 @@ module.exports = function register(app) {
     } else if (u.role !== 'ADMIN') {
       throw biz('无权执行该操作');
     }
+    // 平台运力单由平台自动履约（支付即发单，平台骑手取货/送达全自动推进），
+    // 商家手动发货会抢跑平台状态机（30s 流转任务按状态推进），必须拦截
+    if (o.deliveryChannel === 'PLATFORM') throw biz('平台运力订单由平台骑手自动履约，无需商家发货');
     doShip(o);
     ctx.ok(null);
   });
@@ -1214,6 +1265,8 @@ module.exports = function register(app) {
     } else if (u.role !== 'ADMIN') {
       throw biz('仅商家或平台管理员可执行模拟配送');
     }
+    // 平台运力单由平台定时任务自动推进（取货/送达全自动），手动推进会与平台流转冲突
+    if (o.deliveryChannel === 'PLATFORM') throw biz('平台运力订单由平台自动推进配送，无需手动操作');
     if (o.status !== 'SHIPPED') throw biz('订单未发货，暂无法推进配送');
     advanceDelivery(o, { source: 'SIMULATE' });
     ctx.ok(null);
@@ -1739,6 +1792,11 @@ module.exports = function register(app) {
   // 对齐后端 PlatformDeliveryTask @Scheduled：平台运力订单自动取货/送达（演示环境 30 秒一轮）
   const platformTimer = setInterval(advancePlatformOrders, 30 * 1000);
   platformTimer.unref();
+
+  // 自有运力自动补派：对齐后端 SelfDispatchRetryTask——下单瞬间未挂上骑手的单，
+  // 运力恢复后每分钟自动重跑调度引擎（商家手动「重新派单」保留为急单立即重试入口）
+  const selfRetryTimer = setInterval(retrySelfDispatch, 60 * 1000);
+  selfRetryTimer.unref();
 
   /* 手动触发一轮支付宝待支付单对账：查网关决定入账或取消（异步通知进不来时的替代通道） */
   app.post('/api/admin/payment-reconcile/scan', async (ctx) => {

@@ -114,6 +114,11 @@ public class LogisticsServiceImpl implements LogisticsService {
             throw new BizException("订单不存在");
         }
         assertOwnership(order, operatorUserId, operatorRole);
+        // 平台运力订单由平台自动履约（支付即发单，PlatformDeliveryTask 自动推进取货/送达），
+        // 商家手动发货会抢跑平台状态机（PAID→SHIPPED 被抢占后平台流转语义错乱），必须拦截
+        if ("PLATFORM".equals(order.getDeliveryChannel())) {
+            throw new BizException("平台运力订单由平台骑手自动履约，无需商家发货");
+        }
         if (!"PAID".equals(order.getStatus())) {
             throw new BizException("仅已支付订单可发货");
         }
@@ -260,6 +265,10 @@ public class LogisticsServiceImpl implements LogisticsService {
             throw new BizException("订单不存在");
         }
         assertOwnership(order, operatorUserId, operatorRole);
+        // 平台运力订单由平台定时任务自动推进（取货/送达全自动），商家手动推进会与平台流转冲突
+        if ("PLATFORM".equals(order.getDeliveryChannel())) {
+            throw new BizException("平台运力订单由平台自动推进配送，无需手动操作");
+        }
         if (!"SHIPPED".equals(order.getStatus())) {
             throw new BizException("仅配送中的订单可推进");
         }

@@ -72,6 +72,8 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
     private ProductMapper productMapper;
     @Autowired
     private MerchantMapper merchantMapper;
+    @Autowired
+    private com.fresh.mapper.PlatformShipmentMapper platformShipmentMapper;
 
     @Autowired
     private AmapWebService amapWebService;
@@ -684,6 +686,18 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
         vo.setDeliveryChannel("PLATFORM".equals(m.getDeliveryChannel()) ? "PLATFORM" : "SELF");
         // 演示环境平台运力在线；真实部署下此处应反映第三方配送平台（达达等）的实时连通性
         vo.setPlatformOnline(true);
+        // 接入的平台供应商（mock 达达）：商家后台展示「哪家平台 + 接入方式 + 今日发单量」，
+        // 与演示站 mock 的 delivery-settings.platformProvider 字段对齐（双端一致）
+        DeliverySettingsVO.PlatformProvider provider = new DeliverySettingsVO.PlatformProvider();
+        provider.setCode("DADA");
+        provider.setName("达达快送");
+        provider.setMode("模拟接入");
+        provider.setOnline(true);
+        provider.setTodayDispatched(platformShipmentMapper.selectCount(
+                new LambdaQueryWrapper<com.fresh.entity.PlatformShipment>()
+                        .eq(com.fresh.entity.PlatformShipment::getMerchantId, merchantId)
+                        .ge(com.fresh.entity.PlatformShipment::getDispatchedAt, LocalDate.now().atStartOfDay())));
+        vo.setPlatformProvider(provider);
         return vo;
     }
 

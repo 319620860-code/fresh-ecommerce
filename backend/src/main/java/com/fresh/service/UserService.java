@@ -30,6 +30,9 @@ public interface UserService {
     /** 按用户名查询 */
     User getByUsername(String username);
 
+    /** 按用户名或手机号查询（与 login 的「手机号+密码」回退同口径，供登录后组装 VO） */
+    User getByUsernameOrPhone(String usernameOrPhone);
+
     /** 按手机号查询（可能多个，演示账号共享手机号时用于选择） */
     List<User> listByPhone(String phone);
 

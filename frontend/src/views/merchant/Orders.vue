@@ -84,17 +84,20 @@
               size="small"
               effect="plain"
               round
-              >{{ row.deliveryChannel === 'PLATFORM' ? '平台运力' : '自有骑手' }}</el-tag
+              >{{ row.deliveryChannel === 'PLATFORM' ? platformProviderName : '自有骑手' }}</el-tag
             >
             <div class="receiver-cell" style="margin-top: 4px">
               <template v-if="row.deliveryChannel === 'PLATFORM'">
+                <!-- 平台发单流水：运单号 + 骑手 + 发单状态（已发单/取货/送达），接的哪家平台、派没派单全程可见 -->
+                <span v-if="row.platformShipNo" class="platform-ship-no">{{ row.platformShipNo }}</span>
                 <span>{{ row.platformRider || '待平台接单' }}</span>
+                <span class="platform-status-text">{{ platformStatusText(row) }}</span>
               </template>
               <template v-else>
                 <span v-if="row.riderName">{{ row.riderName }}</span>
-                <!-- 自有单未挂骑手：显示原因 + 允许商家在运力恢复后手动重派（调度引擎只在下单瞬间跑一次） -->
+                <!-- 自有单未挂骑手：运力恢复后系统每分钟自动补派；此按钮供商家对急单立即手动重试 -->
                 <template v-else-if="canRedispatch(row)">
-                  <el-tooltip :content="capacity.degradeReason || '下单时未匹配到可用骑手（满载/离线/超半径）'" placement="top">
+                  <el-tooltip :content="capacity.degradeReason || '下单时未匹配到可用骑手（满载/离线/超半径）；运力恢复后系统每分钟自动补派，也可立即手动重派'" placement="top">
                     <el-tag type="warning" size="small" effect="plain" round>未挂骑手</el-tag>
                   </el-tooltip>
                   <el-button
@@ -424,6 +427,23 @@ const capacity = reactive({ total: 0, idle: 0, freeCapacity: 0, degradeReason: '
 const deliveryChannel = ref('SELF')
 const capacitySaturated = computed(() => capacity.total > 0 && capacity.idle === 0)
 
+// ---------- 平台运力接入信息：接的哪家平台（设置接口 platformProvider，缺省回退通用文案） ----------
+const platformProvider = ref(null)
+const platformProviderName = computed(() => platformProvider.value?.name || '平台运力')
+
+/** 平台单发单状态文案：优先取 platformStatus（发单流水），无则按订单状态推导（兼容旧数据/未返回字段的后端） */
+function platformStatusText(row) {
+  const s = row.platformStatus
+  if (s === 'DISPATCHED') return '已发单·等待骑手接单'
+  if (s === 'PICKED_UP') return '骑手已取货·配送中'
+  if (s === 'DELIVERED') return '骑手已送达'
+  if (s === 'FAILED') return '发单失败·已转自有骑手'
+  if (row.status === 'PAID') return '已发单·等待骑手接单'
+  if (row.status === 'SHIPPED') return '骑手已取货·配送中'
+  if (row.status === 'DELIVERED' || row.status === 'COMPLETED') return '骑手已送达'
+  return ''
+}
+
 async function loadCapacity() {
   try {
     const [cap, settings] = await Promise.all([riderCapacity(), deliverySettings()])
@@ -434,6 +454,7 @@ async function loadCapacity() {
       degradeReason: cap.data?.degradeReason || ''
     })
     deliveryChannel.value = settings.data?.deliveryChannel || 'SELF'
+    platformProvider.value = settings.data?.platformProvider || null
   } catch (e) {
     // 运力快照失败不阻塞订单列表（横幅/按钮按无数据降级隐藏）
   }
@@ -891,6 +912,16 @@ async function doExport() {
 }
 .refund-none {
   color: var(--text-4);
+}
+
+/* 平台单发单流水：运单号弱化展示，发单状态用辅助色小字 */
+.platform-ship-no {
+  font-size: var(--fs-xs);
+  color: var(--text-4);
+}
+.platform-status-text {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
 }
 
 /* 收货人与电话合并成一列，给退款/下单时间/操作留出可见宽度 */

@@ -2054,6 +2054,44 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
+    public int autoRetryDispatch() {
+        // 下单瞬间调度未命中的自有单（含历史 null 渠道行）：未挂骑手 + 待支付/待发货
+        List<Order> pending = orderMapper.selectList(new LambdaQueryWrapper<Order>()
+                .isNull(Order::getRiderId)
+                .and(w -> w.ne(Order::getDeliveryChannel, "PLATFORM").or().isNull(Order::getDeliveryChannel))
+                .in(Order::getStatus, "CREATED", "PAID")
+                .orderByAsc(Order::getId)
+                .last("limit 50"));
+        int n = 0;
+        for (Order order : pending) {
+            Address address = order.getAddressId() == null ? null : addressMapper.selectById(order.getAddressId());
+            if (address == null || address.getLatitude() == null || address.getLongitude() == null) {
+                continue;
+            }
+            // 与 redispatch 同口径：ETA 沿用下单快照，缺失则按距离补算；半小时达 30 分钟硬承诺由 claim 把关
+            boolean halfHour = "HALF_HOUR".equals(order.getDeliveryMode());
+            Integer etaMinutes = order.getEtaMinutes();
+            if (etaMinutes == null || etaMinutes <= 0) {
+                BigDecimal distanceKm = order.getDeliveryDistanceKm();
+                if (distanceKm == null || distanceKm.doubleValue() <= 0) {
+                    continue;
+                }
+                etaMinutes = geoService.etaMinutes(distanceKm.doubleValue(), halfHour);
+            }
+            RiderCapacityService.ClaimOutcome claimed = riderCapacityService.claim(order.getMerchantId(),
+                    address.getLatitude().doubleValue(), address.getLongitude().doubleValue(),
+                    etaMinutes, halfHour ? 30 : 0);
+            if (claimed.rider() != null) {
+                order.setRiderId(claimed.rider().getId());
+                order.setRiderName(claimed.rider().getName());
+                orderMapper.updateById(order);
+                n++;
+            }
+        }
+        return n;
+    }
+
+    @Override
     public DispatchMapVO dispatchMap(Long userId, String orderNo) {
         Order order = orderMapper.selectOne(new LambdaQueryWrapper<Order>()
                 .eq(Order::getOrderNo, orderNo).last("limit 1"));

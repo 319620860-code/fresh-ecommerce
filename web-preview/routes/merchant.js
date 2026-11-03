@@ -416,6 +416,35 @@ module.exports = function register(app) {
     ctx.ok(vo);
   });
 
+  /** 重新派单（自有运力）：下单瞬间调度未命中（满载/离线/超半径）时，商家手动重跑调度引擎。
+   *  与真实后端 OrderServiceImpl.redispatch 同语义：仅 SELF 单、未挂骑手、待支付/待发货可重派；
+   *  平台运力单由平台自动推进，不提供重派。 */
+  app.post('/api/merchant/orders/:orderNo/redispatch', (ctx) => {
+    const m = ctx.requireMerchant();
+    const o = merchantOrders(m).find((x) => x.orderNo === ctx.params.orderNo);
+    if (!o) throw biz('订单不存在');
+    if (o.deliveryChannel === 'PLATFORM') throw biz('平台运力订单由平台自动推进，无需重新派单');
+    if (o.riderId || o.riderName) throw biz('该订单已挂骑手，无需重新派单');
+    if (o.status !== 'CREATED' && o.status !== 'PAID') throw biz('仅待支付/待发货订单可重新派单');
+    const addr = db.state.addresses.find((a) => a.id === o.addressId);
+    const rider = RC.attach(o, addr ? addr.latitude : null, addr ? addr.longitude : null, {
+      merchantId: o.merchantId,
+      etaMinutes: Number(o.etaMinutes) || 0,
+      promiseMinutes: o.deliveryMode === 'HALF_HOUR' ? 30 : 0
+    });
+    if (!rider) throw biz('仍未匹配到可用骑手：自有运力满载/离线/超出服务半径，请稍后重试');
+    o.updatedAt = U.fmt(Date.now());
+    db.state.traces.push({
+      id: db.nextId('traces'), orderId: o.id, node: '骑手已接单',
+      description: `商家重新派单成功，骑手 ${o.riderName} 已接单`,
+      location: null, coldTemp: null, traceTime: U.fmt(Date.now())
+    });
+    db.save();
+    const vo = D.orderVO(o);
+    vo.aftersalePending = db.state.aftersaleTickets.some((t) => t.orderId === o.id && t.status === 'PENDING');
+    ctx.ok(vo);
+  });
+
   /** 商家处理售后工单：同意退款 / 拒绝（仅 PENDING 可处理，与 48h 超时自动同意互为补充） */
   app.post('/api/merchant/aftersale/:ticketNo/handle', (ctx) => {
     const m = ctx.requireMerchant();
@@ -628,13 +657,20 @@ module.exports = function register(app) {
       if (!mt || +mt[1] > 23 || +mt[2] > 59) return null;
       return `${String(+mt[1]).padStart(2, '0')}:${mt[2]}`;
     };
+    // 平台运力接入信息：演示站固定接入「达达快送」（mock），让商家知道走的是哪家平台
+    const today = U.fmt(Date.now()).slice(0, 10);
+    const todayDispatched = db.state.orders.filter(
+      (o) => o.merchantId === m.id && o.deliveryChannel === 'PLATFORM' && String(o.createdAt || '').slice(0, 10) === today
+    ).length;
     ctx.ok({
       halfHourEnabled: m.halfHourEnabled === 1,
       businessStart: clock(m.businessStart), businessEnd: clock(m.businessEnd),
       // 配送运力渠道：SELF-自有骑手(默认) PLATFORM-平台运力(第三方配送平台)
       deliveryChannel: m.deliveryChannel === 'PLATFORM' ? 'PLATFORM' : 'SELF',
       // 平台运力可用性：演示环境平台在线；离线时订单自动降级自有骑手兜底
-      platformOnline: true
+      platformOnline: true,
+      // 接入的平台供应商与今日发单量（订单列表的平台单亦展示运单号与发单状态）
+      platformProvider: { code: 'DADA', name: '达达快送', mode: '模拟接入', online: true, todayDispatched }
     });
   });
 
