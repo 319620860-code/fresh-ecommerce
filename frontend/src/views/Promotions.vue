@@ -278,7 +278,7 @@ import PaymentDialog from '@/components/PaymentDialog.vue'
 import LazyImg from '@/components/LazyImg.vue'
 import ActivityChannelBar from '@/components/ActivityChannelBar.vue'
 import ActivityPageBanner from '@/components/ActivityPageBanner.vue'
-import { shareLink } from '@/utils/shareLink'
+import { pageUrl, shareLink } from '@/utils/shareLink'
 import { STATUS } from '@/utils/brandPalette'
 import { maskPhone } from '@/utils/phone'
 
@@ -498,7 +498,7 @@ function syncSessionToUrl(key) {
 function sessionHref() {
   if (!currentSession.value) return ''
   const query = { ...route.query, session: sessionToken(currentSession.value) }
-  return new URL(router.resolve({ path: '/promotion', query }).href, window.location.href).href
+  return pageUrl(router.resolve({ path: '/promotion', query }).href)
 }
 
 async function copySessionLink() {

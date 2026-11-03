@@ -384,6 +384,7 @@
 </template>
 
 <script setup>
+import { withShareCode } from '@/utils/shareLink'
 import { ref, reactive, computed, onMounted, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -820,7 +821,7 @@ async function onReportLink(row) {
   linkingNo.value = row.orderNo
   try {
     const res = await merchantOrderReportLink(row.orderNo)
-    const url = `${location.origin}${res.data.path}`
+    const url = withShareCode(`${location.origin}${res.data.path}`)
     await ElMessageBox.alert(
       `发给骑手，打开即可上报取货/到达/送达（仅对本单有效）：\n\n${url}`,
       '骑手上报链接',

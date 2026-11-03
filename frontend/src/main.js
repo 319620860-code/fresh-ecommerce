@@ -46,10 +46,13 @@ app.config.errorHandler = (err, instance, info) => {
 // 普通访问（无回调参数）此步直接返回，不影响启动速度。
 import { processCloudAuthCallback } from './lib/cloudAuthBoot'
 import { captureTrafficSource } from './utils/trafficSource'
+import { captureShareCode } from './utils/shareLink'
 
 async function bootstrap() {
   // 站外渠道标记（?src=）只在进店这一次捕获，存进会话后随请求头带回建单
   captureTrafficSource()
+  // 网关凭据（?sharecode=）进店即记忆，供「复制链接」给别人的新 URL 补码（否则被网关 403）
+  captureShareCode()
   try {
     await processCloudAuthCallback()
   } catch (e) {
