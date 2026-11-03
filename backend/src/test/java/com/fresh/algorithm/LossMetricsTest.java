@@ -15,8 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 损耗机制指标的**真值夹具**测试：批次数量、售出、报废都是测试里构造出来的，
  * 期望值由构造时埋进去的数手算得到。测的是"口径算得对"，不是"闭环效果好不好"。
  *
- * <p>镜像侧 {@code tests/loss_metrics_check.cjs} 用同一份夹具、同一组期望常量，
- * 两侧同时绿才是双侧同构的证据。</p>
+ * <p>本指标刻意只落真实后端：Node 演示镜像没有批次台账，算出来的是编出来的数。
+ * 它是写在论文正文里的可计量口径证据（接口 + 真值测试），不上台演示。</p>
  */
 class LossMetricsTest {
 
