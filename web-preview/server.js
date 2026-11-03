@@ -179,7 +179,41 @@ function spaShareMeta(pathname, search) {
       url: pathname + (search || '')
     };
   }
+  if (pathname === '/scan') {
+    // /scan 参数化：?barcode= 合法且对应在售商品 → 直出该商品的分享卡，否则通用扫码文案
+    const p = scanProduct(q.get('barcode'));
+    if (p) {
+      return {
+        type: 'product',
+        title: `${p.name} · 鲜达生鲜`,
+        description: `扫码直达 · ${p.subtitle || '产地直采 · 冷链直达'} 现价 ¥${p.price}/${p.unit || '份'}`,
+        image: p.mainImage || null,
+        url: pathname + (search || '')
+      };
+    }
+    return {
+      type: 'website',
+      title: '扫码购 · 条码查商品',
+      description: '输入或扫描商品包装条码，直达在售商品',
+      image: null,
+      url: pathname
+    };
+  }
   if (pathname === '/brand-hall') {
+    // 品牌深链：?shop=<id> 定位到具体商家，标题带店名；找不到/未过审退回通用文案
+    const sid = Number(q.get('shop'));
+    const m = sid
+      ? (state.merchants || []).find((x) => x.id === sid && x.auditStatus === 'APPROVED')
+      : null;
+    if (m) {
+      return {
+        type: 'website',
+        title: `品牌馆 · ${m.shopName}`,
+        description: `${m.shopName}：${m.description || '已认证入驻，产地直供全程冷链'}`,
+        image: null,
+        url: pathname + (search || '')
+      };
+    }
     return {
       type: 'website',
       title: '品牌馆 · 认证入驻商家',
@@ -189,6 +223,21 @@ function spaShareMeta(pathname, search) {
     };
   }
   return null;
+}
+
+/**
+ * 条码 → 在售商品：与 /api/products/scan 同一套规则（69 + 8 位商品号 + Luhn 校验位，
+ * 见 routes/catalog.js 与 Java ProductServiceImpl.scan），非法条码/下架商品返回 null，
+ * 分享文案退化成通用扫码页，绝不把 500 或空卡递给爬虫。
+ */
+function scanProduct(code) {
+  const c = String(code || '').trim();
+  if (c.length !== 11 || !c.startsWith('69') || !/^\d+$/.test(c) || !require('./lib/barcode').luhnValid(c)) {
+    return null;
+  }
+  const id = Number(c.slice(2, 10));
+  const db = require('./lib/store');
+  return (db.state && db.state.products) ? db.state.products.find((x) => x.id === id && x.status === 1) || null : null;
 }
 
 function applyShareMeta(html, meta, origin) {
@@ -436,6 +485,17 @@ function sendJson(res, status, obj) {
   res.end(JSON.stringify(obj));
 }
 
+/** robots.txt / sitemap.xml 这类纯文本资源：HEAD 同语义丢体，no-cache 让下架商品尽快从索引里消失 */
+function sendText(res, status, body, contentType) {
+  const buf = Buffer.from(body);
+  res.writeHead(status, {
+    'Content-Type': contentType,
+    'Content-Length': buf.length,
+    'Cache-Control': 'no-cache'
+  });
+  res.end(res.req && res.req.method === 'HEAD' ? undefined : buf);
+}
+
 const server = http.createServer(async (req, res) => {
   res.req = req;
   // 基础安全响应头（与 Java SecurityHeadersFilter 同口径）
@@ -517,6 +577,32 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === 'GET' || req.method === 'HEAD') {
+      // 爬虫入口：robots.txt 指向 sitemap，sitemap 列公开页 + 全部在售商品（与 Java SpaMetaController 同口径）
+      if (pathname === '/robots.txt') {
+        const origin = publicOrigin(res) || `http://localhost:${PORT}`;
+        const body = 'User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: ' + origin + '/sitemap.xml\n';
+        sendText(res, 200, body, 'text/plain; charset=utf-8');
+        finish(200);
+        return;
+      }
+      if (pathname === '/sitemap.xml') {
+        const origin = publicOrigin(res) || `http://localhost:${PORT}`;
+        const db = require('./lib/store');
+        const paths = ['/', '/products', '/promotion', '/solar-term', '/blind-box', '/brand-hall', '/scan']
+          .concat(
+            ((db.state && db.state.products) || [])
+              .filter((p) => p.status === 1)
+              .map((p) => `/product/${p.id}`)
+          );
+        const body =
+          '<?xml version="1.0" encoding="UTF-8"?>\n' +
+          '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
+          paths.map((p) => `  <url><loc>${escAttr(origin + p)}</loc></url>`).join('\n') +
+          '\n</urlset>\n';
+        sendText(res, 200, body, 'application/xml; charset=utf-8');
+        finish(200);
+        return;
+      }
       serveStatic(res, pathname, url.search);
       finish(200);
       return;

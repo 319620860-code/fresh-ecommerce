@@ -109,6 +109,9 @@ SUITES = {
     # 场次/盲盒/商品深链 + 切场回写地址 + 登录回跳与开放重定向的浏览器实测（Edge headless）
     "promotion_deeplink_verify": dict(path="tests/promotion_deeplink_verify.cjs", kind="node",
                                       parse="py_summary", timeout=1500),
+    # SEO 收口：/scan?barcode= 参数化、/brand-hall?shop= 深链、robots/sitemap 两侧同口径
+    "seo_extras_check": dict(path="tests/seo_extras_check.cjs", kind="node",
+                             parse="py_summary", timeout=300),
     # 损耗机制指标（临期去化率/报废率）刻意**不在镜像侧实现**：它依赖批次归属流水，
     # 而演示镜像的下单主链不写批次、报废流水也不带 batchId，只能做商品级近似——
     # 为演示效果在两套实现里种下"同一指标两种算法"不值，该指标只由真后端提供。
@@ -131,7 +134,7 @@ TIERS = {
            "aftersale_auto_approve_check", "arrival_reminder_check", "green_ledger_scope_check",
            "supplier_scorecard_check", "loss_structure_check",
            "solar_term_seckill_e2e", "solar_term_source_check", "solar_term_ui_verify",
-           "spa_share_meta_check", "traffic_source_check", "promotion_deeplink_verify",
+           "spa_share_meta_check", "traffic_source_check", "promotion_deeplink_verify", "seo_extras_check",
 
            "p24_boolean_coercion_e2e",
            "ui_sweep", "shots_full_sweep", "demo_multi_instance"],

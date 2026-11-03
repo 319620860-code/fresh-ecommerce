@@ -15,7 +15,7 @@
     <!-- 商家卡片 -->
     <el-row :gutter="20" v-loading="loading">
       <el-col :xs="24" :sm="12" v-for="s in shops" :key="s.id">
-        <el-card class="shop-card custom-card" shadow="hover">
+        <el-card class="shop-card custom-card" :class="{ 'is-target': s.id === highlightId }" shadow="hover">
           <div class="shop-inner">
             <img v-if="isImageRef(s.logo)" :src="s.logo" class="shop-logo" alt="" />
             <span v-else class="shop-logo"><el-icon><Shop /></el-icon></span>
@@ -40,12 +40,16 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { nextTick, onMounted, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import { useRoute } from 'vue-router'
 import { publicPromoShops } from '@/api/promo'
 import { isImageRef } from '@/utils/productImage'
 
+const route = useRoute()
 const loading = ref(true)
 const shops = ref([])
+const highlightId = ref(null)
 
 onMounted(async () => {
   try {
@@ -55,6 +59,18 @@ onMounted(async () => {
     shops.value = []
   } finally {
     loading.value = false
+  }
+  // 品牌深链：/brand-hall?shop=<id> 直达该店铺卡片并高亮；找不到给提示不硬滚
+  const sid = Number(route.query.shop)
+  if (sid) {
+    const hit = shops.value.find((s) => s.id === sid)
+    if (hit) {
+      highlightId.value = sid
+      await nextTick()
+      document.querySelector('.shop-card.is-target')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    } else {
+      ElMessage.info('未找到该商家，可能已退出入驻')
+    }
   }
 })
 
@@ -84,6 +100,11 @@ function openPromo(s) {
 .shop-card {
   margin-bottom: 20px;
   cursor: default;
+}
+/* 深链定位：/brand-hall?shop=N 命中的卡片描边高亮 */
+.shop-card.is-target {
+  border-color: var(--tint-cold-to, #60a5fa);
+  box-shadow: 0 0 0 2px var(--tint-cold-from, #eff6ff);
 }
 .shop-inner {
   display: flex;

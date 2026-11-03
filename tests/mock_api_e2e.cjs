@@ -252,7 +252,11 @@ async function waitStatus(orderNo, statuses, token, timeoutMs = 80_000) {
     const userSim = await api('POST', `/api/orders/${order.orderNo}/simulate-delivery`, { token: global.userToken });
     ok(userSim.json.code === 500 && userSim.json.message.includes('商家'), '消费者无权模拟配送');
     const traces = await api('GET', '/api/orders/' + order.orderNo + '/traces', { token: global.userToken });
-    ok(Array.isArray(traces.json.data) && traces.json.data.length >= 3, '物流轨迹');
+    // 轨迹点数量按时段严格自适应：营业时段内半小时达支付即拣货（拣货中+已打包+已发单+取货 ≥4 点），
+    // 22 点后 R-07 复判合法降级标准配送（无拣货点，已发单+取货 = 2 点）——夜间跑挂 >=3 是时段假失败
+    const bizNow = (() => { const h = new Date().getHours(); return h >= 8 && h < 22; })();
+    ok(Array.isArray(traces.json.data) && traces.json.data.length >= (bizNow ? 3 : 2), '物流轨迹',
+      `${(traces.json.data || []).length} 点（${bizNow ? '营业时段期望 ≥3' : '非营业时段：半小时达已降级，期望 ≥2'}）`);
     const dispatch = await api('GET', '/api/orders/' + order.orderNo + '/dispatch-map', { token: global.userToken });
     ok(dispatch.json.data.merchant && dispatch.json.data.merchant.name, '配送地图数据');
 

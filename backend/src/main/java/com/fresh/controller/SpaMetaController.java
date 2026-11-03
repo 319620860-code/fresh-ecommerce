@@ -1,8 +1,11 @@
 package com.fresh.controller;
 
 import com.fresh.algorithm.SolarTerm;
+import com.fresh.entity.Merchant;
 import com.fresh.entity.Product;
+import com.fresh.mapper.MerchantMapper;
 import com.fresh.mapper.ProductMapper;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,6 +21,7 @@ import java.io.InputStream;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -43,13 +47,15 @@ public class SpaMetaController {
     private static final Pattern PRODUCT_PATH = Pattern.compile("^/product/(\\d+)$");
 
     private final ProductMapper productMapper;
+    private final MerchantMapper merchantMapper;
 
-    public SpaMetaController(ProductMapper productMapper) {
+    public SpaMetaController(ProductMapper productMapper, MerchantMapper merchantMapper) {
         this.productMapper = productMapper;
+        this.merchantMapper = merchantMapper;
     }
 
-    /** 分享卡片要覆盖的页面路由：商品详情、活动/场次、节气专场、盲盒、商品列表、品牌馆 */
-    @GetMapping(value = {"/product/*", "/promotion", "/products", "/solar-term", "/blind-box", "/brand-hall"},
+    /** 分享卡片要覆盖的页面路由：商品详情、活动/场次、节气专场、盲盒、商品列表、品牌馆、扫码购 */
+    @GetMapping(value = {"/product/*", "/promotion", "/products", "/solar-term", "/blind-box", "/brand-hall", "/scan"},
             produces = MediaType.TEXT_HTML_VALUE + ";charset=UTF-8")
     public ResponseEntity<String> page(HttpServletRequest request) {
         String path = request.getRequestURI();
@@ -67,11 +73,56 @@ public class SpaMetaController {
                 .body(body);
     }
 
+    /** robots.txt：放开页面路径、挡掉 /api/，并指路 sitemap（与镜像 server.js 同口径） */
+    @GetMapping(value = "/robots.txt", produces = MediaType.TEXT_PLAIN_VALUE + ";charset=UTF-8")
+    public ResponseEntity<String> robots(HttpServletRequest request) {
+        StringBuilder sb = new StringBuilder("User-agent: *\nAllow: /\nDisallow: /api/\n");
+        String base = origin(request);
+        if (!base.isEmpty()) {
+            sb.append("Sitemap: ").append(base).append("/sitemap.xml\n");
+        }
+        return ResponseEntity.ok()
+                .contentType(MediaType.TEXT_PLAIN)
+                .cacheControl(CacheControl.noCache())
+                .body(sb.toString());
+    }
+
+    /**
+     * sitemap.xml：公开页 + 全部在售商品。读库失败就只出公开页——sitemap 缺几条商品
+     * 只是少被收录，绝不能因为这个把站点地图打成 5xx。
+     */
+    @GetMapping(value = "/sitemap.xml", produces = "application/xml;charset=UTF-8")
+    public ResponseEntity<String> sitemap(HttpServletRequest request) {
+        String base = origin(request);
+        List<String> paths = new java.util.ArrayList<>(List.of(
+                "/", "/products", "/promotion", "/solar-term", "/blind-box", "/brand-hall", "/scan"));
+        try {
+            List<Product> ps = productMapper.selectList(
+                    new LambdaQueryWrapper<Product>().select(Product::getId).eq(Product::getStatus, 1));
+            for (Product p : ps) {
+                paths.add("/product/" + p.getId());
+            }
+        } catch (Exception e) {
+            log.warn("sitemap 取在售商品失败: {}", e.getMessage());
+        }
+        StringBuilder sb = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
+                .append("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n");
+        for (String p : paths) {
+            sb.append("  <url><loc>").append(escAttr(base + p)).append("</loc></url>\n");
+        }
+        sb.append("</urlset>\n");
+        return ResponseEntity.ok()
+                .contentType(MediaType.valueOf("application/xml;charset=UTF-8"))
+                .cacheControl(CacheControl.noCache())
+                .body(sb.toString());
+    }
+
     /** 分享文案：类型、标题、描述、图（只有商品给）、规范链接。包内可见，单测直接构造 */
     record Meta(String type, String title, String description, String image, String url) {
     }
 
-    private Meta shareMeta(HttpServletRequest request, String path) {
+    /** 包内可见，单测直接构造 */
+    Meta shareMeta(HttpServletRequest request, String path) {
         Matcher prod = PRODUCT_PATH.matcher(path);
         if (prod.matches()) {
             Product p = loadProduct(Long.parseLong(prod.group(1)));
@@ -113,10 +164,76 @@ public class SpaMetaController {
                             : kw + " 的在售生鲜商品，产地直采、冷链直达",
                     null, "/products" + (query == null ? "" : "?" + query));
         }
+        if ("/scan".equals(path)) {
+            // /scan 参数化：?barcode= 合法且对应在售商品 → 直出该商品的分享卡，否则通用扫码文案
+            Long pid = barcodeProductId(request.getParameter("barcode"));
+            Product sp = pid == null ? null : loadProduct(pid);
+            if (sp != null) {
+                String query = request.getQueryString();
+                return new Meta("product", sp.getName() + " · 鲜达生鲜",
+                        "扫码直达 · " + blankTo(sp.getSubtitle(), "产地直采 · 冷链直达")
+                                + " 现价 ¥" + plainPrice(sp.getPrice()) + "/" + blankTo(sp.getUnit(), "份"),
+                        sp.getMainImage(), "/scan" + (query == null ? "" : "?" + query));
+            }
+            return new Meta("website", "扫码购 · 条码查商品",
+                    "输入或扫描商品包装条码，直达在售商品", null, path);
+        }
         if ("/brand-hall".equals(path)) {
+            // 品牌深链：?shop=<id> 定位到具体商家，标题带店名；找不到/未过审退回通用文案
+            String sid = request.getParameter("shop");
+            Merchant m = null;
+            if (sid != null && sid.matches("\\d{1,9}")) {
+                try {
+                    Merchant cand = merchantMapper.selectById(Long.parseLong(sid));
+                    m = cand != null && "APPROVED".equals(cand.getAuditStatus()) ? cand : null;
+                } catch (Exception e) {
+                    log.warn("分享文案取商家失败 id={}: {}", sid, e.getMessage());
+                }
+            }
+            if (m != null) {
+                String query = request.getQueryString();
+                return new Meta("website", "品牌馆 · " + m.getShopName(),
+                        m.getShopName() + "：" + blankTo(m.getDescription(), "已认证入驻，产地直供全程冷链"),
+                        null, "/brand-hall" + (query == null ? "" : "?" + query));
+            }
             return new Meta("website", "品牌馆 · 认证入驻商家", "已认证入驻的生鲜商家与冷链资质", null, path);
         }
         return null;
+    }
+
+    /**
+     * 条码 → 商品号：与 /api/products/scan 同一套规则（69 + 8 位商品号 + Luhn 校验位，
+     * 见 ProductServiceImpl.scan 与镜像 routes/catalog.js），非法条码返回 null。
+     * 包内可见，单测直接构造。
+     */
+    static Long barcodeProductId(String code) {
+        String c = code == null ? "" : code.trim();
+        if (c.length() != 11 || !c.startsWith("69") || !c.chars().allMatch(Character::isDigit) || !luhnValid(c)) {
+            return null;
+        }
+        try {
+            return Long.parseLong(c.substring(2, 10));
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /** Luhn 校验（右侧起隔位翻倍），与 ProductServiceImpl#luhnValid 同实现 */
+    static boolean luhnValid(String digits) {
+        int sum = 0;
+        boolean dbl = false;
+        for (int i = digits.length() - 1; i >= 0; i--) {
+            int d = digits.charAt(i) - '0';
+            if (dbl) {
+                d *= 2;
+                if (d > 9) {
+                    d -= 9;
+                }
+            }
+            sum += d;
+            dbl = !dbl;
+        }
+        return sum % 10 == 0;
     }
 
     /** 上架中的商品才给分享文案；下架或不存在返回 null，页面保持通用标题 */

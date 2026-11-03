@@ -1,5 +1,7 @@
 package com.fresh.controller;
 
+import com.fresh.entity.Merchant;
+import com.fresh.entity.Product;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -162,5 +164,156 @@ class SpaMetaControllerTest {
                 null, "/blind-box?box=1");
         String out = SpaMetaController.applyShareMeta(INDEX_HTML, meta, "https://h.example");
         assertTrue(out.contains("<meta property=\"og:url\" content=\"https://h.example/blind-box?box=1\" />"), out);
+    }
+
+    // ---------- /scan 参数化与 /brand-hall 深链（与镜像 tests/seo_extras_check.cjs 同口径） ----------
+
+    private final com.fresh.mapper.ProductMapper productMapper = mock(com.fresh.mapper.ProductMapper.class);
+    private final com.fresh.mapper.MerchantMapper merchantMapper = mock(com.fresh.mapper.MerchantMapper.class);
+    private final SpaMetaController controller = new SpaMetaController(productMapper, merchantMapper);
+
+    static {
+        // LambdaQueryWrapper 在无 MP 运行时的单测里解析 Product::getStatus 需要 lambda cache，手工初始化
+        com.baomidou.mybatisplus.core.metadata.TableInfoHelper.initTableInfo(
+                new org.apache.ibatis.builder.MapperBuilderAssistant(
+                        new com.baomidou.mybatisplus.core.MybatisConfiguration(), ""), Product.class);
+    }
+
+    private jakarta.servlet.http.HttpServletRequest req(String path, String... kv) {
+        jakarta.servlet.http.HttpServletRequest r = mock(jakarta.servlet.http.HttpServletRequest.class);
+        when(r.getRequestURI()).thenReturn(path);
+        StringBuilder qs = new StringBuilder();
+        for (int i = 0; i + 1 < kv.length; i += 2) {
+            when(r.getParameter(kv[i])).thenReturn(kv[i + 1]);
+            if (qs.length() > 0) qs.append('&');
+            qs.append(kv[i]).append('=').append(kv[i + 1]);
+        }
+        when(r.getQueryString()).thenReturn(qs.length() > 0 ? qs.toString() : null);
+        return r;
+    }
+
+    private Product product(long id, String name, String price) {
+        Product p = new Product();
+        p.setId(id);
+        p.setStatus(1);
+        p.setName(name);
+        p.setSubtitle("脆甜多汁");
+        p.setPrice(new BigDecimal(price));
+        p.setUnit("箱");
+        p.setMainImage("/products/x.jpg");
+        return p;
+    }
+
+    @Test
+    @DisplayName("Luhn 校验：经典样例 79927398713 有效，错位/非数字无效")
+    void luhnValidation() {
+        assertTrue(SpaMetaController.luhnValid("79927398713"));
+        assertFalse(SpaMetaController.luhnValid("79927398714"));
+    }
+
+    @Test
+    @DisplayName("条码 → 商品号：69 + 8 位编号 + 校验位；非法一律 null（不抛异常）")
+    void barcodeParsesProductId() {
+        // makeBarcode(3) = 69 + 00000003 + Luhn 位（与镜像 lib/barcode.js 同源）
+        assertEquals(3L, SpaMetaController.barcodeProductId("69000000039"));
+        assertNull(SpaMetaController.barcodeProductId(null));
+        assertNull(SpaMetaController.barcodeProductId(""));
+        assertNull(SpaMetaController.barcodeProductId("abc"));
+        assertNull(SpaMetaController.barcodeProductId("68000000039"));
+        assertNull(SpaMetaController.barcodeProductId("6900000003"));
+        assertNull(SpaMetaController.barcodeProductId("690000000399"));
+        assertNull(SpaMetaController.barcodeProductId("69000000038"));
+    }
+
+    @Test
+    @DisplayName("/scan?barcode= 合法且在售 → 商品分享卡，og:url 保留 barcode 参数")
+    void scanMetaResolvesProduct() {
+        when(productMapper.selectById(3L)).thenReturn(product(3, "丹东 99 草莓 2盒装", "69.90"));
+        SpaMetaController.Meta meta = controller.shareMeta(req("/scan", "barcode", "69000000039"), "/scan");
+        assertEquals("product", meta.type());
+        assertEquals("丹东 99 草莓 2盒装 · 鲜达生鲜", meta.title());
+        assertEquals("/scan?barcode=69000000039", meta.url());
+        assertEquals("/products/x.jpg", meta.image());
+    }
+
+    @Test
+    @DisplayName("/scan 条码非法/商品下架 → 通用扫码文案，绝不 5xx")
+    void scanMetaFallsBackToGeneric() {
+        SpaMetaController.Meta bad = controller.shareMeta(req("/scan", "barcode", "abc"), "/scan");
+        assertEquals("扫码购 · 条码查商品", bad.title());
+        assertNull(bad.image());
+
+        Product off = product(3, "下架商品", "1.00");
+        off.setStatus(0);
+        when(productMapper.selectById(3L)).thenReturn(off);
+        SpaMetaController.Meta offShelf = controller.shareMeta(req("/scan", "barcode", "69000000039"), "/scan");
+        assertEquals("扫码购 · 条码查商品", offShelf.title());
+    }
+
+    @Test
+    @DisplayName("/brand-hall?shop= 过审商家 → 标题带店名，og:url 保留 shop 参数")
+    void brandHallMetaResolvesShop() {
+        Merchant m = new Merchant();
+        m.setId(1L);
+        m.setShopName("优选生鲜旗舰店");
+        m.setDescription("产地直供，全程冷链");
+        m.setAuditStatus("APPROVED");
+        when(merchantMapper.selectById(1L)).thenReturn(m);
+        SpaMetaController.Meta meta = controller.shareMeta(req("/brand-hall", "shop", "1"), "/brand-hall");
+        assertEquals("品牌馆 · 优选生鲜旗舰店", meta.title());
+        assertEquals("优选生鲜旗舰店：产地直供，全程冷链", meta.description());
+        assertEquals("/brand-hall?shop=1", meta.url());
+    }
+
+    @Test
+    @DisplayName("/brand-hall 无 shop/商家不存在/未过审 → 通用文案")
+    void brandHallMetaFallsBackToGeneric() {
+        assertEquals("品牌馆 · 认证入驻商家", controller.shareMeta(req("/brand-hall"), "/brand-hall").title());
+        when(merchantMapper.selectById(9L)).thenReturn(null);
+        assertEquals("品牌馆 · 认证入驻商家",
+                controller.shareMeta(req("/brand-hall", "shop", "9"), "/brand-hall").title());
+
+        Merchant pending = new Merchant();
+        pending.setId(2L);
+        pending.setShopName("审核中的店");
+        pending.setAuditStatus("PENDING");
+        when(merchantMapper.selectById(2L)).thenReturn(pending);
+        assertEquals("品牌馆 · 认证入驻商家",
+                controller.shareMeta(req("/brand-hall", "shop", "2"), "/brand-hall").title());
+    }
+
+    @Test
+    @DisplayName("sitemap：公开页 + 在售商品全量，绝对地址；读库挂了只少商品不 5xx")
+    void sitemapListsPublicPagesAndProducts() {
+        Product a = new Product();
+        a.setId(1L);
+        Product b = new Product();
+        b.setId(3L);
+        when(productMapper.selectList(org.mockito.ArgumentMatchers.any())).thenReturn(java.util.List.of(a, b));
+        jakarta.servlet.http.HttpServletRequest r = mock(jakarta.servlet.http.HttpServletRequest.class);
+        when(r.getHeader("Host")).thenReturn("127.0.0.1:8081");
+        String xml = controller.sitemap(r).getBody();
+        assertTrue(xml.contains("<loc>http://127.0.0.1:8081/</loc>"), xml);
+        assertTrue(xml.contains("<loc>http://127.0.0.1:8081/brand-hall</loc>"), xml);
+        assertTrue(xml.contains("<loc>http://127.0.0.1:8081/scan</loc>"), xml);
+        assertTrue(xml.contains("<loc>http://127.0.0.1:8081/product/1</loc>"), xml);
+        assertTrue(xml.contains("<loc>http://127.0.0.1:8081/product/3</loc>"), xml);
+
+        when(productMapper.selectList(org.mockito.ArgumentMatchers.any()))
+                .thenThrow(new RuntimeException("db down"));
+        String degraded = controller.sitemap(r).getBody();
+        assertTrue(degraded.contains("<loc>http://127.0.0.1:8081/</loc>"));
+        assertFalse(degraded.contains("/product/"), "读库失败时不出残缺商品条目");
+    }
+
+    @Test
+    @DisplayName("robots.txt：Allow / + Disallow /api/ + Sitemap 指路")
+    void robotsPointsToSitemap() {
+        jakarta.servlet.http.HttpServletRequest r = mock(jakarta.servlet.http.HttpServletRequest.class);
+        when(r.getHeader("Host")).thenReturn("127.0.0.1:8081");
+        String body = controller.robots(r).getBody();
+        assertTrue(body.contains("User-agent: *"));
+        assertTrue(body.contains("Disallow: /api/"));
+        assertTrue(body.contains("Sitemap: http://127.0.0.1:8081/sitemap.xml"));
     }
 }

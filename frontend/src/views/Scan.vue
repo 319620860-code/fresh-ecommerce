@@ -54,14 +54,16 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
+import { useRoute } from 'vue-router'
 import { productScan } from '@/api/product'
 import { cartAdd } from '@/api/cart'
 import { useUserStore } from '@/stores/user'
 import { makeBarcode } from '@/utils/barcode'
 import LazyImg from '@/components/LazyImg.vue'
 
+const route = useRoute()
 const userStore = useUserStore()
 const code = ref('')
 const scanning = ref(false)
@@ -74,6 +76,15 @@ const cameraOn = ref(false)
 const videoRef = ref(null)
 let stream = null
 let detectTimer = null
+
+// /scan 参数化：?barcode= 让扫码链接可分享/可印在包装上，落地即查
+onMounted(() => {
+  const b = String(route.query.barcode || '').replace(/\D/g, '').slice(0, 13)
+  if (b) {
+    code.value = b
+    doScan()
+  }
+})
 
 function format(v) {
   return v == null ? '0.00' : Number(v).toFixed(2)
