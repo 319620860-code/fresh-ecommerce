@@ -135,6 +135,7 @@
                     <el-tag v-if="item.originPlace" size="small" effect="plain" round>{{
                       item.originPlace
                     }}</el-tag>
+                    <el-tag v-if="item.newMerchant" type="warning" size="small" effect="light" round>新店</el-tag>
                     <!-- D6 份量标签：一人份小包装 / 家庭装 -->
                     <el-tag v-if="item.servingTag === 'SMALL'" type="success" size="small" effect="plain" round
                       >一人份</el-tag

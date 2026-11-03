@@ -190,6 +190,7 @@ public class DemoDataInitializer implements CommandLineRunner {
         Long merchantId = initMerchant();
         Map<String, Long> categoryIds = initCategories();
         initProducts(merchantId, categoryIds);
+        initNewbieStore(categoryIds);
         healCategoryStructure();
         initProductSpecs();
         initDeliveryZones();
@@ -2205,6 +2206,14 @@ public class DemoDataInitializer implements CommandLineRunner {
                 existing.setDeliveryChannel("PLATFORM");
                 merchantMapper.updateById(existing);
             }
+            // 双端同步：旗舰店入驻时间钉在「60 天前」（对齐 mock seed 的 daysAgo(60)）。
+            // 不钉的话 created_at = 建库时间（DB 默认 CURRENT_TIMESTAMP），新建演示库 7 天内
+            // 会被新店扶持判定误标为「新店」，角标满屏穿帮。
+            java.time.LocalDateTime anchor = java.time.LocalDateTime.now().minusDays(60);
+            if (existing.getCreatedAt() == null || existing.getCreatedAt().isAfter(anchor.plusDays(53))) {
+                existing.setCreatedAt(anchor);
+                merchantMapper.updateById(existing);
+            }
             return existing.getId();
         }
         Merchant merchant = new Merchant();
@@ -2223,8 +2232,77 @@ public class DemoDataInitializer implements CommandLineRunner {
         merchant.setDeliveryRadiusKm(new BigDecimal("30.00"));
         // 双端同步：与 mock 演示站一致，旗舰店默认平台运力（PLATFORM）+ 自有骑手兜底
         merchant.setDeliveryChannel("PLATFORM");
+        // 入驻时间钉 60 天前：新建库不因 created_at=今天 被新店扶持判定误标（对齐 mock daysAgo(60)）
+        merchant.setCreatedAt(java.time.LocalDateTime.now().minusDays(60));
         merchantMapper.insert(merchant);
         return merchant.getId();
+    }
+
+    /**
+     * 冷启动扶持演示店（shop2「山语鲜果新店」）：
+     * 入驻时间每次启动刷新为「昨天」，保证新店加权/角标在任意长的演示周期内始终可见；
+     * 挂 2 个商品进推荐池，配合 @ScheduledLocked 体系外的推荐打分（新店 +25 分）做端到端演示。
+     */
+    private void initNewbieStore(Map<String, Long> cat) {
+        User shop2User = userMapper.selectOne(
+                new LambdaQueryWrapper<User>().eq(User::getUsername, "shop2"));
+        if (shop2User == null) {
+            // 自愈：存量演示库没有 shop2 账号（DataInitializer 只在空库时建号），这里补建，
+            // 与 DataInitializer 的演示账号口径一致（手机号唯一、密码 123456）
+            User u = new User();
+            u.setUsername("shop2");
+            u.setPassword(bCryptPasswordEncoder.encode("123456"));
+            u.setNickname("山语鲜果新店");
+            u.setPhone("13800000004");
+            u.setEmail("shop2@fresh.local");
+            u.setRole("MERCHANT");
+            u.setStatus(1);
+            userMapper.insert(u);
+            shop2User = u;
+            System.out.println("[DemoDataInitializer] 已补建冷启动演示商家账号 shop2（存量库自愈）");
+        }
+        Merchant existing = merchantMapper.selectOne(new LambdaQueryWrapper<Merchant>()
+                .eq(Merchant::getUserId, shop2User.getId())
+                .last("limit 1"));
+        Long storeId;
+        if (existing != null) {
+            storeId = existing.getId();
+        } else {
+            Merchant m = new Merchant();
+            m.setUserId(shop2User.getId());
+            m.setShopName("山语鲜果新店");
+            m.setLogo("🌱");
+            m.setDescription("新入驻鲜达 · 产地直采当季鲜果，新店开业全场尝鲜价。");
+            m.setContactName("李店长");
+            m.setContactPhone("13800000004");
+            m.setAddress("四川省成都市锦江区晨辉北路 26 号");
+            m.setColdChainCertified(1);
+            m.setAuditStatus("APPROVED");
+            m.setLatitude(new BigDecimal("30.6150"));
+            m.setLongitude(new BigDecimal("104.0830"));
+            m.setDeliveryRadiusKm(new BigDecimal("30.00"));
+            m.setDeliveryChannel("PLATFORM");
+            m.setCreatedAt(java.time.LocalDateTime.now().minusDays(1));
+            merchantMapper.insert(m);
+            storeId = m.getId();
+            System.out.println("[DemoDataInitializer] 已创建冷启动扶持演示店：山语鲜果新店（shop2）");
+        }
+        // 新鲜度保鲜：无论新建还是存量，把入驻时间刷回「昨天」，演示效果不随库龄衰减
+        if (existing == null || existing.getCreatedAt() == null
+                || existing.getCreatedAt().isBefore(java.time.LocalDateTime.now().minusDays(7))) {
+            Merchant fresh = existing != null ? existing : merchantMapper.selectById(storeId);
+            fresh.setCreatedAt(java.time.LocalDateTime.now().minusDays(1));
+            merchantMapper.updateById(fresh);
+        }
+        LocalDate today = LocalDate.now();
+        insert(storeId, cat.get("浆果类"), "智利车厘子 JJ 级 2kg 新店尝鲜",
+                "新店开业 · 空运直达 · 甜度 20+", "/products/strawberry.jpg", "139.00", "179.00",
+                50, "箱", "智利圣地亚哥", 14, today.minusDays(2), today.plusDays(12),
+                "COLD", 1, 60, "新店开业尝鲜价，冷链配送，坏果包赔。");
+        insert(storeId, cat.get("苹果梨"), "山西运城富士苹果 3kg 新店特惠",
+                "新店开业 · 脆甜多汁 · 产地直发", "/products/apple.jpg", "25.90", "35.90",
+                120, "箱", "山西运城", 30, today.minusDays(3), today.plusDays(27),
+                "FRESH", 0, 45, "新店开业特惠，单果 75mm+，现摘现发。");
     }
 
     /**

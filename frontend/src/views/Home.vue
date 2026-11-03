@@ -181,7 +181,7 @@
               <LazyImg :src="p.mainImage" class="prod-img" alt="" />
             </div>
             <div class="rec-body">
-              <div class="rec-name">{{ p.name }}</div>
+              <div class="rec-name">{{ p.name }}<span v-if="p.newMerchant" class="rec-newshop">新店</span></div>
               <div class="rec-reason" v-if="p.recommendReason">{{ p.recommendReason }}</div>
               <div class="rec-bottom">
                 <span class="rec-price"><i>¥</i><b>{{ fmtPrice(p.price) }}</b></span>
@@ -1341,6 +1341,19 @@ const features = [
   -webkit-box-orient: vertical;
   text-align: left;
   line-height: 1.45;
+}
+
+/* 新店扶持角标：与推荐理由同级的冷启动视觉信号 */
+.rec-newshop {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 7px;
+  font-size: var(--fs-xs);
+  line-height: 16px;
+  vertical-align: 1px;
+  color: var(--brand-accent-text);
+  background: var(--accent-tint-warm);
 }
 
 .rec-bottom {

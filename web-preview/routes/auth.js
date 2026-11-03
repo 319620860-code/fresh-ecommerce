@@ -210,6 +210,35 @@ function consumeEmailCode(email, scene, code, opts = {}) {
 }
 
 module.exports = function register(app) {
+  /**
+   * 冷启动：注册即自动发放全部可用新人券（templateCode 以 NEW 开头、启用中且在领券窗口内）。
+   * 幂等：逐张按「每人限领」判存，已领过/限领满/被抢光静默跳过，失败不影响注册主流程。
+   * 与 Java AuthController → CouponService#grantNewbieCoupons 同口径（手动领取走 /api/coupons/claim 的
+   * 「首单前 + 设备限领」风控，自动发放免设备指纹，只按账号限领幂等）。
+   */
+  const grantNewbieCoupons = (userId) => {
+    let granted = 0;
+    const nowMs = Date.now();
+    for (const t of db.state.couponTemplates) {
+      if (!(t.templateCode || '').startsWith('NEW') || t.status !== 1) continue;
+      try {
+        if (nowMs < new Date(t.startTime.replace(' ', 'T') + '+08:00').getTime()
+          || nowMs >= new Date(t.endTime.replace(' ', 'T') + '+08:00').getTime()) continue;
+        const mine = db.state.userCoupons.filter((c) => c.userId === userId && c.templateId === t.id).length;
+        if (mine >= (t.perLimit || 1)) continue;
+        t.claimedCount += 1;
+        db.state.userCoupons.push({
+          id: db.nextId('userCoupons'), userId, templateId: t.id,
+          couponCode: `C${t.id}-${userId}-${nowMs % 100000}`, status: 'UNUSED',
+          claimedAt: U.fmt(nowMs), expireAt: U.fmt(nowMs + (t.validDays || 30) * U.DAY),
+          usedAt: null, orderNo: null, deviceId: null
+        });
+        granted += 1;
+      } catch (e) { /* 单张失败不影响注册 */ }
+    }
+    return granted;
+  };
+
   /* 注册 */
   app.post('/api/auth/register', (ctx) => {
     const { username, password, nickname, phone, role, shopName, inviteCode } = ctx.body;
@@ -239,6 +268,7 @@ module.exports = function register(app) {
       });
     }
     if (inviterId) IV.bind(inviterId, id, inviteCode);
+    grantNewbieCoupons(id);
     db.save();
     ctx.ok(id);
   });
@@ -389,6 +419,7 @@ module.exports = function register(app) {
         points: 0, growth: 0, memberLevelId: 1, createdAt: Date.now(), revokedAt: null
       };
       db.state.users.push(user);
+      grantNewbieCoupons(user.id);
       db.save();
       replyWithToken(ctx, user, { registered: true, generatedUsername: username });
       return;
@@ -433,6 +464,7 @@ module.exports = function register(app) {
         points: 0, growth: 0, memberLevelId: 1, createdAt: Date.now(), revokedAt: null
       };
       db.state.users.push(user);
+      grantNewbieCoupons(user.id);
       db.save();
       replyWithToken(ctx, user, { registered: true, generatedUsername: username });
       return;

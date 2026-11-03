@@ -166,6 +166,11 @@ refund.audit.scan-interval-ms: 300000
 # 已结算订单发生退款时按同比例冲回。改为 0 即平台不抽佣。
 settlement.commission-rate: ${SETTLEMENT_COMMISSION_RATE:0.05}
 
+# ---------- 冷启动扶持（新商家流量倾斜） ----------
+# 商家入驻 ≤ 该天数视为「新店」：智能推荐打分 +25（理由「新店入驻扶持」），
+# 商品列表/推荐 VO 携带 newMerchant=true 供前端渲染「新店」角标。0 表示关闭扶持。
+merchant.new-boost.days: ${MERCHANT_NEW_BOOST_DAYS:7}
+
 # ---------- 会员资产约束半程（P2-4） ----------
 # 积分有效期（天）：发放即写入 expire_at，到期由 PointsExpireTask 逐笔核销；<=0 表示永久有效。
 member.points.expire-days: ${MEMBER_POINTS_EXPIRE_DAYS:365}

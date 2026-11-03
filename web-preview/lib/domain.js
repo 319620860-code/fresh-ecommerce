@@ -24,6 +24,20 @@ const P = (id) => db.state.products.find((p) => p.id === Number(id));
 const merchantName = (id) => db.state.merchants.find((m) => m.id === id)?.shopName || null;
 const catNameOf = (id) => db.state.categories.find((c) => c.id === id)?.name || '';
 
+/**
+ * 新店扶持（冷启动）：商家入驻 ≤7 天的商品打 newMerchant 标（与 Java merchant.new-boost.days 对齐）。
+ * createdAt 兼容数字时间戳（seed）与 'yyyy-MM-dd HH:mm:ss'（老状态持久化）两种形态。
+ */
+const NEW_BOOST_DAYS = 7;
+function isNewMerchant(merchantId) {
+  const m = db.state.merchants.find((x) => x.id === merchantId);
+  if (!m || !m.createdAt) return false;
+  const at = typeof m.createdAt === 'number'
+    ? m.createdAt
+    : new Date(String(m.createdAt).replace(' ', 'T') + '+08:00').getTime();
+  return Number.isFinite(at) && at > Date.now() - NEW_BOOST_DAYS * 86400e3;
+}
+
 /** 折扣是否仍在生效窗口内（对齐 Java 折扣行的 status=1 AND start<now<end 语义） */
 function inWindow(expireAt) {
   if (!expireAt) return true;
@@ -106,7 +120,8 @@ function productVO(p, extra = {}) {
     qualityReportUrl: p.qualityReportUrl ?? null, qualityReportName: p.qualityReportName ?? null,
     freshnessLevel: p.freshnessLevel, coldChainRequired: p.coldChainRequired, sales: p.sales,
     categoryId: p.categoryId, categoryName: catNameOf(p.categoryId),
-    merchantId: p.merchantId, merchantName: merchantName(p.merchantId), ...extra
+    merchantId: p.merchantId, merchantName: merchantName(p.merchantId),
+    newMerchant: isNewMerchant(p.merchantId), ...extra
   };
 }
 
@@ -640,7 +655,7 @@ function fundOf(m) {
 module.exports = {
   STATUS_TEXT, ORDER_TYPE_TEXT, DELIVERY_TYPE_TEXT, DELIVERY_MODE_TEXT, REFUND_STATUS_TEXT,
   BIZ_TYPE_TEXT, NOTIFY_TYPE_TEXT,
-  P, merchantName, catNameOf, effPrice, hasDiscount, memberLevel, paidActive, effectiveLevelId, checkMemberUpgrade, userVO, productVO, merchantProductVO,
+  P, merchantName, catNameOf, effPrice, hasDiscount, memberLevel, paidActive, effectiveLevelId, checkMemberUpgrade, userVO, productVO, merchantProductVO, isNewMerchant,
   productDetailVO, cartItemVO, activePresaleOf, userCouponVO, availableCoupons, computePromotion,
   zoneFor, freightFor, coldChainBreach, coldChainIssue, assertStorable, COLD_ZONE_BOUNDS, orderVO, notifyVO, pushNotification, replaceNotification, pushStockLog,
   qualificationStatus, hasExpiredQualification, earliestQualExpiry, supplierVO,

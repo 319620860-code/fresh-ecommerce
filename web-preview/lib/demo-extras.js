@@ -551,6 +551,64 @@ function rearmActivities(state) {
   return rearmed;
 }
 
+/**
+ * 冷启动扶持演示店（与 Java DemoDataInitializer#initNewbieStore 同口径）：
+ * shop2「冷鲜世家」在种子中入驻仅 2 天且无商品——新店加权/角标链路缺商品就断在半路。
+ * 这里补 2 个新店商品（按名称判存，幂等），并把入驻时间刷回「2 天前」、店铺审核置 APPROVED，
+ * 保证新店扶持在任意库龄的演示状态里始终可见（老 state.json 不重灌也能补上，不升 SEED_VERSION）。
+ */
+function ensureNewbieStore(state, nextId) {
+  if (!Array.isArray(state.products) || !Array.isArray(state.merchants)) return 0;
+  const shop2User = (state.users || []).find((u) => u.username === 'shop2');
+  const store = state.merchants.find((m) => shop2User ? m.userId === shop2User.id
+    : (m.shopName || '').includes('冷鲜世家'));
+  if (!store) return 0;
+  let added = 0;
+  // 店铺可用性自愈：演示新店必须审核通过，否则 C 端导流页是「待审核」穿帮
+  if (store.auditStatus !== 'APPROVED') { store.auditStatus = 'APPROVED'; added += 1; }
+  // 入驻时间保鲜：刷回「2 天前」，新店扶持效果不随库龄衰减（与 Java 侧同一策略）
+  const freshAt = Date.now() - 2 * 86400e3;
+  const curAt = typeof store.createdAt === 'number' ? store.createdAt
+    : new Date(String(store.createdAt || '').replace(' ', 'T') + '+08:00').getTime();
+  if (!Number.isFinite(curAt) || curAt < Date.now() - 6 * 86400e3) {
+    store.createdAt = freshAt;
+    store.updatedAt = U.fmt(Date.now());
+    added += 1;
+  }
+  const today = U.fmtDate(Date.now());
+  const dayMs = 86400e3;
+  const defs = [
+    { name: '智利车厘子 JJ 级 2kg 新店尝鲜', subtitle: '新店开业 · 空运直达 · 甜度 20+',
+      categoryId: 12, price: 139.0, originalPrice: 179.0, stock: 50, unit: '箱',
+      originPlace: '智利圣地亚哥', shelfLifeDays: 14, freshnessLevel: 'COLD', coldChainRequired: 1,
+      sales: 60, mainImage: '/products/strawberry.jpg',
+      description: '新店开业尝鲜价，冷链配送，坏果包赔。' },
+    { name: '山西运城富士苹果 3kg 新店特惠', subtitle: '新店开业 · 脆甜多汁 · 产地直发',
+      categoryId: 11, price: 25.9, originalPrice: 35.9, stock: 120, unit: '箱',
+      originPlace: '山西运城', shelfLifeDays: 30, freshnessLevel: 'FRESH', coldChainRequired: 0,
+      sales: 45, mainImage: '/products/apple.jpg',
+      description: '新店开业特惠，单果 75mm+，现摘现发。' }
+  ];
+  for (const d of defs) {
+    if (state.products.some((p) => p.name === d.name)) continue;
+    state.products.push({
+      id: nextId('products'), merchantId: store.id, categoryId: d.categoryId,
+      name: d.name, subtitle: d.subtitle, mainImage: d.mainImage, images: d.mainImage,
+      price: d.price, originalPrice: d.originalPrice, stock: d.stock, alertThreshold: 10,
+      unit: d.unit, originPlace: d.originPlace, shelfLifeDays: d.shelfLifeDays,
+      productionDate: U.fmtDate(Date.now() - 1 * dayMs),
+      expiryDate: U.fmtDate(Date.now() + (d.shelfLifeDays - 1) * dayMs),
+      freshnessLevel: d.freshnessLevel, coldChainRequired: d.coldChainRequired,
+      tempZone: d.freshnessLevel === 'FROZEN' ? 'FROZEN' : d.freshnessLevel === 'COLD' ? 'COLD' : 'NORMAL',
+      sales: d.sales, status: 1, description: d.description,
+      dynamicRate: null, dynamicPrice: null, dynamicExpireAt: null,
+      createdAt: U.fmt(Date.now() - dayMs), updatedAt: U.fmt(Date.now())
+    });
+    added += 1;
+  }
+  return added;
+}
+
 function apply(state, nextId) {
   // 卡密批次必须先于核销记录：核销要挑一个该批次里的未兑换码
   const cardKeys = ensureCardKeys(state, nextId);
@@ -563,10 +621,11 @@ function apply(state, nextId) {
   const card = ensureCardKeyRedeem(state, nextId);
   const dropship = ensureDropshipOrder(state, nextId);
   const solar = ensureSolarSeckills(state, nextId);
+  const newbieStore = ensureNewbieStore(state, nextId);
   const activities = rearmActivities(state);
   const seedDemo = ensureSeedDemoCompleteness(state, nextId);
   return {
-    boxes, green, invite, slaTemplate, temp, card, dropship, activities, seedDemo, solar,
+    boxes, green, invite, slaTemplate, temp, card, dropship, activities, seedDemo, solar, newbieStore,
     cardBatches: cardKeys.batches, cardRepaired: cardKeys.repaired,
     lossRows: loop.lossRows, supplierReturns: loop.supplierReturns, returnRepaired: loop.returnRepaired
   };
@@ -861,6 +920,6 @@ function ensureSeedDemoCompleteness(state, nextId) {
 module.exports = {
   apply, ensureBlindBoxes, ensureGreenLedger, ensureInviteRecords, ensureSlaCompTemplate,
   ensureLossAndSupplierFixtures, ensureOrderTemperatureTraces, ensureCardKeyRedeem, ensureDropshipOrder,
-  ensureCardKeys, rearmActivities, ensureSeedDemoCompleteness, ensureSolarSeckills,
+  ensureCardKeys, rearmActivities, ensureSeedDemoCompleteness, ensureSolarSeckills, ensureNewbieStore,
   GREEN_ORDER_NO, DROPSHIP_ORDER_NO, LOSS_FIXTURES
 };

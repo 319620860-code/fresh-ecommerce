@@ -246,6 +246,9 @@ module.exports = function register(app) {
         const src = D.P(productId);
         if (src && src.categoryId === p.categoryId) score += 300;
       }
+      // 新店扶持（冷启动）：入驻 ≤7 天商家商品加权曝光（与 Java 推荐打分 +25 同目的）
+      const newShop = D.isNewMerchant(p.merchantId);
+      if (newShop) score += 300;
       const reasons = [];
       if (productId) {
         const src = D.P(productId);
@@ -254,6 +257,7 @@ module.exports = function register(app) {
       if (prefCats.has(p.categoryId)) reasons.push('偏好分类');
       if (beh.has(p.id)) reasons.push('浏览/加购过');
       if (D.hasDiscount(p)) reasons.push('临期折扣');
+      if (newShop) reasons.push('新店入驻扶持');
       if (!reasons.length) reasons.push('热销');
       return { p, score: U.round2(score), reason: reasons.slice(0, 3).join('·') };
     });

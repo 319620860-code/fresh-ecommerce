@@ -47,4 +47,11 @@ public interface CouponService {
      * 必须能并存：共用一个码会让先发的一档把后发的一档永久挡死。
      */
     int grantCompensation(Long userId, Long orderId, String scene);
+
+    /**
+     * 冷启动：注册即自动发放全部可用新人券（templateCode 以 NEW 开头、启用中且在领券窗口内）。
+     * 幂等：领取走常规 claim 校验（每人限领），已领过/限领满/库存空的模板静默跳过，
+     * 任何失败都不影响注册主流程。返回本次实际发放张数。
+     */
+    int grantNewbieCoupons(Long userId);
 }

@@ -30,6 +30,8 @@ public class DataInitializer implements CommandLineRunner {
         createUser("admin", "平台管理员", "ADMIN", "13800000001");
         createUser("shop", "优选生鲜旗舰店", "MERCHANT", "13800000002");
         createUser("user", "鲜达用户", "USER", "13800000003");
+        // 冷启动扶持演示店：入驻时间由 DemoDataInitializer 刷新为「昨天」，用于新店加权/角标演示
+        createUser("shop2", "山语鲜果新店", "MERCHANT", "13800000004");
     }
 
     private void createUser(String username, String nickname, String role, String phone) {

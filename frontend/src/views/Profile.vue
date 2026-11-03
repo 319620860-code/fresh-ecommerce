@@ -180,7 +180,7 @@
                 <span>{{ couponCond(c) }}</span>
               </div>
               <div class="tk-body">
-                <div class="tk-name">{{ c.name }}</div>
+                <div class="tk-name">{{ c.name }}<span v-if="c.templateCode && c.templateCode.startsWith('NEW')" class="tk-newbie">新人专享</span></div>
                 <div class="tk-note">
                   {{ couponNote(c) }}
                 </div>
@@ -209,7 +209,7 @@
                 <span>{{ couponCond(c) }}</span>
               </div>
               <div class="tk-body">
-                <div class="tk-name">{{ c.name }}</div>
+                <div class="tk-name">{{ c.name }}<span v-if="(c.name || '').includes('新人')" class="tk-newbie">新人专享</span></div>
                 <div class="tk-note">
                   <span class="tk-flag">待使用</span>
                   <span>有效期至 {{ (c.expireAt || '').slice(0, 10) }}</span>
@@ -2002,6 +2002,17 @@ async function onDeactivate() {
   color: #8a6100;
   background: linear-gradient(135deg, #ffe9b3, #ffd66e);
   box-shadow: var(--shadow-sm);
+}
+.tk-newbie {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 7px;
+  font-size: var(--fs-xs);
+  line-height: 16px;
+  vertical-align: 1px;
+  color: var(--brand-accent-text);
+  background: var(--accent-tint-warm);
 }
 .ticket.locked {
   border: 1px dashed #d9b75c;

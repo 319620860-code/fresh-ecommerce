@@ -47,6 +47,9 @@ public class AuthController {
     @Autowired
     private com.fresh.common.SmsRateLimiter smsRateLimiter;
 
+    @Autowired
+    private com.fresh.service.CouponService couponService;
+
     /** 短信通道：mock=演示模式（回显验证码、放宽频控/图形码）；其它=真实短信（强制加固） */
     @Value("${sms.provider:mock}")
     private String smsProvider;
@@ -112,6 +115,12 @@ public class AuthController {
                 form.getRole(), form.getShopName());
         if (inviterId != null) {
             inviteService.bind(inviterId, userId, form.getInviteCode());
+        }
+        // 冷启动：注册即自动发放新人券（幂等，失败不影响注册结果）
+        try {
+            couponService.grantNewbieCoupons(userId);
+        } catch (Exception ignore) {
+            // 新人营销失败不阻断注册
         }
         return Result.success(userId);
     }
@@ -450,9 +459,17 @@ public class AuthController {
                     "用户" + form.getPhone().substring(7), form.getPhone(), "USER", null);
             smsService.consume(form.getPhone(), "LOGIN", form.getCode());
             User created = userService.getById(newId);
+            // 冷启动：验证码注册即自动发放新人券（幂等，失败不影响注册）
+            int newbieCoupons = 0;
+            try {
+                newbieCoupons = couponService.grantNewbieCoupons(newId);
+            } catch (Exception ignore) {
+                // 新人营销失败不阻断注册
+            }
             Map<String, Object> auto = new HashMap<>();
             auto.put("registered", true);
             auto.put("generatedUsername", username);
+            auto.put("newbieCoupons", newbieCoupons);
             auto.put("token", userService.tokenFor(created));
             auto.put("user", toVO(created));
             return Result.success(auto);

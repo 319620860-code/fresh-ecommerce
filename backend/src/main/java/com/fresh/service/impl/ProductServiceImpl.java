@@ -87,6 +87,10 @@ public class ProductServiceImpl implements ProductService {
     @Autowired
     private com.fresh.service.ColdChainService coldChainService;
 
+    /** 冷启动扶持：商家入驻 ≤ 该天数视为「新店」，推荐加权 + 前端角标 */
+    @org.springframework.beans.factory.annotation.Value("${merchant.new-boost.days:7}")
+    private int newBoostDays;
+
     /** 热销榜缓存 key 前缀（商品写操作后统一失效） */
     private static final String HOT_CACHE_PREFIX = "product:hot:";
 
@@ -274,11 +278,14 @@ public class ProductServiceImpl implements ProductService {
                 records.stream().map(Product::getCategoryId).distinct().toList());
         Map<Long, String> merchantNames = merchantNames(
                 records.stream().map(Product::getMerchantId).distinct().toList());
+        Set<Long> newMerchants = newMerchantIds(
+                records.stream().map(Product::getMerchantId).distinct().toList());
         Page<ProductVO> voPage = new Page<>(pageNo, size, total);
         voPage.setRecords(records.stream()
                 .map(p -> toVO(p, discountMap.get(p.getId()),
                         categoryNames.get(p.getCategoryId()),
-                        merchantNames.get(p.getMerchantId())))
+                        merchantNames.get(p.getMerchantId()),
+                        newMerchants.contains(p.getMerchantId())))
                 .toList());
         return voPage;
     }
@@ -454,10 +461,13 @@ public class ProductServiceImpl implements ProductService {
                 products.stream().map(Product::getCategoryId).distinct().toList());
         Map<Long, String> merchantNames = merchantNames(
                 products.stream().map(Product::getMerchantId).distinct().toList());
+        Set<Long> newMerchants = newMerchantIds(
+                products.stream().map(Product::getMerchantId).distinct().toList());
         return products.stream()
                 .map(p -> toVO(p, discountMap.get(p.getId()),
                         categoryNames.get(p.getCategoryId()),
-                        merchantNames.get(p.getMerchantId())))
+                        merchantNames.get(p.getMerchantId()),
+                        newMerchants.contains(p.getMerchantId())))
                 .toList();
     }
 
@@ -510,6 +520,9 @@ public class ProductServiceImpl implements ProductService {
                 candidates.stream().map(Product::getId).toList());
 
         List<Scored> scored = new ArrayList<>();
+        // 新店扶持（冷启动）：入驻 ≤ merchant.new-boost.days 天的商家商品在推荐位加权曝光
+        Set<Long> boostedNewMerchants = newMerchantIds(
+                candidates.stream().map(Product::getMerchantId).filter(Objects::nonNull).distinct().toList());
         for (Product p : candidates) {
             if (seed != null && seed.getId().equals(p.getId())) {
                 continue; // 详情页推荐时排除自身
@@ -562,6 +575,11 @@ public class ProductServiceImpl implements ProductService {
                 score += Math.min(40.0, cf * 5.0);
                 reasons.add("相似用户也买");
             }
+            // 新店扶持加权：与临期折扣同档（25 分），冷启动期新店商品获得稳定曝光
+            if (p.getMerchantId() != null && boostedNewMerchants.contains(p.getMerchantId())) {
+                score += 25;
+                reasons.add("新店入驻扶持");
+            }
             if (reasons.isEmpty()) {
                 reasons.add("热销推荐");
             }
@@ -577,11 +595,14 @@ public class ProductServiceImpl implements ProductService {
                 picked.stream().map(Product::getCategoryId).distinct().toList());
         Map<Long, String> merchantNames = merchantNames(
                 picked.stream().map(Product::getMerchantId).distinct().toList());
+        Set<Long> pickedNewMerchants = newMerchantIds(
+                picked.stream().map(Product::getMerchantId).distinct().toList());
 
         return scored.stream().limit(n).map(s -> {
             ProductVO vo = toVO(s.product(), discountMap.get(s.product().getId()),
                     categoryNames.get(s.product().getCategoryId()),
-                    merchantNames.get(s.product().getMerchantId()));
+                    merchantNames.get(s.product().getMerchantId()),
+                    pickedNewMerchants.contains(s.product().getMerchantId()));
             vo.setRecommendReason(String.join("·", s.reasons()));
             vo.setRecommendScore(Math.round(s.score() * 10) / 10.0);
             return vo;
@@ -697,13 +718,16 @@ public class ProductServiceImpl implements ProductService {
                 chosen.stream().map(Product::getCategoryId).filter(Objects::nonNull).distinct().toList());
         Map<Long, String> merchantNames = merchantNames(
                 chosen.stream().map(Product::getMerchantId).filter(Objects::nonNull).distinct().toList());
+        Set<Long> chosenNewMerchants = newMerchantIds(
+                chosen.stream().map(Product::getMerchantId).filter(Objects::nonNull).distinct().toList());
 
         List<CartCrossSellItemVO> items = new ArrayList<>();
         for (Product p : chosen) {
             CartCrossSellItemVO item = new CartCrossSellItemVO();
             BeanUtils.copyProperties(toVO(p, discounts.get(p.getId()),
                     categoryNames.get(p.getCategoryId()),
-                    merchantNames.get(p.getMerchantId())), item);
+                    merchantNames.get(p.getMerchantId()),
+                    chosenNewMerchants.contains(p.getMerchantId())), item);
             item.setReason(reasonMap.get(p.getId()));
             item.setCoCount(coCountMap.getOrDefault(p.getId(), 0));
             item.setStrategy(strategyMap.get(p.getId()));
@@ -800,11 +824,32 @@ public class ProductServiceImpl implements ProductService {
                 .collect(Collectors.toMap(Merchant::getId, Merchant::getShopName, (a, b) -> a));
     }
 
+    /**
+     * 新店扶持（冷启动流量倾斜）：入驻 ≤ merchant.new-boost.days 天的商家 id 集合。
+     * 推荐打分加权 + 商品 VO newMerchant 标记（前端「新店」角标）共用本判定。
+     */
+    private Set<Long> newMerchantIds(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return Collections.emptySet();
+        }
+        LocalDateTime threshold = LocalDateTime.now().minusDays(newBoostDays);
+        return merchantMapper.selectBatchIds(ids).stream()
+                .filter(Objects::nonNull)
+                .filter(m -> m.getCreatedAt() != null && m.getCreatedAt().isAfter(threshold))
+                .map(Merchant::getId)
+                .collect(Collectors.toSet());
+    }
+
     private ProductVO toSimpleVO(Product p) {
         return toVO(p, null, null, null);
     }
 
     private ProductVO toVO(Product p, DiscountReminder discount, String categoryName, String merchantName) {
+        return toVO(p, discount, categoryName, merchantName, false);
+    }
+
+    private ProductVO toVO(Product p, DiscountReminder discount, String categoryName, String merchantName,
+                           boolean newMerchant) {
         ProductVO vo = new ProductVO();
         vo.setId(p.getId());
         vo.setName(p.getName());
@@ -826,6 +871,7 @@ public class ProductServiceImpl implements ProductService {
         vo.setCategoryName(categoryName);
         vo.setMerchantId(p.getMerchantId());
         vo.setMerchantName(merchantName);
+        vo.setNewMerchant(newMerchant);
         return vo;
     }
 }

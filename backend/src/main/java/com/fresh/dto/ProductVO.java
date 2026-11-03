@@ -88,4 +88,7 @@ public class ProductVO {
 
     /** 推荐得分（仅智能推荐接口返回，用于调试/展示） */
     private Double recommendScore;
+
+    /** 新店扶持：商家入驻 ≤ merchant.new-boost.days 天时为 true（前端渲染「新店」角标） */
+    private Boolean newMerchant;
 }

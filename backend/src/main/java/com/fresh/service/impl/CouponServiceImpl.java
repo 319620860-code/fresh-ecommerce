@@ -43,6 +43,11 @@ public class CouponServiceImpl implements CouponService {
     @Autowired
     private OrderMapper orderMapper;
 
+    /** 自代理（@Lazy 打破自引用循环）：新人券逐张经代理走 claim 的事务与风控，口径与手动领取完全一致 */
+    @Autowired
+    @org.springframework.context.annotation.Lazy
+    private CouponService self;
+
     /** 领取频控：用户级「最近一次领取时间戳」，间隔 < 800ms 视为刷接口，拒绝 */
     private static final ConcurrentHashMap<Long, Long> LAST_CLAIM_AT = new ConcurrentHashMap<>();
 
@@ -422,5 +427,33 @@ public class CouponServiceImpl implements CouponService {
             // 计数偏差可接受
         }
         return 1;
+    }
+
+    @Override
+    public int grantNewbieCoupons(Long userId) {
+        if (userId == null) {
+            return 0;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        List<CouponTemplate> newbies = couponTemplateMapper.selectList(new LambdaQueryWrapper<CouponTemplate>()
+                .likeRight(CouponTemplate::getTemplateCode, "NEW")
+                .eq(CouponTemplate::getStatus, 1)
+                .le(CouponTemplate::getStartTime, now)
+                .ge(CouponTemplate::getEndTime, now));
+        int granted = 0;
+        for (CouponTemplate tpl : newbies) {
+            try {
+                // 经自代理调用：保留 claim 的独立事务与「首单前 + 设备限领」风控；失败只影响这一张
+                self.claim(userId, tpl.getId(), null);
+                granted++;
+            } catch (Exception ignore) {
+                // 已领过 / 限领满 / 被抢光：静默跳过，注册主流程不受影响
+            }
+        }
+        if (granted > 0) {
+            org.slf4j.LoggerFactory.getLogger(CouponServiceImpl.class)
+                    .info("注册自动发放新人券: userId={}, 张数={}", userId, granted);
+        }
+        return granted;
     }
 }
