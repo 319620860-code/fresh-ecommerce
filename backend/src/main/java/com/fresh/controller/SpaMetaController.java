@@ -69,7 +69,7 @@ public class SpaMetaController {
         String body = meta == null ? html : applyShareMeta(html, meta, origin(request));
         return ResponseEntity.ok()
                 .contentType(MediaType.valueOf("text/html;charset=UTF-8"))
-                .cacheControl(CacheControl.noCache())
+                .cacheControl(CacheControl.noStore())
                 .body(body);
     }
 
@@ -83,7 +83,7 @@ public class SpaMetaController {
         }
         return ResponseEntity.ok()
                 .contentType(MediaType.TEXT_PLAIN)
-                .cacheControl(CacheControl.noCache())
+                .cacheControl(CacheControl.noStore())
                 .body(sb.toString());
     }
 
@@ -113,7 +113,7 @@ public class SpaMetaController {
         sb.append("</urlset>\n");
         return ResponseEntity.ok()
                 .contentType(MediaType.valueOf("application/xml;charset=UTF-8"))
-                .cacheControl(CacheControl.noCache())
+                .cacheControl(CacheControl.noStore())
                 .body(sb.toString());
     }
 

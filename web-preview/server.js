@@ -302,7 +302,8 @@ function sendSpaHtml(res, indexFile, pathname, search) {
   res.writeHead(200, {
     'Content-Type': 'text/html; charset=utf-8',
     'Content-Length': buf.length,
-    'Cache-Control': 'no-cache'
+    // no-store：发布换 bundle 后绝不允许浏览器/网关再吐旧入口（曾致深链落到旧路由表渲染 404）
+    'Cache-Control': 'no-store, must-revalidate'
   });
   if (res.req && res.req.method === 'HEAD') {
     res.end();
@@ -375,7 +376,7 @@ function serveStatic(res, pathname, search) {
         }
       }
       const buf = Buffer.from(html);
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': buf.length, 'Cache-Control': 'no-cache' });
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': buf.length, 'Cache-Control': 'no-store, must-revalidate' });
       if (res.req && res.req.method === 'HEAD') { res.end(); return; }
       res.end(buf);
       return;
@@ -392,7 +393,7 @@ function serveStatic(res, pathname, search) {
     || relNorm.startsWith('products/') || relNorm.startsWith('uploads/');
   if (fp && publicFile && fs.existsSync(fp) && fs.statSync(fp).isFile()) {
     const ext = path.extname(fp).toLowerCase();
-    const cache = ext === '.html' ? 'no-cache' : 'public, max-age=31536000, immutable';
+    const cache = ext === '.html' ? 'no-store, must-revalidate' : 'public, max-age=31536000, immutable';
     return sendFile(res, fp, cache);
   }
   // 带扩展名的资源请求（图片/字体/脚本等）不存在或不在白名单时直接 404，避免 SPA 回退把 HTML 当静态资源返回
@@ -485,13 +486,13 @@ function sendJson(res, status, obj) {
   res.end(JSON.stringify(obj));
 }
 
-/** robots.txt / sitemap.xml 这类纯文本资源：HEAD 同语义丢体，no-cache 让下架商品尽快从索引里消失 */
+/** robots.txt / sitemap.xml 这类纯文本资源：HEAD 同语义丢体，no-store 让下架商品尽快从索引里消失 */
 function sendText(res, status, body, contentType) {
   const buf = Buffer.from(body);
   res.writeHead(status, {
     'Content-Type': contentType,
     'Content-Length': buf.length,
-    'Cache-Control': 'no-cache'
+    'Cache-Control': 'no-store'
   });
   res.end(res.req && res.req.method === 'HEAD' ? undefined : buf);
 }
