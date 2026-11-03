@@ -3,6 +3,7 @@
 const db = require('../lib/store');
 const U = require('../lib/util');
 const DL = require('../lib/delivery');
+const TS = require('../lib/traffic-source');
 const D = require('../lib/domain');
 const RC = require('../lib/rider-capacity');
 const ST = require('../lib/solar-term');
@@ -104,6 +105,8 @@ function createActivityOrder(ctx, u, activity, product, price, orderType, expect
     expectedArrivalTime: U.fmt(now + etaMinutes * 60e3), deliveryDistanceKm: U.round2(dist), etaMinutes,
     riderId: null, riderName: null, receiverName: addr.receiver, receiverPhone: addr.phone,
     receiverAddress: `${addr.province}${addr.city}${addr.district}${addr.detail}`, remark,
+    // 秒杀/预售共用这条建单：渠道标记同样从请求头收，一处覆盖两条流
+    trafficSource: TS.fromCtx(ctx),
     deliveryDate: null, deliverySlot: null, couponId: null, couponIds: null,
     couponDiscount: 0, memberDiscount: 0, pointsDiscount: 0, discountAmount: 0, pointsUsed: 0,
     payTime: null, shipTime: null, receiveTime: null, createdAt: U.fmt(now), cancelReason: null,

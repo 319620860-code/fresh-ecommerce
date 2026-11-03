@@ -13,7 +13,8 @@
     <ActivityChannelBar active="blind-box" />
 
     <div v-loading="loading" class="blind-grid">
-      <div v-for="b in boxes" :key="b.id" class="blind-card">
+      <div v-for="b in boxes" :key="b.id" class="blind-card" :data-box="b.id"
+           :class="{ 'blind-linked': linkedBoxId === b.id }">
         <div class="blind-cover">
           <LazyImg :src="b.coverImage" class="blind-img" alt="" />
           <span class="blind-save">立省 {{ b.savePercent }}%</span>
@@ -37,6 +38,9 @@
               {{ b.soldOut ? '已抢光' : '立即开抢' }}
             </el-button>
             <span class="blind-hint">内容保密 · 下单后揭晓</span>
+            <el-button size="small" text class="blind-share" @click="copyBoxLink(b)">
+              <el-icon><Share /></el-icon>分享
+            </el-button>
           </div>
         </div>
       </div>
@@ -46,21 +50,24 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { nextTick, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { blindBoxList, blindBoxBuy } from '@/api/blindBox'
 import { addressList } from '@/api/address'
 import { useUserStore } from '@/stores/user'
+import { pageUrl, shareLink } from '@/utils/shareLink'
 import LazyImg from '@/components/LazyImg.vue'
 import ActivityChannelBar from '@/components/ActivityChannelBar.vue'
 import ActivityPageBanner from '@/components/ActivityPageBanner.vue'
 
+const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 const loading = ref(true)
 const boxes = ref([])
 const buyingId = ref(null)
+const linkedBoxId = ref(null)
 
 function format(v) {
   return v == null ? '0.00' : Number(v).toFixed(2)
@@ -71,11 +78,43 @@ async function load() {
   try {
     const res = await blindBoxList()
     boxes.value = res.data || []
+    landOnLinkedBox()
   } catch (e) {
     boxes.value = []
   } finally {
     loading.value = false
   }
+}
+
+/**
+ * 盲盒级深链：/blind-box?box=<id> 落到那一盒——滚到卡片并高亮。
+ * 认不出的 id（已抢光下架、或链接过期）不改地址，只留在会场列表页。
+ */
+function landOnLinkedBox() {
+  const want = Number(route.query.box)
+  if (!want) {
+    linkedBoxId.value = null
+    return
+  }
+  const hit = boxes.value.find((b) => Number(b.id) === want)
+  if (!hit) {
+    ElMessage.warning('链接指向的盲盒已不在售，已回到盲盒会场')
+    router.replace({ path: '/blind-box', query: {} })
+    linkedBoxId.value = null
+    return
+  }
+  linkedBoxId.value = hit.id
+  document.title = `${hit.title} · 惜食盲盒 - 鲜达生鲜`
+  nextTick(() => {
+    const el = document.querySelector(`.blind-card[data-box="${hit.id}"]`)
+    if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  })
+}
+
+async function copyBoxLink(b) {
+  const href = pageUrl(`/blind-box?box=${b.id}`)
+  router.replace({ path: '/blind-box', query: { ...route.query, box: b.id } })
+  await shareLink(ElMessage, href, '盲盒链接')
 }
 
 async function buy(b) {
@@ -106,6 +145,9 @@ async function buy(b) {
 }
 
 onMounted(load)
+
+// 停在会场页时点另一条分享链接只改 query，不重新挂载，要按参数变化重新落盒
+watch(() => route.query.box, () => landOnLinkedBox())
 </script>
 
 <style scoped>
@@ -123,6 +165,12 @@ onMounted(load)
   background: var(--surface-0, #fff);
   display: flex;
   flex-direction: column;
+}
+
+/* 从分享链接落进来的那一盒：给一圈品牌色描边，让人一眼看到"就是它" */
+.blind-card.blind-linked {
+  border-color: var(--brand-price);
+  box-shadow: 0 0 0 2px var(--brand-price);
 }
 .blind-cover {
   position: relative;

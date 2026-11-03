@@ -326,6 +326,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { User, Lock, Postcard, Iphone, Shop, Clock, Van, Medal, Message } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
+import { postLoginPath } from '@/utils/safeRedirect'
 import {
   smsSend,
   smsLogin,
@@ -423,11 +424,8 @@ async function handleLogin() {
     loginFailCount.value = 0
     loginCaptchaRequired.value = false
     ElMessage.success('登录成功')
-    const role = userStore.role
-    if (role === 'MERCHANT') router.push('/merchant/dashboard')
-    else if (role === 'ADMIN') router.push('/admin/dashboard')
-    else if (role === 'RIDER') router.push('/rider')
-    else router.push('/home')
+    // replace 而非 push：回跳后不该在历史里留下登录页，后退应当回到原来的页面
+    router.replace(postLoginPath(userStore.role, route.query.redirect))
   } catch (e) {
     // 登录失败：累计次数，达到阈值后要求图形验证码（防暴力破解）
     loginFailCount.value += 1
@@ -712,11 +710,7 @@ async function sendSms(scene, phone) {
 function afterLogin(user) {
   userStore.setAuth(userStore.token, user)
   ElMessage.success('登录成功')
-  const role = user.role
-  if (role === 'MERCHANT') router.push('/merchant/dashboard')
-  else if (role === 'ADMIN') router.push('/admin/dashboard')
-  else if (role === 'RIDER') router.push('/rider')
-  else router.push('/home')
+  router.replace(postLoginPath(user.role, route.query.redirect))
 }
 
 async function handleSmsLogin() {

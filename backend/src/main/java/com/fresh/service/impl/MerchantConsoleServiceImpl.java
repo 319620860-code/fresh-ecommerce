@@ -294,6 +294,7 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
             vo.setDeliveryChannel(o.getDeliveryChannel());
             vo.setPlatformShipNo(o.getPlatformShipNo());
             vo.setPlatformRider(o.getPlatformRider());
+            vo.setTrafficSource(o.getTrafficSource());
             vo.setItems(orderItemMapper.selectList(
                     new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<com.fresh.entity.OrderItem>()
                             .eq(com.fresh.entity.OrderItem::getOrderId, o.getId()))
@@ -546,6 +547,29 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
         vo.setOrderCounts(orderCounts);
         vo.setSalesAmounts(salesAmounts);
         return vo;
+    }
+
+    // ---------- 站外投放渠道读数 ----------
+
+    @Override
+    public java.util.Map<String, Object> trafficSources(Long userId, int days) {
+        Long merchantId = resolveMerchantId(userId);
+        int n = days <= 0 ? 30 : Math.min(days, 90);
+        List<Map<String, Object>> rows = orderMapper.trafficSourceRank(merchantId, n);
+        long totalOrders = 0L;
+        BigDecimal totalAmount = BigDecimal.ZERO;
+        for (Map<String, Object> r : rows) {
+            Object c = r.get("orderCount");
+            Object a = r.get("payAmount");
+            if (c != null) totalOrders += ((Number) c).longValue();
+            if (a != null) totalAmount = totalAmount.add(new BigDecimal(a.toString()));
+        }
+        java.util.Map<String, Object> out = new java.util.LinkedHashMap<>();
+        out.put("days", n);
+        out.put("rows", rows);
+        out.put("totalOrders", totalOrders);
+        out.put("totalAmount", totalAmount);
+        return out;
     }
 
     // ---------- 私有工具 ----------

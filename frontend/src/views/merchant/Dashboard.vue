@@ -267,6 +267,35 @@
           </div>
           <div ref="chartRef" class="trend-chart"></div>
         </el-card>
+
+        <!-- 站外渠道读数：链接带 ?src= 进店产生的订单按渠道分组（可投放性的落点，口径与全店统计一致） -->
+        <el-card shadow="never" header="站外渠道读数" class="traffic-card">
+          <div class="trend-toolbar">
+            <el-radio-group v-model="trafficDays" @change="loadTraffic">
+              <el-radio-button :value="7">近 7 天</el-radio-button>
+              <el-radio-button :value="30">近 30 天</el-radio-button>
+            </el-radio-group>
+            <span class="traffic-sum">合计 <b>{{ traffic.totalOrders }}</b> 单 · 实付 <b>¥{{ Number(traffic.totalAmount || 0).toFixed(2) }}</b></span>
+          </div>
+          <el-table :data="traffic.rows" size="small" empty-text="所选窗口内没有带渠道标记的成交">
+            <el-table-column label="渠道" min-width="170">
+              <template #default="{ row }">
+                <el-tag v-if="row.trafficSource === '(direct)'" size="small" type="info" effect="plain">自然流量 / 历史单</el-tag>
+                <span v-else class="traffic-code">{{ row.trafficSource }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="orderCount" label="成交单数" width="110" align="center" />
+            <el-table-column label="实付金额" width="140" align="right">
+              <template #default="{ row }">¥{{ Number(row.payAmount || 0).toFixed(2) }}</template>
+            </el-table-column>
+            <el-table-column label="金额占比" min-width="140">
+              <template #default="{ row }">{{ trafficRatio(row) }}%</template>
+            </el-table-column>
+          </el-table>
+          <div class="traffic-foot">
+            口径：只算已支付及以上订单、金额取实付；分享/投放链接带 <code>?src=渠道码</code> 进店下的单才计入渠道，其余归自然流量桶。
+          </div>
+        </el-card>
       </el-tab-pane>
 
       <el-tab-pane label="配送设置" name="delivery">
@@ -416,6 +445,7 @@ import { initBrandChart } from '@/utils/echartsTheme'
 import {
   merchantOverview,
   merchantSalesTrend,
+  merchantTrafficSources,
   merchantFulfillmentSla,
   merchantImageAudit,
   merchantSlaPendingCount,
@@ -515,6 +545,7 @@ watch(dashTab, async (t) => {
   if (!trendLoaded) {
     trendLoaded = true
     await loadTrend()
+    loadTraffic()
   } else if (chart) {
     chart.resize()
   }
@@ -677,6 +708,25 @@ async function loadImageAudit() {
   } catch (e) {
     // 接口异常时保持默认值
   }
+}
+
+// ---------- 站外渠道读数 ----------
+const trafficDays = ref(30)
+const traffic = ref({ rows: [], totalOrders: 0, totalAmount: 0 })
+
+async function loadTraffic() {
+  try {
+    const res = await merchantTrafficSources(trafficDays.value)
+    traffic.value = res.data || { rows: [], totalOrders: 0, totalAmount: 0 }
+  } catch (e) {
+    traffic.value = { rows: [], totalOrders: 0, totalAmount: 0 }
+  }
+}
+
+function trafficRatio(row) {
+  const t = Number(traffic.value.totalAmount || 0)
+  if (!t) return '0.0'
+  return ((Number(row.payAmount || 0) / t) * 100).toFixed(1)
 }
 
 async function loadTrend() {
@@ -1060,6 +1110,24 @@ onBeforeUnmount(() => {
 .trend-chart {
   width: 100%;
   height: 320px;
+}
+/* 站外渠道读数卡 */
+.traffic-card {
+  margin-top: 12px;
+}
+.traffic-sum {
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  margin-left: auto;
+}
+.traffic-code {
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+.traffic-foot {
+  margin-top: 8px;
+  font-size: var(--fs-xs);
+  color: var(--text-4);
+  line-height: 1.6;
 }
 /* 页签分层：标签与卡片间距收敛，行间距统一 12px */
 .dash-tabs :deep(.el-tabs__header) {

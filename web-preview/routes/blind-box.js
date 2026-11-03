@@ -7,6 +7,7 @@ const db = require('../lib/store');
 const U = require('../lib/util');
 const parseTime = (s) => new Date(String(s).replace(' ', 'T') + '+08:00').getTime();
 const D = require('../lib/domain');
+const TS = require('../lib/traffic-source');
 const { biz } = require('../lib/core');
 
 function itemsOf(boxId) {
@@ -93,6 +94,7 @@ module.exports = function register(app) {
       receiverName: addr.receiver, receiverPhone: addr.phone,
       receiverAddress: `${addr.province || ''}${addr.city || ''}${addr.district || ''}${addr.detail || ''}`,
       remark: '惜食盲盒：' + b.title + ' [BLIND_BOX:' + b.id + ']',
+      trafficSource: TS.fromCtx(ctx),
       couponIds: [], couponDiscount: 0, memberDiscount: 0, pointsDiscount: 0,
       pointsUsed: 0, discountAmount: 0, refundStatus: 'NONE', refundNo: null,
       createdAt: now, updatedAt: now

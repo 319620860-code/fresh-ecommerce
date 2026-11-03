@@ -5,6 +5,7 @@ const path = require('path');
 const db = require('../lib/store');
 const U = require('../lib/util');
 const D = require('../lib/domain');
+const TS = require('../lib/traffic-source');
 const RC = require('../lib/rider-capacity');
 const R = require('../lib/refund');
 const SA = require('../lib/storage-advice');
@@ -295,6 +296,8 @@ function advancePlatformOrders() {
       o.platformStatus = 'PICKED_UP';
       o.platformPickedAt = now;
       o.status = 'SHIPPED';
+      // SHIPPED 语义必备发货时间（与商家手动 ship 对齐），否则依赖 shipTime 的契约断言会漏
+      o.shipTime = o.shipTime || now;
       o.updatedAt = now;
       addTrace(o, 'PICKED_UP', `平台骑手 ${String(o.platformRider).split(' ')[0]} 已到店取货，开始配送（达达快送）`);
       n++;
@@ -588,6 +591,8 @@ module.exports = function register(app) {
       receiverName: addr.receiver, receiverPhone: addr.phone,
       receiverAddress: `${addr.province}${addr.city}${addr.district}${addr.detail}`,
       remark: remark || null, deliveryDate: deliveryDate || null, deliverySlot: deliverySlot || null,
+      // 站外渠道标记：?src= 由前端随请求头带回，与 Java 建单同一处落点口径
+      trafficSource: TS.fromCtx(ctx),
       couponId: promo.usedCoupons[0]?.id || null,
       couponIds: promo.usedCoupons.length ? promo.usedCoupons.map((c) => c.id).join(',') : null,
       couponDiscount: promo.couponDiscount, memberDiscount: promo.memberDiscount,

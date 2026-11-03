@@ -1,0 +1,211 @@
+package com.fresh.controller;
+
+import com.fresh.algorithm.SolarTerm;
+import com.fresh.entity.Product;
+import com.fresh.mapper.ProductMapper;
+import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * 深链的服务端分享文案（可分享性）：SPA 只有一个 index.html 标题，链接粘进聊天工具/浏览器
+ * 就是一张空卡片。这里在页面路由上直出注入过 title / description / og:* 的 index.html。
+ *
+ * <p>与 Node 演示镜像 {@code web-preview/server.js} 的 {@code spaShareMeta} 逐字段同口径
+ * （同一批路径、同一套取值与转义、同一个 {@code 20261103-14 → 11月3日 14点场} 纯函数），
+ * 判据见 {@code tests/spa_share_meta_check.cjs}：同一条链接打两侧，og:title 必须逐字相等。
+ * 认不出的路径不改写，保持通用标题，绝不让这层破坏 SPA 兜底。</p>
+ *
+ * <p>映射优先级：本类走 RequestMappingHandlerMapping（order 0），先于
+ * {@code WebMvcConfig#addResourceHandlers} 里 {@code /**} 的静态兜底命中，
+ * 所以 /product/1 这类深链由这里出 HTML，静态资源仍走原兜底。</p>
+ */
+@Controller
+public class SpaMetaController {
+
+    private static final Logger log = LoggerFactory.getLogger(SpaMetaController.class);
+
+    private static final Pattern SESSION_TOKEN = Pattern.compile("^(\\d{4})(\\d{2})(\\d{2})-(\\d{2})$");
+    private static final Pattern PRODUCT_PATH = Pattern.compile("^/product/(\\d+)$");
+
+    private final ProductMapper productMapper;
+
+    public SpaMetaController(ProductMapper productMapper) {
+        this.productMapper = productMapper;
+    }
+
+    /** 分享卡片要覆盖的页面路由：商品详情、活动/场次、节气专场、盲盒、商品列表、品牌馆 */
+    @GetMapping(value = {"/product/*", "/promotion", "/products", "/solar-term", "/blind-box", "/brand-hall"},
+            produces = MediaType.TEXT_HTML_VALUE + ";charset=UTF-8")
+    public ResponseEntity<String> page(HttpServletRequest request) {
+        String path = request.getRequestURI();
+        String html = readIndex();
+        if (html == null) {
+            // 前端产物没打进 static（纯后端跑法）：明确 404，不假装渲染成功
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body("前端产物未构建（classpath:/static/index.html 缺失）");
+        }
+        Meta meta = shareMeta(request, path);
+        String body = meta == null ? html : applyShareMeta(html, meta, origin(request));
+        return ResponseEntity.ok()
+                .contentType(MediaType.valueOf("text/html;charset=UTF-8"))
+                .cacheControl(CacheControl.noCache())
+                .body(body);
+    }
+
+    /** 分享文案：类型、标题、描述、图（只有商品给）、规范链接。包内可见，单测直接构造 */
+    record Meta(String type, String title, String description, String image, String url) {
+    }
+
+    private Meta shareMeta(HttpServletRequest request, String path) {
+        Matcher prod = PRODUCT_PATH.matcher(path);
+        if (prod.matches()) {
+            Product p = loadProduct(Long.parseLong(prod.group(1)));
+            if (p == null) return null;
+            String subtitle = blankTo(p.getSubtitle(), "产地直采 · 冷链直达");
+            String desc = subtitle + " 现价 ¥" + plainPrice(p.getPrice()) + "/" + blankTo(p.getUnit(), "份")
+                    + (notBlank(p.getOriginPlace()) ? " · 产地" + p.getOriginPlace() : "");
+            return new Meta("product", p.getName() + " · 鲜达生鲜", desc, p.getMainImage(), path);
+        }
+        if ("/promotion".equals(path)) {
+            String label = sessionLabel(request.getParameter("session"));
+            String query = request.getQueryString();
+            return new Meta("website",
+                    label != null ? "活动 · " + label : "活动 · 限时秒杀与产地预售",
+                    label != null
+                            ? label + "：秒杀与预售共用一条场次轴，临期批次自动折扣，先到先得"
+                            : "限时秒杀与产地预售共用一条场次轴，可按场次直达",
+                    null, "/promotion" + (query == null ? "" : "?" + query));
+        }
+        if ("/solar-term".equals(path)) {
+            SolarTerm.Term t = SolarTerm.current(LocalDate.now()).term();
+            return new Meta("website", "节气秒杀专场 · " + t.name(),
+                    t.name() + "当季好货的商家采纳推荐场次，" + blankTo(t.seasonLabel(), "") + "时令直采",
+                    null, path);
+        }
+        if ("/blind-box".equals(path)) {
+            return new Meta("website", "惜食盲盒 · 临期批次打包低价",
+                    "把到期前卖不完的批次打包出售，减少到期报废", null, path);
+        }
+        if ("/products".equals(path)) {
+            String rawKw = request.getParameter("keyword");
+            String kw = rawKw == null ? "" : rawKw.trim();
+            String query = request.getQueryString();
+            return new Meta("website",
+                    kw.isEmpty() ? "全部商品 · 时令果蔬肉禽蛋水产" : "搜索「" + kw + "」 - 鲜达生鲜",
+                    kw.isEmpty() ? "时令果蔬、肉禽蛋品、海鲜水产，产地直采冷链直达"
+                            : kw + " 的在售生鲜商品，产地直采、冷链直达",
+                    null, "/products" + (query == null ? "" : "?" + query));
+        }
+        if ("/brand-hall".equals(path)) {
+            return new Meta("website", "品牌馆 · 认证入驻商家", "已认证入驻的生鲜商家与冷链资质", null, path);
+        }
+        return null;
+    }
+
+    /** 上架中的商品才给分享文案；下架或不存在返回 null，页面保持通用标题 */
+    private Product loadProduct(long id) {
+        try {
+            Product p = productMapper.selectById(id);
+            return p != null && Integer.valueOf(1).equals(p.getStatus()) ? p : null;
+        } catch (Exception e) {
+            // 读库失败不该把页面打成 500，退化成通用标题即可
+            log.warn("分享文案取商品失败 id={}: {}", id, e.getMessage());
+            return null;
+        }
+    }
+
+    /** 镜像里价格是 JS number（39.9），库里是 DECIMAL(10,2)（39.90）——不脱零两侧对不上 */
+    static String plainPrice(BigDecimal price) {
+        if (price == null) return "0";
+        BigDecimal v = price.stripTrailingZeros();
+        return v.scale() < 0 ? v.setScale(0).toPlainString() : v.toPlainString();
+    }
+
+    /** 与镜像 sessionLabel 同一个纯函数：令牌非法返回 null */
+    static String sessionLabel(String token) {
+        if (token == null) return null;
+        Matcher m = SESSION_TOKEN.matcher(token);
+        if (!m.matches()) return null;
+        return Integer.parseInt(m.group(2)) + "月" + Integer.parseInt(m.group(3)) + "日 "
+                + Integer.parseInt(m.group(4)) + "点场";
+    }
+
+    /** 改写 index.html：换标题、就地补 og:*、再把原有 description 的 content 换成同一句话 */
+    static String applyShareMeta(String html, Meta meta, String origin) {
+        String title = escAttr(meta.title());
+        String desc = escAttr(meta.description());
+        StringBuilder tags = new StringBuilder()
+                .append("<meta property=\"og:type\" content=\"").append(escAttr(meta.type())).append("\" />\n    ")
+                .append("<meta property=\"og:title\" content=\"").append(title).append("\" />\n    ")
+                .append("<meta property=\"og:description\" content=\"").append(desc).append("\" />");
+        if (notBlank(meta.image()) && !origin.isEmpty()) {
+            tags.append("\n    <meta property=\"og:image\" content=\"")
+                    .append(escAttr(origin + meta.image())).append("\" />");
+        }
+        if (!origin.isEmpty()) {
+            tags.append("\n    <meta property=\"og:url\" content=\"")
+                    .append(escAttr(origin + meta.url())).append("\" />");
+        }
+        String head = "<title>" + title + "</title>\n    " + tags;
+        String out = html;
+        int tStart = out.indexOf("<title>");
+        int tEnd = tStart < 0 ? -1 : out.indexOf("</title>", tStart);
+        if (tStart >= 0 && tEnd > tStart) {
+            out = out.substring(0, tStart) + head + out.substring(tEnd + "</title>".length());
+        }
+        int at = out.indexOf("name=\"description\"");
+        if (at >= 0) {
+            int s = out.indexOf("content=\"", at);
+            int e = s >= 0 ? out.indexOf('"', s + 9) : -1;
+            if (s >= 0 && e > s) out = out.substring(0, s + 9) + desc + out.substring(e);
+        }
+        return out;
+    }
+
+    /** HTML 属性转义：商品名与搜索词都是可变内容，不转义就是反射型/存储型 XSS 面 */
+    static String escAttr(String s) {
+        if (s == null) return "";
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                .replace("\"", "&quot;").replace("'", "&#39;");
+    }
+
+    /** og 要绝对地址：同源取 Host，不猜反向代理后面的协议 */
+    private static String origin(HttpServletRequest request) {
+        String host = request.getHeader("Host");
+        if (host == null || host.isBlank()) return "";
+        return (request.isSecure() ? "https://" : "http://") + host;
+    }
+
+    private static boolean notBlank(String s) {
+        return s != null && !s.isBlank();
+    }
+
+    private static String blankTo(String s, String def) {
+        return notBlank(s) ? s : def;
+    }
+
+    private String readIndex() {
+        try (InputStream in = getClass().getResourceAsStream("/static/index.html")) {
+            if (in == null) return null;
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            log.warn("读取 static/index.html 失败: {}", e.getMessage());
+            return null;
+        }
+    }
+}

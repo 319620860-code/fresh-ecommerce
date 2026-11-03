@@ -369,6 +369,7 @@ const router = createRouter({
 // 带 role 元信息的路由做角色校验，越权访问跳回首页并提示
 import { useUserStore } from '@/stores/user'
 import { ElMessage } from 'element-plus'
+import { safeInternalPath, roleAllows, roleHome } from '@/utils/safeRedirect'
 
 router.beforeEach((to, from, next) => {
   document.title = to.meta.title ? `${to.meta.title} - 鲜达生鲜` : '鲜达生鲜'
@@ -379,7 +380,8 @@ router.beforeEach((to, from, next) => {
   const requiredRole = to.matched.find((r) => r.meta && r.meta.role)?.meta?.role
   if (requiredRole) {
     if (!token) {
-      next('/login')
+      // 把原目标带过登录页：分享出去的 /orders 这类链接，登录后要回到那一页而不是首页
+      next({ path: '/login', query: { ...to.query, redirect: to.fullPath } })
       return
     }
     if (userStore.role !== requiredRole) {
@@ -389,11 +391,20 @@ router.beforeEach((to, from, next) => {
     }
   }
 
-  if (to.path === '/login' && token) {
-    next('/home')
-  } else {
-    next()
+  if (to.path === '/login') {
+    // 页内「去登录」是 19 处手写的 push('/login')，都没带 redirect：这里按来源页统一补，
+    // 逐个改调用点会漂移，漏一处就又回到「登录后丢目标」
+    if (!to.query.redirect && from.matched.length && from.path !== '/login' && from.fullPath !== '/') {
+      next({ path: '/login', query: { ...to.query, redirect: from.fullPath } })
+      return
+    }
+    if (token) {
+      const back = safeInternalPath(to.query.redirect)
+      next(back && roleAllows(userStore.role, back) ? back : roleHome(userStore.role))
+      return
+    }
   }
+  next()
 })
 
 export default router

@@ -99,6 +99,16 @@ SUITES = {
     # 消费者端节气专场页的浏览器实测（页头读数/角标/三处入口/无 4xx），BASE 指向被测后端
     "solar_term_ui_verify": dict(path="tests/solar_term_ui_verify.cjs", kind="node",
                                  parse="py_summary", timeout=600),
+    # 2026-11-03 活动域可寻址/可分享/可投放三件套（对标实测的缺口）：
+    # 深链分享文案——编排器给的 BASE 是真后端时，这一条就验的是 Java SpaMetaController 那一侧
+    "spa_share_meta_check": dict(path="tests/spa_share_meta_check.cjs", kind="node",
+                                 parse="py_summary", timeout=300),
+    # 渠道落库与商家读数（脚本自带隔离实例 3171，PERSIST=0，不写演示数据）
+    "traffic_source_check": dict(path="tests/traffic_source_check.cjs", kind="node",
+                                 parse="py_summary", timeout=300),
+    # 场次/盲盒/商品深链 + 切场回写地址 + 登录回跳与开放重定向的浏览器实测（Edge headless）
+    "promotion_deeplink_verify": dict(path="tests/promotion_deeplink_verify.cjs", kind="node",
+                                      parse="py_summary", timeout=1500),
     # 损耗机制指标（临期去化率/报废率）刻意**不在镜像侧实现**：它依赖批次归属流水，
     # 而演示镜像的下单主链不写批次、报废流水也不带 batchId，只能做商品级近似——
     # 为演示效果在两套实现里种下"同一指标两种算法"不值，该指标只由真后端提供。
@@ -121,6 +131,7 @@ TIERS = {
            "aftersale_auto_approve_check", "arrival_reminder_check", "green_ledger_scope_check",
            "supplier_scorecard_check", "loss_structure_check",
            "solar_term_seckill_e2e", "solar_term_source_check", "solar_term_ui_verify",
+           "spa_share_meta_check", "traffic_source_check", "promotion_deeplink_verify",
 
            "p24_boolean_coercion_e2e",
            "ui_sweep", "shots_full_sweep", "demo_multi_instance"],

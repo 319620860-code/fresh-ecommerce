@@ -76,6 +76,9 @@ public class OrderVO {
     /** 平台骑手（姓名+电话快照） */
     private String platformRider;
 
+    /** 站外投放渠道短码（NULL=自然流量或历史单） */
+    private String trafficSource;
+
     /** 是否已开始拣货（存在「拣货中/已打包」轨迹） */
     private Boolean pickingStarted;
 

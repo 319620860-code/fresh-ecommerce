@@ -36,6 +36,19 @@ async function api(method, path, { body, token, raw, headers = {} } = {}) {
 const section = (name) => console.log(`\n== ${name} ==`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** 轮询等待订单进入目标状态（平台运力单由 30s 定时器自动推进，用轮询做确定性等待） */
+async function waitStatus(orderNo, statuses, token, timeoutMs = 80_000) {
+  const deadline = Date.now() + timeoutMs;
+  let last = null;
+  while (Date.now() < deadline) {
+    const r = await api('GET', `/api/orders/${orderNo}`, { token });
+    last = r.json.data;
+    if (last && statuses.includes(last.status)) return last;
+    await sleep(3000);
+  }
+  return last;
+}
+
 (async () => {
   /* ========== 1. 认证 ========== */
   section('认证中心');
@@ -71,6 +84,23 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ok(!!regLogin.json.data.token, '新用户登录');
     global.newToken = regLogin.json.data.token;
 
+    // 新人券注册自动发放（冷启动功能回归）：注册即到账，无需手动领取
+    const newbieGrants = await api('GET', '/api/coupons/my', { token: global.newToken });
+    ok(newbieGrants.json.data.some((c) => c.templateId === 1 && c.status === 'UNUSED'),
+      '新人券注册自动发放（新人专享到账）');
+
+    // 注册一个全新待审核商家：审核门用例不能依赖种子账号 shop2——
+    // 冷启动功能把它用作「新店扶持」演示店（已过审、有商品），测试必须自足
+    const ts = Date.now() % 100000;
+    global.pendingShopName = `回归待审店铺${ts}`;
+    const regShop = await api('POST', '/api/auth/register', {
+      body: { username: `e2e_shop_${ts}`, password: '123456', nickname: '回归商家', phone: `13910${String(ts).padStart(6, '0')}`, role: 'MERCHANT', shopName: global.pendingShopName }
+    });
+    ok(regShop.json.code === 200 && regShop.json.data > 0, '注册待审核商家');
+    const shopPendingLogin = await api('POST', '/api/auth/login', { body: { username: `e2e_shop_${ts}`, password: '123456' } });
+    global.pendingShopToken = shopPendingLogin.json.data.token;
+    ok(!!global.pendingShopToken, '待审核商家登录');
+
     const profile = await api('GET', '/api/auth/profile', { token: global.userToken });
     ok(profile.json.data.username === 'user', '当前用户信息');
 
@@ -88,7 +118,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ok(cats.json.data.length === 6 && cats.json.data[0].children.length > 0, '分类树（6 个一级）');
 
     const list = await api('GET', '/api/products?page=1&size=12');
-    ok(list.json.data.total === 14 && list.json.data.records.length === 12, '商品分页', `total=${list.json.data.total}`);
+    // 16 = 14 个旗舰店商品 + 2 个「山语鲜果新店」冷启动扶持演示商品（ca9207c）
+    ok(list.json.data.total === 16 && list.json.data.records.length === 12, '商品分页', `total=${list.json.data.total}`);
     ok(list.json.data.pages === 2, '分页页数正确');
 
     const kw = await api('GET', '/api/products?keyword=' + encodeURIComponent('番茄'));
@@ -206,15 +237,18 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const confirmAgain = await api('POST', `/api/payments/${pay.json.data.payNo}/confirm`, { token: global.userToken });
     ok(confirmAgain.json.data.status === 'SUCCESS', '支付确认幂等');
 
-    // 商家发货（含冷链校验）
+    // 主店走平台运力（deliveryChannel=PLATFORM）：商家 ship 必须被守卫拦截（闭环审计回归），
+    // 履约由平台 30s 定时器自动推进（取货→送达），测试轮询等待
     const ship = await api('POST', `/api/orders/${order.orderNo}/ship`, { token: global.shopToken });
-    ok(ship.json.code === 200, '商家发货');
+    ok(ship.json.code === 500 && (ship.json.message || '').includes('平台'), '平台单商家发货被守卫拦截', JSON.stringify(ship.json.message || ''));
+    const shipped = await waitStatus(order.orderNo, ['SHIPPED'], global.userToken);
+    ok(shipped && shipped.status === 'SHIPPED' && shipped.shipTime, '平台自动发货（取货）');
     const o1 = await api('GET', '/api/orders/' + order.orderNo, { token: global.userToken });
-    ok(o1.json.data.status === 'SHIPPED' && o1.json.data.shipTime, '订单已发货');
+    ok(o1.json.data.platformShipNo && o1.json.data.platformRider, '平台运单号与骑手在单');
 
     // 模拟配送（路由守卫限定商家/管理员，与商家端 Orders.vue 的「推进配送（演示）」按钮同口径）
     const sim1 = await api('POST', `/api/orders/${order.orderNo}/simulate-delivery`, { token: global.shopToken });
-    ok(sim1.json.code === 200, '模拟配送推进');
+    ok(sim1.json.code === 500 && (sim1.json.message || '').includes('平台'), '平台单模拟配送被守卫拦截');
     const userSim = await api('POST', `/api/orders/${order.orderNo}/simulate-delivery`, { token: global.userToken });
     ok(userSim.json.code === 500 && userSim.json.message.includes('商家'), '消费者无权模拟配送');
     const traces = await api('GET', '/api/orders/' + order.orderNo + '/traces', { token: global.userToken });
@@ -222,16 +256,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const dispatch = await api('GET', '/api/orders/' + order.orderNo + '/dispatch-map', { token: global.userToken });
     ok(dispatch.json.data.merchant && dispatch.json.data.merchant.name, '配送地图数据');
 
-    // 推进到送达
-    for (let i = 0; i < 3; i++) {
-      const s = await api('POST', `/api/orders/${order.orderNo}/simulate-delivery`, { token: global.shopToken });
-      if (s.json.code !== 200) break;
-    }
-    const delivered = await api('GET', '/api/orders/' + order.orderNo, { token: global.userToken });
-    ok(['DELIVERED', 'COMPLETED'].includes(delivered.json.data.status), '配送至签收');
+    // 等待平台骑手送达（30s 定时器第二轮）
+    const delivered = await waitStatus(order.orderNo, ['DELIVERED', 'COMPLETED'], global.userToken);
+    ok(delivered && ['DELIVERED', 'COMPLETED'].includes(delivered.status), '配送至签收');
 
     // 确认收货 → 结算
-    if (delivered.json.data.status === 'DELIVERED') {
+    if (delivered && delivered.status === 'DELIVERED') {
       const recv = await api('POST', `/api/orders/${order.orderNo}/receive`, { token: global.userToken });
       ok(recv.json.code === 200, '确认收货');
     }
@@ -359,12 +389,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     // 补偿券模板必须存在：镜像 admin 的 SLA 扫描按 templateCode 取它发券，缺了就会发出
     // 解析不到模板的无主券（T30）。行数与 Java coupon_template 的 8 行对齐。
     ok(claimable.json.data.length === 8, '可领券列表（8 张模板，含 2 张会员专属 + 1 张 SLA 补偿券）');
-    const claim = await api('POST', '/api/coupons/claim', { token: global.newToken, body: { templateId: 1 } });
+    // 新人券（模板 1）已由注册自动发放进券包，这里手动领通用券（模板 2）验证领取链路
+    const claim = await api('POST', '/api/coupons/claim', { token: global.newToken, body: { templateId: 2 } });
     ok(claim.json.code === 200, '领券');
-    const claim2 = await api('POST', '/api/coupons/claim', { token: global.newToken, body: { templateId: 1 } });
-    ok(claim2.json.code === 500 && claim2.json.message.includes('限领'), '每人限领拦截');
+    // 新人券（模板 1）perLimit=1 且已由注册自动发放，重复领取即触发限领拦截
+    const claimDup = await api('POST', '/api/coupons/claim', { token: global.newToken, body: { templateId: 1 } });
+    ok(claimDup.json.code === 500 && claimDup.json.message.includes('限领'), '每人限领拦截');
     const mine = await api('GET', '/api/coupons/my', { token: global.newToken });
-    ok(mine.json.data.some((c) => c.templateId === 1 && c.status === 'UNUSED'), '我的券包');
+    ok(mine.json.data.some((c) => c.templateId === 1 && c.status === 'UNUSED') && mine.json.data.some((c) => c.templateId === 2 && c.status === 'UNUSED'), '我的券包（新人券 + 手动领取）');
 
     const member = await api('GET', '/api/member/info', { token: global.userToken });
     ok(member.json.data.levelName === '银卡会员' && member.json.data.discountRate === 0.95, '会员等级信息');
@@ -750,31 +782,35 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ok(adminSelf.json.code === 500, '不能禁用管理员/自己');
 
 
-    // 审核门（必须在下面这道「过审」动作之前跑）：未过审商家（shop2 / merchant.auditStatus=PENDING）
-    // 不得用任何商家侧功能。盲盒三个入口以前用「名下有商家记录」当门，绕过了 core.js 的
-    // requireMerchant，实测 shop2 打 /api/merchant/overview 被拦、打 /api/merchant/blind-boxes 却 200。
-    // 顺序敏感：本套件随后会把第一个 PENDING 商家过审，放到后面就变成假阴性（夹具自己吃掉前置）。
-    const s2 = (await api('POST', '/api/auth/login', { body: { username: 'shop2', password: '123456' } })).json.data;
-    if (s2 && s2.token) {
-      const bl = await api('GET', '/api/merchant/blind-boxes', { token: s2.token });
-      ok(bl.json.code === 500 && /审核/.test(bl.json.message || ''),
+    // 审核门（必须在下面这道「过审」动作之前跑）：未过审商家不得用任何商家侧功能。
+    // 盲盒三个入口以前用「名下有商家记录」当门，绕过了 core.js 的 requireMerchant，
+    // 实测 PENDING 商家打 /api/merchant/overview 被拦、打 /api/merchant/blind-boxes 却 200。
+    // 用例目标 = 认证区自建的「回归待审店铺」（种子账号 shop2 已被冷启动功能用作
+    // 「新店扶持」演示店，已过审且带商品，不能再当 PENDING 夹具）。
+    // 顺序敏感：本套件随后会把该商家过审，放到后面就变成假阴性（夹具自己吃掉前置）。
+    if (global.pendingShopToken) {
+      const bl = await api('GET', '/api/merchant/blind-boxes', { token: global.pendingShopToken });
+      ok(bl.json.code === 403 && /审核/.test(bl.json.message || ''),
         '未过审商家读盲盒被拒：' + bl.json.message);
       const bc = await api('POST', '/api/merchant/blind-boxes', {
-        token: s2.token, body: { title: '越权门探测盒', price: 9.9, stock: 3, description: '探测', itemIds: [] }
+        token: global.pendingShopToken, body: { title: '越权门探测盒', price: 9.9, stock: 3, description: '探测', itemIds: [] }
       });
-      ok(bc.json.code === 500 && /审核/.test(bc.json.message || ''),
+      ok(bc.json.code === 403 && /审核/.test(bc.json.message || ''),
         '未过审商家建盲盒被拒：' + bc.json.message);
     } else {
-      ok(false, '未过审商家用例无法执行：shop2 登录失败');
+      ok(false, '未过审商家用例无法执行：待审商家 token 缺失');
     }
     const merchants = await api('GET', '/api/admin/merchants?auditStatus=PENDING', { token: global.adminToken });
-    ok(merchants.json.data.records.length >= 1, '待审核商家');
-    const audit = await api('PUT', `/api/admin/merchants/${merchants.json.data.records[0].id}/audit?action=approve&remark=${encodeURIComponent('资质齐全')}`, { token: global.adminToken });
+    const pendingTarget = (merchants.json.data.records || []).find((m) => m.shopName === global.pendingShopName);
+    ok(!!pendingTarget, '待审核商家');
+    const audit = pendingTarget
+      ? await api('PUT', `/api/admin/merchants/${pendingTarget.id}/audit?action=approve&remark=${encodeURIComponent('资质齐全')}`, { token: global.adminToken })
+      : { json: { code: 500 } };
     ok(audit.json.code === 200, '审核通过商家');
 
     const wds = await api('GET', '/api/admin/withdrawals?status=APPLIED', { token: global.adminToken });
     ok(wds.json.data.length >= 1, '待审核提现');
-    const wdAudit = await api('POST', `/api/admin/withdrawals/${wds.json.data[0].id}/audit`, { token: global.adminToken, body: { approve: true, remark: '已打款' } });
+    const wdAudit = await api('POST', `/api/admin/withdrawals/${wds.json.data[0].id}/audit`, { token: global.adminToken, body: { approve: true, remark: '已打款', bankSerialNo: 'E2E20261103' } });
     ok(wdAudit.json.code === 200, '提现审核打款');
     const funds = await api('GET', '/api/merchant/funds', { token: global.shopToken });
     ok(funds.json.data.totalWithdrawn >= 100, '打款后累计提现增加');
@@ -904,7 +940,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       body: '--x\r\nContent-Disposition: form-data; name="file"; filename="a.png"\r\nContent-Type: image/png\r\n\r\n' + png.toString('latin1') + '\r\n--x--\r\n'
     });
     const roleJson = await roleUp.json();
-    ok(roleJson.code === 500, '消费者无权上传图片');
+    ok(roleJson.code === 403, '消费者无权上传图片');
 
     // 售后凭证上传后必须可回读：镜像静态直出白名单漏掉 uploads/ 前缀时，
     // 工单里的凭证 URL 会 404，用户已上传成功却看不到图
@@ -942,11 +978,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
     // 越权
     const userToMerchant = await api('GET', '/api/merchant/overview', { token: global.userToken });
-    ok(userToMerchant.json.code === 500, '消费者访问商家接口被拒');
+    ok(userToMerchant.json.code === 403, '消费者访问商家接口被拒');
     const userToAdmin = await api('GET', '/api/admin/overview', { token: global.userToken });
-    ok(userToAdmin.json.code === 500, '消费者访问平台接口被拒');
+    ok(userToAdmin.json.code === 403, '消费者访问平台接口被拒');
     const merchantToAdmin = await api('GET', '/api/admin/users', { token: global.shopToken });
-    ok(merchantToAdmin.json.code === 500, '商家访问平台接口被拒');
+    ok(merchantToAdmin.json.code === 403, '商家访问平台接口被拒');
 
   }
 

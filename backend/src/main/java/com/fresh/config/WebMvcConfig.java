@@ -3,6 +3,7 @@ package com.fresh.config;
 import com.fresh.interceptor.JwtInterceptor;
 import com.fresh.interceptor.OptionalAuthInterceptor;
 import com.fresh.interceptor.RoleInterceptor;
+import com.fresh.interceptor.TrafficSourceInterceptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.embedded.tomcat.TomcatServletWebServerFactory;
@@ -39,6 +40,10 @@ public class WebMvcConfig implements WebMvcConfigurer {
     @Autowired
     private OptionalAuthInterceptor optionalAuthInterceptor;
 
+    /** 站外渠道标记（?src= → 请求头）收进请求上下文，建单时落库 */
+    @Autowired
+    private TrafficSourceInterceptor trafficSourceInterceptor;
+
     /**
      * 允许跨域的前端源（生产务必配置为具体域名，禁止留空/通配）：
      * 形如 "https://shop.example.com,https://admin.example.com"。
@@ -63,6 +68,10 @@ public class WebMvcConfig implements WebMvcConfigurer {
         registry.addInterceptor(enumerationRateLimitInterceptor)
                 .addPathPatterns("/api/products/scan", "/api/products/compare", "/api/geo/geocode")
                 .order(0);
+        // 渠道标记：先于鉴权，访客态进店也要收（登录后才下单时，标记已在上下文里）
+        registry.addInterceptor(trafficSourceInterceptor)
+                .addPathPatterns("/api/**")
+                .order(-1);
         registry.addInterceptor(jwtInterceptor)
                 .addPathPatterns("/api/**")
                 .excludePathPatterns(

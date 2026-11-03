@@ -570,6 +570,8 @@ public class OrderServiceImpl implements OrderService {
         order.setRiderId(riderId);
         order.setRiderName(riderName);
         order.setDeliveryChannel(platformChannel ? "PLATFORM" : "SELF");
+        // 渠道标记来自请求上下文（?src= → X-Traffic-Source），四条建单流在此一处落库
+        order.setTrafficSource(com.fresh.common.TrafficSourceContext.get());
         order.setReceiverName(address.getReceiver());
         order.setReceiverPhone(address.getPhone());
         order.setReceiverAddress(buildFullAddress(address));
@@ -1755,6 +1757,7 @@ public class OrderServiceImpl implements OrderService {
         vo.setDeliveryChannel(o.getDeliveryChannel());
         vo.setPlatformShipNo(o.getPlatformShipNo());
         vo.setPlatformRider(o.getPlatformRider());
+        vo.setTrafficSource(o.getTrafficSource());
         vo.setPickingStarted(pickingStarted(o));
         vo.setPacked(packed(o));
 

@@ -451,6 +451,15 @@ public class MerchantConsoleController {
         return Result.success(merchantConsoleService.salesTrend(UserContext.getUserId(), days));
     }
 
+    /**
+     * 站外投放渠道读数：链接带 ?src= 进店产生的订单，按渠道给「单数 + 实付金额」。
+     * 口径与全店统计一致（已支付及以上、金额取 pay_amount），空值归 (direct) 桶。
+     */
+    @GetMapping("/traffic-sources")
+    public Result<java.util.Map<String, Object>> trafficSources(@RequestParam(defaultValue = "30") int days) {
+        return Result.success(merchantConsoleService.trafficSources(UserContext.getUserId(), days));
+    }
+
     /** 销量预测（未来 days 天，基于历史销量 + 多模型择优） */
     @GetMapping("/sales-forecast")
     public Result<SalesForecastVO> salesForecast(

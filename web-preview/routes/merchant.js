@@ -3,6 +3,7 @@
 const db = require('../lib/store');
 const U = require('../lib/util');
 const D = require('../lib/domain');
+const TS = require('../lib/traffic-source');
 const { biz } = require('../lib/core');
 const R = require('../lib/refund');
 const RC = require('../lib/rider-capacity');
@@ -1156,6 +1157,35 @@ module.exports = function register(app) {
     n.readFlag = 1;
     db.save();
     ctx.ok(null);
+  });
+
+  /* 站外投放渠道读数：与 Java GET /api/merchant/traffic-sources 逐字段同口径
+     —— 只算已支付及以上（PAID/SHIPPED/DELIVERED/COMPLETED）、金额取 payAmount（实付不是商品总额）、
+     空渠道归 (direct) 桶、窗口取 created_at 日期 >= 今天往前推 days 天。 */
+  app.get('/api/merchant/traffic-sources', (ctx) => {
+    const m = ctx.requireMerchant();
+    // 与 Java MerchantConsoleServiceImpl#trafficSources 同兜法：days<=0 走默认 30，上限夹 90
+    // （原先用 U.clamp(…,1,90) 会把 days=0 变成 1，两侧对同一个请求给不同窗口）
+    const asked = U.toInt(ctx.q('days', 30), 30);
+    const days = asked <= 0 ? 30 : Math.min(asked, 90);
+    const cutoff = U.fmtDate(U.startOfDayOffset(U.daysAgo(days)));
+    const paid = ['PAID', 'SHIPPED', 'DELIVERED', 'COMPLETED'];
+    const map = new Map();
+    for (const o of merchantOrders(m)) {
+      if (!paid.includes(o.status)) continue;
+      if (!o.createdAt || String(o.createdAt).slice(0, 10) < cutoff) continue;
+      const key = o.trafficSource || TS.DIRECT_BUCKET;
+      const row = map.get(key) || { trafficSource: key, orderCount: 0, payAmount: 0 };
+      row.orderCount += 1;
+      row.payAmount += Number(o.payAmount) || 0;
+      map.set(key, row);
+    }
+    const rows = [...map.values()]
+      .map((r) => ({ trafficSource: r.trafficSource, orderCount: r.orderCount, payAmount: U.round2(r.payAmount) }))
+      .sort((a, b) => b.payAmount - a.payAmount || a.trafficSource.localeCompare(b.trafficSource));
+    const totalOrders = rows.reduce((s, r) => s + r.orderCount, 0);
+    const totalAmount = U.round2(rows.reduce((s, r) => s + r.payAmount, 0));
+    ctx.ok({ days, rows, totalOrders, totalAmount });
   });
 
   /* ================= 销售趋势 / 预测 ================= */

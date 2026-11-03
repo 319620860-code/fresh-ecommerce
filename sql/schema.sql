@@ -237,6 +237,7 @@ CREATE TABLE `order` (
   `delivery_channel` varchar(16) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '配送渠道快照：SELF-自有运力 PLATFORM-平台运力（NULL=历史单按 SELF）',
   `platform_ship_no` varchar(40) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '平台运单号（平台运力渠道）',
   `platform_rider` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '平台骑手（姓名+电话快照）',
+  `traffic_source` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '站外投放渠道短码（?src= 经 X-Traffic-Source 落库；NULL=自然流量或历史单）',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_order_no` (`order_no`),
   KEY `idx_user` (`user_id`),

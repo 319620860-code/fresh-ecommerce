@@ -37,6 +37,12 @@
       </div>
     </div>
 
+    <!-- 场次级深链出口：地址栏始终等于屏幕上这一场，这条链接可分享/可投放（刷新由 SPA 兜底承接） -->
+    <div class="session-deeplink" v-if="currentSession">
+      <el-button link type="primary" size="small" @click="copySessionLink">分享本场次</el-button>
+      <span class="dl-hint">链接直达「{{ currentSession.label }}」</span>
+    </div>
+
     <!-- 品类筛选：只展示当前场次实际拥有的品类（带数量），没有该品类的按钮自动隐藏 -->
     <div class="category-tabs" v-if="sessions.length">
       <el-radio-group v-model="activeCategory" size="small">
@@ -272,6 +278,7 @@ import PaymentDialog from '@/components/PaymentDialog.vue'
 import LazyImg from '@/components/LazyImg.vue'
 import ActivityChannelBar from '@/components/ActivityChannelBar.vue'
 import ActivityPageBanner from '@/components/ActivityPageBanner.vue'
+import { shareLink } from '@/utils/shareLink'
 import { STATUS } from '@/utils/brandPalette'
 import { maskPhone } from '@/utils/phone'
 
@@ -460,7 +467,44 @@ function ongoingCount(mode) {
 function selectSession(key) {
   activeSessionKey.value = key
   activeCategory.value = 'ALL' // 切换场次后重置品类，避免新场次没有该品类而出现空列表
+  syncSessionToUrl(key)
   scrollActiveTabIntoView()
+  syncDocTitle()
+}
+
+/**
+ * 场次对外的地址令牌：`20261103-18` 这种可读形态。
+ * 内部 key 是 `${epoch毫秒}-${时}`，把毫秒戳放进投放链接既不可读又绑定本机时区，故对外只用日期+时。
+ */
+function sessionToken(s) {
+  if (!s) return null
+  const d = new Date(s.dayStart)
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(s.hour)}`
+}
+
+function findSessionByToken(token) {
+  const want = String(token)
+  return sessions.value.find((s) => sessionToken(s) === want) || null
+}
+
+/** 切场即回写地址：复制当前地址=复制屏幕上这一场，回退与直接打开都落同一场 */
+function syncSessionToUrl(key) {
+  const token = sessionToken(sessions.value.find((s) => s.key === key))
+  if (!token || token === route.query.session) return
+  router.replace({ path: '/promotion', query: { ...route.query, session: token } })
+}
+
+function sessionHref() {
+  if (!currentSession.value) return ''
+  const query = { ...route.query, session: sessionToken(currentSession.value) }
+  return new URL(router.resolve({ path: '/promotion', query }).href, window.location.href).href
+}
+
+async function copySessionLink() {
+  const href = sessionHref()
+  if (!href) return
+  await shareLink(ElMessage, href, '本场次链接')
 }
 
 /** 把选中页签滚入可视区：页签可横向滚动，默认选中项可能落在可视区外（如秒杀入口命中第 5 个页签） */
@@ -469,6 +513,12 @@ function scrollActiveTabIntoView() {
     const el = document.querySelector('.session-item.active')
     if (el && el.scrollIntoView) el.scrollIntoView({ inline: 'center', block: 'nearest' })
   })
+}
+
+/** 标签页标题带上落到的场次：从分享链接进来的人，第一件事是知道自己落在哪一场 */
+function syncDocTitle() {
+  const s = currentSession.value
+  document.title = s ? `${s.label} · 活动 - 鲜达生鲜` : '活动 - 鲜达生鲜'
 }
 
 function startTicker() {
@@ -618,11 +668,23 @@ function formatCountdown(sec) {
 }
 
 /**
- * 选中场次：入口指定模式优先，否则「秒杀进行中 → 预售预订中 → 第一个未来的场 → 第一场」。
- * onMounted 与同页切换 ?type= 共用，避免已停留本页时点顶部入口不换场。
+ * 选中场次：`?session=` 深链最优先，其次入口指定模式，否则「秒杀进行中 → 预售预订中 → 第一个未来的场 → 第一场」。
+ * onMounted 与同页切换 ?type= / ?session= 共用，避免已停留本页时点顶部入口不换场。
  */
 function applyEntrySession() {
   const ss = sessions.value
+  // 深链优先：?session= 命中某一场就落那一场，形态由该场自身 mode 决定，不需要 ?type=
+  if (route.query.session) {
+    const hit = findSessionByToken(route.query.session)
+    if (hit) {
+      if (activeSessionKey.value !== hit.key) activeCategory.value = 'ALL'
+      activeSessionKey.value = hit.key
+      scrollActiveTabIntoView()
+      syncDocTitle()
+      return
+    }
+    ElMessage.warning('链接指向的场次已不在当前排期里，已落到默认场次')
+  }
   const ongoingSeckill = ss.find((s) => s.status === 'ONGOING' && s.mode === 'SECKILL')
   const ongoingPresale = ss.find((s) => s.status === 'ONGOING' && s.mode === 'PRESALE')
   const upcoming = ss.find((s) => s.status === 'UPCOMING')
@@ -649,7 +711,9 @@ function applyEntrySession() {
       ss[0]
   } else target = ongoingSeckill || ongoingPresale || upcoming || ss[0]
   activeSessionKey.value = target?.key ?? null
+  syncSessionToUrl(target?.key) // 默认落场也要写进地址，否则「进来没点过」的页面复制不到自己
   scrollActiveTabIntoView()
+  syncDocTitle()
 }
 
 onMounted(async () => {
@@ -658,9 +722,9 @@ onMounted(async () => {
   startTicker()
 })
 
-// 已停留本页时点顶部「秒杀/预售」入口只改 query，不会重新挂载，需按参数变化重新落场
+// 已停留本页时点顶部「秒杀/预售」入口、或分享链接落到另一场，都只改 query 不重新挂载，需按参数变化重新落场
 watch(
-  () => route.query.type,
+  () => [route.query.type, route.query.session],
   () => applyEntrySession()
 )
 
@@ -677,6 +741,18 @@ onUnmounted(() => clearInterval(timer))
   overflow-x: auto;
   padding: 4px 2px 10px;
   margin-bottom: 4px;
+}
+
+.session-deeplink {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: -4px 0 10px;
+}
+
+.dl-hint {
+  font-size: var(--fs-xs);
+  color: var(--text-4);
 }
 
 .session-item {

@@ -45,8 +45,11 @@ app.config.errorHandler = (err, instance, info) => {
 // WorkBuddy 云登录回调必须在路由守卫与首屏渲染前处理（code 单次有效）。
 // 普通访问（无回调参数）此步直接返回，不影响启动速度。
 import { processCloudAuthCallback } from './lib/cloudAuthBoot'
+import { captureTrafficSource } from './utils/trafficSource'
 
 async function bootstrap() {
+  // 站外渠道标记（?src=）只在进店这一次捕获，存进会话后随请求头带回建单
+  captureTrafficSource()
   try {
     await processCloudAuthCallback()
   } catch (e) {

@@ -178,6 +178,10 @@
               :type="inCompare ? 'success' : 'default'"
               @click="toggleCompare"
               >{{ inCompare ? '已加入对比' : '加入对比' }}</el-button>
+            <el-button size="large" round text class="copy-link-btn" @click="copyProductLink">
+              <el-icon><Share /></el-icon>
+              复制链接
+            </el-button>
           </div>
         </div>
       </div>
@@ -454,6 +458,7 @@ import { cartAdd } from '@/api/cart'
 import { recordBehavior } from '@/api/behavior'
 import { aiAsk } from '@/api/ai'
 import { getCompareIds, addCompare, removeCompare, clearCompare } from '@/utils/compare'
+import { pageUrl, shareLink } from '@/utils/shareLink'
 import { productReviews } from '@/api/review'
 import { useUserStore } from '@/stores/user'
 import { formatTime } from '@/utils/formatTime'
@@ -643,6 +648,9 @@ async function load() {
   try {
     const res = await productDetail(route.params.id)
     product.value = res.data
+    // 服务端已按 /product/:id 注入 og:*，这里把标签页标题也换成商品名：
+    // 从聊天里点进来、或收藏回去的人，靠标题就能认出是哪件货
+    if (product.value?.name) document.title = `${product.value.name} - 鲜达生鲜`
     quantity.value = 1
     await Promise.all([loadReviews(), loadRelated(), checkPresale(), loadColdChain()])
   } catch (e) {
@@ -650,6 +658,12 @@ async function load() {
   } finally {
     loading.value = false
   }
+}
+
+/** 商品级深链出口：/product/:id 本身就是可寻址地址，复制后粘出去带标题/价格/主图 */
+async function copyProductLink() {
+  if (!product.value?.id) return
+  await shareLink(ElMessage, pageUrl(`/product/${product.value.id}`), '商品链接')
 }
 
 // ==================== D3 品质溯源：冷链温控曲线 ====================

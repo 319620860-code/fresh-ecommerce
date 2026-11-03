@@ -55,6 +55,11 @@ export function merchantSalesTrend(days = 7) {
   return request.get('/merchant/sales-trend', { params: { days } })
 }
 
+/** 站外投放渠道读数（最近 days 天）：按渠道码分组的成交单数与实付金额 */
+export function merchantTrafficSources(days = 30) {
+  return request.get('/merchant/traffic-sources', { params: { days } })
+}
+
 /** 本店商品分页 */
 export function merchantProducts(params) {
   return request.get('/merchant/products', { params })

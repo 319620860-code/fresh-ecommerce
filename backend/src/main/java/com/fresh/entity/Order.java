@@ -85,6 +85,9 @@ public class Order {
     /** 平台骑手（姓名+电话快照） */
     private String platformRider;
 
+    /** 站外投放渠道短码（?src= 经请求头带回建单；NULL=自然流量或历史单，读数里归 (direct) 桶） */
+    private String trafficSource;
+
     /** 收货人（快照） */
     private String receiverName;
 

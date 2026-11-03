@@ -78,6 +78,12 @@ public interface MerchantConsoleService {
     /** 销售趋势（最近 days 天） */
     SalesTrendVO salesTrend(Long userId, int days);
 
+    /**
+     * 站外投放渠道读数（最近 days 天）：按渠道短码分组的订单数与实付金额。
+     * 键：days / rows[{trafficSource, orderCount, payAmount}] / totalOrders / totalAmount
+     */
+    java.util.Map<String, Object> trafficSources(Long userId, int days);
+
     /** 本店商品的评价分页 */
     Page<ReviewAdminVO> pageReviews(Long userId, Integer rating, Integer hasReply, long page, long size);
 

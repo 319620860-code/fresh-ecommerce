@@ -2,6 +2,7 @@ import axios from 'axios'
 import { ElMessage } from 'element-plus'
 import router from '@/router'
 import { useUserStore } from '@/stores/user'
+import { trafficSourceHeaders } from '@/utils/trafficSource'
 
 // axios 实例：baseURL 走 /api，由 Vite 代理到后端 8081
 const service = axios.create({
@@ -16,6 +17,8 @@ service.interceptors.request.use(
     if (userStore.token) {
       config.headers.Authorization = `Bearer ${userStore.token}`
     }
+    // 站外渠道标记（?src=）随请求带回；只有建单落库消费，其他接口带着也不产生副作用
+    Object.assign(config.headers, trafficSourceHeaders())
     return config
   },
   (error) => Promise.reject(error)

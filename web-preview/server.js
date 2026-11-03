@@ -93,6 +93,149 @@ function sendNotFound(res) {
   res.end('Not Found');
 }
 
+/**
+ * ===== 深链的分享卡片文案（可分享性）=====
+ * 链接粘进聊天工具/浏览器时只有 index.html 那一个全站通用 title，等于一张空卡片。
+ * 这里在 SPA 兜底那一跳按路径改写 title/description/og:*，与 Java 侧
+ * `com.fresh.controller.SpaMetaController` 同口径（同路径、同取值、同转义），
+ * 双侧断言逐字比 og:title。认不出的路径保持原样直出，不让这层破坏兜底。
+ */
+
+/** 注入的都是库里的商品名/店名（商家可自改），不转义就是给自己开一个存储型 XSS */
+function escAttr(s) {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/** 场次令牌 `20261103-14` → 「11月3日 14点场」：纯函数不查库，两侧对同一链接必然同结果 */
+function sessionLabel(token) {
+  const m = /^(\d{4})(\d{2})(\d{2})-(\d{2})$/.exec(String(token || ''));
+  return m ? `${Number(m[2])}月${Number(m[3])}日 ${Number(m[4])}点场` : null;
+}
+
+function spaShareMeta(pathname, search) {
+  const db = require('./lib/store');
+  const state = db && db.state;
+  if (!state || !state.products) return null;
+  const q = new URLSearchParams(search || '');
+
+  const prod = /^\/product\/(\d+)$/.exec(pathname);
+  if (prod) {
+    const p = state.products.find((x) => x.id === Number(prod[1]) && x.status === 1);
+    if (!p) return null;
+    return {
+      type: 'product',
+      title: `${p.name} · 鲜达生鲜`,
+      description: `${p.subtitle || '产地直采 · 冷链直达'} 现价 ¥${p.price}/${p.unit || '份'}${
+        p.originPlace ? ` · 产地${p.originPlace}` : ''
+      }`,
+      image: p.mainImage || null,
+      url: pathname
+    };
+  }
+  if (pathname === '/promotion') {
+    const s = sessionLabel(q.get('session'));
+    return {
+      type: 'website',
+      title: s ? `活动 · ${s}` : '活动 · 限时秒杀与产地预售',
+      description: s
+        ? `${s}：秒杀与预售共用一条场次轴，临期批次自动折扣，先到先得`
+        : '限时秒杀与产地预售共用一条场次轴，可按场次直达',
+      image: null,
+      url: pathname + (search || '')
+    };
+  }
+  if (pathname === '/solar-term') {
+    const t = require('./lib/solar-term').currentTerm(Date.now());
+    return {
+      type: 'website',
+      title: `节气秒杀专场 · ${t.name}`,
+      description: `${t.name}当季好货的商家采纳推荐场次，${t.seasonLabel || ''}时令直采`,
+      image: null,
+      url: pathname
+    };
+  }
+  if (pathname === '/blind-box') {
+    return {
+      type: 'website',
+      title: '惜食盲盒 · 临期批次打包低价',
+      description: '把到期前卖不完的批次打包出售，减少到期报废',
+      image: null,
+      url: pathname
+    };
+  }
+  if (pathname === '/products') {
+    const kw = (q.get('keyword') || '').trim();
+    return {
+      type: 'website',
+      title: kw ? `搜索「${kw}」 - 鲜达生鲜` : '全部商品 · 时令果蔬肉禽蛋水产',
+      description: kw ? `${kw} 的在售生鲜商品，产地直采、冷链直达` : '时令果蔬、肉禽蛋品、海鲜水产，产地直采冷链直达',
+      image: null,
+      url: pathname + (search || '')
+    };
+  }
+  if (pathname === '/brand-hall') {
+    return {
+      type: 'website',
+      title: '品牌馆 · 认证入驻商家',
+      description: '已认证入驻的生鲜商家与冷链资质',
+      image: null,
+      url: pathname
+    };
+  }
+  return null;
+}
+
+function applyShareMeta(html, meta, origin) {
+  const title = escAttr(meta.title);
+  const desc = escAttr(meta.description || '');
+  const tags = [
+    `<meta property="og:type" content="${escAttr(meta.type || 'website')}" />`,
+    `<meta property="og:title" content="${title}" />`,
+    `<meta property="og:description" content="${desc}" />`
+  ];
+  if (meta.image && origin) tags.push(`<meta property="og:image" content="${escAttr(origin + meta.image)}" />`);
+  if (origin) tags.push(`<meta property="og:url" content="${escAttr(origin + (meta.url || '/'))}" />`);
+  // 用函数做替换：标题里可能带 $& 这类串，字符串替换会被当成捕获组引用
+  let out = html.replace(/<title>[\s\S]*?<\/title>/, () => `<title>${title}</title>\n    ${tags.join('\n    ')}`);
+  const at = out.indexOf('name="description"');
+  if (at >= 0) {
+    const s = out.indexOf('content="', at);
+    const e = out.indexOf('"', s + 9);
+    if (s >= 0 && e > s) out = out.slice(0, s + 9) + desc + out.slice(e);
+  }
+  return out;
+}
+
+function sendSpaHtml(res, indexFile, pathname, search) {
+  let html;
+  try {
+    html = fs.readFileSync(indexFile, 'utf8');
+  } catch {
+    return sendNotFound(res);
+  }
+  const meta = spaShareMeta(pathname, search);
+  if (meta) {
+    const host = (res.req && res.req.headers && res.req.headers.host) || '';
+    html = applyShareMeta(html, meta, host ? `http://${host}` : '');
+  }
+  const buf = Buffer.from(html);
+  res.writeHead(200, {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Content-Length': buf.length,
+    'Cache-Control': 'no-cache'
+  });
+  if (res.req && res.req.method === 'HEAD') {
+    res.end();
+    return;
+  }
+  res.end(buf);
+}
+
 function serveStatic(res, pathname, search) {
   // 商品图：内置 products/ 优先，回退 uploads/
   if (pathname.startsWith('/products/')) {
@@ -179,9 +322,9 @@ function serveStatic(res, pathname, search) {
   }
   // 带扩展名的资源请求（图片/字体/脚本等）不存在或不在白名单时直接 404，避免 SPA 回退把 HTML 当静态资源返回
   if (/\.[a-zA-Z0-9]{2,5}$/.test(pathname)) return sendNotFound(res);
-  // SPA history fallback
+  // SPA history fallback（深链直出，带按路径的分享 meta）
   const index = path.join(ROOT, 'index.html');
-  if (fs.existsSync(index)) return sendFile(res, index, 'no-cache');
+  if (fs.existsSync(index)) return sendSpaHtml(res, index, pathname, search);
   return sendNotFound(res);
 }
 
