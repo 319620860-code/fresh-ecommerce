@@ -581,16 +581,24 @@ function ensureNewbieStore(state, nextId) {
     { name: '智利车厘子 JJ 级 2kg 新店尝鲜', subtitle: '新店开业 · 空运直达 · 甜度 20+',
       categoryId: 12, price: 139.0, originalPrice: 179.0, stock: 50, unit: '箱',
       originPlace: '智利圣地亚哥', shelfLifeDays: 14, freshnessLevel: 'COLD', coldChainRequired: 1,
-      sales: 60, mainImage: '/products/strawberry.jpg',
+      sales: 60, mainImage: '/products/cherry.jpg', legacyImage: '/products/strawberry.jpg',
       description: '新店开业尝鲜价，冷链配送，坏果包赔。' },
     { name: '山西运城富士苹果 3kg 新店特惠', subtitle: '新店开业 · 脆甜多汁 · 产地直发',
       categoryId: 11, price: 25.9, originalPrice: 35.9, stock: 120, unit: '箱',
       originPlace: '山西运城', shelfLifeDays: 30, freshnessLevel: 'FRESH', coldChainRequired: 0,
-      sales: 45, mainImage: '/products/apple.jpg',
+      sales: 45, mainImage: '/products/apple-fuji.jpg', legacyImage: '/products/apple.jpg',
       description: '新店开业特惠，单果 75mm+，现摘现发。' }
   ];
   for (const d of defs) {
-    if (state.products.some((p) => p.name === d.name)) continue;
+    const existing = state.products.find((p) => p.name === d.name);
+    if (existing) {
+      // 自愈：早期种子把新店商品图错配成旧店同款（车厘子=草莓图、富士=旧苹果图），修正存量数据
+      if (d.legacyImage && existing.mainImage === d.legacyImage) {
+        existing.mainImage = d.mainImage;
+        existing.images = d.mainImage;
+      }
+      continue;
+    }
     state.products.push({
       id: nextId('products'), merchantId: store.id, categoryId: d.categoryId,
       name: d.name, subtitle: d.subtitle, mainImage: d.mainImage, images: d.mainImage,

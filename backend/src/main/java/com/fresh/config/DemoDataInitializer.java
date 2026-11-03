@@ -2296,13 +2296,27 @@ public class DemoDataInitializer implements CommandLineRunner {
         }
         LocalDate today = LocalDate.now();
         insert(storeId, cat.get("浆果类"), "智利车厘子 JJ 级 2kg 新店尝鲜",
-                "新店开业 · 空运直达 · 甜度 20+", "/products/strawberry.jpg", "139.00", "179.00",
+                "新店开业 · 空运直达 · 甜度 20+", "/products/cherry.jpg", "139.00", "179.00",
                 50, "箱", "智利圣地亚哥", 14, today.minusDays(2), today.plusDays(12),
                 "COLD", 1, 60, "新店开业尝鲜价，冷链配送，坏果包赔。");
+        // 自愈：早期种子把新店商品图错配成旧店同款图（车厘子=草莓图、富士=旧苹果图），修正存量库
+        fixLegacyImage("智利车厘子 JJ 级 2kg 新店尝鲜", "/products/strawberry.jpg", "/products/cherry.jpg");
+        fixLegacyImage("山西运城富士苹果 3kg 新店特惠", "/products/apple.jpg", "/products/apple-fuji.jpg");
         insert(storeId, cat.get("苹果梨"), "山西运城富士苹果 3kg 新店特惠",
-                "新店开业 · 脆甜多汁 · 产地直发", "/products/apple.jpg", "25.90", "35.90",
+                "新店开业 · 脆甜多汁 · 产地直发", "/products/apple-fuji.jpg", "25.90", "35.90",
                 120, "箱", "山西运城", 30, today.minusDays(3), today.plusDays(27),
                 "FRESH", 0, 45, "新店开业特惠，单果 75mm+，现摘现发。");
+    }
+
+    /** 新店商品图错配自愈：商品存在且主图仍是错配的旧图 → 改为正确新图 */
+    private void fixLegacyImage(String name, String legacyImage, String correctImage) {
+        Product p = productMapper.selectOne(new LambdaQueryWrapper<Product>().eq(Product::getName, name));
+        if (p != null && legacyImage.equals(p.getMainImage())) {
+            p.setMainImage(correctImage);
+            p.setImages(correctImage);
+            productMapper.updateById(p);
+            System.out.println("[DemoDataInitializer] 已修正商品图错配（" + name + "）");
+        }
     }
 
     /**
