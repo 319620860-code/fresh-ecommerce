@@ -161,15 +161,30 @@ def check(path):
     if widths and bad:
         fails.append("存在非 14.5cm 图宽(cm): %s" % bad)
 
-    # --- 4 图/表题：五号 + 居中 ---
+    # --- 4 图/表题：五号 + 居中；续表头另判（规范 2.6.6.2「续表头右顶格」）---
     ncap = 0
+    ncont = 0
     for p in doc.paragraphs:
+        raw = "".join((r.text or "") for r in p.runs)
         t = p.text.strip()
         if not re.match(r"^(图|表)\s*\d+(-\d+)?\s+\S", t):
             continue
-        ncap += 1
         ppr = p._p.find(W + "pPr")
         jc = ppr.find(W + "jc") if ppr is not None else None
+        if "\t续表" in raw or raw.startswith("\t"):
+            ncont += 1
+            key = re.match(r"^(图|表)\s*(\d+(?:[-.]\d+)?)", t)
+            want = "续表" + (key.group(2) if key else "")
+            if want not in raw:
+                fails.append("续表头缺自身编号: %s" % t[:24])
+            if ppr is None or ppr.find(W + "tabs") is None:
+                fails.append("续表头未用制表位右顶格: %s" % t[:24])
+            cap = [r for r in p.runs if "续表" not in (r.text or "")]
+            for r in cap:
+                if rprops(r)[2] not in (None, "21"):
+                    fails.append("续表头表题非五号: %r" % t[:18])
+            continue
+        ncap += 1
         for r in p.runs:
             a, e, sz = rprops(r)
             if sz not in (None, "21"):
@@ -194,6 +209,7 @@ def check(path):
         "file": name,
         "refs": len(entries),
         "caps": ncap,
+        "cont": ncont,
         "pics": len(widths),
         "ref_fields": sum(ref_fields.values()),
         "bookmarks": len(bmarks),
@@ -205,7 +221,9 @@ def check(path):
 
 def main():
     root = sys.argv[1] if len(sys.argv) > 1 else "."
-    docs = sorted(f for f in os.listdir(root) if f.endswith(".docx") and not f.startswith("~$"))
+    # 外文译文是被译文献的原样转译，题录沿用源刊（MDPI）格式，版式由 verify_waiwen.py 判定
+    docs = sorted(f for f in os.listdir(root)
+                  if f.endswith(".docx") and not f.startswith("~$") and "外文译文" not in f)
     out = []
     total_fail = 0
     for f in docs:
@@ -217,8 +235,8 @@ def main():
             continue
         total_fail += len(r["fails"])
         out.append("== %s" % r["file"])
-        out.append("   refs=%d caps=%d pics=%d refFields=%d bookmarks=%d latinInCJKFont=%d"
-                   % (r["refs"], r["caps"], r["pics"], r["ref_fields"], r["bookmarks"],
+        out.append("   refs=%d caps=%d cont=%d pics=%d refFields=%d bookmarks=%d latinInCJKFont=%d"
+                   % (r["refs"], r["caps"], r["cont"], r["pics"], r["ref_fields"], r["bookmarks"],
                       r["latin_cjk_font_runs"]))
         out.append("   latinCensus=%s" % r["latin_census"])
         for x in r["fails"]:

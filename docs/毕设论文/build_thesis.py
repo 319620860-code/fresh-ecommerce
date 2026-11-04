@@ -7,11 +7,13 @@ import sys
 import docx_common as dc
 
 BASE = os.path.dirname(os.path.abspath(__file__))
-MD = os.path.join(BASE, "论文正文.md")
+MD = os.environ.get("THESIS_MD", os.path.join(BASE, "论文正文.md"))
 OUT = os.environ.get(
     "THESIS_DOCX",
     os.path.join(BASE, "基于Web的生鲜电商平台设计与实现-毕业论文-精简版-去附录.docx"),
 )
+# 封面类型标注，如“（初稿）”；留空则为正式稿
+DOC_TYPE = os.environ.get("THESIS_DOC_TYPE") or None
 TITLE = "基于SpringBoot+Vue的智能生鲜电商平台设计与实现"
 EN_TITLE = "Design and Implementation of an Intelligent Fresh E-Commerce Platform Based on SpringBoot and Vue"
 
@@ -73,7 +75,7 @@ def build():
             en_paras.append(s)
 
     doc = dc.new_document()
-    dc.add_cover(doc, TITLE, None, EN_TITLE)
+    dc.add_cover(doc, TITLE, DOC_TYPE, EN_TITLE)
 
     dc.start_front_section(doc)
 
