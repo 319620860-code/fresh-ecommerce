@@ -37,17 +37,17 @@ SMS_CLOUD_PUBLISHABLE_KEY=wbpk_8W30nrfyUqpHIglhfYiTwg_iFEObbazYUWPXsNei7uPcy6xyf
 
 EMAIL_PROVIDER=smtp
 
-EMAIL_SMTP_HOST=smtp.ethereal.email
+EMAIL_SMTP_HOST=smtp.qq.com
 
-EMAIL_SMTP_PORT=587
+EMAIL_SMTP_PORT=465
 
-EMAIL_SMTP_STARTTLS=true
+EMAIL_SMTP_STARTTLS=false
 
-EMAIL_SMTP_USERNAME=ov6q3o52ovlqvtyx@ethereal.email
+EMAIL_SMTP_USERNAME=your_email@example.com
 
-EMAIL_SMTP_PASSWORD=QVXrkqBfQbw3J7snz5
+EMAIL_SMTP_PASSWORD=YOUR_SMTP_AUTH_CODE
 
-EMAIL_FROM=ov6q3o52ovlqvtyx@ethereal.email
+EMAIL_FROM=your_email@example.com
 
 # ============================================================
 # 支付宝网页收款（与线上演示站同款配置，真实生产网关）
@@ -60,7 +60,7 @@ ALIPAY_APP_ID=2021007114614181
 
 ALIPAY_GATEWAY=https://openapi.alipay.com/gateway.do
 
-ALIPAY_PRIVATE_KEY=MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQCwErs7wV8KEh0vKRSe6mGDVKPn2amcrkz5htpOyU6r96NWW7PA/r9QQFJaiRXpH576urLPPAlH46JuweAkkVePYss6n/avuLj9LUcZJV1U79qlCQc/7zV01z30Qxn3TR92N4CVRd2hkV1IZK/0tTwGxiCIv7gSxYLqmZh+iD1bS1AF9s1oUym4g2rUS8aKQudRpjZEycEW3zJkjQZ7IOaERbWu1+dCvK77O27Ksto/iFJO6bYnLxK10ak52o3BCygNf0KlEBUZC32zhTHMckXGTDZwHqrlZs+LykZ39S5s9q2QPZdL0TSnMqHqF1OG7kvSo1vsFGh+anOJFV/9Wt2BAgMBAAECggEAEQdKvOF7gdOVJ3u7XxAvbJ5puLFcHkdcMfDJGcAN4ANT9HTrelGY6pfB7zgdWp3AiCK4yuKVSjLZgYk2FotI8tjc61dPqhh9KZ0wqF2s/FszI+1u2k/V9W4gs4gu0XRPw+TjxmwKnobaxPbZ7pp9ivEr8dXK5WPdQLeooCoodvT1T/nFGKaBNZ7LY9Wl6940EUzYFab93WozvnRn+uW0xEgyVGpKCfH81lC/bgJrjncs4Bf9D+CblfsNH4gBvOmUbL+XKTR9oQvOMKdf6PLIdUYWOSxYxywcYKonA4Rq5F5j7Bx6NHpJzcCIx+IKqIQhyBpNCZruWOaTxd6OBA3vLQKBgQDgZHxH3EGpnjV6mGQ2pliD0RwvFLq90Onr0scU82GQuCGd4qLV3x+6HKk1SAn1tmn2HQqmwY2KBhqmT7Q5wsdHrG09ZrBuxsDkA3WWnma4lqMMkZKyyYoDsCix52bAWLBEY3C0sDa7So6V53tlcPsWcGyZrHkOv7h32RjGxT/FDQKBgQDI394EzuYtkkq/SVzk1trFQ+XJvCWw3zllhZReJWasUp62KUKmnAa+9QZBHQuaO7j6c3MSbn/w+BFHNdWzCyWPfE1yjnhqT5uu53FWKTiKEFOg3ffnCx2HZXhLe5Y4AYsC1mkrolveZ7lm0dXq+TDhtPgUEln4vukMKJO9zDeFRQKBgCiEvJRVR14TfWCnx+C+ZNlYlxhBS/8ejD7TDrPPxtxVA2z5EaJA6f+3US6X1YSS7ctNLzExXheARqulVMvhSg69KfSeaFl4djg2D7Ok4rOOL98DIlQ6ZDuKQa7uM/WjjiCrPBzEfP2Q1vJmnDeTESPaJSISrMFnCS5K+1hZIcy5AoGASxAs/Qr7xMfIGtclWXZYZiLLOamPRBsGbcOO/+dmCLsPB+8/MtdXRgB2B9r8vPPYWe7Ob3LPaJKqkjux0ag2rvm6TzaiFMgO2zsthQ7+S8lyFskbnEDxFel7HGngZqlc8wCAaIfRYLjN9XgwQhBAjfd8RLPe3y8oEx0OqHwpuykCgYEAjGZE/HBKzpb3IGBeYa6enYgngHjKkOdN237NzMiq6Nl3ogXsBAJ02TI4mWKRmVlFXGp7WbNyoRqQSH/58tUWHiLd7NQgCi6tcFDh1NabmX1165egzad/cwJJW9bN2OV7Xy5NW9oNHX5Fw4uWaRUH14ZM9rVvYW3nVYjkcaitgQY=
+ALIPAY_PRIVATE_KEY=YOUR_ALIPAY_APP_PRIVATE_KEY
 
 ALIPAY_ALIPAY_PUBLIC_KEY=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtXrtccDi6DFMBbR80AWmFZtZk4Bb3F+QQ6u32p9/RMzqBya2OuNjn3sVxyE/kJTCmPOIthyMZ2C4XvK58iYdVpp2PWkfbD6izoHJ1EhpxnX0YPpPtE6pKO5wcdO2O1VHEo8NU4ZRikusFjNIjfIAowyeYLrseVqdRJkYWU5TZrEe/jDdLpVu8k1K2Q4TyaEdUap1nDhSZV0PWhX3xZLcpA23IwQi4YG4l+ifjri8kU2853Y3rea+g7+XXYThj9v6G6uqGpoM3h8wrBm29JOwEfjw9LNqpX04OEjUc++jgC0AngAxuleGMwusg2RJLqOkr0Wch8NruQmukl6+/YMvwwIDAQAB
 
@@ -69,12 +69,18 @@ ALIPAY_ALIPAY_PUBLIC_KEY=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtXrtccDi6DF
 # 在开放平台给应用启用「公钥证书」加签方式后，把下载的两个 .crt 文件放进绿包目录，
 # 再取消注释并把路径改成实际文件名；不配置则提现走线下打款登记模式。
 # 签约「转账到支付宝账户」产品后才具备转账权限。
-ALIPAY_APP_CERT_PATH=appCertPublicKey_2021007114614181.crt
-ALIPAY_ROOT_CERT_PATH=alipayRootCert.crt
-ALIPAY_ALIPAY_PUBLIC_CERT_PATH=alipayCertPublicKey_RSA2.crt
 # 商家提现线上转账开关：需账号具备「转账到支付宝账户」产品权限（非个人认证/营业执照）；
 # 个人账号无法签约，保持 false 走线下打款 + 人工登记流水号
 ALIPAY_TRANSFER_ONLINE=false
+# 跨设备 / 公网支付演示必备：回跳与异步通知地址。
+# 默认值指向本机 127.0.0.1，单机 localhost 演示开箱即用；
+# 同一 WiFi 下用其他设备打开 http://<本机IP>:8081 付款时，
+# 把 127.0.0.1 改成你的局域网 IP（如 http://192.168.1.20:8081/...），
+# 否则对方付款后会跳回他自己的机器。demo.bat 启动时会自动探测局域网 IP 并覆盖本项。
+ALIPAY_RETURN_URL=http://127.0.0.1:8081/api/payments/alipay/return
+ALIPAY_NOTIFY_URL=http://127.0.0.1:8081/api/payments/alipay/notify
+# OG 分享 / 微信卡片 / 深链基址：线上部署填公网域名；局域网演示填 http://<本机IP>:8081。
+SITE_PUBLIC_BASE=http://127.0.0.1:8081
 # ------------------------------------------------------------
 
 # 智能问答大模型（商品详情页「问问 AI」）：智谱 GLM OpenAI 兼容接口。
@@ -82,3 +88,8 @@ ALIPAY_TRANSFER_ONLINE=false
 AI_API_KEY=011a59cb2bc047189ae7db044b541103.flGlnK0f4o7FatRC
 AI_MODEL=glm-4-flash
 AI_ENABLED=true
+
+# 高德地图（与线上站同一份 Key；未配置则轨迹地图回落静态示意图）
+AMAP_WEB_KEY=YOUR_AMAP_WEB_KEY
+AMAP_JS_KEY=YOUR_AMAP_JS_KEY
+AMAP_JS_SECURITY=a5c849ea7c7c3656745bc5ea9ff848d2

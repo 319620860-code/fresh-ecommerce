@@ -12,6 +12,8 @@
 import os
 import shutil
 import struct
+import subprocess
+import sys
 import zipfile
 import datetime
 
@@ -28,16 +30,14 @@ SEED_SRC = os.path.join(SQL_DIR, 'seed_demo_data.sql')
 # 打包根目录下的脚本（含中文名），需 CRLF
 BAT_FILES = ['demo.bat', '停止演示.bat', '创建桌面快捷方式.bat']
 TEXT_FILES = ['config.txt', '使用说明.txt']
-PS_FILES = ['创建桌面快捷方式.ps1']  # 保留 UTF-8 BOM（PowerShell 依赖），不参与 CRLF 转换
+PS_FILES = ['创建桌面快捷方式.ps1', 'rewrite_sql_db.ps1']  # 保留 UTF-8 BOM（PowerShell 依赖），不参与 CRLF 转换
 VBS_FILES = ['启动鲜达.vbs', '启动后端.vbs']  # 隐藏窗口启动器（静默启动，无命令行窗口）
 
-# 支付宝公钥证书（证书模式加签三件套，与 config.txt 中 *_CERT_PATH 相对路径对应）。
-# 缺文件时 certMode 自动回落普通公钥模式，不影响启动与扫码支付，仅线上转账不可用。
-CERT_FILES = [
-    'appCertPublicKey_2021007114614181.crt',
-    'alipayRootCert.crt',
-    'alipayCertPublicKey_RSA2.crt',
-]
+# 支付宝公钥证书（证书模式加签三件套）：默认不分发。
+# 线上与绿色包都走普通公钥模式（config.txt 只配 *_PRIVATE_KEY / *_ALIPAY_PUBLIC_KEY），
+# 仓库 secrets/alipay 下的三件套属于另一把已不再绑定的应用密钥对，打进包只会误导成证书模式。
+# 需要真实提现转账时，按 config.txt 注释自行放入证书并取消 *_CERT_PATH 注释。
+CERT_FILES = []
 CERT_SRC = os.path.join(ROOT, 'secrets', 'alipay')
 
 
@@ -159,6 +159,18 @@ def main():
         with open(p, 'wb') as fp:
             fp.write(text.encode('utf-8'))
 
+    # 交付验收闸：先过闸再出 zip，不合格的包连压缩文件都不该存在
+    # （2026-11-04 的支付事故就是「包=本机逐字节一致」但「本机=不能用」，静态比对测不出来）
+    if os.environ.get('SKIP_GREEN_VERIFY') != '1':
+        verify = os.path.join(ROOT, 'packaging', 'verify_green_package.py')
+        print('\n交付验收闸（静态判据 + 空库冷启动 + 真实下单出码，约 3~5 分钟）...')
+        rc = subprocess.call([sys.executable, verify, '--pkg', pkg])
+        if rc != 0:
+            print('\n[中止] 验收未通过，未生成 zip。目录保留供排查：%s' % pkg)
+            return rc
+    else:
+        print('\n[提示] SKIP_GREEN_VERIFY=1，已跳过交付验收闸（仅在机器不允许起服务时使用）')
+
     # 打包 zip
     stamp = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
     zip_path = os.path.join(OUT_DIR, f'{PKG_NAME}_{stamp}.zip')
@@ -183,4 +195,4 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main() or 0)

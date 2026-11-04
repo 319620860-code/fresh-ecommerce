@@ -25,7 +25,8 @@ set "DB_NAME=fresh_ecommerce"
 set "SRV_PORT=8081"
 
 if exist config.txt (
-    for /f "usebackq tokens=1,2 delims==" %%a in ("config.txt") do (
+    REM tokens=1,*  1,2base64  =  1,2
+    for /f "usebackq tokens=1,* delims==" %%a in ("config.txt") do (
         set "key=%%a"
         set "val=%%b"
         if /i "!key!"=="DB_HOST" set "DB_HOST=!val!"
@@ -48,9 +49,19 @@ if exist config.txt (
         if /i "!key!"=="ALIPAY_GATEWAY" set "ALIPAY_GATEWAY=!val!"
         if /i "!key!"=="ALIPAY_PRIVATE_KEY" set "ALIPAY_PRIVATE_KEY=!val!"
         if /i "!key!"=="ALIPAY_ALIPAY_PUBLIC_KEY" set "ALIPAY_ALIPAY_PUBLIC_KEY=!val!"
+        if /i "!key!"=="ALIPAY_APP_CERT_PATH" set "ALIPAY_APP_CERT_PATH=!val!"
+        if /i "!key!"=="ALIPAY_ROOT_CERT_PATH" set "ALIPAY_ROOT_CERT_PATH=!val!"
+        if /i "!key!"=="ALIPAY_ALIPAY_PUBLIC_CERT_PATH" set "ALIPAY_ALIPAY_PUBLIC_CERT_PATH=!val!"
+        if /i "!key!"=="ALIPAY_TRANSFER_ONLINE" set "ALIPAY_TRANSFER_ONLINE=!val!"
+        if /i "!key!"=="ALIPAY_RETURN_URL" set "ALIPAY_RETURN_URL=!val!"
+        if /i "!key!"=="ALIPAY_NOTIFY_URL" set "ALIPAY_NOTIFY_URL=!val!"
+        if /i "!key!"=="SITE_PUBLIC_BASE" set "SITE_PUBLIC_BASE=!val!"
         if /i "!key!"=="AI_API_KEY" set "AI_API_KEY=!val!"
         if /i "!key!"=="AI_MODEL" set "AI_MODEL=!val!"
         if /i "!key!"=="AI_ENABLED" set "AI_ENABLED=!val!"
+        if /i "!key!"=="AMAP_WEB_KEY" set "AMAP_WEB_KEY=!val!"
+        if /i "!key!"=="AMAP_JS_KEY" set "AMAP_JS_KEY=!val!"
+        if /i "!key!"=="AMAP_JS_SECURITY" set "AMAP_JS_SECURITY=!val!"
     )
 )
 
@@ -87,10 +98,20 @@ echo   MySQL    : !MYSQL!
 REM ============ 3) Prepare database and demo data ============
 echo.
 echo [1/4] Preparing database ...
+
+REM sql\*.sql hard-code "USE fresh_ecommerce" and drop all 51 tables. Importing them while
+REM DB_NAME points elsewhere would wipe that other database, so rewrite the scripts first.
+set "SQLDIR=sql"
+if /i not "%DB_NAME%"=="fresh_ecommerce" (
+    set "SQLDIR=sql_runtime"
+    echo   Rewriting sql scripts for database %DB_NAME% ...
+    powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0rewrite_sql_db.ps1" -Target %DB_NAME% >nul 2>&1
+)
+
 "%MYSQL%" -h%DB_HOST% -P%DB_PORT% -u%DB_USER% -p%DB_PASS% --default-character-set=utf8mb4 -e "USE %DB_NAME%;" >nul 2>&1
 if errorlevel 1 (
-    echo   Database %DB_NAME% not found, creating from sql\schema.sql ...
-    "%MYSQL%" -h%DB_HOST% -P%DB_PORT% -u%DB_USER% -p%DB_PASS% --default-character-set=utf8mb4 < sql\schema.sql
+    echo   Database %DB_NAME% not found, creating from %SQLDIR%\schema.sql ...
+    "%MYSQL%" -h%DB_HOST% -P%DB_PORT% -u%DB_USER% -p%DB_PASS% --default-character-set=utf8mb4 < %SQLDIR%\schema.sql
     if errorlevel 1 (
         echo [ERROR] Create database failed. Check DB_USER / DB_PASS in config.txt.
         goto :end
@@ -99,12 +120,12 @@ if errorlevel 1 (
 )
 
 echo   Syncing schema migrations ...
-for %%F in (sql\migration_*.sql) do if exist "%%~F" call :runsql "%%~F"
-for %%F in (sql\migrate_*.sql) do if exist "%%~F" call :runsql "%%~F"
+for %%F in (%SQLDIR%\migration_*.sql) do if exist "%%~F" call :runsql "%%~F"
+for %%F in (%SQLDIR%\migrate_*.sql) do if exist "%%~F" call :runsql "%%~F"
 echo   Schema ready.
 
-echo   Loading demo data from sql\seed_demo_data.sql ...
-"%MYSQL%" -h%DB_HOST% -P%DB_PORT% -u%DB_USER% -p%DB_PASS% --default-character-set=utf8mb4 %DB_NAME% < sql\seed_demo_data.sql
+echo   Loading demo data from %SQLDIR%\seed_demo_data.sql ...
+"%MYSQL%" -h%DB_HOST% -P%DB_PORT% -u%DB_USER% -p%DB_PASS% --default-character-set=utf8mb4 %DB_NAME% < %SQLDIR%\seed_demo_data.sql
 if errorlevel 1 echo   [WARN] Seed script reported an error, it will be retried after startup.
 echo   Seed script executed (first run may be a no-op on a brand new database).
 
@@ -135,6 +156,18 @@ set "SERVER_PORT=%SRV_PORT%"
 set "DB_URL=jdbc:mysql://%DB_HOST%:%DB_PORT%/%DB_NAME%?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true"
 set "DB_USERNAME=%DB_USER%"
 set "DB_PASSWORD=%DB_PASS%"
+
+REM 4.5)  IP  / OG
+REM 127.0.0.1  http://<IP>:8081
+REM config.txt
+set "LAN_IP="
+for /f "usebackq delims=" %%I in (`powershell -NoProfile -Command "(Get-NetIPAddress -AddressFamily IPv4 ^| Where-Object {$_.IPAddress -notmatch '^127\.' -and $_.IPAddress -notmatch '^169\.254\.'}).IPAddress ^| Select-Object -First 1"`) do set "LAN_IP=%%I"
+if defined LAN_IP (
+    if "%ALIPAY_RETURN_URL%"=="http://127.0.0.1:8081/api/payments/alipay/return" set "ALIPAY_RETURN_URL=http://%LAN_IP%:8081/api/payments/alipay/return"
+    if "%ALIPAY_NOTIFY_URL%"=="http://127.0.0.1:8081/api/payments/alipay/notify" set "ALIPAY_NOTIFY_URL=http://%LAN_IP%:8081/api/payments/alipay/notify"
+    if "%SITE_PUBLIC_BASE%"=="http://127.0.0.1:8081" set "SITE_PUBLIC_BASE=http://%LAN_IP%:8081"
+    echo   LAN IP   : %LAN_IP%  (跨设备访问 / 支付回跳已指向此地址)
+)
 
 REM P0-2: inject a strong random JWT signing key so the app no longer ships a
 REM source-code default key (prevents token forgery if source is published).
@@ -177,8 +210,10 @@ echo   Demo data ready.
 
 :open
 echo.
+if defined DEMO_NO_BROWSER goto :summary
 echo   Opening browser ...
 start "" http://localhost:%SRV_PORT%
+:summary
 echo ============================================================
 echo   Started. Open: http://localhost:%SRV_PORT%
 echo   Demo accounts （password: see 使用说明.txt）:

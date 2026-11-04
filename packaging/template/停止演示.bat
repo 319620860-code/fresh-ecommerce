@@ -12,7 +12,7 @@ echo.
 
 set "SRV_PORT=8081"
 if exist config.txt (
-    for /f "usebackq tokens=1,2 delims==" %%a in ("config.txt") do (
+    for /f "usebackq tokens=1,* delims==" %%a in ("config.txt") do (
         if /i "%%a"=="SRV_PORT" set "SRV_PORT=%%b"
     )
 )
