@@ -13,6 +13,22 @@
         <el-button link type="primary" size="small" @click="$router.push('/merchant/dashboard')">查看运力明细</el-button>
       </template>
     </el-alert>
+    <!-- 结构性不可派告警：可关闭且本会话只提示一次，并直达待发货异常单 -->
+    <el-alert
+      v-if="structuralBlocked && !alertDismissed"
+      type="error"
+      show-icon
+      :closable="true"
+      style="margin-bottom: 12px"
+      @close="dismissDispatchAlert"
+    >
+      <template #title>
+        存在结构性不可派订单：{{ capacity.degradeReason }}。系统会自动转平台运力；平台不可用时超时自动关单并全额退款。
+        <el-button link type="primary" size="small" @click="page = 1; statusFilter = 'PAID'; load()"
+          >查看待发货异常单</el-button
+        >
+      </template>
+    </el-alert>
     <el-card shadow="never">
       <div style="display: flex; align-items: center; justify-content: space-between">
         <el-tabs v-model="statusFilter" @tab-change="onTabChange">
@@ -95,9 +111,12 @@
               </template>
               <template v-else>
                 <span v-if="row.riderName">{{ row.riderName }}</span>
-                <!-- 自有单未挂骑手：运力恢复后系统每分钟自动补派；此按钮供商家对急单立即手动重试 -->
+                <!-- 自有单未挂骑手：可恢复原因由每分钟补派自动重试；结构性原因提供一键降级与退款终态 -->
                 <template v-else-if="canRedispatch(row)">
-                  <el-tooltip :content="capacity.degradeReason || '下单时未匹配到可用骑手（满载/离线/超半径）；运力恢复后系统每分钟自动补派，也可立即手动重派'" placement="top">
+                  <el-tooltip
+                    placement="top"
+                    :content="'未挂骑手：' + (capacity.degradeReason || '运力未匹配') + '。运力恢复后每分钟自动补派；若属超服务半径等结构性原因，重试无效，请转平台运力或取消订单全额退款'"
+                  >
                     <el-tag type="warning" size="small" effect="plain" round>未挂骑手</el-tag>
                   </el-tooltip>
                   <el-button
@@ -108,6 +127,16 @@
                     style="margin-left: 4px"
                     @click="onRedispatch(row)"
                     >重新派单</el-button
+                  >
+                  <el-button
+                    v-if="canFallback(row)"
+                    link
+                    type="success"
+                    size="small"
+                    :loading="fallbackingNo === row.orderNo"
+                    style="margin-left: 4px"
+                    @click="onFallback(row)"
+                    >转平台运力</el-button
                   >
                 </template>
                 <span v-else class="refund-none">—</span>
@@ -404,6 +433,7 @@ import {
   merchantRecordWeight,
   merchantHandleAftersale,
   merchantRedispatch,
+  merchantFallbackToPlatform,
   riderCapacity,
   deliverySettings
 } from '@/api/merchant'
@@ -432,11 +462,21 @@ const simulatingNo = ref(null)
 const linkingNo = ref(null)
 const pickingNo = ref(null)
 const redispatchingNo = ref(null)
+const fallbackingNo = ref(null)
 
 // ---------- 自有运力快照：满载横幅 + 未挂骑手原因（与工作台运力卡同一接口） ----------
 const capacity = reactive({ total: 0, idle: 0, freeCapacity: 0, degradeReason: '' })
 const deliveryChannel = ref('SELF')
 const capacitySaturated = computed(() => capacity.total > 0 && capacity.idle === 0)
+/** 结构性不可派：与「运力暂时满载」区分开，重试无意义，需降级或退款终态 */
+const structuralBlocked = computed(() =>
+  /超出全部骑手服务半径|本店暂无骑手/.test(capacity.degradeReason || '')
+)
+const alertDismissed = ref(sessionStorage.getItem('fresh_dispatch_alert_dismissed') === '1')
+function dismissDispatchAlert() {
+  alertDismissed.value = true
+  sessionStorage.setItem('fresh_dispatch_alert_dismissed', '1')
+}
 
 // ---------- 平台运力接入信息：接的哪家平台（设置接口 platformProvider，缺省回退通用文案） ----------
 const platformProvider = ref(null)
@@ -823,6 +863,32 @@ async function onRedispatch(row) {
     // 仍未挂上的具体原因由拦截器提示（claim 的 detail 已透传）
   } finally {
     redispatchingNo.value = null
+  }
+}
+
+/** 结构性不可派的一键降级：仅已支付、未挂骑手、自有渠道且无平台运单的单 */
+function canFallback(row) {
+  return (
+    row.status === 'PAID' &&
+    row.deliveryChannel !== 'PLATFORM' &&
+    !row.riderName &&
+    !row.platformShipNo
+  )
+}
+
+/** 转平台运力：改由平台骑手配送，订单继续履约而不必取消退款 */
+async function onFallback(row) {
+  fallbackingNo.value = row.orderNo
+  try {
+    const res = await merchantFallbackToPlatform(row.orderNo)
+    const idx = rows.value.findIndex((r) => r.orderNo === row.orderNo)
+    if (idx >= 0 && res.data) rows.value[idx] = res.data
+    ElMessage.success('已转平台运力，平台骑手将自动取货配送')
+    loadCapacity()
+  } catch (e) {
+    // 平台不可用 / 状态已变更等原因由拦截器透传
+  } finally {
+    fallbackingNo.value = null
   }
 }
 

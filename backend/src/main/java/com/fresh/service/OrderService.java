@@ -127,6 +127,12 @@ public interface OrderService {
     OrderVO redispatch(Long merchantId, String orderNo);
 
     /**
+     * 结构性不可派订单降级：超服务半径 / 本店无骑手等重试永远失败的原因，
+     * 由商家一键（或自动补派任务）把已支付未发货单转平台运力发单，避免永久挂在待发货。
+     */
+    OrderVO fallbackToPlatform(Long merchantId, String orderNo);
+
+    /**
      * 自有运力自动补派（智能调度闭环）：定时扫描下单瞬间调度未命中（骑手满载/离线/超半径）
      * 的自有渠道订单，运力恢复后系统自动重跑调度引擎挂上骑手，商家无需手动重派。
      * 复用与 redispatch 相同的 claim() 四硬门槛 + 就近逻辑；仅处理 CREATED/PAID

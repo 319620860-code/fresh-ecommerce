@@ -2032,28 +2032,81 @@ public class OrderServiceImpl implements OrderService {
         if (address == null || address.getLatitude() == null || address.getLongitude() == null) {
             throw new BizException("订单收货地址缺少坐标，无法参与派单");
         }
-        // ETA 沿用下单时的快照口径：订单已存 etaMinutes 直接用；老单缺失则按距离快照补算
+        // ETA 口径与自动补派共用同一个方法，避免「手动派得出去、定时任务永远跳过」两套判据漂移
         boolean halfHour = "HALF_HOUR".equals(order.getDeliveryMode());
-        Integer etaMinutes = order.getEtaMinutes();
-        if (etaMinutes == null || etaMinutes <= 0) {
-            BigDecimal distanceKm = order.getDeliveryDistanceKm();
-            if (distanceKm == null || distanceKm.doubleValue() <= 0) {
-                throw new BizException("订单缺少配送距离快照，无法估算送达时效，请联系平台处理");
-            }
-            etaMinutes = geoService.etaMinutes(distanceKm.doubleValue(), halfHour);
+        Integer etaMinutes = resolveDispatchEta(order, address);
+        if (etaMinutes == null) {
+            throw new BizException("订单缺少配送距离快照，且商家或收货坐标不全，无法估算送达时效");
         }
         // 复用调度引擎（论文 4.4）：四硬门槛 + 就近 + 行锁复核，成功即占用运力并回写骑手
         RiderCapacityService.ClaimOutcome claimed = riderCapacityService.claim(merchantId,
                 address.getLatitude().doubleValue(), address.getLongitude().doubleValue(),
                 etaMinutes, halfHour ? 30 : 0);
         if (claimed.rider() == null) {
-            // 失败原因已由 claim 记入本店 lastDegrade（运力卡同步可见），这里透传给商家
-            throw new BizException("仍未挂上骑手：" + claimed.detail());
+            // 失败原因已由 claim 记入本店 lastDegrade（运力卡同步可见），这里透传给商家。
+            // 结构性原因（超服务半径 / 本店无骑手）不是运力波动，重试同一套硬门槛永远失败，
+            // 要明确把商家引导到降级或退款终态，避免「一直点重新派单」。
+            String hint = (claimed.reason() != null && !claimed.reason().recoverable())
+                    ? "；该原因属结构性不可派，重试无效，请改用「转平台运力」或「取消订单」全额退款"
+                    : "";
+            throw new BizException("仍未挂上骑手：" + claimed.detail() + hint);
         }
         order.setRiderId(claimed.rider().getId());
         order.setRiderName(claimed.rider().getName());
         orderMapper.updateById(order);
         return merchantDetail(merchantId, orderNo);
+    }
+
+    @Override
+    public OrderVO fallbackToPlatform(Long merchantId, String orderNo) {
+        Order order = orderMapper.selectOne(new LambdaQueryWrapper<Order>()
+                .eq(Order::getOrderNo, orderNo).last("limit 1"));
+        if (order == null || !order.getMerchantId().equals(merchantId)) {
+            throw new BizException("订单不存在或无权操作");
+        }
+        if ("PLATFORM".equals(order.getDeliveryChannel()) || order.getPlatformShipNo() != null) {
+            throw new BizException("该订单已转平台运力，无需重复操作");
+        }
+        if (order.getRiderId() != null) {
+            throw new BizException("该订单已挂上骑手，无需转平台运力");
+        }
+        if (!"PAID".equals(order.getStatus())) {
+            throw new BizException("仅已支付且未发货的订单可转平台运力；待支付订单超时会自动取消");
+        }
+        doFallback(order);
+        return merchantDetail(merchantId, orderNo);
+    }
+
+    /**
+     * 自有运力结构性不可派时的降级内核：CAS 抢占 → 平台发单 → 幂等站内信。
+     * 手动按钮与自动补派任务共用，保证两条路径行为一致；平台不可用时回滚渠道，
+     * 把订单留给超时终态任务关单退款，不留下「渠道是 PLATFORM 却没有运单」的脏状态。
+     */
+    private void doFallback(Order order) {
+        int switched = orderMapper.update(null, new LambdaUpdateWrapper<Order>()
+                .eq(Order::getId, order.getId())
+                .eq(Order::getStatus, "PAID")
+                .isNull(Order::getRiderId)
+                .isNull(Order::getPlatformShipNo)
+                .set(Order::getDeliveryChannel, "PLATFORM"));
+        if (switched == 0) {
+            throw new BizException("订单状态已变更（可能刚挂上骑手），请刷新后重试");
+        }
+        try {
+            platformDeliveryService.dispatch(order);
+        } catch (RuntimeException e) {
+            orderMapper.update(null, new LambdaUpdateWrapper<Order>()
+                    .eq(Order::getId, order.getId())
+                    .eq(Order::getDeliveryChannel, "PLATFORM")
+                    .isNull(Order::getPlatformShipNo)
+                    .set(Order::getDeliveryChannel, "SELF"));
+            throw new BizException("平台运力发单失败：" + e.getMessage()
+                    + "；可稍后重试，或取消订单全额退款");
+        }
+        notificationService.createOnce(order.getUserId(), "ORDER", "配送已转平台运力",
+                "订单 " + order.getOrderNo() + " 超出本店骑手服务半径，已改由平台骑手配送，请留意配送进度。",
+                "DISPATCH_FALLBACK:" + order.getOrderNo(), "/order/" + order.getOrderNo());
+        log.info("超半径订单降级平台运力: orderNo={} merchantId={}", order.getOrderNo(), order.getMerchantId());
     }
 
     @Override
@@ -2066,20 +2119,21 @@ public class OrderServiceImpl implements OrderService {
                 .orderByAsc(Order::getId)
                 .last("limit 50"));
         int n = 0;
+        int skipped = 0;
+        int degraded = 0;
+        int structural = 0;
         for (Order order : pending) {
             Address address = order.getAddressId() == null ? null : addressMapper.selectById(order.getAddressId());
             if (address == null || address.getLatitude() == null || address.getLongitude() == null) {
+                skipped++;
                 continue;
             }
-            // 与 redispatch 同口径：ETA 沿用下单快照，缺失则按距离补算；半小时达 30 分钟硬承诺由 claim 把关
+            // 与 redispatch 同一个方法：时效快照缺失就按商家↔收货坐标现算，不再静默跳过
             boolean halfHour = "HALF_HOUR".equals(order.getDeliveryMode());
-            Integer etaMinutes = order.getEtaMinutes();
-            if (etaMinutes == null || etaMinutes <= 0) {
-                BigDecimal distanceKm = order.getDeliveryDistanceKm();
-                if (distanceKm == null || distanceKm.doubleValue() <= 0) {
-                    continue;
-                }
-                etaMinutes = geoService.etaMinutes(distanceKm.doubleValue(), halfHour);
+            Integer etaMinutes = resolveDispatchEta(order, address);
+            if (etaMinutes == null) {
+                skipped++;
+                continue;
             }
             RiderCapacityService.ClaimOutcome claimed = riderCapacityService.claim(order.getMerchantId(),
                     address.getLatitude().doubleValue(), address.getLongitude().doubleValue(),
@@ -2089,9 +2143,55 @@ public class OrderServiceImpl implements OrderService {
                 order.setRiderName(claimed.rider().getName());
                 orderMapper.updateById(order);
                 n++;
+                continue;
+            }
+            // 结构性不可派（超服务半径 / 本店无骑手）：每分钟重试同一套硬门槛永远不会成功，
+            // 已支付单直接降级平台运力；平台也不可用时不再重试，交给超时终态任务关单退款。
+            if (claimed.reason() != null && !claimed.reason().recoverable()) {
+                structural++;
+                // 剧本化演示单是答辩锚点：不自动改渠道、不发平台运单，
+                // 商家仍可在订单页手动点「转平台运力」演示降级。
+                boolean scripted = order.getOrderNo() != null && order.getOrderNo().startsWith("FDEMO");
+                if ("PAID".equals(order.getStatus()) && order.getPlatformShipNo() == null && !scripted) {
+                    try {
+                        doFallback(order);
+                        degraded++;
+                    } catch (RuntimeException e) {
+                        log.warn("结构性未派单降级失败 orderNo={}: {}", order.getOrderNo(), e.getMessage());
+                    }
+                }
             }
         }
+        if (skipped > 0 || structural > 0) {
+            log.info("自有运力自动补派: 扫描 {} 单，补派 {} 单，跳过 {} 单（坐标/时效不全），"
+                            + "结构性不可派 {} 单（降级平台运力 {} 单，其余留给超时终态）",
+                    pending.size(), n, skipped, structural, degraded);
+        }
         return n;
+    }
+
+    /**
+     * 派单用送达时效：优先下单快照，其次距离快照，最后按商家坐标↔收货坐标现算。
+     * 返回 null 表示坐标不全、无法估时效，由调用方决定报错还是跳过。
+     */
+    Integer resolveDispatchEta(Order order, Address address) {
+        Integer etaMinutes = order.getEtaMinutes();
+        if (etaMinutes != null && etaMinutes > 0) {
+            return etaMinutes;
+        }
+        boolean halfHour = "HALF_HOUR".equals(order.getDeliveryMode());
+        BigDecimal distanceKm = order.getDeliveryDistanceKm();
+        if (distanceKm == null || distanceKm.doubleValue() <= 0) {
+            Merchant merchant = order.getMerchantId() == null ? null : merchantMapper.selectById(order.getMerchantId());
+            if (merchant == null || merchant.getLatitude() == null || merchant.getLongitude() == null
+                    || address == null || address.getLatitude() == null || address.getLongitude() == null) {
+                return null;
+            }
+            double km = geoService.haversine(merchant.getLatitude().doubleValue(), merchant.getLongitude().doubleValue(),
+                    address.getLatitude().doubleValue(), address.getLongitude().doubleValue());
+            distanceKm = BigDecimal.valueOf(km);
+        }
+        return geoService.etaMinutes(distanceKm.doubleValue(), halfHour);
     }
 
     @Override

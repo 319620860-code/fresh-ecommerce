@@ -250,7 +250,21 @@ public final class RiderCapacity {
         /** 可派骑手缺坐标 */
         NO_COORDINATE,
         /** 收货地址超出全部可派骑手服务半径 */
-        OUT_OF_RADIUS
+        OUT_OF_RADIUS;
+
+        /**
+         * 是否属于「运力恢复后可能派成功」的可恢复原因。
+         * 可恢复（离线 / 满载 / 缺坐标）继续交给每分钟的自动补派任务重试；
+         * 结构性（超服务半径、本店无骑手）重试同一套硬门槛永远失败，
+         * 必须改走降级（转平台运力）或关单退款终态，否则已支付单会永久挂在待发货。
+         */
+        public boolean recoverable() {
+            return switch (this) {
+                case ALL_OFFLINE, ALL_FULL, NO_COORDINATE -> true;
+                case NO_RIDER_POOL, OUT_OF_RADIUS -> false;
+                default -> false;
+            };
+        }
     }
 
     /** 派单结果：命中的骑手 id（可为 null）+ 原因 + 人话说明 */

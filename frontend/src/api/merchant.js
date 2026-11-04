@@ -135,6 +135,11 @@ export function merchantRedispatch(orderNo) {
   return request.post(`/merchant/orders/${orderNo}/redispatch`)
 }
 
+/** 转平台运力：超服务半径等结构性不可派单，改由平台骑手配送（成功返回更新后的订单） */
+export function merchantFallbackToPlatform(orderNo) {
+  return request.post(`/merchant/orders/${orderNo}/fallback-platform`)
+}
+
 /** 拣货称重录入实重（D2 规格透明：克），用于缺重公示与售后自动补差比对 */
 export function merchantRecordWeight(orderItemId, actualWeight) {
   return request.post(`/merchant/order-items/${orderItemId}/weight`, { actualWeight })

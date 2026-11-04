@@ -180,6 +180,12 @@ public class MerchantConsoleController {
         return Result.success(merchantConsoleService.redispatchOrder(UserContext.getUserId(), orderNo));
     }
 
+    /** 转平台运力：超服务半径/本店无骑手等结构性不可派单，改由平台骑手配送 */
+    @PostMapping("/orders/{orderNo}/fallback-platform")
+    public Result<OrderVO> fallbackToPlatform(@PathVariable String orderNo) {
+        return Result.success(merchantConsoleService.fallbackToPlatform(UserContext.getUserId(), orderNo));
+    }
+
     /**
      * 商家处理售后工单。body: { "action": "APPROVE" | "REJECT", "remark": "处理说明" }
      * APPROVE 同意退款（精准赔付，不取消订单）；REJECT 拒绝。仅待处理工单可操作。

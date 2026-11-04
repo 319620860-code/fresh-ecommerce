@@ -419,6 +419,12 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
     }
 
     @Override
+    public OrderVO fallbackToPlatform(Long userId, String orderNo) {
+        Long merchantId = resolveMerchantId(userId);
+        return orderService.fallbackToPlatform(merchantId, orderNo);
+    }
+
+    @Override
     public void handleAftersale(Long userId, String ticketNo, String action, String remark) {
         Long merchantId = resolveMerchantId(userId);
         afterSaleService.handleByMerchant(merchantId, ticketNo, action, remark);

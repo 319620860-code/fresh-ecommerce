@@ -47,6 +47,9 @@ public interface MerchantConsoleService {
     /** 商家端重新派单：自有渠道订单下单时未挂上骑手，运力恢复后商家手动重试调度 */
     OrderVO redispatchOrder(Long userId, String orderNo);
 
+    /** 商家端降级：结构性不可派（超服务半径/本店无骑手）的已支付单转平台运力发单 */
+    OrderVO fallbackToPlatform(Long userId, String orderNo);
+
     /**
      * 商家处理售后工单：APPROVE-同意退款（精准赔付）/ REJECT-拒绝。
      * 解析本店 merchantId 后委托售后工单服务，工单须属于本店且为待处理状态。
