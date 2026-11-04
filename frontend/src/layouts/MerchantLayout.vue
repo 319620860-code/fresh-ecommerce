@@ -122,6 +122,10 @@ import { useUserStore } from '@/stores/user'
 import { merchantShopStatus } from '@/api/merchant'
 import BrandLogo from '@/components/BrandLogo.vue'
 import NotificationBell from '@/components/NotificationBell.vue'
+import { useConsoleTableBars } from '@/composables/useConsoleTableBars'
+
+// 控制台宽表统一补顶部横向拖动条，并让带分页器的表格内部滚动
+useConsoleTableBars()
 
 const route = useRoute()
 const router = useRouter()

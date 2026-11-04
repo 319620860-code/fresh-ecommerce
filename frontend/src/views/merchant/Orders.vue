@@ -213,12 +213,16 @@
         </el-table-column>
       </el-table>
 
+      <!-- 分页是服务端分页（每页 size 条）：限高由控制台全局表格增强器统一处理 -->
       <el-pagination
         v-model:current-page="page"
-        :page-size="size"
+        v-model:page-size="size"
+        :page-sizes="[5, 10, 20, 50]"
         :total="total"
-        layout="total, prev, pager, next"
-        style="margin-top: 16px; justify-content: flex-end"
+        layout="total, sizes, prev, pager, next"
+        background
+        style="margin-top: 12px; justify-content: flex-end"
+        @size-change="onSizeChange"
         @current-change="load"
       />
     </el-card>
@@ -414,6 +418,12 @@ const total = ref(0)
 const page = ref(1)
 const size = ref(10)
 const statusFilter = ref('')
+
+// ---------- 每页条数切换 ----------
+function onSizeChange() {
+  page.value = 1
+  load()
+}
 
 const drawer = ref(false)
 const detail = ref(null)

@@ -285,6 +285,49 @@ body {
   scrollbar-color: var(--scrollbar-thumb) transparent;
 }
 
+/* ============================================================
+   控制台宽表统一增强（useConsoleTableBars.js 注入的外壳）
+   - 顶部拖动条常驻可见：Element Plus 原生/自定义滚动条都要滚到表尾或悬停才出现
+   - 带分页器的表格按视口剩余高度限高，让表格内部纵向滚动、分页器留在屏幕内
+   - !important 是为了压过 el-table 自己按 max-height="100%" 写下的 calc(100% - 表头)，
+     该百分比在弹性容器里高度不确定，会退化成「不限高」
+   ============================================================ */
+.console-table-shell--fit > .el-table {
+  max-height: var(--shell-max-h, none) !important;
+}
+.console-table-shell--fit .el-table__body-wrapper .el-scrollbar__wrap {
+  max-height: var(--shell-body-max-h, none) !important;
+}
+.console-table-topbar {
+  position: relative;
+  height: 14px;
+  box-sizing: border-box;
+  background: var(--bg-card);
+  border: 1px solid var(--bg-neutral);
+  border-bottom: none;
+  border-radius: var(--radius-xs) var(--radius-xs) 0 0;
+  overflow: hidden;
+}
+.console-table-topbar:focus-visible {
+  outline: 2px solid var(--brand-green);
+  outline-offset: -2px;
+}
+.console-table-topbar-thumb {
+  position: absolute;
+  top: 3px;
+  left: 0;
+  height: 8px;
+  background: var(--scrollbar-thumb);
+  border-radius: var(--radius-full);
+  cursor: grab;
+}
+.console-table-topbar-thumb:hover {
+  background: var(--text-4);
+}
+.console-table-topbar-thumb:active {
+  cursor: grabbing;
+}
+
 /* 页面容器通用内边距 */
 .page-container {
   max-width: var(--page-max);
