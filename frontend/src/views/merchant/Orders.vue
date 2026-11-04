@@ -23,7 +23,7 @@
       @close="dismissDispatchAlert"
     >
       <template #title>
-        存在结构性不可派订单：{{ capacity.degradeReason }}。系统会自动转平台运力；平台不可用时超时自动关单并全额退款。
+        存在结构性不可派订单：{{ capacity.degradeReason }}。自有渠道单将自动转平台运力；平台渠道单将在 15 分钟后超时自动关单并全额退款。
         <el-button link type="primary" size="small" @click="page = 1; statusFilter = 'PAID'; load()"
           >查看待发货异常单</el-button
         >
@@ -40,7 +40,21 @@
           <el-tab-pane label="已完成" name="COMPLETED" />
           <el-tab-pane label="已取消" name="CANCELLED" />
         </el-tabs>
-        <el-button :disabled="rows.length === 0" @click="doExport">导出 CSV</el-button>
+        <div style="display: flex; align-items: center; gap: 8px">
+          <span style="color: var(--text-3); font-size: 13px">每页</span>
+          <el-input-number
+            v-model="size"
+            :min="1"
+            :max="500"
+            :step="5"
+            controls-position="right"
+            size="small"
+            style="width: 110px"
+            @change="onSizeChange"
+          />
+          <span style="color: var(--text-3); font-size: 13px">条</span>
+          <el-button :disabled="rows.length === 0" @click="doExport">导出 CSV</el-button>
+        </div>
       </div>
 
       <!-- 通知定位提示条：从通知点进来时展示，可一键清除 -->
@@ -242,16 +256,15 @@
         </el-table-column>
       </el-table>
 
-      <!-- 分页是服务端分页（每页 size 条）：限高由控制台全局表格增强器统一处理 -->
+      <!-- 分页是服务端分页（每页 size 条）：限高由控制台全局表格增强器统一处理；
+           每页条数用上方数字输入框自定（1–500），不再受固定档位限制 -->
       <el-pagination
         v-model:current-page="page"
-        v-model:page-size="size"
-        :page-sizes="[5, 10, 20, 50]"
+        :page-size="size"
         :total="total"
-        layout="total, sizes, prev, pager, next"
+        layout="total, prev, pager, next, jumper"
         background
         style="margin-top: 12px; justify-content: flex-end"
-        @size-change="onSizeChange"
         @current-change="load"
       />
     </el-card>
