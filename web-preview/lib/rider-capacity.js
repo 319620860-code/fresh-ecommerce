@@ -241,9 +241,29 @@ function overview(merchantId) {
   };
 }
 
+/**
+ * 派单用送达时效：订单快照 → 距离快照 → 商家坐标↔收货坐标现算，三级取值。
+ * 与 Java OrderServiceImpl.resolveDispatchEta 同口径。返回 0 表示坐标不全、估不出时效。
+ * 缺快照直接把时效当 0 会让「赶得上承诺」这条硬门槛空转，所以必须现算再派。
+ */
+function resolveEta(order, address) {
+  const eta = Number(order.etaMinutes) || 0;
+  if (eta > 0) return eta;
+  let km = Number(order.deliveryDistanceKm) || 0;
+  if (!km) {
+    const m = db.state.merchants.find((x) => x.id === order.merchantId);
+    if (m && address && m.latitude != null && address.latitude != null) {
+      km = U.distanceKm(m.latitude, m.longitude, address.latitude, address.longitude);
+    }
+  }
+  if (!km) return 0;
+  return order.deliveryMode === 'HALF_HOUR'
+    ? 30 : Math.min(90, Math.max(20, Math.round(km / 20 * 60) + 15));
+}
+
 module.exports = {
   OCCUPYING, IDLE, DISPATCHED, OFFLINE, DEFAULT_MAX_LOAD, DEFAULT_RADIUS_KM, SHARE_PENALTY_MINUTES,
   isOccupying, normalizeMaxLoad, normalizeRadiusKm, hasHeadroom, expectedStatus, activeOrdersOf,
   syncFlags, canMeetPromise, passHardGates, rankEligible, rankAtRisk, riskMinutes,
-  rejection, claim, release, attach, overview
+  rejection, claim, release, attach, overview, resolveEta
 };

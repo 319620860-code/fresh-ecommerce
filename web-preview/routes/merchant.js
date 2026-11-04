@@ -430,7 +430,7 @@ module.exports = function register(app) {
     const addr = db.state.addresses.find((a) => a.id === o.addressId);
     const rider = RC.attach(o, addr ? addr.latitude : null, addr ? addr.longitude : null, {
       merchantId: o.merchantId,
-      etaMinutes: Number(o.etaMinutes) || 0,
+      etaMinutes: RC.resolveEta(o, addr || {}),
       promiseMinutes: o.deliveryMode === 'HALF_HOUR' ? 30 : 0
     });
     if (!rider) throw biz('仍未匹配到可用骑手：自有运力满载/离线/超出服务半径，请稍后重试');

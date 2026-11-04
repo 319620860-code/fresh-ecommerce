@@ -331,7 +331,7 @@ function retrySelfDispatch() {
     if (!addr) continue;
     const rider = RC.attach(o, addr.latitude, addr.longitude, {
       merchantId: o.merchantId,
-      etaMinutes: Number(o.etaMinutes) || 0,
+      etaMinutes: RC.resolveEta(o, addr),
       promiseMinutes: o.deliveryMode === 'HALF_HOUR' ? 30 : 0
     });
     if (rider) {
