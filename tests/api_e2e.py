@@ -25,9 +25,16 @@
 import json
 import os
 import subprocess
+import sys
 import time
 import urllib.error
 import urllib.request
+
+# 回归共用口径：断言「被拒绝」一律走 denied()，不再枚举 401/403/500。
+# 后端返回码语义见 tests/assert_compat.py；sys.path 注入保证 python tests/api_e2e.py
+# 与 run_all.py 以项目根为 cwd 调用时都能导入。
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from assert_compat import denied, denied_with, no_leak  # noqa: E402
 
 BASE = os.environ.get("BASE", "http://localhost:8081")
 API = BASE + os.environ.get("API_PREFIX", "/api")
@@ -101,8 +108,8 @@ def main():
     check("消费者登录", bool(TOKENS["user"]))
     check("商家登录", bool(TOKENS["shop"]))
     check("管理员登录", bool(TOKENS["admin"]))
-    r, _ = req("POST", "/auth/login", body={"username": "user", "password": "wrong"})
-    check("错误密码被拒绝", r.get("code") != 200, "code=%s" % r.get("code"))
+    r, st = req("POST", "/auth/login", body={"username": "user", "password": "wrong"})
+    check("错误密码被拒绝", denied(r, st), "code=%s" % r.get("code"))
 
     # ---------- 公开接口 ----------
     group("公开浏览接口")
@@ -153,12 +160,21 @@ def main():
 
     # ---------- 角色鉴权（@RequireRole） ----------
     group("角色鉴权（注解式 @RequireRole）")
-    r, _ = req("GET", "/admin/overview", TOKENS["shop"])
-    check("商家越权访问管理端被拦", r.get("code") == 500, "msg=%s" % r.get("message"))
-    r, _ = req("GET", "/merchant/products?page=1&size=1", TOKENS["admin"])
-    check("管理员越权访问商家端被拦", r.get("code") == 500, "msg=%s" % r.get("message"))
-    r, _ = req("GET", "/stock-alerts?page=1&size=1", TOKENS["user"])
-    check("消费者访问库存预警被拦", r.get("code") == 500, "msg=%s" % r.get("message"))
+    # 「被拦」的正确语义 = 被拒绝 + 原因是权限不足 + 没把数据吐出来。
+    # 角色鉴权 2026-11-04 由 BizException(500) 升级为 ForbiddenException(403)，
+    # 写死 code==500 会把正确的 403 判成失败，也会放过「500 系统错误」这种假通过。
+    r, st = req("GET", "/admin/overview", TOKENS["shop"])
+    check("商家越权访问管理端被拦",
+          denied_with(r, st, "仅平台管理员") and no_leak(r),
+          "code=%s msg=%s" % (r.get("code"), r.get("message")))
+    r, st = req("GET", "/merchant/products?page=1&size=1", TOKENS["admin"])
+    check("管理员越权访问商家端被拦",
+          denied_with(r, st, "仅商家可访问") and no_leak(r),
+          "code=%s msg=%s" % (r.get("code"), r.get("message")))
+    r, st = req("GET", "/stock-alerts?page=1&size=1", TOKENS["user"])
+    check("消费者访问库存预警被拦",
+          denied_with(r, st, "仅商家或平台管理员") and no_leak(r),
+          "code=%s msg=%s" % (r.get("code"), r.get("message")))
     r, _ = req("GET", "/merchant/products?page=1&size=1", TOKENS["shop"])
     check("商家访问本店商品放行", r.get("code") == 200)
     r, _ = req("GET", "/admin/overview", TOKENS["admin"])
@@ -166,20 +182,23 @@ def main():
 
     # ---------- 参数校验（JSR-303） ----------
     group("参数校验（JSR-303）")
-    r, _ = req("POST", "/orders", TOKENS["user"], {})
-    check("下单缺收货地址被拦", r.get("code") == 500 and "收货地址" in (r.get("message") or ""),
-          "msg=%s" % r.get("message"))
-    r, _ = req("POST", "/orders", TOKENS["user"], {"addressId": 1, "productId": first_pid, "quantity": 0})
-    check("数量 < 1 被拦", r.get("code") == 500, "msg=%s" % r.get("message"))
-    r, _ = req("POST", "/merchant/products", TOKENS["shop"],
-               {"name": "", "categoryId": 1, "price": 1, "stock": 1})
-    check("商品名为空被拦", r.get("code") == 500 and "名称" in (r.get("message") or ""))
-    r, _ = req("POST", "/merchant/products", TOKENS["shop"],
-               {"name": "校验测试", "categoryId": 1, "price": -1, "stock": 1})
-    check("非法售价被拦", r.get("code") == 500 and "售价" in (r.get("message") or ""))
-    r, _ = req("POST", "/merchant/products", TOKENS["shop"],
-               {"name": "校验测试", "categoryId": 1, "price": 1, "stock": 1, "freshnessLevel": "BAD"})
-    check("非法新鲜度被拦", r.get("code") == 500 and "新鲜度" in (r.get("message") or ""))
+    r, st = req("POST", "/orders", TOKENS["user"], {})
+    check("下单缺收货地址被拦", denied_with(r, st, "收货地址"),
+          "code=%s msg=%s" % (r.get("code"), r.get("message")))
+    r, st = req("POST", "/orders", TOKENS["user"], {"addressId": 1, "productId": first_pid, "quantity": 0})
+    check("数量 < 1 被拦", denied(r, st), "code=%s msg=%s" % (r.get("code"), r.get("message")))
+    r, st = req("POST", "/merchant/products", TOKENS["shop"],
+                {"name": "", "categoryId": 1, "price": 1, "stock": 1})
+    check("商品名为空被拦", denied_with(r, st, "名称"),
+          "code=%s msg=%s" % (r.get("code"), r.get("message")))
+    r, st = req("POST", "/merchant/products", TOKENS["shop"],
+                {"name": "校验测试", "categoryId": 1, "price": -1, "stock": 1})
+    check("非法售价被拦", denied_with(r, st, "售价"),
+          "code=%s msg=%s" % (r.get("code"), r.get("message")))
+    r, st = req("POST", "/merchant/products", TOKENS["shop"],
+                {"name": "校验测试", "categoryId": 1, "price": 1, "stock": 1, "freshnessLevel": "BAD"})
+    check("非法新鲜度被拦", denied_with(r, st, "新鲜度"),
+          "code=%s msg=%s" % (r.get("code"), r.get("message")))
     check("非法请求未产生脏数据", db("SELECT COUNT(*) FROM product WHERE name='校验测试';") in ("", "0"))
 
     # ---------- 购物车主链路 ----------
@@ -220,10 +239,21 @@ def main():
                 r, _ = req("POST", "/payments/%s/confirm" % pay_no, TOKENS["user"])
                 check("确认支付", r.get("code") == 200)
                 st = db("SELECT status FROM `order` WHERE order_no='%s';" % order_no)
-                # 普通订单支付后应推进为 PAID；半小时达订单支付后自动拣货进入 SHIPPED（均为正确状态）
-                check("订单状态推进（已支付/已发货）", st in ("", "PAID", "SHIPPED"), "status=%s" % st)
-                if st == "PAID":
-                    r, _ = req("POST", "/orders/%s/ship" % order_no, TOKENS["shop"])
+                channel = db("SELECT IFNULL(delivery_channel,'') FROM `order` WHERE order_no='%s';" % order_no)
+                # 演示种子把旗舰店/新店默认设为 PLATFORM（见 DemoDataInitializer）：
+                # 平台运力单由平台骑手自动履约，支付后可能已从 PAID 推到 SHIPPED/COMPLETED；
+                # 自有运力单停在 PAID 等商家发货。按渠道分别验，别把「无需商家发货」判成失败。
+                check("订单状态推进（已支付/平台自动履约）",
+                      st in ("", "PAID", "SHIPPED", "DELIVERED", "COMPLETED"),
+                      "status=%s channel=%s" % (st, channel))
+                if channel == "PLATFORM":
+                    # 平台渠道下手动发货必须被明确拒绝，防止双份履约
+                    r, st2 = req("POST", "/orders/%s/ship" % order_no, TOKENS["shop"])
+                    check("平台运力订单拒绝商家手动发货",
+                          denied_with(r, st2, "平台运力", "自动履约"),
+                          "code=%s msg=%s" % (r.get("code"), r.get("message")))
+                elif st == "PAID":
+                    r, st2 = req("POST", "/orders/%s/ship" % order_no, TOKENS["shop"])
                     check("商家发货", r.get("code") == 200, "msg=%s" % r.get("message"))
                 else:
                     check("半小时达订单支付后自动发货，跳过手动发货", True)
@@ -280,8 +310,9 @@ def main():
     check("商家分页", r.get("code") == 200)
     r, _ = req("GET", "/stock-alerts?page=1&size=5", TOKENS["admin"])
     check("管理端库存预警（同接口放行 ADMIN）", r.get("code") == 200)
-    r, _ = req("PUT", "/admin/users/1/status?status=0", TOKENS["admin"])
-    check("禁止禁用管理员自己", r.get("code") == 500, "msg=%s" % r.get("message"))
+    r, st = req("PUT", "/admin/users/1/status?status=0", TOKENS["admin"])
+    check("禁止禁用管理员自己", denied_with(r, st, "不能操作自己的账号状态"),
+          "code=%s msg=%s" % (r.get("code"), r.get("message")))
 
     # ---------- 复购提醒 / 品牌馆 ----------
     group("复购提醒与品牌馆")

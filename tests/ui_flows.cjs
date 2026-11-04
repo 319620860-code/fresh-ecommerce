@@ -25,12 +25,38 @@ async function login(page, u, p) {
   await page.waitForTimeout(1800)
 }
 
+/**
+ * 按单号精确读订单状态与运力渠道（走「我的订单」接口，需在订单所属用户登录态下调用）。
+ * 不能假设列表首条就是本次单：演示库 created_at 大量相同，排序不稳定，
+ * 2026-11-04 的履约/评价连锁假红就是这么来的。
+ */
+async function orderState(page, no) {
+  if (!no) return { status: '', channel: '' }
+  return page.evaluate(async (orderNo) => {
+    const r = await fetch('/api/orders?orderNo=' + encodeURIComponent(orderNo) + '&page=1&size=1', {
+      headers: { Authorization: 'Bearer ' + (localStorage.getItem('fresh_token') || '') }
+    })
+    const d = (await r.json()).data || {}
+    const rec = (d.records || [])[0] || {}
+    return { status: rec.status || '', channel: rec.deliveryChannel || '' }
+  }, no)
+}
+
 async function main() {
   const browser = await chromium.launch({ executablePath: EDGE, headless: true })
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
   const page = await ctx.newPage()
   const errors = []
   const notFound = []
+  // 捕获本次下单的单号，后续按单号精确读状态/渠道，不再猜「列表首条」
+  let createdOrderNo = ''
+  let paidState = { status: '', channel: '' }
+  page.on('response', (r) => {
+    if (r.request().method() !== 'POST' || !/\/api\/orders(\?|$)/.test(r.url())) return
+    r.json().then((d) => {
+      if (d && d.data && d.data.orderNo) createdOrderNo = d.data.orderNo
+    }).catch(() => {})
+  })
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message))
   page.on('console', (m) => {
     if (m.type() !== 'error') return
@@ -90,10 +116,14 @@ async function main() {
   await shot(page, '02-filter')
 
   // 3) 详情 → 加购
-  // 不能写死 /product/1：演示首件商品会被历轮回归把库存扣到 0（实测 iso 库 #1 已售罄，
-  // 加购只弹「商品已售罄」），也不能撞上预售/冷链态。按目录里「有库存且非预售」挑一件。
+  //    选品必须落在「自有配送（SELF）」商家：演示种子把优选生鲜/山语鲜果都设为 PLATFORM 渠道，
+  //    PLATFORM 单支付后由平台运力自动发单、订单直接跳 SHIPPED，商家无「开始拣货/发货」按钮，
+  //    用户也因未到 DELIVERED 而无「确认收货」、无「评价」入口 —— 这就是 2026-11-04 那条
+  //    L0 履约/评价连锁假红的真因（不是支付弹窗，弹窗只断了第一步）。本测试要验证「商家手动履约
+  //    → 用户收货 → 评价」闭环，只能走 SELF 渠道商家（绿色冷鲜坊 merchantId=3，owner=shop_b）。
+  //    不写死 /product/1：首件会历轮回归把库存扣到 0；只取该商家「有库存且非预售」的一件。
   const pick = await page.evaluate(async () => {
-    const j = await (await fetch('/api/products?page=1&size=30')).json()
+    const j = await (await fetch('/api/products?merchantId=3&page=1&size=30')).json()
     const rows = (j.data && j.data.records) || j.data || []
     let presaleIds = []
     try {
@@ -143,17 +173,36 @@ async function main() {
   await shot(page, '05-submit')
 
   // 6) 支付
+  //    2026-11-04 起支付弹窗默认走真实支付宝扫码（ALIPAY 通道优先，仅展示二维码、无确认按钮），
+  //    旧选择器「确认支付/立即支付/模拟支付」彻底失效 → 订单卡 UNPAID，导致后续履约/评价连锁假红。
+  //    修复：演示环境恒有微信/云闪付两个「演示通道」（按钮文案「模拟支付成功」），
+  //    先尝试直接命中该按钮；若当前停在支付宝扫码页，则切到任一演示渠道再点，闭环走真实 paymentConfirm 后端。
   let orderNo = ''
   const m = /\/order\/([A-Za-z0-9]+)/.exec(orderUrl)
   if (m) orderNo = m[1]
   if (payDialog > 0) {
-    const payBtn = page.locator('.el-dialog:visible button:has-text("确认支付"), .el-dialog:visible button:has-text("立即支付"), .el-dialog:visible button:has-text("模拟支付")').first()
-    if (await payBtn.count()) {
-      await payBtn.click()
+    // 支付弹窗默认选中支付宝（真实扫码，无确认按钮），需切到演示渠道才会出现「模拟支付成功」。
+    // 演示通道按钮是异步渲染（后端建单 + 二维码生成），必须用 waitForSelector 等它真正出现，
+    // 固定 sleep 会在渲染完成前就判定「按钮不存在」→ 误红（2026-11-04 实测：1500ms 内对话框尚在 loading 态）。
+    let mockBtn = page.locator('.el-dialog:visible button:has-text("模拟支付成功")').first()
+    try { await mockBtn.waitFor({ state: 'visible', timeout: 4000 }) } catch (e) {}
+    if (!(await mockBtn.count())) {
+      // 当前在支付宝扫码页：切到任一演示渠道（微信支付（演示）/云闪付（演示））
+      const demoRadio = page.locator('.el-dialog:visible .el-radio-button__inner').filter({ hasText: '演示' }).first()
+      if (await demoRadio.count()) {
+        await demoRadio.click()
+        mockBtn = page.locator('.el-dialog:visible button:has-text("模拟支付成功")').first()
+        try { await mockBtn.waitFor({ state: 'visible', timeout: 8000 }) } catch (e) {}
+      }
+    }
+    if (await mockBtn.count()) {
+      await mockBtn.click()
       await page.waitForTimeout(2500)
       log('支付完成', true)
+      // 按单号精确读状态/渠道，不再猜「列表首条」；PAID 即支付闭环成功
+      if (createdOrderNo) paidState = await orderState(page, createdOrderNo)
     } else {
-      log('支付按钮存在', false, '未找到支付按钮')
+      log('支付按钮存在', false, '未找到「模拟支付成功」（演示通道）按钮')
     }
   }
   await shot(page, '06-paid')
@@ -165,18 +214,29 @@ async function main() {
   log('订单列表可访问', listText.length > 0)
   await shot(page, '07-orders')
 
-  // 8) 商家履约：按阶段点「下一步」（开始拣货 → 拣货完成 → 发货 → 推进配送）
-  //    商家列表按 id 倒序，首行即本次下单；旧口径直接点「发货」，加了拣货环节、
-  //    「模拟配送」改名「推进配送（演示）」后就 0 命中，表现为假红。
-  await login(page, 'shop', '123456')
+  // 8) 商家履约：按阶段点「下一步」（开始拣货 → 拣货完成 → 发货 → 推进配送（演示））
+  //    必须用 SELF 商家账号 shop_b（绿色冷鲜坊 owner）：本单落在 merchantId=3（SELF 渠道），
+  //    支付后保持 PAID 等商家手动履约；若误用 shop（merchantId=1，PLATFORM）则列表里根本没有本单。
+  //    关键修正：按 createdOrderNo 精确定位本单行，且每次迭代都重新定位——商家列表是服务端分页、
+  //    点一次履约按钮就 reload 整张表，旧口径用「首行」+ 一次性 row 引用会漂移，点到别的单或定位失效。
+  await login(page, 'shop_b', '123456')
   await page.goto(BASE + '/merchant/orders', { waitUntil: 'networkidle' })
   await page.waitForTimeout(1500)
-  const row = page.locator('.el-table__body tbody tr').first()
+  // 把每页条数拉到 500，确保本单落在第 1 页（shop_b 名下单子虽少，历轮回归也会累积）
+  const sizeInput = page.locator('.el-input-number input').first()
+  if (await sizeInput.count()) {
+    await sizeInput.fill('500')
+    await sizeInput.press('Enter')
+    await page.waitForTimeout(1000)
+  }
+  const orderRow = () => page.locator(`.el-table__body tbody tr:has-text("${createdOrderNo}")`)
+  const fulfillBtns = ['开始拣货', '拣货完成', '发货', '推进配送']
   const steps = []
   for (let i = 0; i < 12; i++) {
+    if (await orderRow().count() === 0) break // 本单不在当前页（列表已翻页/过滤）
     let hit = ''
-    for (const label of ['开始拣货', '拣货完成', '发货', '推进配送']) {
-      const btn = row.locator(`button:not([disabled]):has-text("${label}")`).first()
+    for (const label of fulfillBtns) {
+      const btn = orderRow().locator(`button:not([disabled]):has-text("${label}")`).first()
       if (await btn.count()) {
         await btn.click({ timeout: 5000 }).catch(() => {})
         hit = label
@@ -190,14 +250,14 @@ async function main() {
     if (await confirmBtn.count()) await confirmBtn.click({ timeout: 5000 }).catch(() => {})
     await page.waitForTimeout(1300)
   }
-  const simCount = steps.filter((s) => s === '推进配送').length
+  const simCount = steps.filter((s) => s.startsWith('推进配送')).length
   log('商家发货/物流推进可执行', steps.includes('发货') || simCount > 0,
-      `点击序列=${steps.join('→') || '无（首行无履约按钮）'}`)
+      `点击序列=${steps.join('→') || '无履约按钮'}`)
   await shot(page, '08-merchant-orders')
 
-  // 9) 用户确认收货
+  // 9) 用户确认收货：直接进订单详情页（/order/<no>），不再靠「列表首卡」猜本单
   await login(page, 'user', '123456')
-  await page.goto(BASE + '/orders', { waitUntil: 'networkidle' })
+  await page.goto(BASE + '/order/' + createdOrderNo, { waitUntil: 'networkidle' })
   await page.waitForTimeout(1500)
   const receiveBtn = page.locator('button:has-text("确认收货")').first()
   const recCnt = await receiveBtn.count()
@@ -211,11 +271,9 @@ async function main() {
   log('确认收货操作可执行', recCnt > 0, `按钮=${recCnt}`)
   await shot(page, '09-received')
 
-  // 10) 评价入口（在订单详情页）——点开第一条订单
-  await page.goto(BASE + '/orders', { waitUntil: 'networkidle' })
-  await page.waitForTimeout(1200)
-  await page.locator('.order-card .order-body, .order-card').first().click()
-  await page.waitForTimeout(1800)
+  // 10) 评价入口（订单详情页按单号直达，逐商品「评价」按钮）——不再点「第一条订单卡」
+  await page.goto(BASE + '/order/' + createdOrderNo, { waitUntil: 'networkidle' })
+  await page.waitForTimeout(1500)
   const reviewBtn = page.locator('button:has-text("评价")').first()
   const revCnt = await reviewBtn.count()
   if (revCnt) {

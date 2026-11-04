@@ -8,12 +8,12 @@
     {
       "name": "搜索「苹果」返回商品",
       "ok": true,
-      "extra": "卡片=1"
+      "extra": "卡片=2"
     },
     {
       "name": "新鲜度筛选生效",
       "ok": true,
-      "extra": "12 → 9"
+      "extra": "12 → 10"
     },
     {
       "name": "价格升序控件存在",
@@ -28,27 +28,27 @@
     {
       "name": "价格升序排序生效",
       "ok": true,
-      "extra": "9.9,19.9,25.9,29.9,35.8"
+      "extra": "9.9,19.9,25.9,25.9,29.9"
     },
     {
       "name": "目录里选到可加购的有库存非预售商品",
       "ok": true,
-      "extra": "#7 散养土鸡蛋 30枚 库存258"
+      "extra": "#17 冷鲜鸡胸肉 500g 库存38"
     },
     {
       "name": "加入购物车成功",
       "ok": true,
-      "extra": "已加入购物车：散养土鸡蛋 30枚 x2"
+      "extra": "已加入购物车：冷鲜鸡胸肉 500g x2"
     },
     {
       "name": "立即购买进入结算页",
       "ok": true,
-      "extra": "/order/confirm?productId=7&quantity=2"
+      "extra": "/order/confirm?productId=17&quantity=2"
     },
     {
       "name": "提交订单成功",
       "ok": true,
-      "extra": "弹窗=1 url=/order/confirm?productId=7&quantity=2"
+      "extra": "弹窗=1 url=/order/confirm?productId=17&quantity=2"
     },
     {
       "name": "支付完成",
