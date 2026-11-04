@@ -1,0 +1,25 @@
+== 基于SpringBoot+Vue的智能生鲜电商平台-可行性分析报告.docx
+   refs=0 caps=4 cont=0 pics=1 refFields=0 bookmarks=0 latinInCJKFont=0
+   latinCensus={'Times New Roman': 98, '(inherit->Times New Roman)': 27}
+== 基于SpringBoot+Vue的智能生鲜电商平台-数据库设计说明书.docx
+   refs=0 caps=28 cont=19 pics=4 refFields=0 bookmarks=0 latinInCJKFont=0
+   latinCensus={'Times New Roman': 252, '(inherit->Times New Roman)': 53}
+== 基于SpringBoot+Vue的智能生鲜电商平台-文献综述.docx
+   refs=28 caps=2 cont=0 pics=1 refFields=44 bookmarks=28 latinInCJKFont=0
+   latinCensus={'Times New Roman': 136, '(inherit->Times New Roman)': 10}
+== 基于SpringBoot+Vue的智能生鲜电商平台-概要设计说明书.docx
+   refs=0 caps=51 cont=23 pics=7 refFields=0 bookmarks=0 latinInCJKFont=0
+   latinCensus={'Times New Roman': 492, '(inherit->Times New Roman)': 112}
+== 基于SpringBoot+Vue的智能生鲜电商平台-软件系统测试报告.docx
+   refs=0 caps=21 cont=7 pics=1 refFields=0 bookmarks=0 latinInCJKFont=0
+   latinCensus={'Times New Roman': 192, '(inherit->Times New Roman)': 39}
+== 基于SpringBoot+Vue的智能生鲜电商平台-需求规格说明书.docx
+   refs=0 caps=13 cont=8 pics=9 refFields=0 bookmarks=0 latinInCJKFont=0
+   latinCensus={'Times New Roman': 195, '(inherit->Times New Roman)': 44}
+== 基于Web的生鲜电商平台设计与实现-毕业论文-初稿.docx
+   refs=23 caps=5 cont=0 pics=3 refFields=23 bookmarks=23 latinInCJKFont=0
+   latinCensus={'Times New Roman': 183, '(inherit->Times New Roman)': 33}
+== 基于Web的生鲜电商平台设计与实现-毕业论文-精简版-去附录.docx
+   refs=23 caps=36 cont=12 pics=23 refFields=23 bookmarks=23 latinInCJKFont=0
+   latinCensus={'Times New Roman': 352, '(inherit->Times New Roman)': 45}
+TOTAL_FAILS=0 / DOCS=8
