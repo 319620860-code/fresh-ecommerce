@@ -21,10 +21,11 @@ import java.util.List;
 /**
  * 已支付未派单超时终态任务：补上「CREATED 超时取消」与「SHIPPED 超时告警」之间的空档。
  *
- * <p>自有运力结构性不可派（超服务半径 / 本店无骑手）的单，自动补派任务会先尝试降级平台运力；
- * 若平台也不可用，这类单此前会永久挂在 PAID：钱已收、货未发、无任何定时任务兜底。
- * 本任务扫描支付后超过 {@code delivery.undispatched-timeout-minutes} 仍未挂骑手的单，
- * 走商家关单口径执行全额原路退款 + 库存/券/积分回退，让订单进入 CANCELLED 终态。</p>
+ * <p>无论是自有渠道（SELF）还是平台渠道（PLATFORM）订单，只要支付后超过
+ * {@code delivery.undispatched-timeout-minutes} 仍未挂上任何运力（骑手或平台运单号皆为空），
+ * 都视为「两种渠道都不可用」的终态：钱已收、货未发、继续重试无意义。
+ * 本任务扫描此类单，走商家关单口径执行全额原路退款 + 库存/券/积分回退，让订单进入 CANCELLED 终态。
+ * （平台优先、自有兜底的完整闭环见 {@code OrderServiceImpl} 下单段与 {@code autoRetryDispatch}。）</p>
  *
  * <p>跨 bean 调用 {@link OrderService#merchantCancel} 而非自调用，保证其 @Transactional 生效。
  * 剧本化演示单（FDEMO 前缀）与 OrderTimeoutTask 同口径保留，避免毁掉答辩锚点。</p>
@@ -67,7 +68,6 @@ public class UndispatchedTimeoutTask {
                 .isNull(Order::getRiderId)
                 .isNull(Order::getShipTime)
                 .isNull(Order::getPlatformShipNo)
-                .and(w -> w.ne(Order::getDeliveryChannel, "PLATFORM").or().isNull(Order::getDeliveryChannel))
                 .lt(Order::getPayTime, deadline)
                 .orderByAsc(Order::getId)
                 .last("limit 50"));
