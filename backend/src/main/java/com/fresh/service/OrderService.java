@@ -148,6 +148,23 @@ public interface OrderService {
      */
     Page<OrderVO> pageByMerchant(Long merchantId, String status, String orderNo, long page, long size);
 
+    /** 商家订单导出单页行数：与商家端列表单页上限（500）一致，单页对象内存占用可控 */
+    int MERCHANT_EXPORT_PAGE_SIZE = 500;
+
+    /** 商家订单单次导出上限：命中后文件末尾显式标注截断，禁止静默丢弃 */
+    long MERCHANT_EXPORT_MAX_ROWS = 100_000L;
+
+    /** 商家维度订单总数（导出前用于行数展示与截断判断，不加载明细） */
+    long countMerchantOrders(Long merchantId, String status);
+
+    /**
+     * 商家订单 CSV 流式导出：按 created_at desc, id desc 稳定分页（每页 500）逐页查询并即时写入输出流，
+     * 不在内存中累积全量；最多 maxRows 行，命中上限时在文件末尾追加「已按上限截断」说明。
+     *
+     * @return 实际写入的数据行数（不含表头与截断说明行）
+     */
+    long exportMerchantOrdersCsv(Long merchantId, String status, long maxRows, java.io.OutputStream out);
+
     /** 商家视角：订单详情（须属于本店） */
     OrderVO merchantDetail(Long merchantId, String orderNo);
 

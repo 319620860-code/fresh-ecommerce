@@ -110,6 +110,19 @@ export function merchantOrders(params) {
   return request.get('/merchant/orders', { params })
 }
 
+/**
+ * 本店订单 CSV 导出：服务端稳定翻页 + 流式写出，最多 10 万行（超出在文件末尾标注截断）。
+ * raw=true 保留响应头 X-Export-Rows / X-Export-Truncated 供页面提示。
+ */
+export function merchantOrdersExport(status) {
+  return request.get('/merchant/orders/export', {
+    params: { status },
+    responseType: 'blob',
+    raw: true,
+    timeout: 120000
+  })
+}
+
 /** 本店订单详情 */
 export function merchantOrderDetail(orderNo) {
   return request.get(`/merchant/orders/${orderNo}`)

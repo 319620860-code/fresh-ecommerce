@@ -403,6 +403,16 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
     }
 
     @Override
+    public long countOrdersForExport(Long userId, String status) {
+        return orderService.countMerchantOrders(resolveMerchantId(userId), status);
+    }
+
+    @Override
+    public long exportOrdersCsv(Long userId, String status, long maxRows, java.io.OutputStream out) {
+        return orderService.exportMerchantOrdersCsv(resolveMerchantId(userId), status, maxRows, out);
+    }
+
+    @Override
     public OrderVO orderDetail(Long userId, String orderNo) {
         Long merchantId = resolveMerchantId(userId);
         OrderVO vo = orderService.merchantDetail(merchantId, orderNo);

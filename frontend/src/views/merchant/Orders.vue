@@ -436,6 +436,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   merchantOrders,
+  merchantOrdersExport,
   merchantOrderDetail,
   merchantShip,
   merchantSimulate,
@@ -450,7 +451,6 @@ import {
   riderCapacity,
   deliverySettings
 } from '@/api/merchant'
-import { exportCsv } from '@/utils/exportCsv'
 import { merchantOrderReportLink } from '@/api/delivery'
 import { formatTime } from '@/utils/formatTime'
 import { isImageRef } from '@/utils/productImage'
@@ -957,23 +957,33 @@ async function onPickingDone(row) {
   }
 }
 
-/** 导出当前筛选条件下的本店订单（最多 500 条，Excel 可直接打开） */
+/** 导出当前筛选条件下的本店订单：服务端稳定翻页 + 流式生成 CSV（上限 10 万行，超出末尾标注截断） */
 async function doExport() {
-  const res = await merchantOrders({ status: statusFilter.value, page: 1, size: 500 })
-  const n = exportCsv(
-    '本店订单',
-    [
-      { prop: 'orderNo', label: '订单号' },
-      { prop: (r) => r.statusText || r.status, label: '状态' },
-      { prop: 'orderTypeText', label: '类型' },
-      { prop: 'payAmount', label: '实付金额' },
-      { prop: 'receiverName', label: '收货人' },
-      { prop: 'receiverPhone', label: '电话' },
-      { prop: 'createdAt', label: '下单时间', format: formatTime }
-    ],
-    res.data?.records || []
-  )
-  ElMessage.success(`已导出 ${n} 条`)
+  const res = await merchantOrdersExport(statusFilter.value)
+  const rows = Number(res.headers?.['x-export-rows'] || 0)
+  if (rows === 0) {
+    ElMessage.info('当前筛选条件下没有可导出的订单')
+    return
+  }
+  const truncated = String(res.headers?.['x-export-truncated'] || '') === 'true'
+  const d = new Date()
+  const p = (n) => String(n).padStart(2, '0')
+  const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`
+  const url = URL.createObjectURL(new Blob([res.data], { type: 'text/csv;charset=utf-8;' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `本店订单_${stamp}.csv`
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+  URL.revokeObjectURL(url)
+  if (truncated) {
+    ElMessage.warning(
+      `已导出 ${rows} 条（已达 100000 条上限，文件末尾已标注截断，请缩小筛选后分批导出）`
+    )
+  } else {
+    ElMessage.success(`已导出 ${rows} 条`)
+  }
 }
 </script>
 

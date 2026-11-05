@@ -41,6 +41,12 @@ public interface MerchantConsoleService {
     /** 本店订单分页（orderNo 用于通知定位：精确匹配单个订单） */
     Page<OrderVO> pageOrders(Long userId, String status, String orderNo, long page, long size);
 
+    /** 本店订单导出总数（仅计数，用于行数展示与截断提示） */
+    long countOrdersForExport(Long userId, String status);
+
+    /** 本店订单 CSV 流式导出（按商家隔离），返回实际写入的数据行数 */
+    long exportOrdersCsv(Long userId, String status, long maxRows, java.io.OutputStream out);
+
     /** 本店订单详情（含售后工单列表与待处理标记） */
     OrderVO orderDetail(Long userId, String orderNo);
 

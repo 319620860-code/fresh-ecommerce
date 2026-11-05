@@ -25,11 +25,13 @@ import com.fresh.service.ImageAuditService;
 import com.fresh.service.LossAdvisorService;
 import com.fresh.service.MerchantConsoleService;
 import com.fresh.service.NotificationService;
+import com.fresh.service.OrderService;
 import com.fresh.service.RiderCapacityService;
 import com.fresh.service.SalesForecastService;
 import com.fresh.service.SlaAlertService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.Data;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -134,6 +136,25 @@ public class MerchantConsoleController {
             @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "10") long size) {
         return Result.success(merchantConsoleService.pageOrders(UserContext.getUserId(), status, orderNo, page, size));
+    }
+
+    /**
+     * 本店订单 CSV 导出（商家隔离）：服务端按 created_at desc, id desc 稳定翻页（每页 500）流式写出，
+     * 不把全量装进内存；超过 10 万行时停止并在文件末尾标注「已按上限截断」。
+     * 行数与截断标记通过响应头返回，供前端提示。
+     */
+    @GetMapping("/orders/export")
+    public void exportOrders(@RequestParam(required = false) String status,
+                             HttpServletResponse response) throws java.io.IOException {
+        long total = merchantConsoleService.countOrdersForExport(UserContext.getUserId(), status);
+        boolean truncated = total > OrderService.MERCHANT_EXPORT_MAX_ROWS;
+        response.setContentType("text/csv;charset=UTF-8");
+        response.setHeader("Content-Disposition", "attachment; filename=\"merchant-orders.csv\"");
+        response.setHeader("X-Export-Rows",
+                String.valueOf(Math.min(total, OrderService.MERCHANT_EXPORT_MAX_ROWS)));
+        response.setHeader("X-Export-Truncated", String.valueOf(truncated));
+        merchantConsoleService.exportOrdersCsv(UserContext.getUserId(), status,
+                OrderService.MERCHANT_EXPORT_MAX_ROWS, response.getOutputStream());
     }
 
     /** 查询半小时达设置 */

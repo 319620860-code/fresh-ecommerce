@@ -37,6 +37,10 @@ function sanitizeMessage(msg) {
 // config.silent=true 的请求（旧后端可能没有该路由）失败时不弹错误提示，由调用方自行降级
 service.interceptors.response.use(
   (response) => {
+    // raw=true：下载类接口需要读取响应头（如导出条数/截断标记）与二进制体，直接返回完整响应
+    if (response.config?.raw) {
+      return response
+    }
     const data = response.data
     if (data && typeof data === 'object' && 'code' in data) {
       if (data.code === 200) {

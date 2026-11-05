@@ -65,12 +65,20 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.io.OutputStreamWriter;
+import java.io.UncheckedIOException;
+import java.io.Writer;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.Duration;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -2594,6 +2602,100 @@ public class OrderServiceImpl implements OrderService {
             return vo;
         }).toList());
         return voPage;
+    }
+
+    /** 导出 CSV 的时间列格式：与前端既有导出（formatTime）一致，精确到分钟 */
+    private static final DateTimeFormatter MERCHANT_EXPORT_TIME_FORMAT =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+
+    @Override
+    public long countMerchantOrders(Long merchantId, String status) {
+        return orderMapper.selectCount(merchantExportWrapper(merchantId, status));
+    }
+
+    @Override
+    public long exportMerchantOrdersCsv(Long merchantId, String status, long maxRows, OutputStream out) {
+        try {
+            Writer writer = new BufferedWriter(new OutputStreamWriter(out, StandardCharsets.UTF_8));
+            // BOM：Excel 直接打开中文不乱码，与前端既有导出一致
+            writer.write('\ufeff');
+            writer.write("\"订单号\",\"状态\",\"类型\",\"实付金额\",\"收货人\",\"电话\",\"下单时间\"\r\n");
+            long written = 0;
+            long pageNo = 1;
+            boolean truncated = false;
+            // 逐页查询、逐行写出：内存中只保留当前页（500 行），不累积全量
+            while (true) {
+                // searchCount=false：翻页循环不需要每页都做一次 count
+                List<Order> records = orderMapper.selectPage(
+                        new Page<>(pageNo, MERCHANT_EXPORT_PAGE_SIZE, false),
+                        merchantExportWrapper(merchantId, status)).getRecords();
+                if (records.isEmpty()) {
+                    break;
+                }
+                for (Order order : records) {
+                    if (written >= maxRows) {
+                        // 本页还有未写出的行 → 命中上限，稍后追加显式截断说明
+                        truncated = true;
+                        break;
+                    }
+                    writer.write(csvRow(order));
+                    written++;
+                }
+                if (truncated || records.size() < MERCHANT_EXPORT_PAGE_SIZE) {
+                    break;
+                }
+                pageNo++;
+            }
+            if (truncated) {
+                writer.write("\"# 已按上限截断：本次最多导出 " + maxRows
+                        + " 条，请缩小筛选条件（状态）后分批导出\"\r\n");
+            }
+            writer.flush();
+            return written;
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /** 导出查询条件：商家隔离 + 可选状态过滤；排序固定 created_at desc, id desc，保证翻页不重不漏 */
+    private LambdaQueryWrapper<Order> merchantExportWrapper(Long merchantId, String status) {
+        LambdaQueryWrapper<Order> wrapper = new LambdaQueryWrapper<Order>()
+                .eq(Order::getMerchantId, merchantId)
+                .orderByDesc(Order::getCreatedAt)
+                .orderByDesc(Order::getId);
+        if (status != null && !status.isBlank()) {
+            wrapper.eq(Order::getStatus, status);
+        }
+        return wrapper;
+    }
+
+    /** 一行 CSV：字段与列序与前端既有导出保持一致（订单号/状态/类型/实付/收货人/电话/下单时间） */
+    private String csvRow(Order order) {
+        String[] cells = {
+                order.getOrderNo(),
+                statusText(order.getStatus()),
+                orderTypeText(order.getOrderType()),
+                order.getPayAmount() == null ? "" : order.getPayAmount().toPlainString(),
+                order.getReceiverName(),
+                order.getReceiverPhone(),
+                order.getCreatedAt() == null ? "" : order.getCreatedAt().format(MERCHANT_EXPORT_TIME_FORMAT)
+        };
+        StringBuilder line = new StringBuilder();
+        for (int i = 0; i < cells.length; i++) {
+            if (i > 0) {
+                line.append(',');
+            }
+            line.append(csvCell(cells[i]));
+        }
+        return line.append("\r\n").toString();
+    }
+
+    /** 单元格转义：整体加引号、内部双引号翻倍，null 输出空串，避免逗号/换行破坏列结构 */
+    private String csvCell(String value) {
+        if (value == null) {
+            return "\"\"";
+        }
+        return "\"" + value.replace("\"", "\"\"") + "\"";
     }
 
     @Override
