@@ -111,7 +111,9 @@ if /i not "%DB_NAME%"=="fresh_ecommerce" (
 "%MYSQL%" -h%DB_HOST% -P%DB_PORT% -u%DB_USER% -p%DB_PASS% --default-character-set=utf8mb4 -e "USE %DB_NAME%;" >nul 2>&1
 if errorlevel 1 (
     echo   Database %DB_NAME% not found, creating from %SQLDIR%\schema.sql ...
-    "%MYSQL%" -h%DB_HOST% -P%DB_PORT% -u%DB_USER% -p%DB_PASS% --default-character-set=utf8mb4 < %SQLDIR%\schema.sql
+    REM 用 mysql 客户端的 source 代替 "<" 输入重定向：隐藏启动时 stdin 不是控制台，
+    REM cmd 会直接报「不支持输入重定向」，导致建库/灌数整段被跳过。
+    "%MYSQL%" -h%DB_HOST% -P%DB_PORT% -u%DB_USER% -p%DB_PASS% --default-character-set=utf8mb4 -e "source !SQLDIR:/=/!/schema.sql"
     if errorlevel 1 (
         echo [ERROR] Create database failed. Check DB_USER / DB_PASS in config.txt.
         goto :end
@@ -125,7 +127,7 @@ for %%F in (%SQLDIR%\migrate_*.sql) do if exist "%%~F" call :runsql "%%~F"
 echo   Schema ready.
 
 echo   Loading demo data from %SQLDIR%\seed_demo_data.sql ...
-"%MYSQL%" -h%DB_HOST% -P%DB_PORT% -u%DB_USER% -p%DB_PASS% --default-character-set=utf8mb4 %DB_NAME% < %SQLDIR%\seed_demo_data.sql
+"%MYSQL%" -h%DB_HOST% -P%DB_PORT% -u%DB_USER% -p%DB_PASS% --default-character-set=utf8mb4 %DB_NAME% -e "source !SQLDIR:/=/!/seed_demo_data.sql"
 if errorlevel 1 echo   [WARN] Seed script reported an error, it will be retried after startup.
 echo   Seed script executed (first run may be a no-op on a brand new database).
 
@@ -161,7 +163,10 @@ REM 4.5)  IP  / OG
 REM 127.0.0.1  http://<IP>:8081
 REM config.txt
 set "LAN_IP="
-for /f "usebackq delims=" %%I in (`powershell -NoProfile -Command "(Get-NetIPAddress -AddressFamily IPv4 ^| Where-Object {$_.IPAddress -notmatch '^127\.' -and $_.IPAddress -notmatch '^169\.254\.'}).IPAddress ^| Select-Object -First 1"`) do set "LAN_IP=%%I"
+REM 原写法把管道写成 ^| 塞进双引号里：cmd 不处理双引号内的 ^ 转义，PowerShell 收到的是
+REM 字面量 ^|（非法运算符），整条命令解析失败、LAN_IP 恒为空。这里不用管道，
+REM 用 foreach + break 取第一个非回环、非 169.254 的网卡地址。
+for /f "usebackq delims=" %%I in (`powershell -NoProfile -Command "$ip=''; foreach($a in (Get-NetIPAddress -AddressFamily IPv4)){ if(-not $ip -and $a.IPAddress -notmatch '^127\.' -and $a.IPAddress -notmatch '^169\.254\.'){ $ip=$a.IPAddress } }; $ip"`) do set "LAN_IP=%%I"
 if defined LAN_IP (
     if "%ALIPAY_RETURN_URL%"=="http://127.0.0.1:8081/api/payments/alipay/return" set "ALIPAY_RETURN_URL=http://%LAN_IP%:8081/api/payments/alipay/return"
     if "%ALIPAY_NOTIFY_URL%"=="http://127.0.0.1:8081/api/payments/alipay/notify" set "ALIPAY_NOTIFY_URL=http://%LAN_IP%:8081/api/payments/alipay/notify"
@@ -188,7 +193,10 @@ set /a T=0
 :waitloop
 curl -s -o nul http://localhost:%SRV_PORT%/ >nul 2>&1
 if not errorlevel 1 goto :ready
-timeout /t 2 >nul
+REM timeout 在 stdin 非控制台（wscript 隐藏启动）时会直接报
+REM 「ERROR: Input redirection is not supported」并立即返回，导致等待循环空转；
+REM 改用 ping 做 2 秒延时，不依赖 stdin。
+ping -n 3 127.0.0.1 >nul 2>&1
 set /a T+=2
 if %T% LSS 90 goto :waitloop
 echo [WARN] Startup timeout. You can retry opening the page manually.
@@ -198,13 +206,18 @@ if exist "logs\backend.log" (
     powershell -NoProfile -Command "Get-Content -Tail 20 'logs\backend.log'"
     echo -------------------------------------------
 )
+if exist "logs\backend.err" (
+    echo ---- last 10 lines of logs\backend.err ----
+    powershell -NoProfile -Command "Get-Content -Tail 10 'logs\backend.err'"
+    echo -------------------------------------------
+)
 
 :ready
 echo.
 echo [4/4] Refreshing demo data (orders / coupons / notifications) ...
 REM Backend seeds base data (merchant, products, activities) on first startup,
 REM so the demo layer must be (re)applied now that the base rows exist.
-"%MYSQL%" -h%DB_HOST% -P%DB_PORT% -u%DB_USER% -p%DB_PASS% --default-character-set=utf8mb4 %DB_NAME% < sql\seed_demo_data.sql
+"%MYSQL%" -h%DB_HOST% -P%DB_PORT% -u%DB_USER% -p%DB_PASS% --default-character-set=utf8mb4 %DB_NAME% -e "source sql/seed_demo_data.sql"
 if errorlevel 1 echo   [WARN] Demo data refresh failed, the site is still usable.
 echo   Demo data ready.
 
@@ -224,7 +237,10 @@ echo ============================================================
 exit /b 0
 
 :runsql
-"%MYSQL%" -h%DB_HOST% -P%DB_PORT% -u%DB_USER% -p%DB_PASS% --default-character-set=utf8mb4 %DB_NAME% < "%~1" >nul 2>"%TEMP%\fresh_demo_sql_err.txt"
+REM 同上：用 -e "source ..." 代替 "< 文件"，隐藏启动（无控制台 stdin）时不会报
+REM 「不支持输入重定向」。路径统一转成 /，避免 mysql 客户端把 \ 当转义。
+set "SQLFILE=%~1"
+"%MYSQL%" -h%DB_HOST% -P%DB_PORT% -u%DB_USER% -p%DB_PASS% --default-character-set=utf8mb4 %DB_NAME% -e "source !SQLFILE:\=/!" >nul 2>"%TEMP%\fresh_demo_sql_err.txt"
 if errorlevel 1 (
     echo   [WARN] %~nx1 failed:
     type "%TEMP%\fresh_demo_sql_err.txt"

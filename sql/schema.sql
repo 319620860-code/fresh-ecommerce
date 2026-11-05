@@ -684,6 +684,7 @@ CREATE TABLE `points_ledger` (
   PRIMARY KEY (`id`),
   KEY `idx_user` (`user_id`),
   KEY `idx_biz` (`biz_no`),
+  UNIQUE KEY `uk_points_bizno` (`biz_no`),
   KEY `idx_created` (`created_at`),
   KEY `idx_expire` (`expired`,`expire_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='积分流水表（每次积分变动均记账）';
@@ -730,6 +731,9 @@ CREATE TABLE `sla_alert` (
   `expected_arrival_time` datetime NOT NULL COMMENT '预计送达时间',
   `overdue_minutes` bigint NOT NULL COMMENT '超时时长（分钟）',
   `status` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING-待处理 HANDLED-已处理',
+  `handle_action` varchar(20) DEFAULT NULL COMMENT '处理方式 URGE/COMPENSATE/CLOSE',
+  `handle_remark` varchar(500) DEFAULT NULL COMMENT '处理说明',
+  `handled_by` varchar(64) DEFAULT NULL COMMENT '处理人',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `handled_at` datetime DEFAULT NULL COMMENT '处理时间',
   PRIMARY KEY (`id`),

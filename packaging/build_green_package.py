@@ -1,11 +1,12 @@
 # -*- coding: utf-8 -*-
-"""打包绿色便携演示版 V3.0：复制 jar + sql + 启动脚本 + 桌面快捷方式，输出 zip。
+"""打包绿色便携演示版 V3.1：复制 jar + sql + 启动脚本 + 桌面快捷方式 + 毕设文档，输出 zip。
 
 产出结构：
-  鲜达生鲜-演示版V3.0/
+  鲜达生鲜-演示版V3.1/
     app/fresh-ecommerce.jar, leaf.ico
     sql/schema.sql, seed_demo_data.sql, migration_*.sql
     config.txt, demo.bat, 停止演示.bat, 使用说明.txt
+    文档/*.docx                 毕设文档（开题/需求/概要/数据库/测试/论文等）
     鲜达生鲜.lnk               便携桌面快捷方式（相对路径，解压到任意机器可用）
     创建桌面快捷方式.bat/.ps1    在目标机器桌面生成快捷方式（自定位，可靠兜底）
 """
@@ -20,18 +21,26 @@ import datetime
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TEMPLATE = os.path.join(ROOT, 'packaging', 'template')
 OUT_DIR = os.path.join(ROOT, 'packaging', 'dist')
-PKG_NAME = '鲜达生鲜-演示版V3.0'
+PKG_NAME = '鲜达生鲜-演示版V3.1'
 
 JAR_SRC = os.path.join(ROOT, 'backend', 'target', 'fresh-ecommerce-backend-0.0.1-SNAPSHOT.jar')
 SQL_DIR = os.path.join(ROOT, 'sql')
 SCHEMA_SRC = os.path.join(SQL_DIR, 'schema.sql')
 SEED_SRC = os.path.join(SQL_DIR, 'seed_demo_data.sql')
 
+# 毕设文档源目录（用户提供的 2026-11-06 更新版，10 份 docx）。
+# 该目录只读：打包只做复制，不改动源文件。
+DOCS_SRC = (r'C:\Users\asus\Documents\xwechat_files\wxid_qhxv51pvkd6p22_0c28'
+            r'\msg\file\2026-11\鲜达生鲜-毕设文档与绿色包-20261104\文档-20261106更新')
+
 # 打包根目录下的脚本（含中文名），需 CRLF
 BAT_FILES = ['demo.bat', '停止演示.bat', '创建桌面快捷方式.bat']
 TEXT_FILES = ['config.txt', '使用说明.txt']
 PS_FILES = ['创建桌面快捷方式.ps1', 'rewrite_sql_db.ps1']  # 保留 UTF-8 BOM（PowerShell 依赖），不参与 CRLF 转换
 VBS_FILES = ['启动鲜达.vbs', '启动后端.vbs']  # 隐藏窗口启动器（静默启动，无命令行窗口）
+# VBScript 解析器（cscript/wscript）对 LF-only 换行处理不可靠（注释会吞掉后续语句，
+# 报「缺少对象」）；批处理与文本文件同样必须 CRLF。统一在打包时规范化。
+CRLF_FILES = BAT_FILES + TEXT_FILES + VBS_FILES
 
 # 支付宝公钥证书（证书模式加签三件套）：默认不分发。
 # 线上与绿色包都走普通公钥模式（config.txt 只配 *_PRIVATE_KEY / *_ALIPAY_PUBLIC_KEY），
@@ -104,6 +113,39 @@ def _rmtree_manual(path):
         pass
 
 
+def fix_kaiti_version(doc_dir):
+    """把包内开题报告的 Spring Boot 版本回退到计划口径 3.2.2（只改这一处）。
+
+    源目录是只读交付物，不能改；因此只改包内副本。
+    """
+    try:
+        from docx import Document
+    except Exception:
+        print('  [提示] 当前解释器无 python-docx，开题报告版本号未回退')
+        return
+    path = os.path.join(doc_dir, '基于SpringBoot+Vue的智能生鲜电商平台-开题报告.docx')
+    if not os.path.exists(path):
+        return
+    doc = Document(path)
+    n = 0
+    for para in doc.paragraphs:
+        if '3.5.16' not in para.text:
+            continue
+        if any('3.5.16' in r.text for r in para.runs):
+            for r in para.runs:
+                if '3.5.16' in r.text:
+                    r.text = r.text.replace('3.5.16', '3.2.2')
+                    n += 1
+        elif para.runs:
+            para.runs[0].text = para.text.replace('3.5.16', '3.2.2')
+            for r in para.runs[1:]:
+                r.text = ''
+            n += 1
+    if n:
+        doc.save(path)
+    print('  开题报告 Spring Boot 版本回退：%d 处 → 3.2.2' % n)
+
+
 def main():
     # 校验源文件
     for p, hint in ((JAR_SRC, 'mvn package 构建'), (SCHEMA_SRC, 'sql/schema.sql'),
@@ -111,6 +153,9 @@ def main():
         if not os.path.exists(p):
             print('[错误] 未找到:', p, '（', hint, '）')
             return
+    if not os.path.isdir(DOCS_SRC):
+        print('[错误] 未找到毕设文档目录:', DOCS_SRC)
+        return
 
     # 准备输出目录
     pkg = os.path.join(OUT_DIR, PKG_NAME)
@@ -147,9 +192,10 @@ def main():
     print('生成便携桌面快捷方式 ...')
     write_portable_lnk(os.path.join(pkg, '鲜达生鲜.lnk'), '启动鲜达.vbs', 'app\\leaf.ico')
 
-    # 关键：cmd 批处理必须 CRLF + UTF-8 无 BOM，否则 for/if 块被错误拆行
-    print('统一批处理换行为 CRLF ...')
-    for f in BAT_FILES + TEXT_FILES:
+    # 关键：cmd 批处理 / VBS 必须 CRLF + UTF-8 无 BOM，否则 for/if 块被错误拆行、
+    # VBScript 注释会吞掉后续语句（隐藏启动因此静默失败）。
+    print('统一脚本换行为 CRLF ...')
+    for f in CRLF_FILES:
         p = os.path.join(pkg, f)
         with open(p, 'rb') as fp:
             raw = fp.read()
@@ -170,6 +216,18 @@ def main():
             return rc
     else:
         print('\n[提示] SKIP_GREEN_VERIFY=1，已跳过交付验收闸（仅在机器不允许起服务时使用）')
+
+    # 毕设文档随包分发（放在验收闸之后：验收闸只关心可运行产物，无需复制 15MB 文档）
+    print('复制毕设文档 ...')
+    doc_dir = os.path.join(pkg, '文档')
+    os.makedirs(doc_dir, exist_ok=True)
+    n_doc = 0
+    for fn in sorted(os.listdir(DOCS_SRC)):
+        if fn.lower().endswith('.docx'):
+            shutil.copy2(os.path.join(DOCS_SRC, fn), os.path.join(doc_dir, fn))
+            n_doc += 1
+    print('  已复制 %d 份 docx 到 文档/' % n_doc)
+    fix_kaiti_version(doc_dir)
 
     # 打包 zip
     stamp = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')

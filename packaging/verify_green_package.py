@@ -33,7 +33,7 @@ try:
 except Exception:
     pass
 
-DIST = os.path.join(ROOT, 'packaging', 'dist', '鲜达生鲜-演示版V3.0')
+DIST = os.path.join(ROOT, 'packaging', 'dist', '鲜达生鲜-演示版V3.1')
 PROD_ENV = os.path.join(ROOT, 'web-online', 'runtime.env')
 
 VERIFY_DB = 'fresh_gp_verify'          # 一次性隔离库，跑完即删
