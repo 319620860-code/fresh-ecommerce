@@ -33,6 +33,21 @@ function sanitizeMessage(msg) {
   return msg
 }
 
+// 越权统一兜底（M6）：不再只是弹一个后端报错，而是落到 403 页说明原因。
+// 并发多个请求同时 403 时只跳一次，避免 router 重复导航报错。
+let redirectingTo403 = false
+function handleForbidden(config) {
+  if (config?.silent || redirectingTo403) return
+  if (router.currentRoute.value.path === '/403') return
+  redirectingTo403 = true
+  ElMessage.warning('您没有访问该资源的权限')
+  router
+    .push({ path: '/403', query: { from: router.currentRoute.value.fullPath } })
+    .finally(() => {
+      redirectingTo403 = false
+    })
+}
+
 // 响应拦截：统一解包 Result {code, message, data}
 // config.silent=true 的请求（旧后端可能没有该路由）失败时不弹错误提示，由调用方自行降级
 service.interceptors.response.use(
@@ -45,6 +60,10 @@ service.interceptors.response.use(
     if (data && typeof data === 'object' && 'code' in data) {
       if (data.code === 200) {
         return data
+      }
+      if (data.code === 403) {
+        handleForbidden(response.config)
+        return Promise.reject(new Error(data.message || 'Forbidden'))
       }
       if (!response.config?.silent) {
         ElMessage.error(sanitizeMessage(data.message) || '请求失败')
@@ -69,6 +88,9 @@ service.interceptors.response.use(
         userStore.clearLocal()
         ElMessage.warning(msg)
         if (router.currentRoute.value.path !== '/login') router.push('/login')
+      } else if (status === 403) {
+        // 网关/代理层直接返回 403（无 Result 包装）时同样落到 403 页
+        handleForbidden(error.config)
       } else if (status === 503) {
         // 薄代理镜像连不上 Java 后端时的统一返回：给用户明确提示，不白屏、不静默失败
         if (!error.config?.silent) ElMessage.error('演示后端暂不可用，请稍后重试')

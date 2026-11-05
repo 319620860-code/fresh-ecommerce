@@ -345,6 +345,14 @@ const routes = [
   },
 
   {
+    // 403 兜底：角色越权（路由守卫）或接口返回 code=403 时落到这里，明确告知「为什么被拦」
+    path: '/403',
+    name: 'Forbidden',
+    component: () => import('@/views/Forbidden.vue'),
+    meta: { title: '无权访问' }
+  },
+
+  {
     path: '/:pathMatch(.*)*',
     name: 'NotFound',
     component: () => import('@/views/NotFound.vue'),
@@ -366,9 +374,8 @@ const router = createRouter({
 })
 
 // 全局前置守卫：设置页面标题；已登录用户访问 /login 时重定向回首页；
-// 带 role 元信息的路由做角色校验，越权访问跳回首页并提示
+// 带 role 元信息的路由做角色校验，越权访问跳 403 页（说明原因，而非静默回首页）
 import { useUserStore } from '@/stores/user'
-import { ElMessage } from 'element-plus'
 import { safeInternalPath, roleAllows, roleHome } from '@/utils/safeRedirect'
 
 router.beforeEach((to, from, next) => {
@@ -385,8 +392,8 @@ router.beforeEach((to, from, next) => {
       return
     }
     if (userStore.role !== requiredRole) {
-      ElMessage.error('您没有访问该页面的权限，如需开通请联系管理员')
-      next('/home')
+      // 越权不再「弹窗 + 悄悄回首页」：落到 403 页说明原因，并带上原目标便于排查/开通
+      next({ path: '/403', query: { from: to.fullPath } })
       return
     }
   }

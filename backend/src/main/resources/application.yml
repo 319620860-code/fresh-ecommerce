@@ -52,6 +52,20 @@ spring.task.scheduling.pool.size: ${SCHEDULING_POOL_SIZE:4}
 jwt.secret: ${JWT_SECRET}
 jwt.expiration: ${JWT_EXPIRATION:86400000}
 
+# 密码登录防撞库（H4）：失败计数与短信通道解耦，mock 部署同样生效。
+# 取值理由：
+#   captcha-threshold=3            连续失败 3 次后要求图形码——正常用户手误基本不会超过 2 次，3 次即可拦住机器撞库
+#   lock-threshold=10              单账号 / 单 IP 连续失败 10 次锁定——把 15 分钟窗口内的暴力尝试压到 ≤1 次/分钟，
+#                                  同时给「确实忘了密码」的用户留足重试余地
+#   lock-minutes=15                锁定时长：业界通行值，足够抬高撞库成本，又不至于让真实用户长期无法登录
+#   fail-window-minutes=30         30 分钟无新失败自动清零，用户午休/换网络后不会被旧计数拖累
+#   max-entries=10000              单维度计数条目上限，防随机账号刷爆内存（超限清空并重新累计）
+security.login.captcha-threshold: ${LOGIN_CAPTCHA_THRESHOLD:3}
+security.login.lock-threshold: ${LOGIN_LOCK_THRESHOLD:10}
+security.login.lock-minutes: ${LOGIN_LOCK_MINUTES:15}
+security.login.fail-window-minutes: ${LOGIN_FAIL_WINDOW_MINUTES:30}
+security.login.max-entries: ${LOGIN_FAIL_MAX_ENTRIES:10000}
+
 # 短信验证码：provider=mock（默认，直接返回验证码）| tencent（真实腾讯云短信，需企业资质+下方凭证）
 #              | cloud（cloud-service 云端 OTP，免资质：云端生成/校验，配置 sms.cloud.* 即可）
 sms.provider: ${SMS_PROVIDER:mock}

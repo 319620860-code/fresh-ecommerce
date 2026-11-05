@@ -1,1 +1,0 @@
-import{k as o}from"./index-BGNBy5-Y.js";function t(e,r){return o.get(`/delivery/${encodeURIComponent(e)}/report-info`,{params:{token:r}})}function p(e,r){return o.post(`/delivery/${encodeURIComponent(e)}/report`,r)}function i(e){return o.get(`/merchant/orders/${encodeURIComponent(e)}/report-link`)}export{t as a,p as d,i as m};

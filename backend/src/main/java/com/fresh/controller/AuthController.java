@@ -17,7 +17,6 @@ import org.springframework.web.bind.annotation.*;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 认证接口：注册 / 登录 / 当前登录用户信息。
@@ -50,48 +49,12 @@ public class AuthController {
     @Autowired
     private com.fresh.service.CouponService couponService;
 
-    /** 短信通道：mock=演示模式（回显验证码、放宽频控/图形码）；其它=真实短信（强制加固） */
+    @Autowired
+    private com.fresh.common.LoginAttemptGuard loginAttemptGuard;
+
+    /** 短信通道：mock=演示模式（回显验证码）；其它=真实短信 */
     @Value("${sms.provider:mock}")
     private String smsProvider;
-
-    /** 密码登录连续失败计数（P1-3）：达到阈值后要求图形验证码，登录成功即清零 */
-    private static final int LOGIN_CAPTCHA_THRESHOLD = 3;
-    /**
-     * 失败计数必须是有界 + 会过期的：原实现只在登录成功时 remove，
-     * 随机用户名刷失败即可让 Map 无限增长（内存泄漏型 DoS），
-     * 且「换一个用户名就绕过图形验证码阈值」。现在用户名与来源 IP 各记一份：
-     * 单账号计数防撞库，IP 计数防换号刷；TTL 到期自动失效，超上限强制清理。
-     */
-    private static final long LOGIN_FAIL_TTL_MS = 30L * 60_000L;
-    private static final int LOGIN_FAIL_MAX_ENTRIES = 10_000;
-    private static final ConcurrentHashMap<String, LoginFail> LOGIN_FAIL_BY_USER = new ConcurrentHashMap<>();
-    private static final ConcurrentHashMap<String, LoginFail> LOGIN_FAIL_BY_IP = new ConcurrentHashMap<>();
-
-    private record LoginFail(int count, long at) {
-    }
-
-    private static void recordLoginFail(ConcurrentHashMap<String, LoginFail> map, String key) {
-        long now = System.currentTimeMillis();
-        map.merge(key, new LoginFail(1, now), (old, add) -> new LoginFail(old.count() + 1, now));
-        if (map.size() > LOGIN_FAIL_MAX_ENTRIES) {
-            map.entrySet().removeIf(e -> now - e.getValue().at() > LOGIN_FAIL_TTL_MS);
-            if (map.size() > LOGIN_FAIL_MAX_ENTRIES) {
-                map.clear(); // 极端刷量下保内存，不保计数
-            }
-        }
-    }
-
-    private static int loginFailCount(ConcurrentHashMap<String, LoginFail> map, String key) {
-        LoginFail r = map.get(key);
-        if (r == null) {
-            return 0;
-        }
-        if (System.currentTimeMillis() - r.at() > LOGIN_FAIL_TTL_MS) {
-            map.remove(key, r);
-            return 0;
-        }
-        return r.count();
-    }
 
     private static String clientIp(jakarta.servlet.http.HttpServletRequest request) {
         String xff = request.getHeader("X-Forwarded-For");
@@ -130,29 +93,30 @@ public class AuthController {
     public Result<Map<String, Object>> login(@RequestBody @Valid LoginForm form,
                                              jakarta.servlet.http.HttpServletRequest request) {
         boolean mock = "mock".equals(smsProvider);
-        String un = form.getUsername() == null ? "" : form.getUsername();
+        String un = form.getUsername() == null ? "" : form.getUsername().trim();
         String ip = clientIp(request);
-        // P1-3：连续失败达到阈值后要求图形验证码（防撞库）；成功即清零。仅真实短信模式强制。
-        if (!mock) {
-            int byUser = loginFailCount(LOGIN_FAIL_BY_USER, un);
-            int byIp = loginFailCount(LOGIN_FAIL_BY_IP, ip);
-            if (byUser >= LOGIN_CAPTCHA_THRESHOLD || byIp >= LOGIN_CAPTCHA_THRESHOLD) {
-                if (!captchaService.verify(form.getCaptchaKey(), form.getCaptchaCode())) {
-                    throw new com.fresh.common.BizException("图形验证码错误，请重新输入");
-                }
+
+        // H4：失败计数/锁定与短信通道完全解耦——mock 只决定「是否需要图形码」，
+        // 默认部署同样按账号 + IP 限流，管理员账号不再无限暴露在撞库下。
+        long lockedSeconds = loginAttemptGuard.lockedSeconds(un, ip);
+        if (lockedSeconds > 0) {
+            long minutes = Math.max(1, (lockedSeconds + 59) / 60);
+            throw new com.fresh.common.BizException("登录失败次数过多，请 " + minutes + " 分钟后再试");
+        }
+        // 达到阈值后真实短信通道要求图形码；mock 下前端没有图形码输入框，强制会直接锁死演示登录
+        if (!mock && loginAttemptGuard.captchaRequired(un, ip)) {
+            if (!captchaService.verify(form.getCaptchaKey(), form.getCaptchaCode())) {
+                throw new com.fresh.common.BizException("图形验证码错误，请重新输入");
             }
         }
         String token;
         try {
             token = userService.login(form.getUsername(), form.getPassword());
         } catch (RuntimeException e) {
-            if (!mock) {
-                recordLoginFail(LOGIN_FAIL_BY_USER, un);
-                recordLoginFail(LOGIN_FAIL_BY_IP, ip);
-            }
+            loginAttemptGuard.recordFailure(un, ip);
             throw e;
         }
-        LOGIN_FAIL_BY_USER.remove(un);
+        loginAttemptGuard.clear(un, ip);
         // 与 userService.login 同口径解析用户（支持手机号登录），否则手机号登录会 NPE 500
         User user = userService.getByUsernameOrPhone(form.getUsername());
         if (user == null) {

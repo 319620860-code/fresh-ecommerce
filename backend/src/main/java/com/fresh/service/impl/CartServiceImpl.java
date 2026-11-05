@@ -16,6 +16,7 @@ import com.fresh.mapper.PresaleActivityMapper;
 import com.fresh.mapper.ProductMapper;
 import com.fresh.service.CartService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -148,7 +149,17 @@ public class CartServiceImpl implements CartService {
             item.setProductId(productId);
             item.setQuantity(Math.min(qty, product.getStock()));
             item.setChecked(1);
-            cartItemMapper.insert(item);
+            try {
+                cartItemMapper.insert(item);
+            } catch (DuplicateKeyException e) {
+                // 并发首次加购：两个请求都查到「不存在」，后到者撞 uk_user_product 唯一键。
+                // 这里不能把异常抛给全局处理器（会被转成 400「提交内容…」），
+                // 而是走与「已存在」分支相同的原子累加，保证并发结果等于各次加购之和。
+                cartItemMapper.update(null, new LambdaUpdateWrapper<CartItem>()
+                        .eq(CartItem::getUserId, userId)
+                        .eq(CartItem::getProductId, productId)
+                        .setSql("quantity = LEAST(quantity + " + qty + ", " + product.getStock() + ")"));
+            }
         }
     }
 
