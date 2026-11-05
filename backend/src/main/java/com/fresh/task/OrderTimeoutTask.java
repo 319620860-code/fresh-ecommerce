@@ -40,9 +40,6 @@ public class OrderTimeoutTask {
     @Autowired
     private OrderService orderService;
 
-    @Autowired
-    private com.fresh.service.PaymentService paymentService;
-
     @Value("${order.timeout.minutes:30}")
     private long timeoutMinutes;
 
@@ -58,13 +55,8 @@ public class OrderTimeoutTask {
      * 演示与回归不能靠「等一拍」来断言状态流转。
      */
     public int cancelTimeout() {
-        // 先对账再取消：支付宝真实通道下，用户付完直接关页面（没回跳、通知也进不来）时，
-        // 直接按超时取消会把「钱已扣」的单取消掉并回补库存。
-        java.util.Map<String, Object> rec = paymentService.reconcilePendingAlipay();
-        int settled = ((Number) rec.getOrDefault("settled", 0)).intValue();
-        if (settled > 0) {
-            log.info("超时扫描前对账入账 {} 笔（本轮查询 {} 笔）", settled, rec.getOrDefault("checked", 0));
-        }
+        // 支付对账已拆到独立的 PaymentReconcileTask：两者节奏不同，且对账涉及外部渠道调用，
+        // 不能拖慢/阻塞超时取消这一轮。
         LocalDateTime deadline = LocalDateTime.now().minusMinutes(timeoutMinutes);
         List<Order> timeoutOrders = orderMapper.selectList(new LambdaQueryWrapper<Order>()
                 .eq(Order::getStatus, "CREATED")
@@ -76,10 +68,16 @@ public class OrderTimeoutTask {
             if (isScriptedDemoOrder(order.getOrderNo())) {
                 continue;
             }
-            // systemCancel 自带事务与幂等：状态已被并发变更（如用户已取消/已支付）时静默跳过
-            orderService.systemCancel(order.getOrderNo(), "超时未支付，自动取消");
-            log.info("订单超时未支付自动取消: orderNo={}", order.getOrderNo());
-            cancelled++;
+            // systemCancel 自带事务与幂等：状态已被并发变更（如用户已取消/已支付）时静默跳过。
+            // 单笔失败只记录并继续，不能中断整轮（下一轮仍会重新扫描到该单）。
+            try {
+                orderService.systemCancel(order.getOrderNo(), "超时未支付，自动取消");
+                log.info("订单超时未支付自动取消: orderNo={}", order.getOrderNo());
+                cancelled++;
+            } catch (Exception e) {
+                log.warn("订单超时取消失败，跳过继续: orderNo={} err={}",
+                        order.getOrderNo(), e.getMessage());
+            }
         }
         return cancelled;
     }

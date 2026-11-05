@@ -1,6 +1,7 @@
 package com.fresh.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.fresh.common.BizException;
 import com.fresh.common.UserContext;
@@ -26,9 +27,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -65,19 +68,64 @@ public class PresaleServiceImpl implements PresaleService {
         List<Long> productIds = activities.stream().map(PresaleActivity::getProductId).distinct().toList();
         Map<Long, Product> productMap = productMapper.selectBatchIds(productIds).stream()
                 .collect(Collectors.toMap(Product::getId, Function.identity(), (a, b) -> a));
-        Map<Long, Long> soldMap = activities.stream().collect(Collectors.toMap(
-                PresaleActivity::getId,
-                a -> presaleOrderMapper.selectCount(new LambdaQueryWrapper<PresaleOrder>()
-                        .eq(PresaleOrder::getActivityId, a.getId()))));
+        // 一次 group by 聚合替代逐场 selectCount，避免活动列表 N+1
+        List<Long> activityIds = activities.stream().map(PresaleActivity::getId).toList();
+        Map<Long, Long> soldMap = soldCounts(activityIds);
         LocalDateTime now = LocalDateTime.now();
         Long userId = UserContext.getUserId();
+        Map<Long, Integer> myMap = myActiveCounts(userId, activityIds);
         return activities.stream()
-                .map(a -> {
-                    int myReserved = userId == null ? 0 : countMyActive(userId, a.getId());
-                    return toVO(a, productMap.get(a.getProductId()),
-                            soldMap.getOrDefault(a.getId(), 0L).intValue(), now, myReserved);
-                })
+                .map(a -> toVO(a, productMap.get(a.getProductId()),
+                        soldMap.getOrDefault(a.getId(), 0L).intValue(), now,
+                        myMap.getOrDefault(a.getId(), 0)))
                 .toList();
+    }
+
+    /** 一次聚合：各活动已预约数量（group by activity_id） */
+    private Map<Long, Long> soldCounts(List<Long> activityIds) {
+        if (activityIds.isEmpty()) {
+            return Map.of();
+        }
+        QueryWrapper<PresaleOrder> qw = new QueryWrapper<>();
+        qw.select("activity_id", "COUNT(*) AS cnt")
+                .in("activity_id", activityIds)
+                .groupBy("activity_id");
+        Map<Long, Long> out = new HashMap<>();
+        for (Map<String, Object> row : presaleOrderMapper.selectMaps(qw)) {
+            Object id = row.get("activity_id");
+            Object cnt = row.get("cnt");
+            if (id instanceof Number n && cnt instanceof Number c) {
+                out.put(n.longValue(), c.longValue());
+            }
+        }
+        return out;
+    }
+
+    /** 一次 IN 查询：当前用户在各活动的有效预约数（已取消订单不占名额） */
+    private Map<Long, Integer> myActiveCounts(Long userId, List<Long> activityIds) {
+        if (userId == null || activityIds.isEmpty()) {
+            return Map.of();
+        }
+        List<PresaleOrder> mine = presaleOrderMapper.selectList(new LambdaQueryWrapper<PresaleOrder>()
+                .eq(PresaleOrder::getUserId, userId)
+                .in(PresaleOrder::getActivityId, activityIds));
+        if (mine.isEmpty()) {
+            return Map.of();
+        }
+        List<Long> orderIds = mine.stream().map(PresaleOrder::getOrderId)
+                .filter(Objects::nonNull).distinct().toList();
+        Set<Long> active = orderIds.isEmpty() ? Set.of()
+                : orderMapper.selectList(new LambdaQueryWrapper<Order>()
+                        .select(Order::getId)
+                        .in(Order::getId, orderIds)
+                        .ne(Order::getStatus, "CANCELLED"))
+                  .stream().map(Order::getId).collect(Collectors.toSet());
+        Map<Long, Integer> out = new HashMap<>();
+        for (PresaleOrder r : mine) {
+            int c = (r.getOrderId() == null || active.contains(r.getOrderId())) ? 1 : 0;
+            out.merge(r.getActivityId(), c, Integer::sum);
+        }
+        return out;
     }
 
     @Override

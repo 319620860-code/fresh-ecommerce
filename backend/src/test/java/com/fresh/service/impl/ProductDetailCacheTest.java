@@ -107,4 +107,26 @@ class ProductDetailCacheTest {
 
         verify(productMapper, times(2)).selectById(10L);
     }
+
+    /** M3：库存不写入详情缓存，命中缓存时也实时读取，下单/取消/回补后不会显示旧库存。 */
+    @Test
+    void stockIsReadLiveOnCacheHit() {
+        Product p = onShelf();
+        when(productMapper.selectById(10L)).thenReturn(p);
+        when(categoryMapper.selectById(1L)).thenReturn(null);
+        when(merchantMapper.selectById(2L)).thenReturn(null);
+        when(discountReminderMapper.selectOne(any())).thenReturn(null);
+        when(productMapper.selectList(any())).thenReturn(java.util.List.of());
+        Product live = new Product();
+        live.setId(10L);
+        live.setStock(7);
+        when(productMapper.selectOne(any())).thenReturn(live);
+
+        ProductDetailVO first = service.detail(10L);
+        ProductDetailVO second = service.detail(10L);
+
+        assertEquals(7, second.getStock(), "命中缓存时库存也应实时刷新");
+        assertEquals(7, first.getStock());
+        verify(productMapper, times(1)).selectById(10L);
+    }
 }

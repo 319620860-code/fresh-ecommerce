@@ -1,6 +1,7 @@
 package com.fresh.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fresh.common.BizException;
 import com.fresh.common.SimpleCache;
@@ -137,15 +138,21 @@ public class ProductServiceImpl implements ProductService {
                 "ARRIVAL:" + userId + ":" + productId, "/product/" + productId);
     }
 
+    /** 到手价 SQL：生效临期折扣价，否则原价（与列表 VO 的展示口径一致） */
+    private static final String EFFECTIVE_PRICE_SQL =
+            "COALESCE((SELECT d.discount_price FROM discount_reminder d"
+          + " WHERE d.product_id = product.id AND d.status = 1"
+          + " AND d.start_time < NOW() AND d.end_time > NOW()"
+          + " ORDER BY d.id LIMIT 1), price)";
+
     @Override
     public Page<ProductVO> page(ProductPageQuery query) {
-        // 与 MyBatis-Plus 分页拦截器 maxLimit 对齐：关键字相关性排序等内存分支不走拦截器，
-        // 若此处不钳制，?size=100000 仍会在内存分支切片出超大响应
+        // 统一钳制：与 MyBatis-Plus 分页拦截器 maxLimit 对齐，?size=99999 不能返回全量
         query.setPage(query.getPage() == null || query.getPage() < 1 ? 1 : query.getPage());
         query.setSize(query.getSize() == null || query.getSize() < 1 ? 12 : Math.min(query.getSize(), 100));
 
-        LambdaQueryWrapper<Product> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(Product::getStatus, 1); // 仅上架商品
+        QueryWrapper<Product> wrapper = new QueryWrapper<>();
+        wrapper.eq("status", 1); // 仅上架商品
 
         if (query.getCategoryId() != null) {
             // 选中一级分类时必须包含其子类商品，否则「肉禽蛋品」会漏掉子类「牛排羊肉 / 禽蛋类」
@@ -155,40 +162,35 @@ public class ProductServiceImpl implements ProductService {
             categoryMapper.selectList(new LambdaQueryWrapper<Category>()
                             .eq(Category::getParentId, query.getCategoryId()))
                     .forEach(c -> categoryIds.add(c.getId()));
-            wrapper.in(Product::getCategoryId, categoryIds);
+            wrapper.in("category_id", categoryIds);
         }
         if (StringUtils.hasText(query.getKeyword())) {
-            // 同义词扩展：用户输入「番茄」可命中「西红柿」等别名，降低搜索无结果率；
-            // 同时转义 LIKE 通配符（% _ \），避免 "%" 匹配全表或 "_" 行为不可预期。
-            // 注意：每个同义词用 (name LIKE t OR subtitle LIKE t) 包裹，词与词之间用 .or() 连接，
-            // 否则会被 MyBatis-Plus 解析为 "sub LIKE a AND name LIKE b" 的错误优先级。
+            // 同义词扩展：用户输入「番茄」可命中「西红柿」等别名，降低搜索无结果率。
+            // ≥2 字只走 FULLTEXT(nGram) 索引，不再 LIKE 全表扫；单字 ngram 不生效，退回 LIKE。
             List<String> terms = SearchSynonyms.expand(query.getKeyword().trim());
             wrapper.and(w -> {
                 for (int i = 0; i < terms.size(); i++) {
                     if (i > 0) w.or();
                     String term = terms.get(i);
-                    String esc = escapeLike(term);
-                    if (term.length() >= 2) {
-                        // 全文索引优先（ngram 分词，2 字及以上），LIKE 兜底保证召回不降
-                        w.apply("MATCH(name, subtitle) AGAINST({0})", term)
-                                .or().like(Product::getName, esc)
-                                .or().like(Product::getSubtitle, esc);
+                    String mt = matchTerm(term);
+                    if (mt.length() >= 2) {
+                        w.apply("MATCH(name, subtitle) AGAINST({0} IN BOOLEAN MODE)", mt);
                     } else {
-                        // 单字：ngram 分词需 ≥2 字，退回 LIKE
-                        w.like(Product::getName, esc).or().like(Product::getSubtitle, esc);
+                        String esc = escapeLike(term);
+                        w.like("name", esc).or().like("subtitle", esc);
                     }
                 }
             });
         }
         if (StringUtils.hasText(query.getFreshnessLevel())) {
-            wrapper.eq(Product::getFreshnessLevel, query.getFreshnessLevel());
+            wrapper.eq("freshness_level", query.getFreshnessLevel());
         }
         if (Boolean.TRUE.equals(query.getColdChain())) {
-            wrapper.eq(Product::getColdChainRequired, 1);
+            wrapper.eq("cold_chain_required", 1);
         }
         // 宣传页导流进店：/products?merchant=N 只看该商家的货（与 web-preview mock 的 merchantId 过滤口径一致）
         if (query.getMerchantId() != null) {
-            wrapper.eq(Product::getMerchantId, query.getMerchantId());
+            wrapper.eq("merchant_id", query.getMerchantId());
         }
         if (Boolean.TRUE.equals(query.getDiscount())) {
             List<Long> discountedIds = activeDiscounts().stream()
@@ -196,75 +198,48 @@ public class ProductServiceImpl implements ProductService {
             if (discountedIds.isEmpty()) {
                 return new Page<>(query.getPage(), query.getSize());
             }
-            wrapper.in(Product::getId, discountedIds);
+            wrapper.in("id", discountedIds);
         }
         // D6 一人食场景：按份量标签筛选（SMALL-一人份小包装）
         if (query.getServingTag() != null && !query.getServingTag().isBlank()) {
-            wrapper.eq(Product::getServingTag, query.getServingTag().trim());
+            wrapper.eq("serving_tag", query.getServingTag().trim());
         }
 
-        // 相关性优先（维度5）：关键词搜索且未显式指定排序时，
-        // 按「名称完全匹配 > 名称前缀 > 名称包含 > 副标题包含 > 仅同义词命中」打分排序，
-        // 保证最相关商品靠前（此前固定按销量排序，可能把精确命中商品排到后面）。
         boolean hasKeyword = StringUtils.hasText(query.getKeyword());
         boolean defaultSort = !("price_asc".equals(query.getSort())
                 || "price_desc".equals(query.getSort()) || "new".equals(query.getSort()));
+
+        // 排序全部落到 SQL：关键词按全文相关度，价格按到手价（折扣价优先），均带 id 稳定次序。
+        Page<Product> page = new Page<>(query.getPage(), query.getSize());
         if (hasKeyword && defaultSort) {
-            List<Product> matched = productMapper.selectList(wrapper);
-            matched.sort(relevanceComparator(query.getKeyword().trim()));
-            long pageNo = query.getPage() == null || query.getPage() < 1 ? 1 : query.getPage();
-            long size = query.getSize() == null || query.getSize() < 1 ? 12 : query.getSize();
-            long total = matched.size();
-            int from = safeOffset(pageNo, size, matched.size());
-            int to = (int) Math.min((long) from + size, total);
-            return toVoPage(matched.subList(from, to), total, pageNo, size);
-        }
-
-        // 排序：价格排序必须按「到手价」——列表展示的是折扣价（vo.price = discountPrice），
-        // 而 DB 的 price 是原价，直接 SQL 按 price 排序会出现「59.9 排在 44.2 前面」的错乱。
-        // 商品规模有限，这里取候选集后按到手价内存排序再分页（与关键词相关性排序同一策略）。
-        if ("price_asc".equals(query.getSort()) || "price_desc".equals(query.getSort())) {
-            List<Product> matched = productMapper.selectList(wrapper);
-            if (matched.isEmpty()) {
-                return new Page<>(query.getPage(), query.getSize());
+            String matchTerm = matchTerm(query.getKeyword().trim());
+            if (matchTerm.length() >= 2) {
+                wrapper.last("ORDER BY MATCH(name, subtitle) AGAINST('" + matchTerm
+                        + "' IN BOOLEAN MODE) DESC, sales DESC, id DESC");
+                // 含 MySQL 专有表达式，关闭 count 优化避免 jsqlparser 解析差异
+                page.setOptimizeCountSql(false);
+            } else {
+                wrapper.orderByDesc("sales").orderByDesc("id");
             }
-            Map<Long, DiscountReminder> discountMap = activeDiscountMap(
-                    matched.stream().map(Product::getId).toList());
-            Comparator<Product> byEffective = Comparator.comparing(p -> {
-                DiscountReminder d = discountMap.get(p.getId());
-                BigDecimal effective = d != null && d.getDiscountPrice() != null
-                        ? d.getDiscountPrice() : p.getPrice();
-                return effective == null ? BigDecimal.ZERO : effective;
-            });
-            matched.sort("price_asc".equals(query.getSort()) ? byEffective : byEffective.reversed());
-            long pageNo = query.getPage() == null || query.getPage() < 1 ? 1 : query.getPage();
-            long size = query.getSize() == null || query.getSize() < 1 ? 12 : query.getSize();
-            int from = safeOffset(pageNo, size, matched.size());
-            int to = (int) Math.min((long) from + size, matched.size());
-            return toVoPage(matched.subList(from, to), matched.size(), pageNo, size);
-        }
-
-        // 排序：默认综合（销量降序）；均带 id 次序作稳定 tiebreaker——
-        // 演示数据销量/时间戳大量相同，无次级次序时 MySQL 返回顺序不稳定，
-        // 会导致分页跨页重复或跳过（也令依赖「列表首条」的用例偶发失败）。
-        if ("new".equals(query.getSort())) {
-            wrapper.orderByDesc(Product::getCreatedAt).orderByDesc(Product::getId);
+        } else if ("price_asc".equals(query.getSort()) || "price_desc".equals(query.getSort())) {
+            boolean asc = "price_asc".equals(query.getSort());
+            wrapper.last("ORDER BY " + EFFECTIVE_PRICE_SQL + (asc ? " ASC" : " DESC")
+                    + ", id " + (asc ? "ASC" : "DESC"));
+            page.setOptimizeCountSql(false);
+        } else if ("new".equals(query.getSort())) {
+            wrapper.orderByDesc("created_at").orderByDesc("id");
         } else {
-            wrapper.orderByDesc(Product::getSales).orderByDesc(Product::getId);
+            wrapper.orderByDesc("sales").orderByDesc("id");
         }
 
-        Page<Product> page = productMapper.selectPage(
-                new Page<>(query.getPage(), query.getSize()), wrapper);
-        return toVoPage(page.getRecords(), page.getTotal(), page.getCurrent(), page.getSize());
+        Page<Product> result = productMapper.selectPage(page, wrapper);
+        return toVoPage(result.getRecords(), result.getTotal(), result.getCurrent(), result.getSize());
     }
 
-    /** 分页偏移安全计算：超大 page 时 (pageNo-1)*size 会溢出为负数，钳制到集合尾部返回空页 */
-    private int safeOffset(long pageNo, long size, int total) {
-        long offset = (pageNo - 1) * size;
-        if (offset < 0 || offset > total) {
-            offset = total;
-        }
-        return (int) offset;
+    /** FULLTEXT 布尔模式关键字清洗：仅保留字母/数字/汉字，剥离布尔运算符，避免语义与注入风险 */
+    private static String matchTerm(String raw) {
+        return raw == null ? "" : raw.replaceAll("[+\\-><()~*\"@]", " ")
+                .replaceAll("\\s+", " ").trim();
     }
 
     /** 补全分类名 / 店铺名 / 生效折扣并转 VO（关键词相关性排序与常规分页共用）。 */
@@ -290,29 +265,6 @@ public class ProductServiceImpl implements ProductService {
         return voPage;
     }
 
-    /** 关键词相关性比较器：分档越小越靠前；同档按销量降序兜底。 */
-    private Comparator<Product> relevanceComparator(String keyword) {
-        String kw = keyword == null ? "" : keyword.toLowerCase();
-        return Comparator
-                .comparingInt((Product p) -> relevanceScore(p, kw))
-                .thenComparing(Comparator.comparingInt(
-                        (Product p) -> p.getSales() == null ? 0 : p.getSales()).reversed());
-    }
-
-    /** 相关度分档：0=名称完全匹配 1=名称前缀 2=名称包含 3=副标题包含 4=仅同义词命中。 */
-    private int relevanceScore(Product p, String kw) {
-        if (kw.isEmpty()) {
-            return 4;
-        }
-        String name = p.getName() == null ? "" : p.getName().toLowerCase();
-        String sub = p.getSubtitle() == null ? "" : p.getSubtitle().toLowerCase();
-        if (name.equals(kw)) return 0;
-        if (name.startsWith(kw)) return 1;
-        if (name.contains(kw)) return 2;
-        if (sub.contains(kw)) return 3;
-        return 4;
-    }
-
     @Override
     public ProductDetailVO detail(Long id) {
         // D7 缓存扩面：详情页为高频读（每次进页必调），进程内缓存 60s；
@@ -322,6 +274,12 @@ public class ProductServiceImpl implements ProductService {
         if (vo == null) {
             throw new BizException("商品不存在或已下架");
         }
+        // 库存不进缓存：每次实时读取，保证下单/取消/退款/回补库存后详情页不会长期显示旧值
+        Product live = productMapper.selectOne(new QueryWrapper<Product>()
+                .select("id", "stock")
+                .eq("id", id)
+                .eq("status", 1));
+        vo.setStock(live == null ? null : live.getStock());
         return vo;
     }
 
@@ -407,7 +365,7 @@ public class ProductServiceImpl implements ProductService {
         vo.setOriginalPrice(product.getOriginalPrice());
         vo.setDiscountPrice(discount != null ? discount.getDiscountPrice() : null);
         vo.setDiscountRate(discount != null ? discount.getDiscountRate() : null);
-        vo.setStock(product.getStock());
+        // stock 不写入缓存（由 detail() 每次实时读取），其余详情字段按 TTL 缓存
         vo.setUnit(product.getUnit());
         vo.setSpecWeight(product.getSpecWeight());
         vo.setWeightTolerance(product.getWeightTolerance());

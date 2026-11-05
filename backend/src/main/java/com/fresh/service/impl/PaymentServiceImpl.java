@@ -16,6 +16,7 @@ import com.fresh.service.PaymentService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -42,6 +43,10 @@ public class PaymentServiceImpl implements PaymentService {
     private AlipayGatewayService alipayGatewayService;
     @Autowired
     private com.fresh.mapper.OrderGroupMapper orderGroupMapper;
+
+    /** 单轮对账最多核实的支付单数：控制外部渠道调用与单轮耗时，剩余留待下一轮 */
+    @Value("${payment.reconcile.batch-limit:50}")
+    private int reconcileBatchLimit;
 
     @Override
     @Transactional
@@ -314,10 +319,14 @@ public class PaymentServiceImpl implements PaymentService {
         // 近 24h 的 FAILED 也纳入：取消时会把支付单置失败，若关单失败而用户仍完成付款，
         // 只能靠渠道查询发现这笔钱，再由确认处理器按订单状态补确认或原路退款。
         LocalDateTime since = LocalDateTime.now().minusHours(24);
+        int limit = Math.max(1, Math.min(reconcileBatchLimit, 200));
         List<Payment> pendings = paymentMapper.selectList(new LambdaQueryWrapper<Payment>()
                 .eq(Payment::getChannel, "ALIPAY")
                 .in(Payment::getStatus, "PENDING", "FAILED")
-                .ge(Payment::getCreatedAt, since));
+                .ge(Payment::getCreatedAt, since)
+                .orderByAsc(Payment::getCreatedAt)
+                .orderByAsc(Payment::getId)
+                .last("limit " + limit));
         for (Payment p : pendings) {
             Order order = orderMapper.selectById(p.getOrderId());
             if (order == null) {

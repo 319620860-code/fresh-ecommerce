@@ -1,5 +1,7 @@
 package com.fresh.common;
 
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
@@ -8,29 +10,38 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 
 /**
- * 进程内轻量缓存（TTL + 主动失效）。
+ * 进程内轻量缓存（TTL + 容量上限 + 主动失效）。
  *
- * <p>本项目运行环境未部署 Redis，热点读接口（分类树、热销榜等）用本组件做进程内缓存，
+ * <p>本项目运行环境未部署 Redis，热点读接口（分类树、商品详情、热销榜等）用本组件做进程内缓存，
  * 避免每次请求都打数据库；写操作后由业务层调用 {@link #evict(String)} /
  * {@link #evictPrefix(String)} 主动失效，保证数据一致性。</p>
  *
- * <p>接口刻意保持极简（get/evict/evictPrefix），后续如需换成 Redis 或 Caffeine，
- * 只需替换实现类，调用方无需改动。</p>
+ * <p>容量治理：条目数超过 {@code cache.max-entries}（默认 2000）时，先清过期条目，
+ * 仍超限则按写入顺序淘汰最旧条目；另有定时任务清理「永不再被访问」的过期 key，
+ * 避免过期条目长期占用内存。</p>
  */
 @Component
 public class SimpleCache {
 
+    private static final int DEFAULT_MAX_ENTRIES = 2000;
+
+    @Value("${cache.max-entries:2000}")
+    private int maxEntries = DEFAULT_MAX_ENTRIES;
+
     private static final class Entry {
         private final Object value;
         private final long expireAt;
+        private final long seq;
 
-        private Entry(Object value, long expireAt) {
+        private Entry(Object value, long expireAt, long seq) {
             this.value = value;
             this.expireAt = expireAt;
+            this.seq = seq;
         }
     }
 
     private final Map<String, Entry> store = new ConcurrentHashMap<>();
+    private final AtomicLong seq = new AtomicLong();
     private final AtomicLong hitCount = new AtomicLong();
     private final AtomicLong missCount = new AtomicLong();
 
@@ -43,16 +54,56 @@ public class SimpleCache {
     public <T> T get(String key, long ttlMillis, Supplier<T> loader) {
         long now = System.currentTimeMillis();
         Entry entry = store.get(key);
-        if (entry != null && entry.expireAt > now) {
-            hitCount.incrementAndGet();
-            return (T) entry.value;
+        if (entry != null) {
+            if (entry.expireAt > now) {
+                hitCount.incrementAndGet();
+                return (T) entry.value;
+            }
+            store.remove(key, entry);
         }
         missCount.incrementAndGet();
         T value = loader.get();
         if (value != null) {
-            store.put(key, new Entry(value, now + Math.max(ttlMillis, 1)));
+            store.put(key, new Entry(value, now + Math.max(ttlMillis, 1), seq.incrementAndGet()));
+            trim();
         }
         return value;
+    }
+
+    /** 容量上限：超限先清过期，再按写入顺序淘汰最旧条目 */
+    private void trim() {
+        if (store.size() <= max()) {
+            return;
+        }
+        purgeExpired();
+        while (store.size() > max()) {
+            evictOldest();
+        }
+    }
+
+    private int max() {
+        return Math.max(16, maxEntries);
+    }
+
+    private void evictOldest() {
+        String oldestKey = null;
+        long oldestSeq = Long.MAX_VALUE;
+        for (Map.Entry<String, Entry> e : store.entrySet()) {
+            if (e.getValue().seq < oldestSeq) {
+                oldestSeq = e.getValue().seq;
+                oldestKey = e.getKey();
+            }
+        }
+        if (oldestKey != null) {
+            store.remove(oldestKey);
+        }
+    }
+
+    /** 定时清理过期条目（尤其是不再被访问的 key） */
+    @Scheduled(fixedDelayString = "${cache.clean-interval-ms:60000}", initialDelayString = "60000")
+    public void purgeExpired() {
+        long now = System.currentTimeMillis();
+        store.entrySet().removeIf(e -> e.getValue().expireAt <= now);
     }
 
     /** 失效单个 key */
