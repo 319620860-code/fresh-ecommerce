@@ -137,11 +137,14 @@ public class WebMvcConfig implements WebMvcConfigurer {
                         "/error")
                 .order(2);
 
-        // 智能推荐：可选登录——有 token 则解析身份用于个性化，没有也不阻断
-        // 行为埋点同一套路：JWT 拦截器里放行（否则访客 401、前端会被踢到登录页），
-        // 但仍要在这里解析 token——不然登录用户的埋点全部匿名丢掉。
+        // 智能推荐/行为埋点：JWT 拦截器里放行（否则访客 401、前端会被踢到登录页），
+        // 但仍要在这里解析 token——不然登录用户的个性化与埋点全部匿名丢掉。
+        // 秒杀/预售列表同理：公开浏览，但登录后要回填「我已抢 / 我已预约」，
+        // 少注册这几个路径会让 myKilledCount / myReservedCount 对登录用户恒为 0。
         registry.addInterceptor(optionalAuthInterceptor)
-                .addPathPatterns("/api/products/recommend", "/api/behaviors")
+                .addPathPatterns("/api/products/recommend", "/api/behaviors",
+                        "/api/seckills", "/api/seckills/{id}", "/api/seckills/solar-term",
+                        "/api/presales", "/api/presales/{id}")
                 .order(3);
     }
 

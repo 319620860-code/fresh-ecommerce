@@ -2,12 +2,16 @@ package com.fresh.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.fresh.common.BizException;
 import com.fresh.entity.LogisticsTrace;
 import com.fresh.entity.Order;
+import com.fresh.entity.OrderItem;
 import com.fresh.entity.PlatformShipment;
 import com.fresh.mapper.LogisticsTraceMapper;
+import com.fresh.mapper.OrderItemMapper;
 import com.fresh.mapper.OrderMapper;
 import com.fresh.mapper.PlatformShipmentMapper;
+import com.fresh.service.ColdChainService;
 import com.fresh.service.NotificationService;
 import com.fresh.service.PlatformDeliveryService;
 import org.slf4j.Logger;
@@ -50,6 +54,10 @@ public class PlatformDeliveryServiceImpl implements PlatformDeliveryService {
     private LogisticsTraceMapper traceMapper;
     @Autowired
     private NotificationService notificationService;
+    @Autowired
+    private OrderItemMapper orderItemMapper;
+    @Autowired
+    private ColdChainService coldChainService;
 
     /** 平台运力总开关：false 模拟平台不可用（验证降级兜底闭环） */
     @Value("${delivery.platform-enabled:true}")
@@ -129,6 +137,13 @@ public class PlatformDeliveryServiceImpl implements PlatformDeliveryService {
                     .set(PlatformShipment::getFailReason, "订单已取消或状态变更，平台运单作废"));
             return false;
         }
+        // 冷链超温兜底：与商家发货（LogisticsServiceImpl.ship）同口径。
+        // 温控未恢复时不推进状态、运单保持 DISPATCHED（下一轮自动重试），
+        // 否则平台运力会绕过超温拦截，把脱冷商品送出。
+        if (!coldChainPass(order)) {
+            log.warn("平台骑手取货被冷链温控拦截，暂缓发货 orderNo={}", order.getOrderNo());
+            return false;
+        }
         boolean coldChain = "COLD_CHAIN".equals(order.getDeliveryType());
         LocalDateTime now = LocalDateTime.now();
         int rows = orderMapper.update(null, new LambdaUpdateWrapper<Order>()
@@ -154,6 +169,22 @@ public class PlatformDeliveryServiceImpl implements PlatformDeliveryService {
                 "SHIPPED:" + order.getOrderNo(), "/order/" + order.getOrderNo());
         log.info("平台骑手取货发货 orderNo={} rider={}", order.getOrderNo(), shipment.getRiderName());
         return true;
+    }
+
+    /** 冷链温控校验：超温返回 false（本次跳过取货，温控恢复后由下一轮重试）。 */
+    private boolean coldChainPass(Order order) {
+        List<Long> productIds = orderItemMapper.selectList(new LambdaQueryWrapper<OrderItem>()
+                        .eq(OrderItem::getOrderId, order.getId()))
+                .stream().map(OrderItem::getProductId).toList();
+        if (productIds.isEmpty()) {
+            return true;
+        }
+        try {
+            coldChainService.assertShippable(order.getId(), productIds);
+            return true;
+        } catch (BizException e) {
+            return false;
+        }
     }
 
     private void addTrace(Long orderId, String node, String description, String location, BigDecimal coldTemp) {

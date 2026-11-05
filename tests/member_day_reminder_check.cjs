@@ -3,7 +3,7 @@
    必须先设 PERSIST=0，避免 require store 时把种子写回演示状态。 */
 process.env.PERSIST = '0';
 
-const MD = require('../web-preview/lib/member-day');
+const MD = require('../web-preview-legacy/lib/member-day');
 
 const at = (iso) => new Date(iso).getTime(); // 传入 UTC，等价北京时间同一时刻
 const cases = [

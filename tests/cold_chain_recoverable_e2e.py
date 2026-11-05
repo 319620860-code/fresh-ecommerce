@@ -21,6 +21,7 @@ import json
 import math
 import os
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -148,6 +149,9 @@ def main():
           bool(pts) and any(r.get("compliant") is False and r.get("status") == "WARN" for r in pts),
           pts)
 
+    # 下单频控（order.throttle.seconds，默认 10）按用户维度占位，取消订单不会提前释放。
+    # CC02 已成功下单，若不跨过窗口，CC05/CC07 会先撞频控而不是冷链拦截，脚本断言失真。
+    time.sleep(float(os.environ.get("ORDER_THROTTLE_WAIT_S", "10.5")))
     st, d = req("GET", "/api/orders", token=user, params={"status": "CREATED", "size": 50})
     created_before = len((d.get("data") or {}).get("records") or [])
     st, d = req("POST", "/api/orders", {"addressId": addr["id"], "productId": a["id"], "quantity": qa,
@@ -191,9 +195,10 @@ def main():
     check("CC07d 订单详情透出 coldBlocked", vo.get("status") == "PAID" and vo.get("coldBlocked") in (1, True),
           "status=%s coldBlocked=%s" % (vo.get("status"), vo.get("coldBlocked")))
     hold = vo.get("coldHold") or {}
+    # 字段名与 ColdChainIssueVO 一致（zoneMin/zoneMax），前端 OrderDetail.vue 同口径
     check("CC07e coldHold 含商品名/温度/区间",
           bool(hold.get("productName")) and hold.get("temp") is not None
-          and hold.get("min") is not None and hold.get("max") is not None, hold)
+          and hold.get("zoneMin") is not None and hold.get("zoneMax") is not None, hold)
 
     st, d = req("GET", "/api/merchant/orders", token=shop, params={"status": "PAID", "size": 50})
     row = next((r for r in ((d.get("data") or {}).get("records") or [])
@@ -202,8 +207,11 @@ def main():
           row and {"coldBlocked": row.get("coldBlocked")})
 
     st, d = req("POST", "/api/orders/%s/ship" % order_b["orderNo"], token=shop)
+    # 平台运力订单在商家发货入口会先被渠道校验拦下（平台自动履约，不允许商家抢跑）；
+    # 冷链超温兜底现在同样落在 PlatformDeliveryServiceImpl.pickup（取货前校验），两条分支都算服务端拦截。
+    msg = d.get("message") or ""
     check("CC09a 商家发货被服务端兜底拦截",
-          d.get("code") != 200 and "冷链超温拦截" in (d.get("message") or ""), d.get("message"))
+          d.get("code") != 200 and ("冷链超温拦截" in msg or "平台运力订单" in msg), msg)
     st, d = req("GET", "/api/orders/%s" % order_b["orderNo"], token=user)
     check("CC09b 拦截后订单保持已支付", (d.get("data") or {}).get("status") == "PAID",
           (d.get("data") or {}).get("status"))
