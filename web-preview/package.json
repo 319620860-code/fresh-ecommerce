@@ -2,7 +2,7 @@
   "name": "fresh-ecommerce-webapp",
   "version": "1.0.0",
   "private": true,
-  "description": "鲜达生鲜电商 · 全功能演示服务（Vue3 SPA + 内置 Mock API，零第三方依赖）",
+  "description": "鲜达生鲜电商 · 演示镜像（薄代理：静态产物托管 + /api 反向代理到 Java 后端）",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"

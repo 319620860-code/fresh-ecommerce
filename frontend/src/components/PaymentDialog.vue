@@ -92,7 +92,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import QRCode from 'qrcode'
-import { paymentCreate, paymentConfirm, paymentChannels, paymentGet } from '@/api/payments'
+import { paymentCreate, paymentCreateGroup, paymentConfirm, paymentChannels, paymentGet } from '@/api/payments'
 import { QR_DARK, QR_LIGHT } from '@/utils/brandPalette'
 
 const props = defineProps({
@@ -174,10 +174,14 @@ async function renderQr(text) {
 }
 
 async function createPayment() {
-  if (!props.order?.id) return
+  // 跨店合单：一笔支付覆盖整组（out_trade_no = 组号）；单店铺仍走原单订单支付
+  const isGroup = Number(props.order?.merchantCount || 1) > 1 && !!props.order?.groupNo
+  if (!isGroup && !props.order?.id) return
   creating.value = true
   try {
-    const res = await paymentCreate(props.order.id, selectedChannel.value)
+    const res = isGroup
+      ? await paymentCreateGroup(props.order.groupNo, selectedChannel.value)
+      : await paymentCreate(props.order.id, selectedChannel.value)
     const data = res.data || {}
     payment.value = data
     selectedChannel.value = data.channel || selectedChannel.value

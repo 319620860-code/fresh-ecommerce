@@ -16,6 +16,15 @@ public class OrderVO {
 
     private String orderNo;
 
+    /** 合单组号（单店铺时等于自身订单号） */
+    private String groupNo;
+
+    /** 所属店铺 id */
+    private Long merchantId;
+
+    /** 店铺名称（未查询时可为 null） */
+    private String merchantName;
+
     private String status;
 
     private String statusText;

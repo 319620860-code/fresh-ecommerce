@@ -22,6 +22,9 @@ public class Order {
     /** 订单编号 */
     private String orderNo;
 
+    /** 订单组号（跨店合单；单店铺订单=自身订单号，历史单为空） */
+    private String groupNo;
+
     /** 下单用户 user.id */
     private Long userId;
 

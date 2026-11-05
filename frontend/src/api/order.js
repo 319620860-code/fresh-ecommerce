@@ -15,6 +15,12 @@ export function orderDetail(orderNo) {
   return request.get(`/orders/${orderNo}`)
 }
 
+/** 组账单详情（跨店合单：一笔账单 + 多张店铺订单，仅账单本人） */
+export function orderGroupDetail(groupNo) {
+  // silent：老后端没有该路由时，详情页降级为单订单展示，不弹错误
+  return request.get(`/orders/group/${encodeURIComponent(groupNo)}`, { silent: true })
+}
+
 /** 保鲜与食用建议（订单本人，只读）：按保质期/温层排先吃顺序 */
 export function orderStorageAdvice(orderNo) {
   return request.get(`/orders/${orderNo}/storage-advice`)
@@ -38,6 +44,11 @@ export function orderDispatchMap(orderNo) {
 /** 取消订单 */
 export function orderCancel(orderNo, reason) {
   return request.post(`/orders/${orderNo}/cancel`, null, { params: { reason } })
+}
+
+/** 取消整单（跨店合单待支付）：组内全部子单一次性取消并回补，组置 CLOSED */
+export function orderGroupCancel(groupNo, reason) {
+  return request.post(`/orders/group/${encodeURIComponent(groupNo)}/cancel`, null, { params: { reason } })
 }
 
 /** 确认收货 */

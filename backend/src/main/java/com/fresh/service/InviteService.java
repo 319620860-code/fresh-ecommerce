@@ -21,7 +21,7 @@ import java.util.Map;
 
 /**
  * 邀请有礼（市场拉新）：用户邀请码 = FD + base36(userId) 左补零至 4 位；
- * 新用户注册时填写邀请码 → 绑定关系（被邀请人唯一）→ 双方各得 50 积分（按被邀请人幂等）。
+ * 新用户注册时填写邀请码 → 绑定关系（被邀请人唯一）→ 好友首单完成（确认收货）后双方各得 50 积分（按被邀请人幂等）。
  */
 @Service
 public class InviteService {
@@ -36,7 +36,7 @@ public class InviteService {
     @Autowired
     private PointsLedgerMapper pointsLedgerMapper;
 
-    /** 我的邀请信息 */
+    /** 好友注册填写邀请码并完成首单收货后，双方各得 50 积分 */
     public Map<String, Object> my(Long userId) {
         String code = codeOf(userId);
         List<InviteRecord> rows = inviteRecordMapper.selectList(new LambdaQueryWrapper<InviteRecord>()
@@ -48,7 +48,7 @@ public class InviteService {
         data.put("rewardedCount", rewardedCount);
         data.put("pointsEarned", rewardedCount * REWARD_POINTS);
         data.put("rewardPoints", REWARD_POINTS);
-        data.put("rewardText", "好友注册填写邀请码并完成首单支付后，双方各得 " + REWARD_POINTS + " 积分");
+        data.put("rewardText", "好友注册填写邀请码并完成首单收货后，双方各得 " + REWARD_POINTS + " 积分");
         return data;
     }
 
@@ -91,19 +91,30 @@ public class InviteService {
         } catch (DuplicateKeyException e) {
             return;
         }
-        // 注册仅建立关系；奖励在好友首单支付后发放（rewardOnFirstPaid），防批量注册刷分
+        // 注册仅建立关系；奖励在好友首单完成（确认收货）后发放（rewardOnFirstCompleted），防批量注册刷分
     }
 
-    /** 好友首单支付后发放双向奖励（幂等：rewarded 标记 + bizNo 唯一键；邀请人按日封顶 10 单） */
+    /**
+     * 好友首单完成（确认收货）后发放双向奖励。
+     *
+     * <p>幂等：rewarded 标记用条件更新抢占（并发确认收货只有一个赢家）+ 积分流水 bizNo 唯一；
+     * 未完成/已取消/已退款的订单不会走到这里。邀请人按日封顶 10 单。</p>
+     */
     @Transactional
-    public void rewardOnFirstPaid(Long inviteeId) {
+    public void rewardOnFirstCompleted(Long inviteeId) {
         InviteRecord record = inviteRecordMapper.selectOne(new LambdaQueryWrapper<InviteRecord>()
                 .eq(InviteRecord::getInviteeId, inviteeId).last("limit 1"));
         if (record == null || (record.getRewarded() != null && record.getRewarded() == 1)) {
             return;
         }
-        record.setRewarded(1);
-        inviteRecordMapper.updateById(record);
+        // CAS 抢占：并发的两次完成事件只有一个能把 rewarded 从 0 改成 1
+        int claimed = inviteRecordMapper.update(null, new LambdaUpdateWrapper<InviteRecord>()
+                .eq(InviteRecord::getId, record.getId())
+                .eq(InviteRecord::getRewarded, 0)
+                .set(InviteRecord::getRewarded, 1));
+        if (claimed == 0) {
+            return;
+        }
         Long todayCount = inviteRecordMapper.selectCount(new LambdaQueryWrapper<InviteRecord>()
                 .eq(InviteRecord::getInviterId, record.getInviterId())
                 .ge(InviteRecord::getCreatedAt, java.time.LocalDate.now().atStartOfDay()));

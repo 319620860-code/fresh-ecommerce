@@ -65,12 +65,15 @@ service.interceptors.response.use(
         userStore.clearLocal()
         ElMessage.warning(msg)
         if (router.currentRoute.value.path !== '/login') router.push('/login')
+      } else if (status === 503) {
+        // 薄代理镜像连不上 Java 后端时的统一返回：给用户明确提示，不白屏、不静默失败
+        if (!error.config?.silent) ElMessage.error('演示后端暂不可用，请稍后重试')
       } else if (!error.config?.silent) {
         ElMessage.error(sanitizeMessage(data?.message) || `请求错误（${status}）`)
       }
     } else {
       console.error('[request] 网络异常:', error?.message, '（后端 8081 是否启动）')
-      if (!error.config?.silent) ElMessage.error('网络异常，请稍后重试')
+      if (!error.config?.silent) ElMessage.error('网络异常，演示后端可能未启动，请稍后重试')
     }
     return Promise.reject(error)
   }

@@ -6,6 +6,8 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fresh.common.BizException;
 import com.fresh.dto.CreateOrderForm;
 import com.fresh.dto.DispatchMapVO;
+import com.fresh.dto.GroupPageRow;
+import com.fresh.dto.OrderGroupVO;
 import com.fresh.dto.OrderItemVO;
 import com.fresh.dto.OrderLine;
 import com.fresh.dto.OrderVO;
@@ -19,6 +21,7 @@ import com.fresh.entity.Invoice;
 import com.fresh.entity.Merchant;
 import com.fresh.entity.MerchantSettlement;
 import com.fresh.entity.Order;
+import com.fresh.entity.OrderGroup;
 import com.fresh.entity.OrderItem;
 import com.fresh.entity.OrderRefund;
 import com.fresh.entity.OrderRefundItem;
@@ -36,6 +39,7 @@ import com.fresh.mapper.DiscountReminderMapper;
 import com.fresh.mapper.InvoiceMapper;
 import com.fresh.mapper.MerchantMapper;
 import com.fresh.mapper.MerchantSettlementMapper;
+import com.fresh.mapper.OrderGroupMapper;
 import com.fresh.mapper.OrderItemMapper;
 import com.fresh.mapper.OrderMapper;
 import com.fresh.mapper.OrderRefundItemMapper;
@@ -58,6 +62,7 @@ import com.fresh.service.BatchStockService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -68,6 +73,7 @@ import java.time.LocalTime;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -93,6 +99,9 @@ public class OrderServiceImpl implements OrderService {
 
     @Autowired
     private OrderMapper orderMapper;
+
+    @Autowired
+    private OrderGroupMapper orderGroupMapper;
 
     @Autowired
     private com.fresh.mapper.UserMapper userMapper;
@@ -181,6 +190,9 @@ public class OrderServiceImpl implements OrderService {
     @Autowired
     private MerchantFundService merchantFundService;
 
+    @Autowired
+    private com.fresh.service.InviteService inviteService;
+
     /** 下单频控：用户级「最近下单时间戳」，间隔 < 10s 拒绝，防脚本/黄牛刷单 */
     private static final ConcurrentHashMap<Long, Long> LAST_ORDER_AT = new ConcurrentHashMap<>();
 
@@ -215,7 +227,7 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     @Transactional
-    public OrderVO create(Long userId, CreateOrderForm form) {
+    public OrderGroupVO create(Long userId, CreateOrderForm form) {
         if (form.getAddressId() == null) {
             throw new BizException("请选择收货地址");
         }
@@ -277,11 +289,35 @@ public class OrderServiceImpl implements OrderService {
         List<Long> couponIds = form.getCouponIds() != null && !form.getCouponIds().isEmpty()
                 ? form.getCouponIds()
                 : (form.getCouponId() != null ? List.of(form.getCouponId()) : List.of());
-        OrderVO order;
+
+        // 店铺数判定：按商品所属 merchantId 去重（跨店则拆单，单店保持原有单订单行为）
+        Set<Long> merchantKeys = new LinkedHashSet<>();
+        List<Long> productIds = lines.stream().map(OrderLine::productId).distinct().toList();
+        Map<Long, Product> productMap = productMapper.selectBatchIds(productIds).stream()
+                .collect(Collectors.toMap(Product::getId, Function.identity(), (a, b) -> a));
+        for (OrderLine line : lines) {
+            Product p = productMap.get(line.productId());
+            merchantKeys.add(p == null ? null : p.getMerchantId());
+        }
+
+        OrderGroupVO result;
         try {
-            order = createFromLines(userId, form.getAddressId(), lines, form.getRemark(),
-                    "NORMAL", null, form.getDeliveryDate(), form.getDeliverySlot(),
-                    couponIds, form.getUsePoints());
+            if (merchantKeys.size() <= 1) {
+                // 单店铺：沿用原下单路径（券/积分一次性核销），组号=自身订单号
+                OrderVO order = createFromLines(userId, form.getAddressId(), lines, form.getRemark(),
+                        "NORMAL", null, form.getDeliveryDate(), form.getDeliverySlot(),
+                        couponIds, form.getUsePoints());
+                orderMapper.update(null, new LambdaUpdateWrapper<Order>()
+                        .eq(Order::getId, order.getId())
+                        .set(Order::getGroupNo, order.getOrderNo()));
+                order.setGroupNo(order.getOrderNo());
+                result = wrapSingleStore(order);
+            } else {
+                // 多店铺：按 merchantId 拆子单，券/积分按商品金额比例分摊
+                result = createGroupFromLines(userId, form.getAddressId(), lines, form.getRemark(),
+                        form.getDeliveryDate(), form.getDeliverySlot(),
+                        couponIds, Boolean.TRUE.equals(form.getUsePoints()));
+            }
         } catch (RuntimeException e) {
             if (throttleAcquired[0]) {
                 LAST_ORDER_AT.remove(userId, throttleTs);
@@ -293,7 +329,289 @@ public class OrderServiceImpl implements OrderService {
         if (!cartItemIdsToClear.isEmpty()) {
             cartItemMapper.deleteBatchIds(cartItemIdsToClear);
         }
-        return order;
+        return result;
+    }
+
+    /** 单店铺结果包装为订单组（1 张子单，orderNo/id 与子单一致，兼容旧前端）。 */
+    private OrderGroupVO wrapSingleStore(OrderVO order) {
+        OrderGroupVO vo = new OrderGroupVO();
+        vo.setGroupNo(order.getOrderNo());
+        vo.setMerchantCount(1);
+        vo.setOrderNo(order.getOrderNo());
+        vo.setId(order.getId());
+        vo.setStatus(order.getStatus());
+        vo.setPayAmount(order.getPayAmount());
+        vo.setTotalAmount(order.getTotalAmount());
+        vo.setFreightAmount(order.getFreightAmount());
+        vo.setCouponDiscount(order.getCouponDiscount());
+        vo.setMemberDiscount(order.getMemberDiscount());
+        vo.setPointsUsed(order.getPointsUsed());
+        vo.setPointsDiscount(order.getPointsDiscount());
+        vo.setDiscountAmount(order.getDiscountAmount());
+        vo.setRemainSeconds(order.getRemainSeconds());
+        vo.setOrders(List.of(order));
+        return vo;
+    }
+
+    @Override
+    @Transactional
+    public OrderGroupVO createGroupFromLines(Long userId, Long addressId, List<OrderLine> lines, String remark,
+                                             LocalDate deliveryDate, String deliverySlot,
+                                             List<Long> couponIds, boolean usePoints) {
+        if (addressId == null) {
+            throw new BizException("请选择收货地址");
+        }
+        Address address = addressMapper.selectById(addressId);
+        if (address == null || !address.getUserId().equals(userId)) {
+            throw new BizException("收货地址不存在");
+        }
+        if (lines == null || lines.isEmpty()) {
+            throw new BizException("订单商品不能为空");
+        }
+
+        // 1. 商品有效性（与 createFromLines 同口径，先于分组校验）
+        List<Long> productIds = lines.stream().map(OrderLine::productId).distinct().toList();
+        Map<Long, Product> productMap = productMapper.selectBatchIds(productIds).stream()
+                .collect(Collectors.toMap(Product::getId, Function.identity(), (a, b) -> a));
+        for (OrderLine line : lines) {
+            Product p = productMap.get(line.productId());
+            if (p == null || !Integer.valueOf(1).equals(p.getStatus())) {
+                throw new BizException("商品不存在或已下架");
+            }
+        }
+
+        // 2. 优惠整单只算一次（券/会员/积分）；校验失败由 promotionService 抛 BizException
+        List<PromotionLine> promoLines = lines.stream().map(l -> {
+            PromotionLine pl = new PromotionLine();
+            pl.setProductId(l.productId());
+            pl.setQuantity(l.quantity());
+            pl.setPrice(l.price());
+            return pl;
+        }).toList();
+        PromotionResult promo = promotionService.calculate(userId, promoLines, couponIds, usePoints);
+        BigDecimal couponTotal = nz(promo.getCouponDiscount());
+        BigDecimal pointsDiscountTotal = nz(promo.getPointsDiscount());
+        int pointsUsedTotal = nzInt(promo.getPointsUsed());
+        BigDecimal memberTotal = nz(promo.getMemberDiscount());
+
+        // 3. 按 merchantId 分组（LinkedHashMap 保证输出顺序稳定）
+        Map<Long, List<OrderLine>> groups = new LinkedHashMap<>();
+        for (OrderLine line : lines) {
+            Long mid = productMap.get(line.productId()).getMerchantId();
+            groups.computeIfAbsent(mid, k -> new ArrayList<>()).add(line);
+        }
+        List<Long> merchantKeys = new ArrayList<>(groups.keySet());
+
+        // 4. 各组商品金额基数 = Σ(perItemPrice * quantity)；组总额 = Σ 基数
+        List<BigDecimal> childBases = new ArrayList<>();
+        BigDecimal groupBase = BigDecimal.ZERO;
+        for (Long mid : merchantKeys) {
+            BigDecimal base = BigDecimal.ZERO;
+            for (OrderLine line : groups.get(mid)) {
+                int qty = line.quantity() == null || line.quantity() < 1 ? 1 : line.quantity();
+                base = base.add(nz(promo.getPerItemPrice().get(line.productId()))
+                        .multiply(BigDecimal.valueOf(qty)));
+            }
+            childBases.add(base);
+            groupBase = groupBase.add(base);
+        }
+
+        // 5. 「最大子单」：商品金额基数最大者，基数相同取分组顺序第一张
+        int maxIdx = 0;
+        for (int i = 1; i < childBases.size(); i++) {
+            if (childBases.get(i).compareTo(childBases.get(maxIdx)) > 0) {
+                maxIdx = i;
+            }
+        }
+
+        // 6. 分摊（金额 HALF_UP 2 位 / 积分数量 floor，尾差全并入最大子单，保证合计守恒）
+        List<BigDecimal> couponShares = allocateAmount(couponTotal, childBases, groupBase, maxIdx);
+        List<BigDecimal> pointsDiscountShares = allocateAmount(pointsDiscountTotal, childBases, groupBase, maxIdx);
+        List<Integer> pointsShares = allocatePoints(pointsUsedTotal, childBases, groupBase, maxIdx);
+
+        // 7. 逐店铺建子单（不传券/积分，避免每店各算一次），再回填分摊结果
+        String groupNo = generateGroupNo();
+        List<OrderVO> orderVOs = new ArrayList<>();
+        BigDecimal groupTotal = BigDecimal.ZERO;
+        BigDecimal groupFreight = BigDecimal.ZERO;
+        BigDecimal groupPay = BigDecimal.ZERO;
+        for (int i = 0; i < merchantKeys.size(); i++) {
+            List<OrderLine> subLines = groups.get(merchantKeys.get(i));
+            OrderVO sub = this.createFromLines(userId, addressId, subLines, remark, "NORMAL", null,
+                    deliveryDate, deliverySlot, null, false);
+
+            BigDecimal couponShare = couponShares.get(i);
+            BigDecimal pointsDiscountShare = pointsDiscountShares.get(i);
+            int pointsShare = pointsShares.get(i);
+            // 会员折扣按子单自身口径（会员价已体现在 total_amount，此处仅统计）
+            BigDecimal memberShare = nz(sub.getMemberDiscount());
+            BigDecimal discount = couponShare.add(memberShare).add(pointsDiscountShare);
+            // 实付 = 该单商品总额 + 该店运费 - 分摊券 - 分摊积分
+            BigDecimal pay = nz(sub.getTotalAmount()).add(nz(sub.getFreightAmount()))
+                    .subtract(couponShare).subtract(pointsDiscountShare);
+
+            LambdaUpdateWrapper<Order> uw = new LambdaUpdateWrapper<Order>()
+                    .eq(Order::getId, sub.getId())
+                    .set(Order::getGroupNo, groupNo)
+                    .set(Order::getCouponDiscount, couponShare)
+                    .set(Order::getMemberDiscount, memberShare)
+                    .set(Order::getPointsUsed, pointsShare)
+                    .set(Order::getPointsDiscount, pointsDiscountShare)
+                    .set(Order::getDiscountAmount, discount)
+                    .set(Order::getPayAmount, pay);
+            if (i == maxIdx) {
+                // 券与积分只在最大子单核销：整组回滚时取消该子单即可释放券/积分
+                List<com.fresh.entity.UserCoupon> usedCoupons = promo.getUsedCoupons();
+                if (usedCoupons != null) {
+                    for (com.fresh.entity.UserCoupon uc : usedCoupons) {
+                        couponService.markUsed(uc.getId(), sub.getOrderNo());
+                    }
+                    if (!usedCoupons.isEmpty()) {
+                        uw.set(Order::getCouponId, usedCoupons.get(0).getId())
+                                .set(Order::getCouponIds, usedCoupons.stream()
+                                        .map(uc -> String.valueOf(uc.getId()))
+                                        .collect(Collectors.joining(",")));
+                    }
+                }
+                if (pointsUsedTotal > 0) {
+                    memberService.spendPoints(userId, pointsUsedTotal, sub.getOrderNo());
+                }
+            }
+            orderMapper.update(null, uw);
+
+            // 响应回填，保证与库内一致
+            sub.setCouponDiscount(couponShare);
+            sub.setMemberDiscount(memberShare);
+            sub.setPointsUsed(pointsShare);
+            sub.setPointsDiscount(pointsDiscountShare);
+            sub.setDiscountAmount(discount);
+            sub.setPayAmount(pay);
+            sub.setGroupNo(groupNo);
+
+            orderVOs.add(sub);
+            groupTotal = groupTotal.add(nz(sub.getTotalAmount()));
+            groupFreight = groupFreight.add(nz(sub.getFreightAmount()));
+            groupPay = groupPay.add(pay);
+        }
+
+        // 8. 组账单落库（实付按子单求和，不用 promo 公式反推，避免尾差漂移）
+        OrderGroup og = new OrderGroup();
+        og.setGroupNo(groupNo);
+        og.setUserId(userId);
+        og.setMerchantCount(merchantKeys.size());
+        og.setTotalAmount(groupTotal);
+        og.setFreightAmount(groupFreight);
+        og.setCouponDiscount(couponTotal);
+        og.setMemberDiscount(memberTotal);
+        og.setPointsUsed(pointsUsedTotal);
+        og.setPointsDiscount(pointsDiscountTotal);
+        og.setDiscountAmount(couponTotal.add(memberTotal).add(pointsDiscountTotal));
+        og.setPayAmount(groupPay);
+        og.setStatus(OrderGroup.STATUS_CREATED);
+        og.setRemark(remark);
+        og.setCreateTime(LocalDateTime.now());
+        orderGroupMapper.insert(og);
+
+        // 9. 组装响应（orders 按分组顺序）
+        OrderVO first = orderVOs.get(0);
+        OrderGroupVO vo = new OrderGroupVO();
+        vo.setGroupNo(groupNo);
+        vo.setMerchantCount(merchantKeys.size());
+        vo.setOrderNo(first.getOrderNo());
+        vo.setId(first.getId());
+        vo.setStatus(OrderGroup.STATUS_CREATED);
+        vo.setPayAmount(groupPay);
+        vo.setTotalAmount(groupTotal);
+        vo.setFreightAmount(groupFreight);
+        vo.setCouponDiscount(couponTotal);
+        vo.setMemberDiscount(memberTotal);
+        vo.setPointsUsed(pointsUsedTotal);
+        vo.setPointsDiscount(pointsDiscountTotal);
+        vo.setDiscountAmount(couponTotal.add(memberTotal).add(pointsDiscountTotal));
+        vo.setRemainSeconds(first.getRemainSeconds());
+        vo.setOrders(orderVOs);
+        return vo;
+    }
+
+    @Override
+    public OrderGroupVO groupDetail(Long userId, String groupNo) {
+        if (groupNo == null || groupNo.isBlank()) {
+            throw new BizException("账单不存在");
+        }
+        OrderGroup group = orderGroupMapper.selectOne(new LambdaQueryWrapper<OrderGroup>()
+                .eq(OrderGroup::getGroupNo, groupNo).last("limit 1"));
+        if (group == null || !group.getUserId().equals(userId)) {
+            throw new BizException("账单不存在");
+        }
+        List<Order> children = orderMapper.selectList(new LambdaQueryWrapper<Order>()
+                .eq(Order::getGroupNo, groupNo).orderByAsc(Order::getId));
+        Map<Long, List<OrderItem>> itemMap = children.isEmpty() ? Map.of()
+                : orderItemMapper.selectList(new LambdaQueryWrapper<OrderItem>()
+                        .in(OrderItem::getOrderId, children.stream().map(Order::getId).toList()))
+                .stream().collect(Collectors.groupingBy(OrderItem::getOrderId));
+        OrderGroupVO vo = new OrderGroupVO();
+        vo.setGroupNo(group.getGroupNo());
+        vo.setMerchantCount(group.getMerchantCount());
+        vo.setStatus(group.getStatus());
+        vo.setPayAmount(group.getPayAmount());
+        vo.setTotalAmount(group.getTotalAmount());
+        vo.setFreightAmount(group.getFreightAmount());
+        vo.setCouponDiscount(group.getCouponDiscount());
+        vo.setMemberDiscount(group.getMemberDiscount());
+        vo.setPointsUsed(group.getPointsUsed());
+        vo.setPointsDiscount(group.getPointsDiscount());
+        vo.setDiscountAmount(group.getDiscountAmount());
+        List<OrderVO> orderVOs = children.stream().map(o -> {
+            OrderVO ov = toVO(o);
+            ov.setItems(itemMap.getOrDefault(o.getId(), List.of()).stream().map(this::toItemVO).toList());
+            return ov;
+        }).collect(Collectors.toList());
+        fillMerchantNames(orderVOs);
+        if (!orderVOs.isEmpty()) {
+            vo.setOrderNo(orderVOs.get(0).getOrderNo());
+            vo.setId(orderVOs.get(0).getId());
+        }
+        vo.setOrders(orderVOs);
+        return vo;
+    }
+
+    /** 金额按商品金额基数比例分摊（HALF_UP 2 位），尾差全部并入最大子单，保证 Σ分摊 == 总额。 */
+    private List<BigDecimal> allocateAmount(BigDecimal total, List<BigDecimal> bases,
+                                            BigDecimal groupBase, int maxIdx) {
+        List<BigDecimal> shares = new ArrayList<>(bases.size());
+        BigDecimal sum = BigDecimal.ZERO;
+        for (BigDecimal base : bases) {
+            BigDecimal share = groupBase.compareTo(BigDecimal.ZERO) == 0
+                    ? BigDecimal.ZERO
+                    : total.multiply(base).divide(groupBase, 2, RoundingMode.HALF_UP);
+            shares.add(share);
+            sum = sum.add(share);
+        }
+        shares.set(maxIdx, shares.get(maxIdx).add(total.subtract(sum)));
+        return shares;
+    }
+
+    /** 积分数量按商品金额基数比例分摊（向下取整），尾差全部并入最大子单，保证 Σ分摊 == 总额。 */
+    private List<Integer> allocatePoints(int total, List<BigDecimal> bases,
+                                         BigDecimal groupBase, int maxIdx) {
+        List<Integer> shares = new ArrayList<>(bases.size());
+        int sum = 0;
+        for (BigDecimal base : bases) {
+            int share = groupBase.compareTo(BigDecimal.ZERO) == 0
+                    ? 0
+                    : BigDecimal.valueOf(total).multiply(base)
+                            .divide(groupBase, 0, RoundingMode.FLOOR).intValue();
+            shares.add(share);
+            sum += share;
+        }
+        shares.set(maxIdx, shares.get(maxIdx) + (total - sum));
+        return shares;
+    }
+
+    /** 组号：G + 时间戳 + 6 位随机，21 位（≤32），uk_group_no 唯一。 */
+    private String generateGroupNo() {
+        return "G" + new java.text.SimpleDateFormat("yyyyMMddHHmmss").format(new java.util.Date())
+                + UUID.randomUUID().toString().replaceAll("-", "").substring(0, 6).toUpperCase();
     }
 
     @Override
@@ -350,6 +668,23 @@ public class OrderServiceImpl implements OrderService {
         List<Long> productIds = lines.stream().map(OrderLine::productId).distinct().toList();
         Map<Long, Product> productMap = productMapper.selectBatchIds(productIds).stream()
                 .collect(Collectors.toMap(Product::getId, Function.identity(), (a, b) -> a));
+
+        // 1.4 跨店校验（H3）：订单只有一个 merchant_id，混合店铺会导致结算把整单实付打给其中一家、
+        //     商家订单列表串店、配送按错误门店判定。
+        // TODO(跨店拆单)：正式方案改为父订单 + 按商家子订单，结算/退款/发货按子单归属；
+        //                 当前先在「下单」与「加购」两处强校验拒绝，避免资金错付。
+        Long orderMerchantId = null;
+        for (Product product : productMap.values()) {
+            if (product.getMerchantId() == null) {
+                continue;
+            }
+            if (orderMerchantId == null) {
+                orderMerchantId = product.getMerchantId();
+            } else if (!orderMerchantId.equals(product.getMerchantId())) {
+                throw new BizException("购物车包含多个店铺的商品，暂不支持跨店合并结算，请分店铺分别下单");
+            }
+        }
+
         Map<Long, DiscountReminder> discountMap = activeDiscounts(productIds);
 
         // 1.5 促销计算（会员价 / 优惠券 / 积分抵扣）——下单与结算预览的单一真相来源
@@ -463,7 +798,10 @@ public class OrderServiceImpl implements OrderService {
 
         // 3.5 半小时达判定：商家已开通 + 当前在营业时段 + 收货地址在门店覆盖区
         //     命中则订单标记 HALF_HOUR 并计算预计送达时间（拣货 5 分钟 + 配送 25 分钟）
-        Long merchantId = productMap.values().iterator().next().getMerchantId();
+        // 1.4 已强校验所有商品同商家，此处必然一致；TODO(跨店拆单) 后改为按子单归属
+        Long merchantId = orderMerchantId != null
+                ? orderMerchantId
+                : productMap.values().iterator().next().getMerchantId();
         String deliveryMode = "STANDARD";
         LocalDateTime expectedArrivalTime = null;
         // R-02：预售订单走「产地预售·到期统一发货」，不享受半小时达即时拣货配送，
@@ -649,31 +987,55 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     public Page<OrderVO> pageByUser(Long userId, String status, String orderNo, long page, long size) {
-        LambdaQueryWrapper<Order> wrapper = new LambdaQueryWrapper<Order>()
+        long pageNo = page < 1 ? 1 : page;
+        long pageSize = size < 1 ? 10 : size;
+        String statusFilter = status != null && !status.isBlank() ? status : null;
+        String orderNoFilter = orderNo != null && !orderNo.isBlank() ? orderNo : null;
+
+        // 分页单位是「组」而不是「子单」：跨店合单的两张子单必须落在同一页，
+        // 否则用户会看到半边账单（组头合计对不上、按钮状态也错）。total 同步改为账单数。
+        long groupTotal = orderMapper.countGroupPage(userId, statusFilter, orderNoFilter);
+        Page<OrderVO> voPage = new Page<>(pageNo, pageSize, groupTotal);
+        long offset = (pageNo - 1) * pageSize;
+        if (groupTotal == 0 || offset >= groupTotal) {
+            return voPage;
+        }
+        List<GroupPageRow> rows = orderMapper.selectGroupPage(userId, statusFilter, orderNoFilter, offset, pageSize);
+        if (rows.isEmpty()) {
+            return voPage;
+        }
+        List<String> groupNos = rows.stream().map(GroupPageRow::getGroupNo).toList();
+
+        // 回查这些组内的全部子单（不再叠加状态过滤）：一笔账单要么整组返回，要么不返回
+        List<Order> children = orderMapper.selectList(new LambdaQueryWrapper<Order>()
                 .eq(Order::getUserId, userId)
-                .orderByDesc(Order::getCreatedAt);
-        if (status != null && !status.isBlank()) {
-            wrapper.eq(Order::getStatus, status);
+                .and(w -> w.in(Order::getGroupNo, groupNos).or().in(Order::getOrderNo, groupNos))
+                .orderByAsc(Order::getCreatedAt)
+                .orderByAsc(Order::getId));
+        Map<String, List<Order>> byGroup = children.stream().collect(Collectors.groupingBy(
+                o -> o.getGroupNo() == null ? o.getOrderNo() : o.getGroupNo()));
+        // 按「组」的排序回放，组内保持创建时间升序，保证同组子单在列表中连续
+        List<Order> records = new ArrayList<>();
+        for (GroupPageRow row : rows) {
+            records.addAll(byGroup.getOrDefault(row.getGroupNo(), List.of()));
         }
-        if (orderNo != null && !orderNo.isBlank()) {
-            wrapper.eq(Order::getOrderNo, orderNo);
-        }
-        Page<Order> orderPage = orderMapper.selectPage(new Page<>(page, size), wrapper);
-        List<Order> records = orderPage.getRecords();
         if (records.isEmpty()) {
-            return new Page<>(orderPage.getCurrent(), orderPage.getSize(), orderPage.getTotal());
+            return voPage;
         }
+
         List<Long> orderIds = records.stream().map(Order::getId).toList();
         Map<Long, List<OrderItem>> itemMap = orderItemMapper.selectList(
                         new LambdaQueryWrapper<OrderItem>().in(OrderItem::getOrderId, orderIds))
                 .stream().collect(Collectors.groupingBy(OrderItem::getOrderId));
 
-        Page<OrderVO> voPage = new Page<>(orderPage.getCurrent(), orderPage.getSize(), orderPage.getTotal());
-        voPage.setRecords(records.stream().map(o -> {
+        List<OrderVO> vos = records.stream().map(o -> {
             OrderVO vo = toVO(o);
             vo.setItems((itemMap.getOrDefault(o.getId(), List.of())).stream().map(this::toItemVO).toList());
             return vo;
-        }).toList());
+        }).collect(Collectors.toList());
+        // 跨店合单要按店铺分组展示，店铺名一次批量补齐（避免 N+1）
+        fillMerchantNames(vos);
+        voPage.setRecords(vos);
         return voPage;
     }
 
@@ -688,6 +1050,7 @@ public class OrderServiceImpl implements OrderService {
         List<OrderItem> items = orderItemMapper.selectList(
                 new LambdaQueryWrapper<OrderItem>().eq(OrderItem::getOrderId, order.getId()));
         vo.setItems(items.stream().map(this::toItemVO).toList());
+        fillMerchantNames(List.of(vo));
         return vo;
     }
 
@@ -695,6 +1058,11 @@ public class OrderServiceImpl implements OrderService {
     @Transactional
     public void cancel(Long userId, String orderNo, String reason) {
         Order order = getOwned(userId, orderNo);
+        // 跨店合单的待支付子单不允许单张取消：取消一张会让整组凑不齐、永远付不了款，
+        // 必须走整组取消（cancelGroup）才能一次性回补全部资产并把组置 CLOSED。
+        if ("CREATED".equals(order.getStatus()) && isGroupChild(order)) {
+            throw new BizException("该订单属于合单，请取消整单");
+        }
         String reasonText = reason == null || reason.isBlank() ? "用户取消" : reason.trim();
         // 待支付：走原取消逻辑（回补库存/释放名额，无资金动作）
         if ("CREATED".equals(order.getStatus())) {
@@ -708,6 +1076,71 @@ public class OrderServiceImpl implements OrderService {
             return;
         }
         throw new BizException("仅待支付或已支付未发货订单可取消，已发货订单请申请退款");
+    }
+
+    /**
+     * 取消整组（跨店合单待支付阶段）：组内全部 CREATED 子单一一次性取消，库存/券/积分/名额
+     * 按现有取消链路回补（券只在最大子单核销、积分按子单分摊回退，合计恰好等于整组一次），
+     * 组置 CLOSED（close_reason=USER_CANCEL）。
+     *
+     * <p>组级 CAS（CREATED→CLOSED）先抢占再动子单：与支付确认的 CREATED→PAID 互斥，
+     * 要么整组被取消、要么整组被支付，不会出现「取消一半」。已支付/混入已支付子单明确拒绝，
+     * 引导走按店铺退款；重复取消（组已 CLOSED）直接返回，幂等且不重复回补。</p>
+     */
+    @Override
+    @Transactional
+    public void cancelGroup(Long userId, String groupNo, String reason) {
+        if (groupNo == null || groupNo.isBlank()) {
+            throw new BizException("账单不存在");
+        }
+        OrderGroup group = orderGroupMapper.selectOne(new LambdaQueryWrapper<OrderGroup>()
+                .eq(OrderGroup::getGroupNo, groupNo).last("limit 1"));
+        if (group == null || !group.getUserId().equals(userId)) {
+            throw new BizException("账单不存在");
+        }
+        if (OrderGroup.STATUS_PAID.equals(group.getStatus())) {
+            throw new BizException("账单已支付，请按店铺申请退款");
+        }
+        // 幂等：已关闭（重复点击、或已被超时任务关单）直接返回，不再回补一次
+        if (OrderGroup.STATUS_CLOSED.equals(group.getStatus())) {
+            return;
+        }
+
+        List<Order> children = orderMapper.selectList(new LambdaQueryWrapper<Order>()
+                .eq(Order::getGroupNo, groupNo)
+                .orderByAsc(Order::getId));
+        if (children.isEmpty()) {
+            throw new BizException("账单内没有订单");
+        }
+        if (children.stream().anyMatch(o -> "PAID".equals(o.getStatus()))) {
+            throw new BizException("账单内已有店铺订单支付成功，无法整单取消，请按店铺申请退款");
+        }
+
+        // 组级 CAS：只有 CREATED→CLOSED 抢占成功才继续，与支付回调互斥
+        int claimed = orderGroupMapper.update(null, new LambdaUpdateWrapper<OrderGroup>()
+                .eq(OrderGroup::getId, group.getId())
+                .eq(OrderGroup::getStatus, OrderGroup.STATUS_CREATED)
+                .set(OrderGroup::getStatus, OrderGroup.STATUS_CLOSED)
+                .set(OrderGroup::getCloseReason, OrderGroup.CLOSE_REASON_USER_CANCEL)
+                .set(OrderGroup::getUpdateTime, LocalDateTime.now()));
+        if (claimed == 0) {
+            OrderGroup latest = orderGroupMapper.selectById(group.getId());
+            if (latest != null && OrderGroup.STATUS_CLOSED.equals(latest.getStatus())) {
+                return; // 并发下已被关闭：幂等返回
+            }
+            if (latest != null && OrderGroup.STATUS_PAID.equals(latest.getStatus())) {
+                throw new BizException("账单已支付，请按店铺申请退款");
+            }
+            throw new BizException("账单状态已变更，请刷新后重试");
+        }
+
+        String reasonText = reason == null || reason.isBlank() ? "用户取消合单" : reason.trim();
+        for (Order child : children) {
+            // 已是 CANCELLED/其他终态的子单跳过（其资产此前已回补，不能重复归还）
+            if ("CREATED".equals(child.getStatus())) {
+                doCancel(child, reasonText);
+            }
+        }
     }
 
     /**
@@ -896,11 +1329,17 @@ public class OrderServiceImpl implements OrderService {
     private void restoreStock(Long orderId, String orderNo, String reason, Map<Long, Integer> refundedQty) {
         List<OrderItem> items = orderItemMapper.selectList(
                 new LambdaQueryWrapper<OrderItem>().eq(OrderItem::getOrderId, orderId));
+        Map<Long, Product> products = loadProducts(items.stream().map(OrderItem::getProductId).distinct().toList());
         for (OrderItem it : items) {
             int remain = nzInt(it.getQuantity())
                     - (refundedQty == null ? 0 : refundedQty.getOrDefault(it.getId(), 0));
             if (remain <= 0) {
                 continue; // 该行已在之前的部分退款中全部退过，无剩余可回补
+            }
+            // 产地直发（DROPSHIP）商品下单时未占用库存，取消/退款也不得回补，
+            // 否则会凭空增加 stock 与批次可用量，长期累积后导致超卖。
+            if (isDropship(products.get(it.getProductId()))) {
+                continue;
             }
             productMapper.update(null, new LambdaUpdateWrapper<Product>()
                     .eq(Product::getId, it.getProductId())
@@ -911,6 +1350,20 @@ public class OrderServiceImpl implements OrderService {
             // 批次回补：优先回到原批次（历史订单无台账时补回补批次）
             batchStockService.restoreForOrderItem(it.getId(), it.getProductId(), remain);
         }
+    }
+
+    /** 批量取商品（取消/退款回补时用于判定履约模式） */
+    private Map<Long, Product> loadProducts(List<Long> productIds) {
+        if (productIds == null || productIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        return productMapper.selectBatchIds(productIds).stream()
+                .collect(Collectors.toMap(Product::getId, Function.identity(), (a, b) -> a));
+    }
+
+    /** 产地直发：下单不占库存，取消/退款也不能回补库存 */
+    private boolean isDropship(Product product) {
+        return product != null && "DROPSHIP".equals(product.getFulfillmentMode());
     }
 
     /**
@@ -973,14 +1426,20 @@ public class OrderServiceImpl implements OrderService {
         merchantFundService.settleOrder(order);
         // 履约完成：释放该单占用的骑手运力
         riderCapacityService.release(order.getRiderId());
+        // 邀请奖励改为「首单完成后」发放（幂等：rewarded 标记 + bizNo 唯一键），失败不影响履约完成
+        try {
+            inviteService.rewardOnFirstCompleted(order.getUserId());
+        } catch (Exception e) {
+            log.warn("邀请奖励发放失败 orderNo={}: {}", order.getOrderNo(), e.getMessage());
+        }
     }
 
     @Override
     @Transactional
-    public void markPaid(Long orderId) {
+    public boolean markPaid(Long orderId) {
         Order order = orderMapper.selectById(orderId);
         if (order == null) {
-            return;
+            return false;
         }
         // CAS：仅 CREATED → PAID 成功才继续。
         // 已取消（超时任务/用户取消先行）则不置支付，避免把已取消订单翻回已支付；
@@ -991,7 +1450,8 @@ public class OrderServiceImpl implements OrderService {
                 .set(Order::getStatus, "PAID")
                 .set(Order::getPayTime, LocalDateTime.now()));
         if (rows == 0) {
-            return; // 幂等：已支付/已取消不重复处理
+            // 失败必须让调用方感知：已取消的单不能再把支付单置成功（否则就是「钱收了、单没了」）
+            return false;
         }
         // 支付成功：发放会员积分 + 成长值（幂等，按订单号防重）
         memberService.grantOrderPoints(order);
@@ -1021,6 +1481,97 @@ public class OrderServiceImpl implements OrderService {
                         "DELIVERY_DOWNGRADE:" + order.getOrderNo(), "/order/" + order.getOrderNo());
             }
         }
+        return true;
+    }
+
+    /**
+     * 支付确认时订单已关闭的补偿退款（H2）。
+     *
+     * <p>典型场景：支付通知/回查与超时取消并发，订单已被取消、库存已回补，
+     * 但支付渠道确实收到了钱。此时不能把订单翻回已支付（货已释放），
+     * 必须在独立事务里把支付单置 REFUNDING 并原路退回，避免「钱收了、单没了」。</p>
+     *
+     * <p>REQUIRES_NEW 的原因：调用方随后会抛业务异常回滚外层事务，补偿必须先行落库。</p>
+     */
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean refundClosedOrder(String orderNo, String payNo, String reason) {
+        Payment payment = paymentMapper.selectOne(new LambdaQueryWrapper<Payment>()
+                .eq(Payment::getPayNo, payNo).last("limit 1"));
+        if (payment == null) {
+            return false;
+        }
+        if ("REFUNDED".equals(payment.getStatus())) {
+            return true; // 已退款，幂等
+        }
+        Order order = orderMapper.selectOne(new LambdaQueryWrapper<Order>()
+                .eq(Order::getOrderNo, orderNo).last("limit 1"));
+        if (order != null && "CREATED".equals(order.getStatus())) {
+            return false; // 订单仍待支付，不应触发退款
+        }
+        String refundNo = order == null ? "PC" + payNo : "PC" + order.getOrderNo();
+        LocalDateTime now = LocalDateTime.now();
+        int rows = paymentMapper.update(null, new LambdaUpdateWrapper<Payment>()
+                .eq(Payment::getPayNo, payNo)
+                .in(Payment::getStatus, "PENDING", "FAILED", "SUCCESS", "REFUNDING")
+                .set(Payment::getStatus, "REFUNDING")
+                .set(Payment::getRefundNo, refundNo)
+                .set(Payment::getRefundAmount, payment.getAmount())
+                .set(Payment::getRefundTime, now));
+        if (rows == 0) {
+            // 并发下已被其他退款流程置 REFUNDED/REFUNDING
+            Payment latest = paymentMapper.selectOne(new LambdaQueryWrapper<Payment>()
+                    .eq(Payment::getPayNo, payNo).last("limit 1"));
+            return latest != null && ("REFUNDED".equals(latest.getStatus())
+                    || "REFUNDING".equals(latest.getStatus()));
+        }
+
+        // 支付宝真实退款：outRequestNo 复用 refundNo，网络异常/重试可幂等重放。
+        // 演示渠道或未配置支付宝时直接按本地已退款处理（该渠道本来就没有真实出金）。
+        boolean refunded = !"ALIPAY".equals(payment.getChannel()) || !alipayGatewayService.enabled();
+        if (!refunded) {
+            AlipayGatewayService.RefundResult result = alipayGatewayService.refund(
+                    payNo, payment.getAmount(), refundNo, reason);
+            if (result.success() && "Y".equals(result.fundChange())) {
+                refunded = true;
+            } else if (result.success()) {
+                // fund_change 非 Y 时必须用退款查询确认，不能推断退款成功
+                refunded = alipayGatewayService.refundQuery(payNo, refundNo).refundSucceeded();
+            }
+            if (!refunded) {
+                notifyAdminsRefundReview(orderNo, payment.getAmount(), refundNo,
+                        "网关未受理：" + (result.subMsg() == null ? result.subCode() : result.subMsg()));
+            }
+        }
+        if (refunded) {
+            paymentMapper.update(null, new LambdaUpdateWrapper<Payment>()
+                    .eq(Payment::getPayNo, payNo)
+                    .eq(Payment::getStatus, "REFUNDING")
+                    .set(Payment::getStatus, "REFUNDED"));
+        } else {
+            log.error("订单关闭退款未确认，支付单保持 REFUNDING 待人工核对 payNo={} orderNo={}", payNo, orderNo);
+        }
+
+        if (order != null) {
+            LambdaUpdateWrapper<Order> uw = new LambdaUpdateWrapper<Order>()
+                    .eq(Order::getId, order.getId())
+                    .eq(Order::getStatus, "CANCELLED")
+                    .set(Order::getRefundStatus, refunded ? "REFUNDED" : "REFUNDING")
+                    .set(Order::getRefundNo, refundNo)
+                    .set(Order::getRefundAmount, payment.getAmount())
+                    .set(Order::getRefundReason, reason);
+            if (refunded) {
+                uw.set(Order::getRefundTime, now);
+            }
+            orderMapper.update(null, uw);
+            // 异常事件告警：订单已关闭却收到钱，即使自动退款成功也要让管理员看到资金链路
+            notifyAdminsClosedPaid(orderNo, payment.getAmount(), refundNo, refunded);
+            notificationService.create(order.getUserId(), "ORDER", "支付款将原路退回",
+                    "订单 " + orderNo + " 已关闭，支付金额 ¥" + payment.getAmount()
+                            + " 将原路退回；到账时间以支付渠道为准。",
+                    "CLOSED_PAID:" + orderNo, "/order/" + orderNo);
+        }
+        return true;
     }
 
     @Override
@@ -1431,12 +1982,15 @@ public class OrderServiceImpl implements OrderService {
         //    两条口径必须分开：货已出仓（shipTime 非空）时生鲜「仅退款不退货」，商品不回仓，
         //    回补即库存虚高 → 超卖（R-04，与全额退款第 3 步同一门控）；而销量是需求口径，
         //    退款成交不该再计一次，无论是否发货都要回退（R-06）。
+        Map<Long, Product> products = loadProducts(
+                items.stream().map(OrderRefundItem::getProductId).distinct().toList());
         for (OrderRefundItem ri : items) {
             int qty = nzInt(ri.getQuantity());
             if (qty <= 0) {
                 continue;
             }
-            if (order.getShipTime() == null) {
+            // 产地直发商品下单时未扣库存，退款也不回补（与全额退款 restoreStock 同口径）
+            if (order.getShipTime() == null && !isDropship(products.get(ri.getProductId()))) {
                 productMapper.update(null, new LambdaUpdateWrapper<Product>()
                         .eq(Product::getId, ri.getProductId())
                         .setSql("stock = stock + " + qty));
@@ -1646,6 +2200,26 @@ public class OrderServiceImpl implements OrderService {
         }
     }
 
+    /**
+     * 告警：订单已关闭但收到了支付（H2 竞态），即使已自动退款也要留痕给管理员。
+     * bizNo 按订单号幂等，重复回调不会重复通知。
+     */
+    private void notifyAdminsClosedPaid(String orderNo, BigDecimal amount, String refundNo, boolean refunded) {
+        try {
+            for (com.fresh.entity.User admin : userMapper.selectList(
+                    new LambdaQueryWrapper<com.fresh.entity.User>()
+                            .eq(com.fresh.entity.User::getRole, "ADMIN"))) {
+                notificationService.create(admin.getId(), "SYSTEM", "已关闭订单收到支付",
+                        String.format("订单 %s 已关闭但收到支付 ¥%s，系统已发起原路退款（退款单 %s，当前状态：%s）。"
+                                        + "请关注资金是否到账。",
+                                orderNo, amount.toPlainString(), refundNo, refunded ? "已退款" : "退款中/待人工核对"),
+                        "CLOSED_PAID_ALERT:" + orderNo, "/admin/finance");
+            }
+        } catch (Exception e) {
+            log.warn("已关闭订单支付告警发送失败 orderNo={}: {}", orderNo, e.getMessage());
+        }
+    }
+
     /** 生成退款单号：R + 时间戳 + 8 位随机大写（申请退款与用户取消未发货共用） */
     @Override
     @org.springframework.transaction.annotation.Transactional
@@ -1723,6 +2297,12 @@ public class OrderServiceImpl implements OrderService {
         return order;
     }
 
+    /** 是否跨店合单的子单：组号 ≠ 本单号（单店铺订单的 group_no 已回填为自身订单号） */
+    private boolean isGroupChild(Order order) {
+        String groupNo = order.getGroupNo();
+        return groupNo != null && !groupNo.isBlank() && !groupNo.equals(order.getOrderNo());
+    }
+
     private Map<Long, DiscountReminder> activeDiscounts(List<Long> productIds) {
         if (productIds == null || productIds.isEmpty()) {
             return Collections.emptyMap();
@@ -1736,10 +2316,29 @@ public class OrderServiceImpl implements OrderService {
                         Function.identity(), (a, b) -> a));
     }
 
+    /** 批量补齐订单所属店铺名（跨店合单列表/详情按店铺分组展示用；一次查询避免 N+1） */
+    private void fillMerchantNames(List<OrderVO> vos) {
+        List<Long> merchantIds = vos.stream().map(OrderVO::getMerchantId)
+                .filter(Objects::nonNull).distinct().toList();
+        if (merchantIds.isEmpty()) {
+            return;
+        }
+        Map<Long, Merchant> merchantMap = merchantMapper.selectBatchIds(merchantIds).stream()
+                .collect(Collectors.toMap(Merchant::getId, Function.identity(), (a, b) -> a));
+        for (OrderVO vo : vos) {
+            Merchant m = vo.getMerchantId() == null ? null : merchantMap.get(vo.getMerchantId());
+            if (m != null) {
+                vo.setMerchantName(m.getShopName());
+            }
+        }
+    }
+
     private OrderVO toVO(Order o) {
         OrderVO vo = new OrderVO();
         vo.setId(o.getId());
         vo.setOrderNo(o.getOrderNo());
+        vo.setGroupNo(o.getGroupNo());
+        vo.setMerchantId(o.getMerchantId());
         vo.setStatus(o.getStatus());
         vo.setStatusText(statusText(o.getStatus()));
         vo.setOrderType(o.getOrderType());
@@ -2008,6 +2607,7 @@ public class OrderServiceImpl implements OrderService {
         List<OrderItem> items = orderItemMapper.selectList(
                 new LambdaQueryWrapper<OrderItem>().eq(OrderItem::getOrderId, order.getId()));
         vo.setItems(items.stream().map(this::toItemVO).toList());
+        fillMerchantNames(List.of(vo));
         return vo;
     }
 

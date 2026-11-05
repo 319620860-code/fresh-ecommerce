@@ -11,7 +11,8 @@ import java.time.LocalDateTime;
 /**
  * 商家提现申请（P3-2）。
  *
- * <p>状态机：APPLIED（已冻结）→ PAID（打款，扣减冻结额）或 REJECTED（解冻退回余额）。
+ * <p>状态机：APPLIED（已冻结）→ PROCESSING（线上转账受理中）→ PAID（确认成功，扣减冻结额）
+ * 或 FAILED（确认失败，冻结额退回余额）；APPLIED 也可直接 → PAID（线下打款）或 REJECTED（解冻）。
  * 申请时即把金额从 balance 移到 frozen_balance，避免同笔钱被重复提现。</p>
  */
 @Data
@@ -28,7 +29,7 @@ public class MerchantWithdrawal {
 
     private BigDecimal amount;
 
-    /** APPLIED-审核中 PAID-已打款 REJECTED-已驳回 */
+    /** APPLIED-待审核 PROCESSING-转账受理中 PAID-已打款 FAILED-转账失败 REJECTED-已驳回 */
     private String status;
 
     private String remark;
@@ -47,6 +48,33 @@ public class MerchantWithdrawal {
 
     /** 实际打款时间 */
     private LocalDateTime paidAt;
+
+    /** 打款渠道：OFFLINE-线下打款 ALIPAY_TRANSFER-支付宝单笔转账 */
+    private String channel;
+
+    /** 支付宝转账单号（order_id） */
+    private String channelOrderId;
+
+    /** 渠道侧状态快照：SUCCESS/DEALING/FAIL/UNKNOWN */
+    private String channelStatus;
+
+    /** 渠道结果确认时间 */
+    private LocalDateTime confirmTime;
+
+    /** 转账结果确认重试次数 */
+    private Integer retryCount;
+
+    /** 下次结果确认时间（指数退避） */
+    private LocalDateTime nextRetryAt;
+
+    /** 渠道失败原因/异常摘要 */
+    private String failReason;
+
+    /** 乐观锁版本号（每次状态变更 +1） */
+    private Integer version;
+
+    /** 审核操作人 user.id */
+    private Long auditorId;
 
     private LocalDateTime createdAt;
 

@@ -91,6 +91,8 @@ public class AlipayPaymentController {
                 return "success";
             }
             if (isPaidNotification(params)) {
+                // 不按本地支付单状态过滤：本地 FAILED 可能只是取消/切渠道写入的，
+                // 是否真正收到钱由确认处理器向渠道核实后决定补确认还是原路退款。
                 paymentMapper.update(null, new LambdaUpdateWrapper<Payment>()
                         .eq(Payment::getId, payment.getId())
                         .eq(Payment::getChannel, "ALIPAY")

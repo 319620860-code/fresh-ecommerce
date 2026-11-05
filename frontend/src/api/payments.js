@@ -5,6 +5,11 @@ export function paymentCreate(orderId, channel) {
   return request.post('/payments/create', { orderId, channel })
 }
 
+/** 创建组支付单（跨店合单：out_trade_no = 组号，一笔支付覆盖整组） */
+export function paymentCreateGroup(groupNo, channel) {
+  return request.post('/payments/group/create', { groupNo, channel })
+}
+
 /** 模拟支付成功确认 */
 export function paymentConfirm(payNo) {
   return request.post(`/payments/${payNo}/confirm`)

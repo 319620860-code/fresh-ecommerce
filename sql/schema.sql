@@ -69,6 +69,8 @@ CREATE TABLE `merchant` (
   `audit_remark` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '审核备注',
   `balance` decimal(14,2) NOT NULL DEFAULT '0.00' COMMENT '可提现余额',
   `frozen_balance` decimal(14,2) NOT NULL DEFAULT '0.00' COMMENT '提现冻结额',
+  `withdraw_account` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '提现收款支付宝账号（登录账号或2088用户ID）',
+  `withdraw_account_changed_at` datetime DEFAULT NULL COMMENT '提现收款账号最近变更时间（变更冷却期依据）',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   `delivery_channel` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'SELF' COMMENT '配送运力渠道：SELF-自有运力 PLATFORM-平台运力(达达模拟)',
@@ -189,6 +191,7 @@ DROP TABLE IF EXISTS `order`;
 CREATE TABLE `order` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `order_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '订单编号（唯一，业务单号）',
+  `group_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '订单组号（跨店合单；单店铺订单=自身订单号）',
   `user_id` bigint NOT NULL COMMENT '下单用户 user.id',
   `merchant_id` bigint NOT NULL COMMENT '商家 merchant.id',
   `address_id` bigint DEFAULT NULL COMMENT '鏀惰揣鍦板潃 id锛堥厤閫佸湴鍥剧敤锛',
@@ -240,6 +243,7 @@ CREATE TABLE `order` (
   `traffic_source` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '站外投放渠道短码（?src= 经 X-Traffic-Source 落库；NULL=自然流量或历史单）',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_order_no` (`order_no`),
+  KEY `idx_group_no` (`group_no`),
   KEY `idx_user` (`user_id`),
   KEY `idx_merchant` (`merchant_id`),
   KEY `idx_status` (`status`),
@@ -271,6 +275,7 @@ DROP TABLE IF EXISTS `payment`;
 CREATE TABLE `payment` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `pay_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '支付单号（唯一）',
+  `group_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '订单组号（组支付单非空；pay_no 与 group_no 相同即 out_trade_no 用组号）',
   `order_id` bigint NOT NULL COMMENT '订单 order.id',
   `user_id` bigint DEFAULT NULL COMMENT '支付/赔付归属用户 user.id',
   `channel` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'MOCK' COMMENT '支付渠道：MOCK-模拟 WECHAT-微信 ALIPAY-支付宝',
@@ -286,9 +291,37 @@ CREATE TABLE `payment` (
   `refund_time` datetime DEFAULT NULL COMMENT '退款完成时间',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_pay_no` (`pay_no`),
+  KEY `idx_group_no` (`group_no`),
   KEY `idx_order` (`order_id`),
   KEY `idx_status` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='支付单表';
+
+-- ---------- 10.1 订单组表（跨店合单支付） ----------
+DROP TABLE IF EXISTS `order_group`;
+CREATE TABLE `order_group` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `group_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '组号（唯一业务单号，同时作为支付宝 out_trade_no）',
+  `user_id` bigint NOT NULL COMMENT '下单用户 user.id',
+  `merchant_count` int NOT NULL DEFAULT '1' COMMENT '组内店铺数',
+  `total_amount` decimal(10,2) NOT NULL DEFAULT '0.00' COMMENT '组内商品总金额（会员价合计）',
+  `freight_amount` decimal(10,2) NOT NULL DEFAULT '0.00' COMMENT '运费合计（按店铺分别计算后求和）',
+  `coupon_discount` decimal(10,2) NOT NULL DEFAULT '0.00' COMMENT '优惠券抵扣合计',
+  `member_discount` decimal(10,2) NOT NULL DEFAULT '0.00' COMMENT '会员折扣合计（统计口径）',
+  `points_used` int NOT NULL DEFAULT '0' COMMENT '使用积分合计',
+  `points_discount` decimal(10,2) NOT NULL DEFAULT '0.00' COMMENT '积分抵扣合计',
+  `discount_amount` decimal(10,2) NOT NULL DEFAULT '0.00' COMMENT '总优惠 = 券 + 会员 + 积分',
+  `pay_amount` decimal(10,2) NOT NULL DEFAULT '0.00' COMMENT '组实付 = 商品总额 + 运费 - 优惠',
+  `status` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'CREATED' COMMENT 'CREATED-待支付 PAID-已支付 CLOSED-已关闭（整组回滚）',
+  `pay_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '组支付单号（= group_no）',
+  `close_reason` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '关闭原因（整组回滚/超时）',
+  `remark` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '订单备注',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_group_no` (`group_no`),
+  KEY `idx_user_time` (`user_id`,`create_time`),
+  KEY `idx_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='订单组（跨店合单支付账单）';
 
 -- ---------- 11. 秒杀活动表 ----------
 DROP TABLE IF EXISTS `seckill_activity`;
@@ -972,19 +1005,46 @@ CREATE TABLE `merchant_withdrawal` (
   `withdrawal_no` varchar(40) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `merchant_id` bigint NOT NULL,
   `amount` decimal(12,2) NOT NULL DEFAULT '0.00',
-  `status` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'APPLIED' COMMENT 'APPLIED/PAID/REJECTED',
+  `status` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'APPLIED' COMMENT 'APPLIED-待审核 PROCESSING-转账受理中 PAID-已打款 FAILED-转账失败 REJECTED-已驳回',
   `remark` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '商家备注/收款方式',
   `audit_remark` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `apply_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `audit_time` datetime DEFAULT NULL,
+  `apply_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `bank_serial_no` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '银行流水号（平台打款凭证，商家侧可见）',
   `receipt_url` varchar(300) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '银行回单图片 URL',
   `paid_at` datetime DEFAULT NULL COMMENT '实际打款时间',
+  `channel` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'OFFLINE' COMMENT '打款渠道：OFFLINE-线下打款 ALIPAY_TRANSFER-支付宝单笔转账',
+  `channel_order_id` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '支付宝转账单号（order_id）',
+  `channel_status` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '渠道侧状态快照：SUCCESS/DEALING/FAIL/UNKNOWN',
+  `confirm_time` datetime DEFAULT NULL COMMENT '渠道结果确认时间',
+  `retry_count` int NOT NULL DEFAULT '0' COMMENT '转账结果确认重试次数',
+  `next_retry_at` datetime DEFAULT NULL COMMENT '下次结果确认时间（指数退避）',
+  `fail_reason` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '渠道失败原因/异常摘要',
+  `version` int NOT NULL DEFAULT '0' COMMENT '乐观锁版本号（每次状态变更 +1）',
+  `auditor_id` bigint DEFAULT NULL COMMENT '审核操作人 user.id',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_withdrawal_no` (`withdrawal_no`),
-  KEY `idx_merchant_status` (`merchant_id`,`status`)
+  KEY `idx_merchant_status` (`merchant_id`,`status`),
+  KEY `idx_status_next_retry` (`status`,`next_retry_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='商家提现申请（申请时冻结余额，审核通过扣除）';
+
+-- ---------- merchant_fund_ledger ----------
+DROP TABLE IF EXISTS `merchant_fund_ledger`;
+CREATE TABLE `merchant_fund_ledger` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `merchant_id` bigint NOT NULL,
+  `biz_type` varchar(24) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'FREEZE/UNFREEZE/PAYOUT/PAYOUT_FAIL/REVERSE/PLATFORM_ADVANCE',
+  `amount` decimal(14,2) NOT NULL DEFAULT '0.00' COMMENT '本笔发生额（正数；方向由 biz_type 表达）',
+  `biz_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '业务幂等号：提现单号 / 订单号:退款单号',
+  `balance_after` decimal(14,2) NOT NULL DEFAULT '0.00' COMMENT '记账后可提现余额快照',
+  `frozen_after` decimal(14,2) NOT NULL DEFAULT '0.00' COMMENT '记账后冻结额快照',
+  `remark` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_biz_type_no` (`biz_type`,`biz_no`),
+  KEY `idx_merchant_time` (`merchant_id`,`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='商家资金流水（提现/退款冲回/平台垫付，唯一键防重复）';
 
 -- ---------- order_refund ----------
 DROP TABLE IF EXISTS `order_refund`;

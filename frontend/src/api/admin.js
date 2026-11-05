@@ -54,6 +54,11 @@ export function auditWithdrawal(id, approve, remark, extra) {
   })
 }
 
+/** 主动查询线上转账结果：受理中 → 即时查单确认，返回最新提现单 */
+export function queryWithdrawalTransfer(id) {
+  return request.get(`/admin/withdrawals/${id}/transfer-status`)
+}
+
 export function adminInvoices(status) {
   return request.get('/admin/invoices', { params: { status } })
 }

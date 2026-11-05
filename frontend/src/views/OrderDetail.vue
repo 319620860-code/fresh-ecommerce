@@ -6,6 +6,63 @@
         <el-breadcrumb-item>订单详情</el-breadcrumb-item>
       </el-breadcrumb>
 
+      <!-- 跨店合单：一笔账单 + 多张店铺订单（单店铺订单不展示，保持原详情页不变） -->
+      <el-card v-if="groupInfo && groupInfo.merchantCount > 1" class="section custom-card group-bill-card">
+        <div class="group-bill-head">
+          <span class="group-bill-title">合并账单</span>
+          <span class="group-bill-no">组号 {{ groupInfo.groupNo }}</span>
+          <span class="group-bill-count">{{ groupInfo.merchantCount }} 家店铺 · 一笔支付</span>
+          <!-- 待支付阶段只能整单取消：取消一张会让整组永远付不了款 -->
+          <el-button v-if="order.status === 'CREATED'" size="small" @click="onCancelGroup"
+            >取消整单</el-button
+          >
+        </div>
+        <div class="group-bill-total">
+          <span>商品合计 <b>¥{{ format(groupInfo.totalAmount) }}</b></span>
+          <span>运费合计 <b>¥{{ format(groupInfo.freightAmount) }}</b></span>
+          <span v-if="Number(groupInfo.couponDiscount) > 0"
+            >券优惠 -¥{{ format(groupInfo.couponDiscount) }}</span
+          >
+          <span v-if="Number(groupInfo.memberDiscount) > 0"
+            >会员优惠 -¥{{ format(groupInfo.memberDiscount) }}</span
+          >
+          <span v-if="Number(groupInfo.pointsDiscount) > 0"
+            >积分 {{ groupInfo.pointsUsed }} 分 -¥{{ format(groupInfo.pointsDiscount) }}</span
+          >
+          <span class="group-bill-pay">总实付 <b>¥{{ format(groupInfo.payAmount) }}</b></span>
+        </div>
+        <div class="group-bill-orders">
+          <div
+            v-for="(sub, idx) in groupInfo.orders"
+            :key="sub.orderNo"
+            class="group-bill-order"
+            :class="{ current: sub.orderNo === order.orderNo }"
+            @click="openGroupOrder(sub)"
+          >
+            <div class="gbo-main">
+              <span class="gbo-shop">{{
+                sub.merchantName || (sub.merchantId != null ? '店铺 #' + sub.merchantId : '店铺 ' + (idx + 1))
+              }}</span>
+              <el-tag size="small" :type="sub.status === 'CREATED' ? 'warning' : 'success'" round
+                >{{ sub.statusText || sub.status }}</el-tag
+              >
+              <el-tag v-if="sub.orderNo === order.orderNo" size="small" effect="plain" round
+                >当前子单</el-tag
+              >
+            </div>
+            <div class="gbo-sub">
+              <span>订单号 {{ sub.orderNo }}</span>
+              <span>实付 ¥{{ format(sub.payAmount) }}</span>
+            </div>
+          </div>
+        </div>
+        <div class="group-bill-tip">
+          售后、退款按店铺子单分别发起：本页按钮仅作用于「{{
+            order.merchantName || '当前店铺'
+          }}」这张子单，不影响账单内其他店铺。
+        </div>
+      </el-card>
+
       <!-- 订单状态 -->
       <el-card class="section custom-card">
         <div class="status-panel">
@@ -945,7 +1002,7 @@
       </el-card>
     </template>
 
-    <PaymentDialog v-model="payDialogVisible" :order="order" @paid="onPaid" />
+    <PaymentDialog v-model="payDialogVisible" :order="payTarget" @paid="onPaid" />
 
     <!-- 评价弹窗 -->
     <ReviewDialog v-model="reviewDialogVisible" :order-item="reviewingItem" @submitted="onReviewSubmitted" />
@@ -957,7 +1014,8 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Clock, Van, Select, SuccessFilled, Location, Timer, Plus, Guide } from '@element-plus/icons-vue'
-import { orderDetail, orderReceive, orderRefundApply, orderCancel } from '@/api/order'
+import { orderDetail, orderReceive, orderRefundApply, orderCancel, orderGroupCancel } from '@/api/order'
+import { orderGroupDetail } from '@/api/order'
 import { orderTraces } from '@/api/order'
 import { orderColdChain } from '@/api/order'
 import { orderStorageAdvice, orderStorageReminder } from '@/api/order'
@@ -982,6 +1040,25 @@ const router = useRouter()
 const order = ref(null)
 const loading = ref(true)
 const payDialogVisible = ref(false)
+
+/** 组账单信息（跨店合单时才有；单店铺或老后端降级时为 null） */
+const groupInfo = ref(null)
+
+/** 支付对象：多店铺合单时把组信息交给支付弹窗，让它走「一笔支付覆盖整组」 */
+const payTarget = computed(() => {
+  const g = groupInfo.value
+  if (g && Number(g.merchantCount) > 1 && order.value?.status === 'CREATED') {
+    return {
+      groupNo: g.groupNo,
+      merchantCount: g.merchantCount,
+      id: order.value.id,
+      orderNo: order.value.orderNo,
+      payAmount: g.payAmount,
+      remainSeconds: g.remainSeconds
+    }
+  }
+  return order.value
+})
 
 // 物流轨迹
 const traces = ref([])
@@ -1072,6 +1149,24 @@ async function copyOrderNo() {
   } catch (e) {
     ElMessage.info(order.value.orderNo)
   }
+}
+
+/** 组账单信息：仅当本单属于多店铺合单时才展示分组区域；取不到就降级为普通单订单详情 */
+async function loadGroupInfo() {
+  groupInfo.value = null
+  const groupNo = order.value?.groupNo
+  if (!groupNo) return
+  try {
+    const res = await orderGroupDetail(groupNo)
+    groupInfo.value = res.data || null
+  } catch (e) {
+    groupInfo.value = null
+  }
+}
+
+function openGroupOrder(sub) {
+  if (!sub || !sub.orderNo || sub.orderNo === order.value?.orderNo) return
+  router.push(`/order/${sub.orderNo}`)
 }
 
 async function loadTraces() {
@@ -1246,6 +1341,19 @@ async function onCancelUnshipped() {
   )
   await orderCancel(order.value.orderNo, '用户取消')
   ElMessage.success('订单已取消，款项原路退回中')
+  await load()
+}
+
+/** 取消整单：组内所有店铺子单一次性取消，库存/券/积分一并回补，组置 CLOSED */
+async function onCancelGroup() {
+  const count = groupInfo.value?.orders?.length || groupInfo.value?.merchantCount || 0
+  await ElMessageBox.confirm(
+    `确认取消这笔合单？将同时取消 ${count} 家店铺的待支付订单，优惠券与积分会退回。`,
+    '取消整单',
+    { type: 'warning', confirmButtonText: '取消整单', cancelButtonText: '再想想' }
+  )
+  await orderGroupCancel(groupInfo.value.groupNo, '用户取消合单')
+  ElMessage.success('整单已取消，库存与优惠已退回')
   await load()
 }
 
@@ -1646,6 +1754,7 @@ async function load() {
   try {
     const res = await orderDetail(route.params.orderNo)
     order.value = res.data
+    await loadGroupInfo()
     await loadTraces()
     await loadColdChain()
     await loadStorageAdvice()
@@ -2505,5 +2614,102 @@ watch(
 }
 .pay-btn:hover {
   background: linear-gradient(120deg, var(--amber-mid), var(--orange-mid));
+}
+
+/* ==================== 跨店合单：合并账单卡片 ==================== */
+.group-bill-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-bottom: 10px;
+  border-bottom: 1px dashed var(--border-light, #ebeef5);
+}
+
+.group-bill-title {
+  font-size: var(--fs-lg, 16px);
+  font-weight: 700;
+  color: var(--text-1);
+}
+
+.group-bill-no {
+  font-family: var(--font-mono, monospace);
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.group-bill-count {
+  margin-left: auto;
+  font-size: var(--fs-xs);
+  color: var(--brand-primary, #2e7d32);
+}
+
+.group-bill-total {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 12px 0;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+
+.group-bill-pay {
+  margin-left: auto;
+  font-size: var(--fs-sm);
+}
+.group-bill-pay b {
+  color: var(--brand-price);
+  font-size: var(--fs-xl, 18px);
+  font-variant-numeric: tabular-nums;
+}
+
+.group-bill-orders {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.group-bill-order {
+  padding: 10px 12px;
+  border: 1px solid var(--border-light, #ebeef5);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: border-color var(--transition-fast, 0.2s), background var(--transition-fast, 0.2s);
+}
+.group-bill-order:hover {
+  border-color: var(--brand-primary, #2e7d32);
+  background: var(--bg-hover, #f7faf7);
+}
+.group-bill-order.current {
+  border-color: var(--brand-primary, #2e7d32);
+  background: var(--bg-hover, #f7faf7);
+  cursor: default;
+}
+
+.gbo-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gbo-shop {
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.gbo-sub {
+  display: flex;
+  gap: 16px;
+  margin-top: 4px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.group-bill-tip {
+  margin-top: 12px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  line-height: 1.6;
 }
 </style>

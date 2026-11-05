@@ -1,16 +1,24 @@
 'use strict';
 /**
- * 鲜达生鲜电商 · 全功能演示服务
- * - 托管 Vue3 SPA 构建产物（index.html / assets / products）
- * - 内置 Mock API（/api/**），零第三方依赖
- * - 数据为内存态 + JSON 持久化（data/state.json，PERSIST=0 可关闭）
+ * 鲜达生鲜电商 · 演示镜像（薄代理模式）
+ *
+ * 职责只有两件事，不再维护第二套业务实现：
+ *   1. 托管 Vue3 SPA 静态产物（index.html / assets / products / promo / uploads）
+ *   2. 把 /api/** 原样反向代理到 Java 后端（BACKEND_BASE_URL，默认 http://127.0.0.1:8081）
+ *
+ * 后端不可达时：静态页面照常打开，API 返回 503 + 结构化 JSON，前端提示「演示后端暂不可用」，
+ * 既不白屏也不静默失败。
+ *
+ * 旧版内置 Mock API 已归档到 web-preview-legacy/（仅作备查，不再启动）。
+ * 零第三方依赖，Node >= 18。
  */
 const http = require('http');
+const https = require('https');
 const fs = require('fs');
 const path = require('path');
 
-// 平台侧没有部署环境变量配置面（云服务面板只有数据库/文件存储/身份认证/数据统计），
-// 所以随包放一个 runtime.env 由这里读进来。已在环境里的同名变量优先，不被文件覆盖。
+// 平台侧只有数据库/文件存储/身份认证/数据统计等配置面，故保留 runtime.env 注入；
+// 环境里已有的同名变量优先，不被文件覆盖。
 (function loadRuntimeEnv() {
   const file = path.join(__dirname, 'runtime.env');
   if (!fs.existsSync(file)) return;
@@ -27,27 +35,11 @@ const path = require('path');
   }
 })();
 
-const { App, Ctx, HttpError, isPublic } = require('./lib/core');
-const RL = require('./lib/rate-limit');
-
 const PORT = parseInt(process.env.PORT || '3000', 10);
 const ROOT = __dirname;
-
-const app = new App();
-require('./routes/auth')(app);
-require('./routes/catalog')(app);
-require('./routes/user')(app);
-require('./routes/order')(app);
-require('./routes/platform')(app);
-require('./routes/activity')(app);
-require('./routes/merchant')(app);
-require('./routes/admin')(app);
-require('./routes/ops')(app);
-require('./routes/growth')(app);
-require('./routes/ai')(app);
-require('./routes/geo')(app);
-require('./routes/blind-box')(app);
-require('./routes/system')(app);
+const BACKEND_BASE_URL = (process.env.BACKEND_BASE_URL || 'http://127.0.0.1:8081').replace(/\/+$/, '');
+const PROXY_TIMEOUT_MS = parseInt(process.env.PROXY_TIMEOUT_MS || '20000', 10);
+const QUIET = process.env.QUIET === '1';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -60,9 +52,15 @@ const MIME = {
   '.pdf': 'application/pdf'
 };
 
+/** 允许直出的静态目录/文件（其余带扩展名的路径一律 404，避免把 index.html 当图片返回） */
+function isPublicStatic(rel) {
+  if (rel === 'index.html' || rel === 'favicon.svg') return true;
+  return rel.startsWith('assets/') || rel.startsWith('products/')
+    || rel.startsWith('promo/') || rel.startsWith('uploads/');
+}
+
 function safeJoin(base, rel) {
-  // 用 path.relative 判断归属：仅前缀比较会让 web-preview-x 这类同前缀兄弟目录穿透；
-  // rel 来自 URL（以 / 开头），必须用 join 而非 resolve，否则会被当成盘符绝对路径
+  // 仅前缀比较会让 web-preview-x 这类同前缀兄弟目录穿透；rel 以 / 开头，必须 join 而非 resolve
   const root = path.resolve(base);
   const p = path.normalize(path.join(root, rel));
   const relToRoot = path.relative(root, p);
@@ -70,561 +68,106 @@ function safeJoin(base, rel) {
   return relToRoot.startsWith('..') || path.isAbsolute(relToRoot) ? null : p;
 }
 
-function sendFile(res, fp, cache) {
+function sendFile(res, fp, status) {
   const ext = path.extname(fp).toLowerCase();
-  const headers = {
-    'Content-Type': MIME[ext] || 'application/octet-stream',
-    'Cache-Control': cache || 'no-cache'
-  };
-  try {
-    const stat = fs.statSync(fp);
-    headers['Content-Length'] = stat.size;
-    res.writeHead(200, headers);
-    if (res.req && res.req.method === 'HEAD') { res.end(); return; }
-    fs.createReadStream(fp).pipe(res);
-  } catch {
-    res.writeHead(404);
-    res.end('Not Found');
-  }
+  const headers = { 'Content-Type': MIME[ext] || 'application/octet-stream' };
+  if (ext === '.html') headers['Cache-Control'] = 'no-cache';
+  else headers['Cache-Control'] = 'public, max-age=604800';
+  res.writeHead(status || 200, headers);
+  fs.createReadStream(fp).pipe(res);
 }
 
-function sendNotFound(res) {
-  res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
-  res.end('Not Found');
-}
-
-/**
- * ===== 深链的分享卡片文案（可分享性）=====
- * 链接粘进聊天工具/浏览器时只有 index.html 那一个全站通用 title，等于一张空卡片。
- * 这里在 SPA 兜底那一跳按路径改写 title/description/og:*，与 Java 侧
- * `com.fresh.controller.SpaMetaController` 同口径（同路径、同取值、同转义），
- * 双侧断言逐字比 og:title。认不出的路径保持原样直出，不让这层破坏兜底。
- */
-
-/** 注入的都是库里的商品名/店名（商家可自改），不转义就是给自己开一个存储型 XSS */
-function escAttr(s) {
-  return String(s)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-/** 场次令牌 `20261103-14` → 「11月3日 14点场」：纯函数不查库，两侧对同一链接必然同结果 */
-function sessionLabel(token) {
-  const m = /^(\d{4})(\d{2})(\d{2})-(\d{2})$/.exec(String(token || ''));
-  return m ? `${Number(m[2])}月${Number(m[3])}日 ${Number(m[4])}点场` : null;
-}
-
-function spaShareMeta(pathname, search) {
-  const db = require('./lib/store');
-  const state = db && db.state;
-  if (!state || !state.products) return null;
-  const q = new URLSearchParams(search || '');
-
-  const prod = /^\/product\/(\d+)$/.exec(pathname);
-  if (prod) {
-    const p = state.products.find((x) => x.id === Number(prod[1]) && x.status === 1);
-    if (!p) return null;
-    return {
-      type: 'product',
-      title: `${p.name} · 鲜达生鲜`,
-      description: `${p.subtitle || '产地直采 · 冷链直达'} 现价 ¥${p.price}/${p.unit || '份'}${
-        p.originPlace ? ` · 产地${p.originPlace}` : ''
-      }`,
-      image: p.mainImage || null,
-      url: pathname
-    };
-  }
-  if (pathname === '/promotion') {
-    const s = sessionLabel(q.get('session'));
-    return {
-      type: 'website',
-      title: s ? `活动 · ${s}` : '活动 · 限时秒杀与产地预售',
-      description: s
-        ? `${s}：秒杀与预售共用一条场次轴，临期批次自动折扣，先到先得`
-        : '限时秒杀与产地预售共用一条场次轴，可按场次直达',
-      image: null,
-      url: pathname + (search || '')
-    };
-  }
-  if (pathname === '/solar-term') {
-    const t = require('./lib/solar-term').currentTerm(Date.now());
-    return {
-      type: 'website',
-      title: `节气秒杀专场 · ${t.name}`,
-      description: `${t.name}当季好货的商家采纳推荐场次，${t.seasonLabel || ''}时令直采`,
-      image: null,
-      url: pathname
-    };
-  }
-  if (pathname === '/blind-box') {
-    return {
-      type: 'website',
-      title: '惜食盲盒 · 临期批次打包低价',
-      description: '把到期前卖不完的批次打包出售，减少到期报废',
-      image: null,
-      // 带 ?box= 的分享链接要把参数留在 og:url 上，否则规范地址指向会场列表而不是那一盒
-      url: pathname + (search || '')
-    };
-  }
-  if (pathname === '/products') {
-    const kw = (q.get('keyword') || '').trim();
-    return {
-      type: 'website',
-      title: kw ? `搜索「${kw}」 - 鲜达生鲜` : '全部商品 · 时令果蔬肉禽蛋水产',
-      description: kw ? `${kw} 的在售生鲜商品，产地直采、冷链直达` : '时令果蔬、肉禽蛋品、海鲜水产，产地直采冷链直达',
-      image: null,
-      url: pathname + (search || '')
-    };
-  }
-  if (pathname === '/scan') {
-    // /scan 参数化：?barcode= 合法且对应在售商品 → 直出该商品的分享卡，否则通用扫码文案
-    const p = scanProduct(q.get('barcode'));
-    if (p) {
-      return {
-        type: 'product',
-        title: `${p.name} · 鲜达生鲜`,
-        description: `扫码直达 · ${p.subtitle || '产地直采 · 冷链直达'} 现价 ¥${p.price}/${p.unit || '份'}`,
-        image: p.mainImage || null,
-        url: pathname + (search || '')
-      };
-    }
-    return {
-      type: 'website',
-      title: '扫码购 · 条码查商品',
-      description: '输入或扫描商品包装条码，直达在售商品',
-      image: null,
-      url: pathname
-    };
-  }
-  if (pathname === '/brand-hall') {
-    // 品牌深链：?shop=<id> 定位到具体商家，标题带店名；找不到/未过审退回通用文案
-    const sid = Number(q.get('shop'));
-    const m = sid
-      ? (state.merchants || []).find((x) => x.id === sid && x.auditStatus === 'APPROVED')
-      : null;
-    if (m) {
-      return {
-        type: 'website',
-        title: `品牌馆 · ${m.shopName}`,
-        description: `${m.shopName}：${m.description || '已认证入驻，产地直供全程冷链'}`,
-        image: null,
-        url: pathname + (search || '')
-      };
-    }
-    return {
-      type: 'website',
-      title: '品牌馆 · 认证入驻商家',
-      description: '已认证入驻的生鲜商家与冷链资质',
-      image: null,
-      url: pathname
-    };
-  }
-  return null;
-}
-
-/**
- * 条码 → 在售商品：与 /api/products/scan 同一套规则（69 + 8 位商品号 + Luhn 校验位，
- * 见 routes/catalog.js 与 Java ProductServiceImpl.scan），非法条码/下架商品返回 null，
- * 分享文案退化成通用扫码页，绝不把 500 或空卡递给爬虫。
- */
-function scanProduct(code) {
-  const c = String(code || '').trim();
-  if (c.length !== 11 || !c.startsWith('69') || !/^\d+$/.test(c) || !require('./lib/barcode').luhnValid(c)) {
-    return null;
-  }
-  const id = Number(c.slice(2, 10));
-  const db = require('./lib/store');
-  return (db.state && db.state.products) ? db.state.products.find((x) => x.id === id && x.status === 1) || null : null;
-}
-
-function applyShareMeta(html, meta, origin) {
-  const title = escAttr(meta.title);
-  const desc = escAttr(meta.description || '');
-  const tags = [
-    `<meta property="og:type" content="${escAttr(meta.type || 'website')}" />`,
-    `<meta property="og:title" content="${title}" />`,
-    `<meta property="og:description" content="${desc}" />`
-  ];
-  if (meta.image && origin) tags.push(`<meta property="og:image" content="${escAttr(origin + meta.image)}" />`);
-  if (origin) tags.push(`<meta property="og:url" content="${escAttr(origin + (meta.url || '/'))}" />`);
-  // 用函数做替换：标题里可能带 $& 这类串，字符串替换会被当成捕获组引用
-  let out = html.replace(/<title>[\s\S]*?<\/title>/, () => `<title>${title}</title>\n    ${tags.join('\n    ')}`);
-  const at = out.indexOf('name="description"');
-  if (at >= 0) {
-    const s = out.indexOf('content="', at);
-    const e = out.indexOf('"', s + 9);
-    if (s >= 0 && e > s) out = out.slice(0, s + 9) + desc + out.slice(e);
-  }
-  return out;
-}
-
-/** 取 X-Forwarded-* 的第一跳并验形状：这是外部可写的头，直接拼进 og:url 就是主机头注入 */
-function firstHop(v) {
-  const s = String(Array.isArray(v) ? v[0] : (v == null ? '' : v)).split(',')[0].trim();
-  return /^[A-Za-z0-9._-]{1,253}$/.test(s) && !s.includes('..') ? s : '';
-}
-
-/**
- * og:* 需要的绝对地址基座，三层取值（与 Java SpaMetaController#origin 同口径）：
- * ① 显式公网基址 SITE_PUBLIC_BASE（发布配置里给，最可靠）；
- * ② 网关转发的 X-Forwarded-Host（第一跳，形状校验后配 X-Forwarded-Proto）；
- * ③ 请求自带 Host。
- * 为什么必须有 ①/②：线上 CloudStudio 网关把 Host 置成沙箱内网名
- * （http://3000-xxxx.e2b.bj7.sandbox.cloudstudio.club），照它拼出的 og:image 外部爬虫根本抓不到。
- */
-function publicOrigin(res) {
-  const cfg = String(process.env.SITE_PUBLIC_BASE || '').trim().replace(/\/+$/, '');
-  if (cfg && /^https?:\/\//i.test(cfg)) return cfg;
-  const h = (res.req && res.req.headers) || {};
-  const xfh = firstHop(h['x-forwarded-host']);
-  if (xfh) {
-    const p = firstHop(h['x-forwarded-proto']);
-    const proto = p === 'http' ? 'http' : 'https';
-    return `${proto}://${xfh}`;
-  }
-  const host = h.host || '';
-  return host ? `http://${host}` : '';
-}
-
-function sendSpaHtml(res, indexFile, pathname, search) {
-  let html;
-  try {
-    html = fs.readFileSync(indexFile, 'utf8');
-  } catch {
-    return sendNotFound(res);
-  }
-  const meta = spaShareMeta(pathname, search);
-  if (meta) html = applyShareMeta(html, meta, publicOrigin(res));
-  const buf = Buffer.from(html);
-  res.writeHead(200, {
-    'Content-Type': 'text/html; charset=utf-8',
-    'Content-Length': buf.length,
-    // no-store：发布换 bundle 后绝不允许浏览器/网关再吐旧入口（曾致深链落到旧路由表渲染 404）
-    'Cache-Control': 'no-store, must-revalidate'
-  });
-  if (res.req && res.req.method === 'HEAD') {
-    res.end();
-    return;
-  }
-  res.end(buf);
-}
-
-function serveStatic(res, pathname, search) {
-  // 商品图：内置 products/ 优先，回退 uploads/
-  if (pathname.startsWith('/products/')) {
-    const rel = pathname.slice('/products/'.length);
-    for (const base of [path.join(ROOT, 'products'), path.join(ROOT, 'uploads', 'products'), path.join(ROOT, 'uploads')]) {
-      const fp = safeJoin(base, rel);
-      if (fp && fs.existsSync(fp) && fs.statSync(fp).isFile()) {
-        return sendFile(res, fp, 'public, max-age=86400');
-      }
-    }
-    // 商品图缺失：明确 404，不落入 SPA 回退（否则 index.html 会以 200 冒充图片，被浏览器缓存后持续显示占位图）
-    return sendNotFound(res);
-  }
-  // 宣传页：/promo 301 补斜杠（保留查询参数，保证页内相对资源路径与分享参数正确），/promo/ 返回宣传页
-  if (pathname === '/promo') {
-    res.writeHead(301, { Location: '/promo/' + (search || '') });
-    res.end();
-    return;
-  }
-  if (pathname === '/promo/') {
-    const fp = safeJoin(ROOT, 'promo/index.html');
-    if (fp && fs.existsSync(fp)) {
-      // 宣传页按商家多实例：?shop=<商家id> 决定页头店名与页尾导流（data-link/data-qr）；
-      // 无参时回退第一家已配置商家（现有分享链接保持可用）；
-      // 商家未配置链接/二维码时 daoliu.js 自行回落到本站商城首页并即时生成二维码
-      let html = fs.readFileSync(fp, 'utf8');
-      const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-      const q = new URLSearchParams(search || '');
-      const shopId = parseInt(q.get('shop'), 10) || null;
-      const { merchant, slot } = require('./lib/store').resolvePromoMerchant(shopId);
-      const shopName = merchant ? merchant.shopName : '鲜达生鲜';
-      const isFlagship = !merchant || merchant.shopName === '优选生鲜旗舰店';
-      html = html.replace('<title>鲜达生鲜 · 一个刻度</title>', `<title>${esc(shopName)} · 一个刻度</title>`);
-      html = html.replace('alt="鲜达生鲜的饺子"', `alt="${esc(shopName)}的饺子"`);
-      html = html.replace(
-        '<div class="topbar"><div class="brand"><b>鲜达生鲜</b><span>优选生鲜旗舰店</span></div></div>',
-        `<div class="topbar"><div class="brand"><b>${esc(shopName)}</b>${isFlagship ? '<span>优选生鲜旗舰店</span>' : ''}</div></div>`
-      );
-      html = html.replace(
-        '<p class="fine-brand">鲜达生鲜 · 优选生鲜旗舰店</p>',
-        `<p class="fine-brand">${esc(shopName)}</p>`
-      );
-      let attrs = '';
-      if (merchant && slot) {
-        if (slot.link) attrs += ` data-link="${esc(slot.link)}"`;
-        if (slot.qrFile) attrs += ` data-qr="/api/public/promo-qr?shop=${merchant.id}&v=${encodeURIComponent(slot.updatedAt || '')}"`;
-      }
-      html = html.replace(
-        '<script src="kit/daoliu.js?v=20261024c" data-shop="鲜达生鲜"></script>',
-        `<script src="kit/daoliu.js?v=20261024c" data-shop="${esc(shopName)}"${
-          merchant ? ` data-shop-id="${merchant.id}"` : ''
-        }${attrs}></script>`
-      );
-      // 商家自定义图片：有配置就替换对应 src（首屏主视觉 + 品类六格），未配置保持默认图
-      if (merchant && slot && slot.imgs) {
-        const imgV = encodeURIComponent(slot.updatedAt || '');
-        for (const [slotName, rec] of Object.entries(slot.imgs)) {
-          if (!rec || !rec.file) continue;
-          const def = slotName === 'hero' ? 'hero-dumpling.webp' : `cat-${slotName.slice(4)}.webp`;
-          const custom = `/api/public/promo-img?shop=${merchant.id}&slot=${slotName}&v=${imgV}`;
-          html = html.replaceAll(`src="${def}"`, `src="${custom}"`);
-        }
-      }
-      const buf = Buffer.from(html);
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': buf.length, 'Cache-Control': 'no-store, must-revalidate' });
-      if (res.req && res.req.method === 'HEAD') { res.end(); return; }
-      res.end(buf);
-      return;
-    }
-  }
-  const rel = pathname === '/' ? '/index.html' : pathname;
-  const fp = safeJoin(ROOT, rel);
-  // 白名单直出：构建产物、宣传页、商品图与售后凭证（服务端生成的 UUID 文件名）；
-  // server.js / lib / routes / data/state.json 等此前可被直接下载（泄露源码与用户数据），
-  // 必须按「相对 ROOT 的规范路径」判定，否则 /assets/../server.js 这类带 .. 或反斜杠的写法能绕过前缀检查。
-  const relNorm = fp ? path.relative(path.resolve(ROOT), fp).split(path.sep).join('/') : '';
-  const publicFile = relNorm === 'index.html' || relNorm === 'favicon.svg'
-    || relNorm.startsWith('assets/') || relNorm.startsWith('promo/')
-    || relNorm.startsWith('products/') || relNorm.startsWith('uploads/');
-  if (fp && publicFile && fs.existsSync(fp) && fs.statSync(fp).isFile()) {
-    const ext = path.extname(fp).toLowerCase();
-    const cache = ext === '.html' ? 'no-store, must-revalidate' : 'public, max-age=31536000, immutable';
-    return sendFile(res, fp, cache);
-  }
-  // 带扩展名的资源请求（图片/字体/脚本等）不存在或不在白名单时直接 404，避免 SPA 回退把 HTML 当静态资源返回
-  if (/\.[a-zA-Z0-9]{2,5}$/.test(pathname)) return sendNotFound(res);
-  // SPA history fallback（深链直出，带按路径的分享 meta）
-  const index = path.join(ROOT, 'index.html');
-  if (fs.existsSync(index)) return sendSpaHtml(res, index, pathname, search);
-  return sendNotFound(res);
-}
-
-function readBody(req) {
-  return new Promise((resolve, reject) => {
-    const chunks = [];
-    let size = 0;
-    req.on('data', (c) => {
-      size += c.length;
-      if (size > 12 * 1024 * 1024) {
-        reject(new HttpError(200, 400, '请求体过大'));
-        req.destroy();
-        return;
-      }
-      chunks.push(c);
-    });
-    req.on('end', () => resolve(Buffer.concat(chunks)));
-    req.on('error', reject);
-  });
-}
-
-function parseMultipart(raw, boundary) {
-  const body = {};
-  const files = {};
-  const text = raw.toString('latin1');
-  let idx = text.indexOf(boundary);
-  while (idx !== -1) {
-    const start = idx + boundary.length;
-    if (text.slice(start, start + 2) === '--') break;
-    const nextIdx = text.indexOf(boundary, start);
-    const partEnd = nextIdx === -1 ? text.length : nextIdx;
-    const part = raw.subarray(start, partEnd);
-    const headerEnd = part.indexOf('\r\n\r\n');
-    if (headerEnd === -1) { idx = nextIdx; continue; }
-    const headers = part.subarray(0, headerEnd).toString('utf8');
-    let data = part.subarray(headerEnd + 4);
-    if (data.length >= 2 && data[data.length - 2] === 13 && data[data.length - 1] === 10) {
-      data = data.subarray(0, data.length - 2);
-    }
-    const disp = headers.match(/name="([^"]*)"/);
-    const fn = headers.match(/filename="([^"]*)"/);
-    if (disp) {
-      if (fn && fn[1]) {
-        files[disp[1]] = {
-          filename: fn[1],
-          contentType: (headers.match(/Content-Type:\s*([^\r\n]+)/i) || [])[1] || 'application/octet-stream',
-          data
-        };
-      } else {
-        body[disp[1]] = data.toString('utf8');
-      }
-    }
-    idx = nextIdx;
-  }
-  return { body, files };
-}
-
-async function parseBody(req) {
-  const type = req.headers['content-type'] || '';
-  const raw = await readBody(req);
-  if (!raw.length) return { body: {}, files: null };
-  if (type.includes('multipart/form-data')) {
-    const m = type.match(/boundary=(?:"([^"]+)"|([^;]+))/);
-    if (!m) return { body: {}, files: null };
-    return parseMultipart(raw, '--' + (m[1] || m[2]));
-  }
-  if (type.includes('application/x-www-form-urlencoded')) {
-    const params = new URLSearchParams(raw.toString('utf8'));
-    const body = {};
-    for (const [k, v] of params) body[k] = v;
-    return { body, files: null };
-  }
-  try {
-    const parsed = JSON.parse(raw.toString('utf8'));
-    return { body: parsed && typeof parsed === 'object' ? parsed : {}, files: null };
-  } catch {
-    throw new HttpError(200, 400, '请求体格式错误');
-  }
-}
-
-function sendJson(res, status, obj) {
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-  res.end(JSON.stringify(obj));
-}
-
-/** robots.txt / sitemap.xml 这类纯文本资源：HEAD 同语义丢体，no-store 让下架商品尽快从索引里消失 */
-function sendText(res, status, body, contentType) {
-  const buf = Buffer.from(body);
+function sendJson(res, status, payload) {
+  const body = Buffer.from(JSON.stringify(payload), 'utf8');
   res.writeHead(status, {
-    'Content-Type': contentType,
-    'Content-Length': buf.length,
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': String(body.length),
     'Cache-Control': 'no-store'
   });
-  res.end(res.req && res.req.method === 'HEAD' ? undefined : buf);
+  res.end(body);
 }
 
-const server = http.createServer(async (req, res) => {
-  res.req = req;
-  // 基础安全响应头（与 Java SecurityHeadersFilter 同口径）
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
-  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  const started = Date.now();
-  const finish = (status) => {
-    if (process.env.QUIET === '1') return;
-    const ms = Date.now() - started;
-    if (!req.url.startsWith('/assets') && !req.url.startsWith('/products')) {
-      console.log(`${req.method} ${req.url} -> ${status} (${ms}ms)`);
-    }
-  };
+/** 后端不可用时的统一结构化错误：前端据此展示「演示后端暂不可用」 */
+function backendUnavailable(res, detail) {
+  sendJson(res, 503, {
+    code: 503,
+    message: '演示后端暂不可用：镜像未连接到 Java 后端，请稍后重试或联系演示维护人员',
+    detail: detail || undefined,
+    backend: BACKEND_BASE_URL
+  });
+}
+
+function proxyApi(req, res) {
+  let target;
   try {
-    const url = new URL(req.url, 'http://localhost');
-    const pathname = decodeURIComponent(url.pathname);
-
-    if (pathname.startsWith('/api/')) {
-      // HEAD 与 GET 同语义（RFC 9110）：健康检查/预检普遍用 HEAD，Java 侧 Spring 也自动支持；
-      // 按原方法匹配会让 HEAD /api/** 全部 404，与 GET 的可达性不一致。Node 对 HEAD 自动丢弃响应体。
-      const method = req.method === 'HEAD' ? 'GET' : req.method;
-      // 枚举限流：扫码/参数对比等公开枚举端点按 IP+路径 60 次/分钟（超出 429）
-      if (method === 'GET' && RL.hit(req, pathname)) {
-        sendJson(res, 429, { code: 429, message: '请求过于频繁，请稍后再试', data: null });
-        finish(429);
-        return;
-      }
-      const matched = app.match(method, pathname);
-      if (!matched) {
-        sendJson(res, 404, { code: 404, message: `接口不存在：${req.method} ${pathname}`, data: null });
-        finish(404);
-        return;
-      }
-      const query = Object.fromEntries(url.searchParams.entries());
-      let body = {};
-      let files = null;
-      if (method !== 'GET') {
-        try {
-          ({ body, files } = await parseBody(req));
-        } catch (e) {
-          if (e instanceof HttpError) {
-            sendJson(res, e.status === 200 ? 200 : e.status, { code: e.code, message: e.message, data: null });
-            finish(400);
-            return;
-          }
-          throw e;
-        }
-      }
-      // 鉴权闸门（白名单外的接口必须携带有效 JWT）
-      if (!isPublic(method, pathname)) {
-        const probe = new Ctx(req, res, matched.params, query, body);
-        if (!probe.user) {
-          sendJson(res, 401, { code: 401, message: '未登录或登录已过期', data: null });
-          finish(401);
-          return;
-        }
-      }
-      const ctx = new Ctx(req, res, matched.params, query, body);
-      ctx.files = files;
-      try {
-        await matched.r.handler(ctx);
-        finish(200);
-      } catch (e) {
-        if (e instanceof HttpError) {
-          if (e.status === 200) {
-            sendJson(res, 200, { code: e.code || 500, message: e.message, data: null });
-          } else {
-            sendJson(res, e.status, { code: e.code, message: e.message, data: null });
-          }
-          finish(e.status === 200 ? 200 : e.status);
-        } else {
-          console.error(`[api-error] ${req.method} ${pathname}`, e);
-          sendJson(res, 200, { code: 500, message: '系统繁忙，请稍后重试', data: null });
-          finish(500);
-        }
-      }
-      return;
-    }
-
-    if (req.method === 'GET' || req.method === 'HEAD') {
-      // 爬虫入口：robots.txt 指向 sitemap，sitemap 列公开页 + 全部在售商品（与 Java SpaMetaController 同口径）
-      if (pathname === '/robots.txt') {
-        const origin = publicOrigin(res) || `http://localhost:${PORT}`;
-        const body = 'User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: ' + origin + '/sitemap.xml\n';
-        sendText(res, 200, body, 'text/plain; charset=utf-8');
-        finish(200);
-        return;
-      }
-      if (pathname === '/sitemap.xml') {
-        const origin = publicOrigin(res) || `http://localhost:${PORT}`;
-        const db = require('./lib/store');
-        const paths = ['/', '/products', '/promotion', '/solar-term', '/blind-box', '/brand-hall', '/scan']
-          .concat(
-            ((db.state && db.state.products) || [])
-              .filter((p) => p.status === 1)
-              .map((p) => `/product/${p.id}`)
-          );
-        const body =
-          '<?xml version="1.0" encoding="UTF-8"?>\n' +
-          '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
-          paths.map((p) => `  <url><loc>${escAttr(origin + p)}</loc></url>`).join('\n') +
-          '\n</urlset>\n';
-        sendText(res, 200, body, 'application/xml; charset=utf-8');
-        finish(200);
-        return;
-      }
-      serveStatic(res, pathname, url.search);
-      finish(200);
-      return;
-    }
-    sendNotFound(res);
-    finish(404);
+    target = new URL(BACKEND_BASE_URL);
   } catch (e) {
-    console.error('[server-error]', e);
-    if (!res.headersSent) {
-      sendJson(res, 500, { code: 500, message: '服务器内部错误', data: null });
-    }
+    backendUnavailable(res, 'BACKEND_BASE_URL 配置非法');
+    return;
   }
+  const isHttps = target.protocol === 'https:';
+  const upstream = (isHttps ? https : http).request({
+    protocol: target.protocol,
+    hostname: target.hostname,
+    port: target.port || (isHttps ? 443 : 80),
+    method: req.method,
+    path: req.url, // 保持原始 path + query，不做任何业务改写
+    headers: Object.assign({}, req.headers, { host: target.host }),
+    timeout: PROXY_TIMEOUT_MS
+  }, (up) => {
+    res.writeHead(up.statusCode || 502, up.headers);
+    up.pipe(res);
+  });
+
+  upstream.on('timeout', () => upstream.destroy(new Error('upstream timeout')));
+  upstream.on('error', (err) => {
+    if (!QUIET) console.warn('[proxy] 后端不可达 ' + req.method + ' ' + req.url + ' → ' + err.message);
+    if (!res.headersSent) backendUnavailable(res, err.code || err.message);
+    else res.end();
+  });
+  // 把请求体原样转发（表单/JSON/文件上传都适用）
+  req.pipe(upstream);
+}
+
+const server = http.createServer((req, res) => {
+  let pathname;
+  try {
+    pathname = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname);
+  } catch (e) {
+    sendJson(res, 400, { code: 400, message: '请求路径非法' });
+    return;
+  }
+
+  // 1) API 一律转发给 Java 后端（唯一业务源）
+  if (pathname === '/api' || pathname.startsWith('/api/')) {
+    proxyApi(req, res);
+    return;
+  }
+
+  // 2) 静态产物
+  const rel = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
+  const ext = path.extname(rel).toLowerCase();
+  if (ext) {
+    const fp = isPublicStatic(rel) ? safeJoin(ROOT, rel) : null;
+    if (fp && fs.existsSync(fp) && fs.statSync(fp).isFile()) {
+      sendFile(res, fp, 200);
+      return;
+    }
+    // 缺失的图片/脚本明确 404，不能落到 SPA 回退（否则 HTML 会以 200 冒充图片被长期缓存）
+    sendJson(res, 404, { code: 404, message: '资源不存在' });
+    return;
+  }
+
+  // 3) SPA history fallback：深链直出 index.html
+  const index = path.join(ROOT, 'index.html');
+  if (fs.existsSync(index)) {
+    sendFile(res, index, 200);
+    return;
+  }
+  sendJson(res, 500, { code: 500, message: '静态产物缺失：index.html 不存在，请先执行前端构建' });
 });
 
 server.listen(PORT, '0.0.0.0', () => {
-  const db = require('./lib/store');
-  console.log('==========================================');
-  console.log('  鲜达生鲜电商 · 全功能演示服务已启动');
-  console.log(`  地址: http://0.0.0.0:${PORT}`);
-  console.log('  演示账号（密码均为 123456）：');
-  console.log('    消费者 user   |  商家 shop   |  平台管理员 admin');
-  console.log(`  数据规模: 用户 ${db.state.users.length} · 商品 ${db.state.products.length} · 订单 ${db.state.orders.length} · API ${app.routes.length} 个端点`);
-  console.log('==========================================');
+  console.log('[web-preview] 薄代理已启动：http://127.0.0.1:' + PORT + ' → 后端 ' + BACKEND_BASE_URL);
+  console.log('[web-preview] 旧内置 Mock API 已归档到 web-preview-legacy/，本进程不再加载');
 });

@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.fresh.common.ScheduledLocked;
 import com.fresh.entity.Order;
 import com.fresh.mapper.OrderMapper;
+import com.fresh.service.InviteService;
 import com.fresh.service.MerchantFundService;
 import com.fresh.service.RiderCapacityService;
 import org.slf4j.Logger;
@@ -44,6 +45,9 @@ public class AutoReceiveTask {
 
     @Autowired
     private RiderCapacityService riderCapacityService;
+
+    @Autowired
+    private InviteService inviteService;
 
     /** 自动确认收货天数：DELIVERED 超过 N 天自动完成；<=0 关闭 */
     @Value("${order.auto-receive-days:7}")
@@ -86,6 +90,12 @@ public class AutoReceiveTask {
                 merchantFundService.settleOrder(order);
                 // 履约完成：释放该单占用的骑手运力（与手动 receive 同一口径）
                 riderCapacityService.release(order.getRiderId());
+                // 邀请奖励与手动确认收货同一口径：首单完成后发放（幂等），失败不影响任务
+                try {
+                    inviteService.rewardOnFirstCompleted(order.getUserId());
+                } catch (Exception e) {
+                    log.warn("自动确认收货后邀请奖励发放失败 orderNo={}: {}", order.getOrderNo(), e.getMessage());
+                }
                 log.info("自动确认收货: orderNo={}, deliveredAt={}", order.getOrderNo(), order.getReceiveTime());
             }
         }

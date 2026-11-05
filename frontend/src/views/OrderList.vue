@@ -29,106 +29,137 @@
           <el-button type="primary" @click="$router.push('/products')">去逛逛</el-button>
         </el-empty>
 
-        <div
-          v-for="order in list"
-          :key="order.id"
-          class="order-card"
-          :class="{ 'order-locate': order.orderNo === locateNo }"
-        >
-          <div class="order-head">
-            <span class="order-no">订单号：{{ order.orderNo }}</span>
-            <span class="order-time">{{ formatTime(order.createdAt) }}</span>
-            <el-tag :type="statusTagType(order.status)" size="small" round>{{ order.statusText }}</el-tag>
-            <el-tag v-if="order.orderType === 'SECKILL'" type="danger" size="small" effect="plain" round
-              >秒杀</el-tag
-            >
-            <el-tag v-if="order.orderType === 'PRESALE'" type="warning" size="small" effect="plain" round
-              >预售</el-tag
-            >
-            <el-tag
-              v-if="order.refundStatus === 'APPLIED'"
-              type="warning"
+        <div v-for="entry in displayItems" :key="entry.key" class="order-entry">
+          <!-- 跨店合单：一笔账单下的多张店铺订单共用组头与合并支付入口 -->
+          <div v-if="entry.type === 'group'" class="order-group-head">
+            <span class="order-group-title">
+              一笔账单 · {{ entry.orders.length }} 张店铺订单 · 合计
+              <b>¥{{ format(entry.payAmount) }}</b>
+            </span>
+            <el-button
+              v-if="entry.allCreated"
               size="small"
-              effect="plain"
-              round
-              >{{ order.refundStatusText }}</el-tag
+              class="pay-btn"
+              @click="onGroupPay(entry)"
+              >去支付</el-button
             >
-            <el-tag v-else-if="order.refundStatus === 'REJECTED'" type="info" size="small" effect="plain" round
-              >{{ order.refundStatusText }}</el-tag
-            >
-            <el-tag
-              v-else-if="order.refundStatus === 'REFUNDED'"
-              type="info"
-              size="small"
-              effect="plain"
-              round
-              >{{ order.refundStatusText }}</el-tag
-            >
-            <el-tag v-if="order.slaStatus === 'LATE'" type="danger" size="small" effect="plain" round
-              >迟到 {{ order.delayMinutes }} 分钟</el-tag
-            >
-            <el-tag
-              v-else-if="order.slaStatus === 'AT_RISK'"
-              type="warning"
-              size="small"
-              effect="plain"
-              round
-              >在途超时 {{ order.delayMinutes }} 分钟</el-tag
-            >
-            <el-tag
-              v-if="order.deliveryType === 'COLD_CHAIN'"
-              type="primary"
-              size="small"
-              effect="plain"
-              round
-              >冷链配送</el-tag
-            >
-            <el-tag
-              v-if="order.deliveryMode === 'HALF_HOUR'"
-              type="success"
-              size="small"
-              effect="dark"
-              round
-              ><el-icon><Zap /></el-icon> 半小时达</el-tag
-            >
+            <el-button v-if="entry.allCreated" size="small" @click="onGroupCancel(entry)">取消整单</el-button>
           </div>
-          <div class="order-body" @click="$router.push(`/order/${order.orderNo}`)">
-            <div v-for="item in order.items" :key="item.id" class="order-goods">
-              <div class="goods-img" :class="imgClass(item)">
-                <LazyImg :src="item.productImage" class="prod-img" alt="" />
-              </div>
-              <div class="goods-name">{{ item.productName }}</div>
-              <div class="goods-qty">x{{ item.quantity }}</div>
-            </div>
-          </div>
-          <div class="order-foot">
-            <span class="order-total"
-              >实付：<b>¥{{ format(order.payAmount) }}</b></span
-            >
-            <div class="order-actions">
-              <el-button
-                v-if="order.status === 'CREATED' || (order.status === 'PAID' && !order.shipTime && !order.pickingStarted && !['APPLIED', 'APPROVED'].includes(order.refundStatus))"
+          <div
+            v-for="order in entry.orders"
+            :key="order.id"
+            class="order-card"
+            :class="{ 'order-locate': order.orderNo === locateNo }"
+          >
+            <div class="order-head">
+              <span class="order-no">订单号：{{ order.orderNo }}</span>
+              <!-- 组内每张子单标明所属店铺，避免用户分不清哪张是哪个店的 -->
+              <el-tag
+                v-if="entry.type === 'group' && order.merchantName"
+                type="info"
                 size="small"
-                @click="onCancel(order)"
-                >{{ order.status === 'PAID' ? '取消并退款' : '取消订单' }}</el-button
+                effect="plain"
+                round
+                >{{ order.merchantName }}</el-tag
               >
-              <el-button v-if="order.status === 'CREATED'" size="small" class="pay-btn" @click="onPay(order)"
-                >去支付</el-button
+              <span class="order-time">{{ formatTime(order.createdAt) }}</span>
+              <el-tag :type="statusTagType(order.status)" size="small" round>{{ order.statusText }}</el-tag>
+              <el-tag v-if="order.orderType === 'SECKILL'" type="danger" size="small" effect="plain" round
+                >秒杀</el-tag
               >
-              <el-button
-                v-if="order.status === 'DELIVERED'"
+              <el-tag v-if="order.orderType === 'PRESALE'" type="warning" size="small" effect="plain" round
+                >预售</el-tag
+              >
+              <el-tag
+                v-if="order.refundStatus === 'APPLIED'"
+                type="warning"
+                size="small"
+                effect="plain"
+                round
+                >{{ order.refundStatusText }}</el-tag
+              >
+              <el-tag v-else-if="order.refundStatus === 'REJECTED'" type="info" size="small" effect="plain" round
+                >{{ order.refundStatusText }}</el-tag
+              >
+              <el-tag
+                v-else-if="order.refundStatus === 'REFUNDED'"
+                type="info"
+                size="small"
+                effect="plain"
+                round
+                >{{ order.refundStatusText }}</el-tag
+              >
+              <el-tag v-if="order.slaStatus === 'LATE'" type="danger" size="small" effect="plain" round
+                >迟到 {{ order.delayMinutes }} 分钟</el-tag
+              >
+              <el-tag
+                v-else-if="order.slaStatus === 'AT_RISK'"
+                type="warning"
+                size="small"
+                effect="plain"
+                round
+                >在途超时 {{ order.delayMinutes }} 分钟</el-tag
+              >
+              <el-tag
+                v-if="order.deliveryType === 'COLD_CHAIN'"
                 type="primary"
                 size="small"
-                @click="onReceive(order)"
-                >确认收货</el-button
+                effect="plain"
+                round
+                >冷链配送</el-tag
               >
-              <el-button
-                v-if="canRefund(order)"
+              <el-tag
+                v-if="order.deliveryMode === 'HALF_HOUR'"
+                type="success"
                 size="small"
-                @click="onRefundApply(order)"
-                >{{ order.refundStatus === 'REJECTED' ? '再次申请退款' : '申请退款' }}</el-button
+                effect="dark"
+                round
+                ><el-icon><Zap /></el-icon> 半小时达</el-tag
               >
-              <el-button size="small" @click="$router.push(`/order/${order.orderNo}`)">订单详情</el-button>
+            </div>
+            <div class="order-body" @click="$router.push(`/order/${order.orderNo}`)">
+              <div v-for="item in order.items" :key="item.id" class="order-goods">
+                <div class="goods-img" :class="imgClass(item)">
+                  <LazyImg :src="item.productImage" class="prod-img" alt="" />
+                </div>
+                <div class="goods-name">{{ item.productName }}</div>
+                <div class="goods-qty">x{{ item.quantity }}</div>
+              </div>
+            </div>
+            <div class="order-foot">
+              <span class="order-total"
+                >实付：<b>¥{{ format(order.payAmount) }}</b></span
+              >
+              <div class="order-actions">
+                <el-button
+                  v-if="(order.status === 'CREATED' || (order.status === 'PAID' && !order.shipTime && !order.pickingStarted && !['APPLIED', 'APPROVED'].includes(order.refundStatus))) && !(order.status === 'CREATED' && isGroupChild(order))"
+                  size="small"
+                  @click="onCancel(order)"
+                  >{{ order.status === 'PAID' ? '取消并退款' : '取消订单' }}</el-button
+                >
+                <!-- 组内子单不单独支付：一笔合单必须整组支付，入口统一放在组头 -->
+                <el-button
+                  v-if="order.status === 'CREATED' && !isGroupChild(order) && entry.type !== 'group'"
+                  size="small"
+                  class="pay-btn"
+                  @click="onPay(order)"
+                  >去支付</el-button
+                >
+                <el-button
+                  v-if="order.status === 'DELIVERED'"
+                  type="primary"
+                  size="small"
+                  @click="onReceive(order)"
+                  >确认收货</el-button
+                >
+                <el-button
+                  v-if="canRefund(order)"
+                  size="small"
+                  @click="onRefundApply(order)"
+                  >{{ order.refundStatus === 'REJECTED' ? '再次申请退款' : '申请退款' }}</el-button
+                >
+                <el-button size="small" @click="$router.push(`/order/${order.orderNo}`)">订单详情</el-button>
+              </div>
             </div>
           </div>
         </div>
@@ -152,11 +183,11 @@
 </template>
 
 <script setup>
-import { nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useUserStore } from '@/stores/user'
-import { orderList, orderCancel, orderReceive, orderRefundApply } from '@/api/order'
+import { orderList, orderCancel, orderReceive, orderRefundApply, orderGroupCancel } from '@/api/order'
 import PaymentDialog from '@/components/PaymentDialog.vue'
 import LazyImg from '@/components/LazyImg.vue'
 import { formatTime } from '@/utils/formatTime'
@@ -175,6 +206,36 @@ const total = ref(0)
 
 const payDialogVisible = ref(false)
 const payingOrder = ref(null)
+
+// 按 groupNo 聚合展示：同组且子单数 > 1 才渲染组头，单店铺订单保持原卡片展示
+const displayItems = computed(() => {
+  const entries = []
+  const groupMap = new Map()
+  for (const order of list.value) {
+    const groupNo = order.groupNo
+    if (!groupNo) {
+      entries.push({ key: 'single-' + order.id, type: 'single', orders: [order] })
+      continue
+    }
+    let entry = groupMap.get(groupNo)
+    if (!entry) {
+      entry = { key: 'group-' + groupNo, type: 'group', groupNo, orders: [], payAmount: 0, totalAmount: 0 }
+      groupMap.set(groupNo, entry)
+      entries.push(entry)
+    }
+    entry.orders.push(order)
+    entry.payAmount += Number(order.payAmount || 0)
+    entry.totalAmount += Number(order.totalAmount || 0)
+  }
+  return entries.map((entry) => {
+    // 组内只有一张子单（含单店铺订单、或分页导致同组跨页）按普通卡片展示
+    if (entry.type === 'group' && entry.orders.length <= 1) {
+      const order = entry.orders[0]
+      return { key: 'single-' + order.id, type: 'single', orders: [order] }
+    }
+    return { ...entry, allCreated: entry.orders.every((o) => o.status === 'CREATED') }
+  })
+})
 
 async function load() {
   if (!userStore.isLoggedIn) return
@@ -257,6 +318,26 @@ function onPay(order) {
   payDialogVisible.value = true
 }
 
+/**
+ * 是否跨店合单的子单：组号 ≠ 本单号。
+ * 单店铺订单的 group_no 回填为自身订单号，因此这里能区分「单店铺独立单」与「合单子单」。
+ */
+function isGroupChild(order) {
+  return !!order?.groupNo && order.groupNo !== order.orderNo
+}
+
+/** 合单支付：一笔支付覆盖整组，传给 PaymentDialog 组号与组内子单 */
+function onGroupPay(entry) {
+  payingOrder.value = {
+    groupNo: entry.groupNo,
+    merchantCount: entry.orders.length,
+    payAmount: entry.payAmount,
+    totalAmount: entry.totalAmount,
+    orders: entry.orders
+  }
+  payDialogVisible.value = true
+}
+
 async function onPaid() {
   payDialogVisible.value = false
   ElMessage.success('支付成功')
@@ -274,6 +355,18 @@ async function onCancel(order) {
   )
   await orderCancel(order.orderNo, '用户取消')
   ElMessage.success(refunding ? '订单已取消，款项原路退回中' : '订单已取消')
+  await load()
+}
+
+/** 取消整单：组内所有店铺子单一次性取消，库存/券/积分一并回补 */
+async function onGroupCancel(entry) {
+  await ElMessageBox.confirm(
+    `确认取消这笔合单？将同时取消 ${entry.orders.length} 家店铺的待支付订单，优惠券与积分会退回。`,
+    '取消整单',
+    { type: 'warning', confirmButtonText: '取消整单', cancelButtonText: '再想想' }
+  )
+  await orderGroupCancel(entry.groupNo, '用户取消合单')
+  ElMessage.success('整单已取消，库存与优惠已退回')
   await load()
 }
 
@@ -375,6 +468,39 @@ watch(
 
 .order-card:hover {
   box-shadow: var(--shadow-sm);
+}
+
+/* 跨店合单：一笔账单的组头 + 组内店铺订单卡片 */
+.order-entry {
+  margin-bottom: 16px;
+}
+.order-entry .order-card {
+  margin-bottom: 0;
+}
+.order-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  border: 1px solid var(--border-1);
+  border-bottom: none;
+  border-radius: 10px 10px 0 0;
+  background: linear-gradient(120deg, var(--brand-green-tint), var(--brand-green-mint));
+}
+.order-group-title {
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  font-weight: 600;
+}
+.order-group-title b {
+  color: var(--brand-price);
+  font-size: 17px;
+}
+.order-group-head + .order-card {
+  border-top: none;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
 }
 
 /* 通知定位高亮：脉冲 3 次后稳定为浅绿底，配合提示条与滚动定位 */

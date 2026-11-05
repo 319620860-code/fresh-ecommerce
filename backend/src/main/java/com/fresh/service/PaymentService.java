@@ -15,6 +15,12 @@ public interface PaymentService {
     /** 指定渠道创建支付单：ALIPAY 返回网页支付表单 HTML；演示渠道返回模拟二维码链接 */
     PaymentVO create(Long userId, Long orderId, String channel);
 
+    /**
+     * 为「订单组」创建一笔支付单（跨店合单支付）：out_trade_no = 组号，
+     * 支付成功/失败均按组确认（组级 CAS + 子单全成功才入账）。
+     */
+    PaymentVO createForGroup(Long userId, String groupNo, String channel);
+
     /** 模拟支付确认（演示链路：置支付成功、订单已支付、扣减库存销量） */
     PaymentVO confirmMock(Long userId, String payNo);
 

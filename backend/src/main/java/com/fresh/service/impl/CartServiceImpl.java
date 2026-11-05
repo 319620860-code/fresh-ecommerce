@@ -6,10 +6,12 @@ import com.fresh.common.BizException;
 import com.fresh.dto.CartItemVO;
 import com.fresh.entity.CartItem;
 import com.fresh.entity.DiscountReminder;
+import com.fresh.entity.Merchant;
 import com.fresh.entity.PresaleActivity;
 import com.fresh.entity.Product;
 import com.fresh.mapper.CartItemMapper;
 import com.fresh.mapper.DiscountReminderMapper;
+import com.fresh.mapper.MerchantMapper;
 import com.fresh.mapper.PresaleActivityMapper;
 import com.fresh.mapper.ProductMapper;
 import com.fresh.service.CartService;
@@ -39,6 +41,9 @@ public class CartServiceImpl implements CartService {
     @Autowired
     private DiscountReminderMapper discountReminderMapper;
 
+    @Autowired
+    private MerchantMapper merchantMapper;
+
     @Override
     public List<CartItemVO> listByUser(Long userId) {
         List<CartItem> items = cartItemMapper.selectList(new LambdaQueryWrapper<CartItem>()
@@ -51,6 +56,8 @@ public class CartServiceImpl implements CartService {
         Map<Long, Product> productMap = productMapper.selectBatchIds(productIds).stream()
                 .collect(Collectors.toMap(Product::getId, Function.identity(), (a, b) -> a));
         Map<Long, DiscountReminder> discountMap = activeDiscounts(productIds);
+        // 店铺名一次性批量查询，避免逐条 N+1
+        Map<Long, String> merchantNameMap = merchantNameMap(productMap.values());
 
         return items.stream().map(item -> {
             Product p = productMap.get(item.getProductId());
@@ -76,6 +83,8 @@ public class CartServiceImpl implements CartService {
             vo.setName(p.getName());
             vo.setSubtitle(p.getSubtitle());
             vo.setMainImage(p.getMainImage());
+            vo.setMerchantId(p.getMerchantId());
+            vo.setMerchantName(merchantNameMap.get(p.getMerchantId()));
             vo.setPrice(price);
             vo.setOriginalPrice(p.getOriginalPrice());
             vo.setDiscountPrice(discount != null ? discount.getDiscountPrice() : null);
@@ -121,6 +130,7 @@ public class CartServiceImpl implements CartService {
         if (product.getStock() == null || product.getStock() <= 0) {
             throw new BizException("商品已售罄");
         }
+        // 购物车允许跨店铺：下单时按 merchantId 拆分为多张子单，由 order_group 合单支付。
         CartItem exist = cartItemMapper.selectOne(new LambdaQueryWrapper<CartItem>()
                 .eq(CartItem::getUserId, userId)
                 .eq(CartItem::getProductId, productId)
@@ -173,6 +183,21 @@ public class CartServiceImpl implements CartService {
         cartItemMapper.delete(new LambdaQueryWrapper<CartItem>()
                 .eq(CartItem::getId, cartItemId)
                 .eq(CartItem::getUserId, userId));
+    }
+
+    /** 批量查询商品所属店铺名称：merchantId → shopName（无店铺时返回空 Map） */
+    private Map<Long, String> merchantNameMap(java.util.Collection<Product> products) {
+        java.util.List<Long> merchantIds = products.stream()
+                .map(Product::getMerchantId)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .toList();
+        if (merchantIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        return merchantMapper.selectBatchIds(merchantIds).stream()
+                .filter(m -> m.getShopName() != null)
+                .collect(Collectors.toMap(Merchant::getId, Merchant::getShopName, (a, b) -> a));
     }
 
     private Map<Long, DiscountReminder> activeDiscounts(List<Long> productIds) {

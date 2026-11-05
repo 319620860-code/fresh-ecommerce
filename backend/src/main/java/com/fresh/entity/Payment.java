@@ -21,6 +21,9 @@ public class Payment {
     /** 支付单号 */
     private String payNo;
 
+    /** 订单组号（组支付单非空；组支付时 payNo 与 groupNo 相同，即 out_trade_no 用组号） */
+    private String groupNo;
+
     /** 订单 order.id */
     private Long orderId;
 

@@ -118,6 +118,10 @@ alipay.notify-url: ${ALIPAY_NOTIFY_URL:}
 alipay.return-url: ${ALIPAY_RETURN_URL:}
 alipay.seller-id: ${ALIPAY_SELLER_ID:}
 alipay.seller-email: ${ALIPAY_SELLER_EMAIL:}
+# 商家提现是否走支付宝线上单笔转账（alipay.fund.trans.uni.transfer）。
+# 默认 false：资金类产品要求营业执照认证账号且签约「转账到支付宝账户」，个人账号调用必报权限错误；
+# 关闭时提现走线下打款 + 管理员登记银行流水号，链路完全可用。
+alipay.transfer-online: ${ALIPAY_TRANSFER_ONLINE:false}
 
 # ---------- 站点外链 ----------
 # 线上站在 sharecode 分享网关后，发给站外的链接（骑手上报页）要自带 sharecode；
@@ -165,6 +169,24 @@ refund.audit.scan-interval-ms: 300000
 # 平台佣金率：订单确认收货时按「(实付-已退款) × (1-该比例)」结算入商家可提现余额；
 # 已结算订单发生退款时按同比例冲回。改为 0 即平台不抽佣。
 settlement.commission-rate: ${SETTLEMENT_COMMISSION_RATE:0.05}
+
+# ---------- 商家提现风控与转账确认 ----------
+# 单笔提现上限（元，<=0 不限制）
+withdraw.single-max: ${WITHDRAW_SINGLE_MAX:50000}
+# 单日累计提现上限（元，<=0 不限制；含审核中/受理中/已打款，不含驳回）
+withdraw.daily-max: ${WITHDRAW_DAILY_MAX:100000}
+# 单日提现次数上限（<=0 不限制）
+withdraw.daily-count: ${WITHDRAW_DAILY_COUNT:3}
+# 提现收款账号变更冷却期（小时，<=0 不限制）：首次设置不受限，之后每次修改需过冷却期
+withdraw.account-cooldown-hours: ${WITHDRAW_ACCOUNT_COOLDOWN_HOURS:24}
+# 转账结果确认扫描间隔（毫秒，默认 5 分钟）与单批上限
+withdraw.confirm-scan-interval-ms: ${WITHDRAW_CONFIRM_SCAN_INTERVAL_MS:300000}
+withdraw.confirm-batch-size: ${WITHDRAW_CONFIRM_BATCH_SIZE:50}
+# 结果未知时的退货上限（分钟）：按 2^n 分钟退避，不超过该值
+withdraw.retry-max-minutes: ${WITHDRAW_RETRY_MAX_MINUTES:60}
+# 日终对账执行时间（cron，默认每天 02:30）与回看天数
+withdraw.reconcile-cron: ${WITHDRAW_RECONCILE_CRON:0 30 2 * * *}
+withdraw.reconcile-days: ${WITHDRAW_RECONCILE_DAYS:7}
 
 # ---------- 冷启动扶持（新商家流量倾斜） ----------
 # 商家入驻 ≤ 该天数视为「新店」：智能推荐打分 +25（理由「新店入驻扶持」），

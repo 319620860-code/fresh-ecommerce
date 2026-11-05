@@ -77,6 +77,9 @@ public class Merchant {
     /** 提现收款支付宝账号（支付宝登录账号或 2088 用户 ID）；为空时提现走线下打款登记模式 */
     private String withdrawAccount;
 
+    /** 提现收款账号最近变更时间（变更冷却期依据，防账号被改后立即提现） */
+    private LocalDateTime withdrawAccountChangedAt;
+
     private LocalDateTime createdAt;
 
     private LocalDateTime updatedAt;

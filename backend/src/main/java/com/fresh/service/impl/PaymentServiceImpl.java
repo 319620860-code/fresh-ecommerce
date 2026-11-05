@@ -6,6 +6,7 @@ import com.fresh.common.BizException;
 import com.fresh.common.PaymentEventPublisher;
 import com.fresh.dto.PaymentVO;
 import com.fresh.entity.Order;
+import com.fresh.entity.OrderGroup;
 import com.fresh.entity.Payment;
 import com.fresh.mapper.OrderMapper;
 import com.fresh.mapper.PaymentMapper;
@@ -19,6 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,6 +40,8 @@ public class PaymentServiceImpl implements PaymentService {
     private PaymentEventPublisher paymentEventPublisher;
     @Autowired
     private AlipayGatewayService alipayGatewayService;
+    @Autowired
+    private com.fresh.mapper.OrderGroupMapper orderGroupMapper;
 
     @Override
     @Transactional
@@ -146,6 +150,108 @@ public class PaymentServiceImpl implements PaymentService {
     }
 
     @Override
+    @Transactional
+    public PaymentVO createForGroup(Long userId, String groupNo, String channel) {
+        OrderGroup group = orderGroupMapper.selectOne(new LambdaQueryWrapper<OrderGroup>()
+                .eq(OrderGroup::getGroupNo, groupNo).last("limit 1"));
+        if (group == null || !group.getUserId().equals(userId)) {
+            throw new BizException("账单不存在");
+        }
+        if (!OrderGroup.STATUS_CREATED.equals(group.getStatus())) {
+            throw new BizException("该账单当前状态不可支付");
+        }
+        // 组内子单必须全部仍待支付：任一张已取消/已支付，都不能再对整组发起收款
+        List<Order> children = orderMapper.selectList(new LambdaQueryWrapper<Order>()
+                .eq(Order::getGroupNo, groupNo));
+        if (children.isEmpty()) {
+            throw new BizException("账单内没有可支付的订单");
+        }
+        for (Order child : children) {
+            if (!"CREATED".equals(child.getStatus())) {
+                throw new BizException("账单内订单 " + child.getOrderNo() + " 当前状态不可支付");
+            }
+        }
+
+        String want = channel == null || channel.isBlank()
+                ? "WECHAT" : channel.trim().toUpperCase(java.util.Locale.ROOT);
+        boolean wantAlipay = "ALIPAY".equals(want);
+        boolean wantDemo = "WECHAT".equals(want) || "UNIONPAY".equals(want);
+        if (!wantAlipay && !wantDemo) {
+            throw new BizException("不支持的支付方式（可选：支付宝 / 微信（演示）/ 云闪付（演示））");
+        }
+        if (wantAlipay && !alipayGatewayService.enabled()) {
+            throw new BizException("支付宝支付尚未开通，请选择微信/云闪付演示通道或联系管理员配置");
+        }
+
+        // 复用同渠道的组支付单；切换渠道时与单订单口径一致，先确保旧支付宝单不可再付
+        Payment exist = paymentMapper.selectOne(new LambdaQueryWrapper<Payment>()
+                .eq(Payment::getGroupNo, groupNo)
+                .eq(Payment::getStatus, "PENDING")
+                .last("limit 1"));
+        if (exist != null) {
+            String existing = exist.getChannel();
+            if (want.equals(existing)) {
+                PaymentVO vo = PaymentConfirmProcessor.toVO(exist, groupNo);
+                if (wantAlipay) {
+                    String subject = "鲜达生鲜合单 " + groupNo;
+                    String qr = alipayGatewayService.precreate(exist.getPayNo(), exist.getAmount(), subject);
+                    vo.setCodeUrl(qr.isBlank()
+                            ? alipayGatewayService.pagePayUrl(exist.getPayNo(), exist.getAmount(), subject)
+                            : qr);
+                    vo.setPaymentHtml(alipayGatewayService.pagePay(exist.getPayNo(), exist.getAmount(), subject));
+                }
+                return vo;
+            }
+            if ("ALIPAY".equals(existing) && alipayGatewayService.enabled()) {
+                AlipayGatewayService.QueryResult q = alipayGatewayService.query(exist.getPayNo());
+                if (q.paid()) {
+                    paymentEventPublisher.publishConfirmed(userId, exist.getPayNo());
+                    throw new BizException("该账单已完成支付，请刷新账单状态");
+                }
+                boolean closed = alipayGatewayService.close(exist.getPayNo());
+                boolean safeVoid = closed
+                        || "ACQ.TRADE_NOT_EXIST".equals(q.subCode())
+                        || "TRADE_CLOSED".equals(q.tradeStatus());
+                if (!safeVoid) {
+                    throw new BizException("支付宝账单暂时无法关闭（可能正在支付中），请完成支付或稍后再试");
+                }
+            }
+            paymentMapper.update(null, new LambdaUpdateWrapper<Payment>()
+                    .eq(Payment::getId, exist.getId())
+                    .eq(Payment::getStatus, "PENDING")
+                    .set(Payment::getStatus, "FAILED"));
+        }
+
+        Payment payment = new Payment();
+        // 组支付的 out_trade_no 即组号：渠道侧一笔交易天然覆盖整组，回调/查单/退款都以组号对齐
+        payment.setPayNo(groupNo);
+        payment.setGroupNo(groupNo);
+        payment.setOrderId(children.get(0).getId());
+        payment.setUserId(userId);
+        payment.setAmount(group.getPayAmount());
+        payment.setStatus("PENDING");
+        String subject = "鲜达生鲜合单 " + groupNo;
+        if (wantAlipay) {
+            payment.setChannel("ALIPAY");
+            payment.setMock(0);
+            paymentMapper.insert(payment);
+            String html = alipayGatewayService.pagePay(payment.getPayNo(), payment.getAmount(), subject);
+            PaymentVO vo = PaymentConfirmProcessor.toVO(payment, groupNo);
+            vo.setPaymentHtml(html);
+            String qr = alipayGatewayService.precreate(payment.getPayNo(), payment.getAmount(), subject);
+            vo.setCodeUrl(qr.isBlank()
+                    ? alipayGatewayService.pagePayUrl(payment.getPayNo(), payment.getAmount(), subject)
+                    : qr);
+            return vo;
+        }
+        payment.setChannel(want);
+        payment.setMock(1);
+        payment.setCodeUrl("mockpay://pay/" + payment.getPayNo() + "?channel=" + want);
+        paymentMapper.insert(payment);
+        return PaymentConfirmProcessor.toVO(payment, groupNo);
+    }
+
+    @Override
     public PaymentVO confirmMock(Long userId, String payNo) {
         Payment payment = paymentMapper.selectOne(new LambdaQueryWrapper<Payment>()
                 .eq(Payment::getPayNo, payNo).last("limit 1"));
@@ -189,7 +295,8 @@ public class PaymentServiceImpl implements PaymentService {
                 payment = paymentMapper.selectById(payment.getId());
             }
         }
-        return PaymentConfirmProcessor.toVO(payment, order.getOrderNo());
+        return PaymentConfirmProcessor.toVO(payment,
+                payment.getGroupNo() != null ? payment.getGroupNo() : order.getOrderNo());
     }
 
     @Override
@@ -204,12 +311,31 @@ public class PaymentServiceImpl implements PaymentService {
             out.put("settled", 0);
             return out;
         }
+        // 近 24h 的 FAILED 也纳入：取消时会把支付单置失败，若关单失败而用户仍完成付款，
+        // 只能靠渠道查询发现这笔钱，再由确认处理器按订单状态补确认或原路退款。
+        LocalDateTime since = LocalDateTime.now().minusHours(24);
         List<Payment> pendings = paymentMapper.selectList(new LambdaQueryWrapper<Payment>()
                 .eq(Payment::getChannel, "ALIPAY")
-                .eq(Payment::getStatus, "PENDING"));
+                .in(Payment::getStatus, "PENDING", "FAILED")
+                .ge(Payment::getCreatedAt, since));
         for (Payment p : pendings) {
             Order order = orderMapper.selectById(p.getOrderId());
-            if (order == null || !"CREATED".equals(order.getStatus())) {
+            if (order == null) {
+                continue;
+            }
+            String bizNo = p.getGroupNo() != null ? p.getGroupNo() : order.getOrderNo();
+            if (p.getGroupNo() != null && !p.getGroupNo().isBlank()) {
+                OrderGroup group = orderGroupMapper.selectOne(new LambdaQueryWrapper<OrderGroup>()
+                        .eq(OrderGroup::getGroupNo, p.getGroupNo()).last("limit 1"));
+                if (group == null) {
+                    continue;
+                }
+                // 已入账的组不再重复处理；已关闭（整组回滚）的组仍要查——钱可能已到账，需要整组退款
+                if ("PENDING".equals(p.getStatus()) && OrderGroup.STATUS_PAID.equals(group.getStatus())) {
+                    continue;
+                }
+            } else if ("PENDING".equals(p.getStatus()) && !"CREATED".equals(order.getStatus())) {
+                // PENDING 维持旧口径（只处理待支付订单）；FAILED 必须交给渠道核实后分流
                 continue;
             }
             checked++;
@@ -219,13 +345,13 @@ public class PaymentServiceImpl implements PaymentService {
             }
             paymentMapper.update(null, new LambdaUpdateWrapper<Payment>()
                     .eq(Payment::getId, p.getId())
-                    .eq(Payment::getStatus, "PENDING")
+                    .in(Payment::getStatus, "PENDING", "FAILED")
                     .set(Payment::getTransactionId,
                             StringUtils.hasText(query.tradeNo()) ? query.tradeNo() : p.getTransactionId()));
             try {
                 paymentEventPublisher.publishConfirmed(order.getUserId(), p.getPayNo());
                 settled++;
-                log.info("支付对账入账成功 payNo={} orderNo={} tradeNo={}", p.getPayNo(), order.getOrderNo(), query.tradeNo());
+                log.info("支付对账入账成功 payNo={} bizNo={} tradeNo={}", p.getPayNo(), bizNo, query.tradeNo());
             } catch (BizException e) {
                 log.error("支付对账查询已支付但本地确认失败 payNo={}: {}", p.getPayNo(), e.getMessage());
             }

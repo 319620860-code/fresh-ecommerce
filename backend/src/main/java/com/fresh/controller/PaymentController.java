@@ -36,6 +36,12 @@ public class PaymentController {
         return Result.success(paymentService.create(currentUserId(), form.getOrderId(), form.getChannel()));
     }
 
+    /** 创建组支付单（跨店合单）：out_trade_no = 组号，成功/失败均按整组确认 */
+    @PostMapping("/group/create")
+    public Result<PaymentVO> createGroup(@RequestBody @Valid CreateGroupPayForm form) {
+        return Result.success(paymentService.createForGroup(currentUserId(), form.getGroupNo(), form.getChannel()));
+    }
+
     /** 模拟支付成功确认（演示用：置成功、订单已支付、扣库存） */
     @PostMapping("/{payNo}/confirm")
     public Result<PaymentVO> confirm(@PathVariable String payNo) {
@@ -134,6 +140,13 @@ public class PaymentController {
         @NotNull(message = "订单不能为空")
         private Long orderId;
         /** 可选：ALIPAY / WECHAT / UNIONPAY；缺省为 WECHAT（演示渠道，避免漏参直接建出真实扣款单） */
+        private String channel;
+    }
+
+    @Data
+    public static class CreateGroupPayForm {
+        @NotBlank(message = "账单不能为空")
+        private String groupNo;
         private String channel;
     }
 

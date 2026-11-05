@@ -52,9 +52,14 @@ public class AdminConsoleController {
     @org.springframework.web.bind.annotation.GetMapping("/withdraw-mode")
     public Result<java.util.Map<String, Object>> withdrawMode() {
         java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
-        m.put("transferOnline", transferOnline);
+        // 与提现审核的实际通道判定保持一致：开关打开且通道可用（配置齐全 + 证书模式）才走线上转账
+        boolean online = transferOnline && alipayGatewayService.enabled() && alipayGatewayService.certMode();
+        m.put("transferOnline", online);
         return Result.success(m);
     }
+
+    @Autowired
+    private com.fresh.service.AlipayGatewayService alipayGatewayService;
 
     @Autowired
     private FulfillmentSlaService fulfillmentSlaService;
@@ -369,14 +374,14 @@ public class AdminConsoleController {
     @Autowired
     private com.fresh.service.InvoiceService invoiceService;
 
-    /** 提现申请列表（status 可空：APPLIED/PAID/REJECTED） */
+    /** 提现申请列表（status 可空：APPLIED/PROCESSING/PAID/FAILED/REJECTED） */
     @GetMapping("/withdrawals")
     public Result<java.util.List<com.fresh.entity.MerchantWithdrawal>> withdrawals(
             @RequestParam(required = false) String status) {
         return Result.success(merchantFundService.listWithdrawals(status));
     }
 
-    /** 提现审核：approve=true 打款（扣冻结额），false 驳回（解冻退回余额） */
+    /** 提现审核：approve=true 打款/发起转账，false 驳回（解冻退回余额）；审核人取自登录态 */
     @PostMapping("/withdrawals/{id}/audit")
     public Result<Void> auditWithdrawal(@PathVariable Long id,
                                         @RequestBody(required = false) java.util.Map<String, Object> body) {
@@ -387,8 +392,15 @@ public class AdminConsoleController {
         merchantFundService.auditWithdrawal(id, approve,
                 remark == null ? null : String.valueOf(remark),
                 serial == null ? null : String.valueOf(serial),
-                receipt == null ? null : String.valueOf(receipt));
+                receipt == null ? null : String.valueOf(receipt),
+                UserContext.getUserId());
         return Result.success();
+    }
+
+    /** 提现单：主动查询支付宝转账结果（受理中单会即时确认并落库） */
+    @GetMapping("/withdrawals/{id}/transfer-status")
+    public Result<com.fresh.entity.MerchantWithdrawal> withdrawalTransferStatus(@PathVariable Long id) {
+        return Result.success(merchantFundService.queryWithdrawalTransfer(id));
     }
 
     /** 发票列表（status 可空：APPLIED/ISSUED/CANCELLED） */

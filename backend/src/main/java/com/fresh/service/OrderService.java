@@ -3,6 +3,7 @@ package com.fresh.service;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fresh.dto.CreateOrderForm;
 import com.fresh.dto.DispatchMapVO;
+import com.fresh.dto.OrderGroupVO;
 import com.fresh.dto.OrderLine;
 import com.fresh.dto.OrderVO;
 
@@ -14,8 +15,28 @@ import java.util.List;
  */
 public interface OrderService {
 
-    /** 创建订单（事务：订单 + 明细 + 清理购物车） */
-    OrderVO create(Long userId, CreateOrderForm form);
+    /**
+     * 创建订单（事务：订单 + 明细 + 清理购物车）。
+     * 单店铺返回 1 张子单的订单组；多店铺按 merchantId 拆成多张子单，共用同一组号。
+     */
+    OrderGroupVO create(Long userId, CreateOrderForm form);
+
+    /** 组账单详情（组号 + 全部店铺子单 + 组合计；仅本人可见） */
+    OrderGroupVO groupDetail(Long userId, String groupNo);
+
+    /**
+     * 取消整单（跨店合单待支付）：组内全部 CREATED 子单一次性取消并回补库存/券/积分/名额，
+     * 组置 CLOSED（USER_CANCEL）。已支付或混入已支付子单拒绝；重复取消幂等。
+     */
+    void cancelGroup(Long userId, String groupNo, String reason);
+
+    /**
+     * 跨店合单下单：按 merchantId 拆子单，券/积分按商品金额比例分摊到子单，
+     * 仅在「商品金额基数最大的子单」上核销券与积分，整组金额汇总落 order_group。
+     */
+    OrderGroupVO createGroupFromLines(Long userId, Long addressId, List<OrderLine> lines, String remark,
+                                      LocalDate deliveryDate, String deliverySlot,
+                                      List<Long> couponIds, boolean usePoints);
 
     /**
      * 以指定成交价创建订单（供秒杀等特殊场景复用）。
@@ -107,8 +128,19 @@ public interface OrderService {
      */
     void merchantCancel(Long merchantId, String orderNo, String reason);
 
-    /** 支付成功回调（由 PaymentService 调用）：置为已支付 */
-    void markPaid(Long orderId);
+    /**
+     * 支付成功回调（由 PaymentService 调用）：置为已支付。
+     *
+     * @return true=本次成功推进 CREATED→PAID；false=订单不存在/已被取消/已支付，未做任何变更
+     */
+    boolean markPaid(Long orderId);
+
+    /**
+     * 支付确认时订单已关闭的补偿退款（REQUIRES_NEW，独立提交）：
+     * 支付单置 REFUNDING 并发起原路退款；网关未确认时告警管理员。
+     * 调用方随后抛出的业务异常不会回滚本方法。
+     */
+    boolean refundClosedOrder(String orderNo, String payNo, String reason);
 
     /**
      * 商家视角：分页查询本店订单（可按状态过滤）。

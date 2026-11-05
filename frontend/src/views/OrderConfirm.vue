@@ -73,32 +73,54 @@
         <span class="goods-subtotal">小计</span>
       </div>
       <div class="goods-list">
-        <div v-for="item in items" :key="item.key" class="goods-row">
-          <div class="goods-img" :class="imgClass(item)">
-            <LazyImg :src="item.mainImage" class="prod-img" alt="" />
-          </div>
-          <div class="goods-info">
-            <div class="goods-name">{{ item.name }}</div>
-            <div class="goods-tags">
-              <el-tag :type="freshnessType(item.freshnessLevel)" size="small" round>{{
-                freshnessText(item.freshnessLevel)
-              }}</el-tag>
-              <el-tag v-if="item.coldChainRequired === 1" type="primary" size="small" effect="plain" round
-                >冷链配送</el-tag
+        <template v-for="group in groupedItems" :key="group.key">
+          <div v-if="merchantCount > 1" class="shop-group-head">
+            <div class="shop-group-line">
+              <span class="shop-group-name">店铺：{{ group.merchantName || (group.merchantId != null ? '店铺 #' + group.merchantId : '店铺') }}</span>
+              <span class="shop-group-subtotal">商品小计 ¥{{ format(group.subtotal) }}</span>
+            </div>
+            <!-- 该店的分摊结果：运费、券/积分按商品金额比例分摊，尾差归金额最大的店铺 -->
+            <div v-if="groupShares[group.key]" class="shop-group-share">
+              <span>运费 {{ groupShares[group.key].freight > 0 ? '¥' + format(groupShares[group.key].freight) : '免运费' }}</span>
+              <span v-if="groupShares[group.key].couponShare > 0"
+                >券分摊 -¥{{ format(groupShares[group.key].couponShare) }}</span
               >
-              <el-tag v-if="item.discountPrice" type="danger" size="small" effect="dark" round
-                >临期折扣</el-tag
+              <span v-if="groupShares[group.key].pointsUsed > 0"
+                >积分 {{ groupShares[group.key].pointsUsed }} 分 -¥{{ format(groupShares[group.key].pointsShare) }}</span
+              >
+              <span class="shop-group-pay">本店实付 ¥{{ format(groupShares[group.key].pay) }}</span>
+              <el-tag v-if="groupShares[group.key].belowMin" type="danger" size="small" effect="plain"
+                >未达起送价 ¥{{ format(minOrderAmount) }}</el-tag
               >
             </div>
-            <div v-if="coldIssueOf(item)" class="cold-issue-label">
-              温控异常 · 当前 {{ coldIssueOf(item).temp }}℃ · 冷藏要求
-              {{ coldIssueOf(item).min }}~{{ coldIssueOf(item).max }}℃ · 门店复检中
-            </div>
           </div>
-          <div class="goods-price">¥{{ format(item.price) }}</div>
-          <div class="goods-qty">x{{ item.quantity }}</div>
-          <div class="goods-subtotal">¥{{ format(item.subtotal) }}</div>
-        </div>
+          <div v-for="item in group.items" :key="item.key" class="goods-row">
+            <div class="goods-img" :class="imgClass(item)">
+              <LazyImg :src="item.mainImage" class="prod-img" alt="" />
+            </div>
+            <div class="goods-info">
+              <div class="goods-name">{{ item.name }}</div>
+              <div class="goods-tags">
+                <el-tag :type="freshnessType(item.freshnessLevel)" size="small" round>{{
+                  freshnessText(item.freshnessLevel)
+                }}</el-tag>
+                <el-tag v-if="item.coldChainRequired === 1" type="primary" size="small" effect="plain" round
+                  >冷链配送</el-tag
+                >
+                <el-tag v-if="item.discountPrice" type="danger" size="small" effect="dark" round
+                  >临期折扣</el-tag
+                >
+              </div>
+              <div v-if="coldIssueOf(item)" class="cold-issue-label">
+                温控异常 · 当前 {{ coldIssueOf(item).temp }}℃ · 冷藏要求
+                {{ coldIssueOf(item).min }}~{{ coldIssueOf(item).max }}℃ · 门店复检中
+              </div>
+            </div>
+            <div class="goods-price">¥{{ format(item.price) }}</div>
+            <div class="goods-qty">x{{ item.quantity }}</div>
+            <div class="goods-subtotal">¥{{ format(item.subtotal) }}</div>
+          </div>
+        </template>
       </div>
       <div v-if="coldIssues.length" class="cold-banner">
         <el-icon><WarningFilled /></el-icon>
@@ -175,14 +197,18 @@
 
         <div class="amount-row">
           <span>运费</span>
-          <span v-if="matchedZone">{{ format(freightAmount) === '0.00' ? '免运费' : '¥' + format(freightAmount) }}</span>
-          <span v-else>¥{{ format(freightAmount) }}</span>
+          <span v-if="displayFreight === 0">免运费</span>
+          <span v-else>¥{{ format(displayFreight) }}</span>
         </div>
-        <div v-if="belowMinOrder" class="min-order-hint">
+        <div v-if="merchantCount > 1" class="multi-store-freight-hint">
+          运费按店铺分别计算（共 {{ merchantCount }} 家店铺，合计 ¥{{ format(displayFreight) }}）；
+          券/积分按各店商品金额比例分摊，尾差归商品金额最大的店铺。分摊结果为结算预估，支付金额以支付页为准。
+        </div>
+        <div v-if="belowMinOrder && merchantCount === 1" class="min-order-hint">
           该区域起送价 ¥{{ format(minOrderAmount) }}，还差 ¥{{ format(minOrderAmount - totalAmount) }}
         </div>
-        <!-- 满额免运费凑单提示（驱动客单价与结算转化） -->
-        <div v-if="freeFreightEnabled" class="free-freight-hint" :class="{ reached: freeFreightReached }">
+        <!-- 满额免运费凑单提示（驱动客单价与结算转化）；多店铺逐店判定，见上方每店分摊行 -->
+        <div v-if="freeFreightEnabled && merchantCount <= 1" class="free-freight-hint" :class="{ reached: freeFreightReached }">
           <template v-if="freeFreightReached"><el-icon><Present /></el-icon> 已享满 ¥{{ format(freeFreightThreshold) }} 免运费</template>
           <template v-else>再买 <b>¥{{ format(freeFreightThreshold - totalAmount) }}</b> 即可免运费（满 ¥{{ format(freeFreightThreshold) }}）</template>
         </div>
@@ -210,7 +236,7 @@
           :loading="submitting"
           :disabled="!canSubmit"
           @click="onSubmit"
-          >提交订单</el-button
+          >{{ submitText }}</el-button
         >
       </div>
     </el-card>
@@ -335,6 +361,34 @@ const items = ref([])
 const remark = ref('')
 const totalAmount = computed(() => items.value.reduce((s, i) => s + Number(i.subtotal || 0), 0))
 
+// 跨店合单：按店铺分组展示（单店铺时不显示分组标题，保持原视觉）
+const groupedItems = computed(() => {
+  const groups = new Map()
+  for (const item of items.value) {
+    const key = item.merchantId != null ? String(item.merchantId) : 'unknown'
+    if (!groups.has(key)) {
+      groups.set(key, {
+        key,
+        merchantId: item.merchantId,
+        merchantName: item.merchantName || '',
+        items: [],
+        subtotal: 0
+      })
+    }
+    const group = groups.get(key)
+    group.items.push(item)
+    group.subtotal += Number(item.subtotal || 0)
+    if (!group.merchantName && item.merchantName) group.merchantName = item.merchantName
+  }
+  return [...groups.values()]
+})
+const merchantCount = computed(() => groupedItems.value.length)
+const submitText = computed(() =>
+  merchantCount.value > 1
+    ? `合并支付 ¥${format(payAmount.value)}（${merchantCount.value} 家店铺）`
+    : '提交订单'
+)
+
 // 配送时间选择
 const deliveryDateType = ref('asap') // asap-尽快送达 today-今天 tomorrow-明天
 const deliverySlot = ref('')
@@ -406,9 +460,85 @@ const memberRateLabel = computed(() => {
 
 const payAmount = computed(() => {
   const base = promotion.value?.payable != null ? Number(promotion.value.payable) : totalAmount.value
-  return base + freightAmount.value
+  // 跨店合单：运费按店铺分别计算（每店按各自商品总额判定满额免运），不能只收一份
+  return base + displayFreight.value
 })
-const canSubmit = computed(() => selectedAddressId.value && items.value.length > 0)
+
+/** 多店时每店运费之和；单店沿用原有口径，避免改动既有结算体验 */
+const displayFreight = computed(() => {
+  if (merchantCount.value <= 1) return freightAmount.value
+  return groupedItems.value.reduce((s, g) => s + shopFreightOf(g.subtotal), 0)
+})
+
+/** 单个店铺的运费（与后端 calcFreight 同口径：该店商品总额达满额门槛则免运费） */
+function shopFreightOf(subtotal) {
+  if (!matchedZone.value || matchedZone.value.deliveryFee == null) return 0
+  if (freeFreightEnabled.value && freeFreightThreshold.value > 0 && subtotal >= freeFreightThreshold.value) return 0
+  return Number(matchedZone.value.deliveryFee)
+}
+
+/**
+ * 按商品金额比例分摊，尾差全并入「金额最大的店铺」（同额取第一张），与后端 allocateAmount 同口径。
+ * 结算页只做预估展示，实际落库金额以后端为准（两者口径一致，正常情况下数值相同）。
+ */
+function splitByRatio(total, bases) {
+  const groupBase = bases.reduce((s, b) => s + b, 0)
+  if (!bases.length || groupBase <= 0 || !total) return bases.map(() => 0)
+  let maxIdx = 0
+  for (let i = 1; i < bases.length; i++) {
+    if (bases[i] > bases[maxIdx]) maxIdx = i
+  }
+  const shares = bases.map((b) => Math.round(((total * b) / groupBase) * 100) / 100)
+  const sum = shares.reduce((s, v) => s + v, 0)
+  shares[maxIdx] = Math.round((shares[maxIdx] + (total - sum)) * 100) / 100
+  return shares
+}
+
+/** 积分数量分摊：整数向下取整，尾差并入最大店铺（与后端 allocatePoints 同口径） */
+function splitPoints(total, bases) {
+  const groupBase = bases.reduce((s, b) => s + b, 0)
+  if (!bases.length || groupBase <= 0 || !total) return bases.map(() => 0)
+  let maxIdx = 0
+  for (let i = 1; i < bases.length; i++) {
+    if (bases[i] > bases[maxIdx]) maxIdx = i
+  }
+  const shares = bases.map((b) => Math.floor((total * b) / groupBase))
+  const sum = shares.reduce((s, v) => s + v, 0)
+  shares[maxIdx] += total - sum
+  return shares
+}
+
+/**
+ * 各店铺的分摊结果：运费、券分摊、积分分摊与本店实付。
+ * 实付 = 本店商品金额（已含会员价/活动价）+ 本店运费 − 券分摊 − 积分分摊，与后端子单落库口径一致。
+ */
+const groupShares = computed(() => {
+  const groups = groupedItems.value
+  const bases = groups.map((g) => Number(g.subtotal || 0))
+  const couponShares = splitByRatio(couponDiscount.value, bases)
+  const pointsShares = splitByRatio(pointsDiscount.value, bases)
+  const pointsCounts = splitPoints(pointsUsed.value, bases)
+  const map = {}
+  groups.forEach((g, idx) => {
+    const freight = merchantCount.value > 1 ? shopFreightOf(bases[idx]) : freightAmount.value
+    map[g.key] = {
+      freight,
+      couponShare: couponShares[idx],
+      pointsShare: pointsShares[idx],
+      pointsUsed: pointsCounts[idx],
+      pay: bases[idx] + freight - couponShares[idx] - pointsShares[idx],
+      belowMin: merchantCount.value > 1 && minOrderAmount.value > 0 && bases[idx] < minOrderAmount.value
+    }
+  })
+  return map
+})
+
+const canSubmit = computed(() => {
+  if (!selectedAddressId.value || !items.value.length) return false
+  // 跨店合单：每店单独校验起送价（后端逐子单校验，不能只看整单合计）
+  if (merchantCount.value > 1 && Object.values(groupShares.value).some((s) => s.belowMin)) return false
+  return true
+})
 
 // 商家自设营业时间（随优惠试算返回，不同店铺不同；未配置时 08:00-22:00 兜底，与后端一致）
 const merchantHours = computed(() => ({
@@ -617,7 +747,9 @@ async function loadItems() {
         quantity: directQuantity.value,
         subtotal: Number(p.price) * directQuantity.value,
         freshnessLevel: p.freshnessLevel,
-        coldChainRequired: p.coldChainRequired
+        coldChainRequired: p.coldChainRequired,
+        merchantId: p.merchantId,
+        merchantName: p.merchantName
       }
     ]
   } else {
@@ -636,7 +768,9 @@ async function loadItems() {
         quantity: i.quantity,
         subtotal: i.subtotal,
         freshnessLevel: i.freshnessLevel,
-        coldChainRequired: i.coldChainRequired
+        coldChainRequired: i.coldChainRequired,
+        merchantId: i.merchantId,
+        merchantName: i.merchantName
       }))
     if (!items.value.length) {
       ElMessage.warning('没有待结算的商品')
@@ -1023,6 +1157,58 @@ onMounted(async () => {
 .goods-head .goods-subtotal {
   color: var(--text-4);
   font-weight: 400;
+}
+
+/* 跨店合单：店铺分组标题（单店铺时不渲染） */
+.shop-group-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 12px;
+  padding: 7px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--brand-green-tint);
+  border-left: 3px solid var(--brand-green);
+  font-size: var(--fs-sm);
+}
+.shop-group-head:first-child {
+  margin-top: 0;
+}
+.shop-group-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.shop-group-name {
+  font-weight: 600;
+  color: var(--text-1);
+}
+.shop-group-subtotal {
+  color: var(--brand-price);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+/* 该店运费 / 券积分分摊 / 本店实付：让用户看清一笔合单里每家店出了多少 */
+.shop-group-share {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+.shop-group-pay {
+  margin-left: auto;
+  color: var(--brand-price);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.multi-store-freight-hint {
+  text-align: right;
+  font-size: var(--fs-xs);
+  color: var(--text-4);
 }
 
 .dt-eta {

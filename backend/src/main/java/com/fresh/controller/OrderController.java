@@ -7,6 +7,7 @@ import com.fresh.common.UserContext;
 import com.fresh.dto.CreateOrderForm;
 import com.fresh.dto.DispatchMapVO;
 import com.fresh.dto.LogisticsTraceVO;
+import com.fresh.dto.OrderGroupVO;
 import com.fresh.dto.OrderVO;
 import com.fresh.entity.TemperatureRecord;
 import com.fresh.service.ColdChainService;
@@ -53,7 +54,7 @@ public class OrderController {
      * - 直接购买：{ addressId, productId, quantity, remark }
      */
     @PostMapping
-    public Result<OrderVO> create(@RequestBody @Valid CreateOrderForm form) {
+    public Result<OrderGroupVO> create(@RequestBody @Valid CreateOrderForm form) {
         return Result.success(orderService.create(currentUserId(), form));
     }
 
@@ -65,6 +66,15 @@ public class OrderController {
             @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "10") long size) {
         return Result.success(orderService.pageByUser(currentUserId(), status, orderNo, page, size));
+    }
+
+    /**
+     * 组账单详情（跨店合单）：组号 + 全部店铺子单 + 组合计与总实付，仅账单本人可见。
+     * 单店铺订单也可查（组内只有一张子单），前端按 merchantCount 决定是否展示分组区域。
+     */
+    @GetMapping("/group/{groupNo}")
+    public Result<OrderGroupVO> groupDetail(@PathVariable String groupNo) {
+        return Result.success(orderService.groupDetail(currentUserId(), groupNo));
     }
 
     /** 订单详情 */
@@ -100,7 +110,18 @@ public class OrderController {
         return Result.success(orderService.dispatchMap(currentUserId(), orderNo));
     }
 
-    /** 取消订单（仅待支付） */
+    /**
+     * 取消整单（跨店合单待支付）：组内全部子单一次性取消，资产回补一次，组置 CLOSED。
+     * 已支付账单不在此处理（按店铺走退款流程）。
+     */
+    @PostMapping("/group/{groupNo}/cancel")
+    public Result<Void> cancelGroup(@PathVariable String groupNo,
+                                    @RequestParam(required = false) String reason) {
+        orderService.cancelGroup(currentUserId(), groupNo, reason);
+        return Result.success();
+    }
+
+    /** 取消订单（仅待支付；合单子单会被拒绝，需取消整单） */
     @PostMapping("/{orderNo}/cancel")
     public Result<Void> cancel(@PathVariable String orderNo, @RequestParam(required = false) String reason) {
         orderService.cancel(currentUserId(), orderNo, reason);

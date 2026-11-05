@@ -10,7 +10,9 @@
             <el-radio-group v-model="withdrawStatus" size="small" @change="loadWithdrawals">
               <el-radio-button value="">全部</el-radio-button>
               <el-radio-button value="APPLIED">待审核</el-radio-button>
+              <el-radio-button value="PROCESSING">转账中</el-radio-button>
               <el-radio-button value="PAID">已打款</el-radio-button>
+              <el-radio-button value="FAILED">转账失败</el-radio-button>
               <el-radio-button value="REJECTED">已驳回</el-radio-button>
             </el-radio-group>
           </div>
@@ -43,20 +45,28 @@
               <template #default="{ row }">
                 <div v-if="row.bankSerialNo">
                   <div>{{ row.bankSerialNo }}</div>
-                  <div class="done">{{ shortTime(row.paidAt) }}</div>
+                  <div class="done">{{ shortTime(row.paidAt || row.confirmTime) }}</div>
                 </div>
+                <div v-else-if="row.failReason" class="fail-reason">{{ row.failReason }}</div>
                 <span v-else class="done">—</span>
               </template>
             </el-table-column>
             <el-table-column label="申请时间" width="170">
               <template #default="{ row }">{{ shortTime(row.applyTime) }}</template>
             </el-table-column>
-            <el-table-column label="操作" width="130" fixed="right">
+            <el-table-column label="操作" width="150" fixed="right">
               <template #default="{ row }">
                 <template v-if="row.status === 'APPLIED'">
                   <el-button link type="primary" @click="onAudit(row, true)">通过打款</el-button>
                   <el-button link type="danger" @click="onAudit(row, false)">驳回</el-button>
                 </template>
+                <el-button
+                  v-else-if="row.status === 'PROCESSING'"
+                  link
+                  type="primary"
+                  @click="onQueryTransfer(row)"
+                  >查询转账结果</el-button
+                >
                 <span v-else class="done">已处理</span>
               </template>
             </el-table-column>
@@ -129,6 +139,7 @@ import {
   adminWithdrawals,
   adminWithdrawMode,
   auditWithdrawal,
+  queryWithdrawalTransfer,
   adminInvoices,
   issueInvoice,
   cancelInvoice
@@ -156,11 +167,23 @@ function shortTime(t) {
 }
 
 function wdStatusText(s) {
-  return { APPLIED: '审核中', PAID: '已打款', REJECTED: '已驳回' }[s] || s
+  return {
+    APPLIED: '审核中',
+    PROCESSING: '转账中',
+    PAID: '已打款',
+    FAILED: '转账失败',
+    REJECTED: '已驳回'
+  }[s] || s
 }
 
 function wdTagType(s) {
-  return { APPLIED: 'warning', PAID: 'success', REJECTED: 'danger' }[s] || 'info'
+  return {
+    APPLIED: 'warning',
+    PROCESSING: 'primary',
+    PAID: 'success',
+    FAILED: 'danger',
+    REJECTED: 'info'
+  }[s] || 'info'
 }
 
 function invStatusText(s) {
@@ -222,9 +245,9 @@ async function onAudit(row, approve) {
         cancelButtonText: '跳过',
         inputPlaceholder: '备注（可选）'
       }).catch(() => ({ value: '' }))
-      // 线上转账不传流水号：后端调转账成功后自动登记支付宝转账单号
+      // 线上转账不传流水号：后端先落「转账中」，查单确认成功后才扣冻结额并登记转账单号
       await auditWithdrawal(row.id, true, remark || '支付宝实时转账打款', {})
-      ElMessage.success('转账已发起，凭证已登记')
+      ElMessage.success('转账已发起，结果待确认（可稍后点「查询转账结果」）')
       await loadWithdrawals()
       return
     }
@@ -263,6 +286,29 @@ async function onAudit(row, approve) {
   if (value === null) return
   await auditWithdrawal(row.id, false, value)
   ElMessage.success('已驳回，金额已解冻')
+  await loadWithdrawals()
+}
+
+async function onQueryTransfer(row) {
+  try {
+    await ElMessageBox.confirm(
+      `向支付宝查询提现单 ${row.withdrawalNo}（¥${money(row.amount)}）的转账结果？`
+        + '查询成功会即时入账；仍在受理中则继续保持「转账中」并按退避重试。',
+      '查询转账结果',
+      { type: 'info', confirmButtonText: '查询', cancelButtonText: '取消' }
+    )
+  } catch (e) {
+    return
+  }
+  try {
+    const res = await queryWithdrawalTransfer(row.id)
+    const latest = (res && res.data) || {}
+    if (latest.status === 'PAID') ElMessage.success('查询成功：已确认打款')
+    else if (latest.status === 'FAILED') ElMessage.error('查询结果：转账失败，冻结额已退回商家余额')
+    else ElMessage.info('渠道仍在受理中，请稍后再查')
+  } catch (e) {
+    ElMessage.error((e && e.message) || '查询失败，请稍后重试')
+  }
   await loadWithdrawals()
 }
 
@@ -329,5 +375,11 @@ onMounted(() => {
   color: var(--text-2);
   font-size: 12px;
   margin-top: 2px;
+}
+
+.fail-reason {
+  color: var(--danger, #f56c6c);
+  font-size: 12px;
+  line-height: 1.4;
 }
 </style>

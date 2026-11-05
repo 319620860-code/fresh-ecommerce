@@ -40,6 +40,12 @@ public class CartItemVO {
     /** 购买数量 */
     private Integer quantity;
 
+    /** 商品所属店铺 id（跨店合单时前端按店铺分组展示） */
+    private Long merchantId;
+
+    /** 店铺名称（查不到时为 null） */
+    private String merchantName;
+
     /** 是否选中结算：1-选中 0-未选中 */
     private Integer checked;
 

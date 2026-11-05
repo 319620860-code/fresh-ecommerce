@@ -1,6 +1,7 @@
 package com.fresh.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.fresh.dto.GroupPageRow;
 import com.fresh.entity.Order;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -11,6 +12,43 @@ import java.util.Map;
 
 @Mapper
 public interface OrderMapper extends BaseMapper<Order> {
+
+    /**
+     * 我的订单「按组聚合分页」：一页选出的是一整笔账单（group_no），不是单张子单。
+     *
+     * <p>过滤（status / orderNo）与旧接口一致，但分页单位是组：组内取最早创建时间排序，
+     * 再回查该组的全部子单——避免跨店合单的两张子单被拆到两页（旧前端会因此只显示半边账单）。
+     * 单店铺订单的 group_no 已回填为自身订单号，走同一套逻辑。</p>
+     */
+    @Select("""
+        SELECT COALESCE(group_no, order_no) AS groupNo,
+               MIN(created_at) AS minCreatedAt,
+               MAX(id) AS maxId
+        FROM `order`
+        WHERE user_id = #{userId}
+          AND (#{status} IS NULL OR status = #{status})
+          AND (#{orderNo} IS NULL OR order_no = #{orderNo})
+        GROUP BY COALESCE(group_no, order_no)
+        ORDER BY MIN(created_at) DESC, MAX(id) DESC
+        LIMIT #{offset}, #{size}
+        """)
+    List<GroupPageRow> selectGroupPage(@Param("userId") Long userId,
+                                       @Param("status") String status,
+                                       @Param("orderNo") String orderNo,
+                                       @Param("offset") long offset,
+                                       @Param("size") long size);
+
+    /** 与 {@link #selectGroupPage} 同口径的组总数（分页 total 为「账单数」而非「子单数」） */
+    @Select("""
+        SELECT COUNT(DISTINCT COALESCE(group_no, order_no))
+        FROM `order`
+        WHERE user_id = #{userId}
+          AND (#{status} IS NULL OR status = #{status})
+          AND (#{orderNo} IS NULL OR order_no = #{orderNo})
+        """)
+    long countGroupPage(@Param("userId") Long userId,
+                        @Param("status") String status,
+                        @Param("orderNo") String orderNo);
 
     /**
      * 站外投放渠道读数：按渠道短码分组的「有效订单数 + GMV」。

@@ -444,6 +444,43 @@ public class AlipayGatewayService {
     }
 
     /**
+     * 查询单笔转账结果（alipay.fund.trans.order.query）：按渠道单号 order_id 优先，
+     * 其次按 out_biz_no。ok=false 表示查询本身失败（网络/验签/权限），调用方不得据此判失败，
+     * 应保持受理中并退避重试。
+     */
+    public TransferQueryResult queryTransfer(String outBizNo, String orderId) {
+        requireConfigured();
+        try {
+            com.alipay.api.domain.AlipayFundTransOrderQueryModel model =
+                    new com.alipay.api.domain.AlipayFundTransOrderQueryModel();
+            if (StringUtils.hasText(orderId)) {
+                model.setOrderId(orderId.trim());
+            }
+            if (StringUtils.hasText(outBizNo)) {
+                model.setOutBizNo(outBizNo.trim());
+            }
+            com.alipay.api.request.AlipayFundTransOrderQueryRequest request =
+                    new com.alipay.api.request.AlipayFundTransOrderQueryRequest();
+            request.setBizModel(model);
+            ensureCertParams(request);
+            com.alipay.api.response.AlipayFundTransOrderQueryResponse response = certMode()
+                    ? client().certificateExecute(request)
+                    : client().execute(request);
+            if (!response.isSuccess()) {
+                log.warn("支付宝转账查询未成功 outBizNo={} orderId={} subCode={} subMsg={}",
+                        outBizNo, orderId, response.getSubCode(), response.getSubMsg());
+                return new TransferQueryResult(false, null, null, null,
+                        response.getSubCode(), response.getSubMsg());
+            }
+            return new TransferQueryResult(true, response.getStatus(), response.getOrderId(),
+                    response.getFailReason(), null, null);
+        } catch (Exception e) {
+            log.warn("支付宝转账查询异常 outBizNo={} orderId={}: {}", outBizNo, orderId, e.getMessage());
+            return new TransferQueryResult(false, null, null, null, "QUERY_ERROR", e.getMessage());
+        }
+    }
+
+    /**
      * 验证支付宝异步通知/同步回跳签名。验签前不得删改参数；
      * 参数中的 sign/sign_type 由 SDK 排除。
      */
@@ -575,5 +612,22 @@ public class AlipayGatewayService {
 
     public record TransferResult(boolean success, String orderId, String status,
                                  String subCode, String subMsg) {
+    }
+
+    public record TransferQueryResult(boolean ok, String status, String orderId,
+                                      String failReason, String subCode, String subMsg) {
+
+        public boolean succeeded() {
+            return ok && "SUCCESS".equals(status);
+        }
+
+        public boolean failed() {
+            return ok && "FAIL".equals(status);
+        }
+
+        /** 受理中/结果未知：保持 PROCESSING，等待下次查询 */
+        public boolean pending() {
+            return ok && !succeeded() && !failed();
+        }
     }
 }
