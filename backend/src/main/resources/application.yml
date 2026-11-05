@@ -38,8 +38,8 @@ mybatis-plus.type-aliases-package: com.fresh.entity
 mybatis-plus.mapper-locations: classpath:mapper/*.xml
 mybatis-plus.configuration.map-underscore-to-camel-case: true
 
-# 允许循环依赖
-spring.main.allow-circular-references: true
+# 循环依赖：订单服务拆分（状态机/退款/配送）后已无环，保持 Spring 默认的「禁止」语义防回潮
+spring.main.allow-circular-references: false
 
 # 定时任务调度线程池：Spring Boot 默认 pool.size=1，~10 个 @Scheduled 串行，
 # 任一长事务（SLA 派发/批量结算）会把订单超时取消、到期报废、库存预警一起堵住，

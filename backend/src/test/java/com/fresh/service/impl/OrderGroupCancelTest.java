@@ -15,10 +15,12 @@ import com.fresh.mapper.PaymentMapper;
 import com.fresh.service.AlipayGatewayService;
 import com.fresh.service.CouponService;
 import com.fresh.service.MemberService;
+import com.fresh.service.OrderStateMachine;
 import com.fresh.service.ParticipationCleaner;
 import com.fresh.service.RiderCapacityService;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -81,6 +83,21 @@ class OrderGroupCancelTest {
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), OrderGroup.class);
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), OrderItem.class);
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), Payment.class);
+    }
+
+    @BeforeEach
+    void injectStateMachine() throws Exception {
+        OrderStateMachine stateMachine = new OrderStateMachine(orderMapper, orderGroupMapper);
+        java.lang.reflect.Field f = OrderServiceImpl.class.getDeclaredField("orderStateMachine");
+        f.setAccessible(true);
+        f.set(orderService, stateMachine);
+        RefundService refundService = new RefundService();
+        java.lang.reflect.Field rf = RefundService.class.getDeclaredField("orderItemMapper");
+        rf.setAccessible(true);
+        rf.set(refundService, orderItemMapper);
+        java.lang.reflect.Field ff = OrderServiceImpl.class.getDeclaredField("refundService");
+        ff.setAccessible(true);
+        ff.set(orderService, refundService);
     }
 
     @Test

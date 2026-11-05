@@ -37,19 +37,30 @@ class OrderCompensableRemainingTest {
     @Mock private PaymentMapper paymentMapper;
 
     private OrderServiceImpl service;
+    private RefundService refundService;
 
     @BeforeEach
     void setUp() throws Exception {
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), Payment.class);
+        refundService = new RefundService();
+        injectRefund("orderMapper", orderMapper);
+        injectRefund("paymentMapper", paymentMapper);
         service = new OrderServiceImpl();
         inject("orderMapper", orderMapper);
         inject("paymentMapper", paymentMapper);
+        inject("refundService", refundService);
     }
 
     private void inject(String name, Object value) throws Exception {
         Field f = OrderServiceImpl.class.getDeclaredField(name);
         f.setAccessible(true);
         f.set(service, value);
+    }
+
+    private void injectRefund(String name, Object value) throws Exception {
+        Field f = RefundService.class.getDeclaredField(name);
+        f.setAccessible(true);
+        f.set(refundService, value);
     }
 
     private Order order(String payAmount) {

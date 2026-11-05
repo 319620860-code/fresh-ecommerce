@@ -58,30 +58,42 @@ class OrderDispatchSnapshotTest {
     @Mock private RiderCapacityService riderCapacityService;
 
     private OrderServiceImpl service;
+    private DeliveryService delivery;
 
     @BeforeEach
     void setUp() throws Exception {
         MapperBuilderAssistant assistant = new MapperBuilderAssistant(new MybatisConfiguration(), "");
         TableInfoHelper.initTableInfo(assistant, Order.class);
+        delivery = new DeliveryService();
+        injectInto(DeliveryService.class, delivery, "orderMapper", orderMapper);
+        injectInto(DeliveryService.class, delivery, "addressMapper", addressMapper);
+        injectInto(DeliveryService.class, delivery, "merchantMapper", merchantMapper);
+        injectInto(DeliveryService.class, delivery, "geoService", geoService);
+        injectInto(DeliveryService.class, delivery, "riderCapacityService", riderCapacityService);
         service = new OrderServiceImpl();
         inject("orderMapper", orderMapper);
         inject("addressMapper", addressMapper);
         inject("merchantMapper", merchantMapper);
         inject("geoService", geoService);
         inject("riderCapacityService", riderCapacityService);
+        inject("deliveryService", delivery);
     }
 
     private void inject(String name, Object value) throws Exception {
-        Field f = OrderServiceImpl.class.getDeclaredField(name);
+        injectInto(OrderServiceImpl.class, service, name, value);
+    }
+
+    private void injectInto(Class<?> type, Object target, String name, Object value) throws Exception {
+        Field f = type.getDeclaredField(name);
         f.setAccessible(true);
-        f.set(service, value);
+        f.set(target, value);
     }
 
     /** 快照缺失时按商家↔收货坐标补算 ETA；坐标也没有才返回 null（判据可枚举，不静默） */
     private Integer resolveEta(Order order, Address address) throws Exception {
-        Method m = OrderServiceImpl.class.getDeclaredMethod("resolveDispatchEta", Order.class, Address.class);
+        Method m = DeliveryService.class.getDeclaredMethod("resolveDispatchEta", Order.class, Address.class);
         m.setAccessible(true);
-        return (Integer) m.invoke(service, order, address);
+        return (Integer) m.invoke(delivery, order, address);
     }
 
     private Order seedOrder() {

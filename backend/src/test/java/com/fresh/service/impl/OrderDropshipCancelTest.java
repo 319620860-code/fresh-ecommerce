@@ -14,6 +14,7 @@ import com.fresh.service.AlipayGatewayService;
 import com.fresh.service.BatchStockService;
 import com.fresh.service.CouponService;
 import com.fresh.service.MemberService;
+import com.fresh.service.OrderStateMachine;
 import com.fresh.service.ParticipationCleaner;
 import com.fresh.service.RiderCapacityService;
 import com.fresh.service.StockLogService;
@@ -59,11 +60,38 @@ class OrderDropshipCancelTest {
     @InjectMocks private OrderServiceImpl orderService;
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws Exception {
         initTable(Order.class);
         initTable(OrderItem.class);
         initTable(Payment.class);
         initTable(Product.class);
+
+        OrderStateMachine stateMachine = new OrderStateMachine(orderMapper,
+                org.mockito.Mockito.mock(com.fresh.mapper.OrderGroupMapper.class));
+        java.lang.reflect.Field f = OrderServiceImpl.class.getDeclaredField("orderStateMachine");
+        f.setAccessible(true);
+        f.set(orderService, stateMachine);
+
+        RefundService refundService = new RefundService();
+        java.lang.reflect.Field rf = OrderServiceImpl.class.getDeclaredField("refundService");
+        rf.setAccessible(true);
+        rf.set(orderService, refundService);
+        injectRefund("orderItemMapper", orderItemMapper);
+        injectRefund("productMapper", productMapper);
+        injectRefund("stockLogService", stockLogService);
+        injectRefund("batchStockService", batchStockService);
+    }
+
+    private void injectRefund(String name, Object value) throws Exception {
+        java.lang.reflect.Field f = RefundService.class.getDeclaredField(name);
+        f.setAccessible(true);
+        f.set(refundServiceInstance(), value);
+    }
+
+    private RefundService refundServiceInstance() throws Exception {
+        java.lang.reflect.Field rf = OrderServiceImpl.class.getDeclaredField("refundService");
+        rf.setAccessible(true);
+        return (RefundService) rf.get(orderService);
     }
 
     private void initTable(Class<?> entity) {
