@@ -4,16 +4,16 @@
 > 基于 SpringBoot + Vue 的 B2C 生鲜电商平台。聚焦生鲜商品**时效性、易损耗、需冷链配送**的行业特性，
 > 在通用电商能力之上提供新鲜度分级、临期折扣提醒、冷链配送区域限制、库存智能预警等特色功能。
 >
-> 当前规模：**三大端 39 条子路由（用户端 13（含 2 条旧入口重定向）/ 商家端 18 / 管理端 8，另加登录页与 404 页）/ 43 张业务表（537 字段）/ 32 个 Controller**，历经十八批业务迭代 + 一轮 UI 结构优化，全部功能已落地并通过回归。路由与表数分别以 `frontend/src/router/index.js` 与 `sql/schema.sql`（由 `packaging/make_schema.py` 从运行库导出）为准；答辩正文只展开 15 个界面，其余归附录，清单见 `docs/06-部署验收与演示.md` 第九节。
+> 当前规模：**三大端 50 条命名路由（用户端 15（另有 2 条旧入口重定向）/ 商家端 17 / 管理端 10，另加登录、骑手上报、骑手工作台、403、404）/ 53 张业务表（676 字段）/ 48 个 Controller（270 个方法级接口端点）**，历经多批业务迭代与多轮 UI / 安全整改，全部功能已落地并通过回归。路由、表数与接口数分别以 `frontend/src/router/index.js`、`sql/schema.sql` 与 `backend/src/main/java/com/fresh/controller/` 为准；答辩正文只展开 15 个界面，其余归附录，清单见 `docs/06-部署验收与演示.md` 第九节。
 
 ## 一、题目要求与技术栈对照
 
 | 题目要求 | 技术选型 |
 |---|---|
-| Java 基础、SpringBoot、Spring、Spring MVC | Spring Boot 3.2.2（Java 21 字节码） |
-| MyBatis 主流后端框架 | MyBatis-Plus 3.5.8（复杂多表统计走 XML 手写 SQL） |
+| Java 基础、SpringBoot、Spring、Spring MVC | Spring Boot 3.5.16（Java 21 字节码，JDK 17–25 运行；Tomcat 覆盖到 10.1.61） |
+| MyBatis 主流后端框架 | MyBatis-Plus 3.5.17（复杂多表统计走 XML 手写 SQL） |
 | Vue、Element UI | Vue 3 + Element Plus + Vite + Pinia + Vue Router |
-| MySQL 数据库设计、多表关联、事务、优化 | MySQL 8，43 张业务表，索引/事务/连接池调优 |
+| MySQL 数据库设计、多表关联、事务、优化 | MySQL 8，53 张业务表、676 字段，索引/事务/连接池调优 |
 | 电商业务流程、前后端联调 | 完整下单链路 + JWT 鉴权 + 全局异常 + 统一响应 |
 | 问题排查与功能迭代思维 | 全局异常处理、参数校验、日志分级 |
 
@@ -114,7 +114,7 @@ fresh-ecommerce/
 │   └── src/main/java/com/fresh/
 │       ├── common/           # Result 统一响应 / JWT / 登录上下文 / 全局异常
 │       ├── config/           # MVC/拦截器/加密/自动填充/演示数据初始化
-│       ├── controller/       # 接口层（32 个 Controller）
+│       ├── controller/       # 接口层（48 个 Controller）
 │       ├── service/          # 业务层（预测 / 定价 / 预警 / 秒杀 / 预售 / 物流 / 会员 / 券 / 通知）
 │       ├── alert/            # 告警通道抽象（AlertMessage / AlertChannel / AlertDispatcher / Inbox）
 │       ├── algorithm/        # 纯函数算法（ForecastModels / PricingRules，配单元测试）
@@ -125,12 +125,12 @@ fresh-ecommerce/
 │       ├── api/              # axios 封装 + 各模块接口（含 behavior / notification）
 │       ├── components/       # NotificationBell / LazyImg / BrandLogo
 │       ├── layouts/          # 用户端（顶部横向）/ 商家端 / 管理端（侧边分组菜单）
-│       ├── router/           # 41 条路由（三大端 39 子路由 + 登录 + 404，含角色守卫 meta.role）
+│       ├── router/           # 50 条命名路由（含角色守卫 meta.role）
 │       ├── stores/           # Pinia 登录态
 │       ├── utils/            # exportCsv（UTF-8 BOM）/ brandPalette / productImage
-│       └── views/            # 39 个页面（用户端 11 / 商家端 18 / 管理端 8 / 登录 / 404）
-├── sql/                      # schema.sql（43 张业务表建库脚本，由 make_schema.py 从运行库导出）+ migration_*.sql + seed_demo_data.sql
-├── web-preview/              # 零依赖 Node 演示后端 + 前端产物（线上站同款拓扑）
+│       └── views/            # 页面（用户端 15 / 商家端 17 / 管理端 10 / 登录、骑手、403、404 等）
+├── sql/                      # schema.sql（53 张业务表建库脚本，由 make_schema.py 从运行库导出）+ 51 个 migration_*.sql 迁移 + seed_demo_data.sql
+├── web-preview/              # 零依赖 Node 薄代理（静态托管 frontend/dist，/api 转发 8081）
 ├── tests/                    # 接口/专项/UI e2e 与 run_all.py 分层编排
 ├── scripts/                  # publish_preprocess.cjs（发布预处理）、ForecastBacktest、recommend_eval 等
 ├── tools/                    # 离线规则引擎（供应商主体核验 / 报价预审）+ 确定性单测
@@ -203,25 +203,46 @@ npm run dev                  # 端口 5173
 
 > 与原「超市信息管理系统」（8080 / supermarket 库）完全隔离，可同时运行。
 
-### 方式 C：纯前端演示站（web-preview，无需 Java / MySQL）
+### 必需环境变量与运行约定
 
-`web-preview/` 是一个零依赖 Node 演示后端（内存态 + `app-data/state.json`），与 `frontend/dist` 的构建产物放在一起即可整站直接访问，答辩现场与线上分享链接走的就是这条链路：
+后端启动时 `JWT_SECRET` 与 `DB_PASSWORD` 缺失会**直接失败**（`application.yml` 已移除内置密钥与弱口令默认值）。`start.bat` / `start.sh` 在本机未设置时会注入本地默认值；绿色包由 `demo.bat` 读取 `config.txt` 注入。
+
+| 变量 | 是否必需 | 默认/示例 | 用途 |
+|---|---|---|---|
+| `DB_URL` | 否 | `jdbc:mysql://localhost:3306/fresh_ecommerce?...` | 数据库连接串（库名默认 `fresh_ecommerce`） |
+| `DB_USERNAME` | 否 | `root` | 数据库账号 |
+| `DB_PASSWORD` | **是** | 无（缺失即启动失败） | 数据库口令 |
+| `JWT_SECRET` | **是** | 无（缺失即启动失败；HS256 ≥32 字节） | 登录令牌签名密钥 |
+| `JWT_EXPIRATION` | 否 | `86400000`（24h） | 令牌有效期（毫秒） |
+| `SMS_PROVIDER` | 否 | `mock` | `mock` 直接回显验证码（演示与 e2e 必需）；`tencent` / `cloud` 走真实短信 |
+| `ALIPAY_APP_ID` / `ALIPAY_PRIVATE_KEY` / `ALIPAY_PUBLIC_KEY` | 否 | 空 | 支付宝网页收款；未配置齐全时通道保持「未开通」 |
+| `ALIPAY_GATEWAY` / `ALIPAY_NOTIFY_URL` / `ALIPAY_RETURN_URL` | 否 | 沙箱网关 / 空 / 本机回跳 | 网关地址与回调地址（本地无公网 HTTPS 时 notify 可留空，以查询兜底） |
+| `BACKEND_BASE_URL` | 否（仅 web-preview） | `http://127.0.0.1:8081` | 薄代理把 `/api/**` 转发到的 Java 后端地址 |
+| `CORS_ALLOWED_ORIGINS` | 否 | 空（默认只放行本机开发源） | 允许跨域的前端源，逗号分隔 |
+| `SCHEDULING_POOL_SIZE` | 否 | `4` | `@Scheduled` 调度线程池大小（默认 1 会被长任务堵住） |
+
+> 其他可选集成（`EMAIL_*`、`ALERT_*`、`REDIS_*`、`PAYMENT_MQ_ENABLED`、`IOT_MQTT_ENABLED` 等）默认关闭或走 mock；完整清单见 `backend/src/main/resources/application.yml` 中的 `${...}` 占位。
+
+`spring.main.allow-circular-references=false` 固定为 Spring 的「禁止循环依赖」语义：订单服务拆分出 `OrderStateMachine` / `RefundService` / `DeliveryService` 后已无环，保留此开关是防回潮，**不要改成 `true` 绕过**。
+
+### 方式 C：纯前端演示站（web-preview，薄代理）
+
+`web-preview/` 现在是**薄代理**：只托管 `frontend/dist` 的静态产物，并把 `/api/**` 原样反向代理到 Java 后端（`BACKEND_BASE_URL`，默认 `http://127.0.0.1:8081`），不再维护第二套业务实现（旧 Mock 版已归档到 `web-preview-legacy/`）。后端不可达时静态页照常打开、API 返回 503 结构化 JSON，不白屏也不静默失败。
 
 ```bash
 npm run build                              # 在 frontend/ 下构建
-rm -rf web-preview/assets && cp -r frontend/dist/* web-preview/   # 同步产物
+python packaging/sync_preview_online.py    # 把 frontend/dist 同步到 web-preview 与 web-online（薄代理与后端分离）
 cd web-preview && node server.js           # 默认 3000；PORT=3121 PERSIST=0 为回归用隔离实例
 ```
 
-> **线上站点 = web-preview，不是 Spring Boot jar**。因此后端新增接口（如冷链订单温度、供应商资质准入）必须在 `web-preview/routes/*` 同步镜像一份，否则线上会 404；`tests/preview_phase24_regression.cjs` + CI 的 `preview` job 就是防这种前后端契约漂移的。
-> `web-preview/lib/store.js` 的 `SEED_VERSION` 递增后，实例下次启动会丢弃 `app-data/state.json` 并按 `data/seed.js` 重新播种（访客在演示期间产生的订单/库存会被重置）。
+> **线上站点 = web-preview（薄代理）+ 后端**，不是静态 Mock。后端接口改动不需要再镜像第二套路由；`web-preview/server.js` 只负责静态托管与转发。`tests/preview_phase24_regression.cjs`、`tests/mock_api_e2e.cjs` 等旧版 Mock 专项脚本仍保留在 `tests/`，其断言面向旧 Mock 实现，跑前请确认目标实例；旧实现已归档在 `web-preview-legacy/`，仅作备查。
 > 经 WorkBuddy/EdgeOne 分享网关访问时：网关按 `?sharecode=` 逐请求鉴权，首个带码请求会写入 `__wb_rsc` cookie 供后续 XHR 使用；网关会覆盖 `Authorization` 头，所以登录态要用 `token=` cookie，不能用 Bearer。
 
 ## 七、当前进度
 
 **基础能力**
 - [x] 后端骨架：认证（注册/登录/JWT）、统一响应、全局异常、自动填充、演示账号
-- [x] 数据库 43 张业务表设计并初始化
+- [x] 数据库 53 张业务表设计并初始化（676 字段，51 个增量迁移脚本）
 - [x] 前端骨架：登录/注册、用户端布局、首页（特色功能展示）
 - [x] 商品模块：分类树、列表（分类/关键词/新鲜度/冷链/临期折扣筛选 + 排序）、详情（商家/折扣/相关推荐）、热销榜
 - [x] 购物车：加购（合并数量/库存上限）、改数量/勾选、删除、带折后价与小计
@@ -237,7 +258,7 @@ cd web-preview && node server.js           # 默认 3000；PORT=3121 PERSIST=0 �
 - [x] 管理端后端（AdminConsole）：用户分页/禁用启用、商家审核、平台运营总览
 - [x] 商家入驻审核指引：新增 `GET /api/merchant/shop/status` 状态查询，前端未审核态整页引导（审核中 / 驳回原因 + 三步操作 + 刷新状态免重登）
 - [x] **产品完整性加固（同类缺口系统修复，2026-10-21）**：针对「状态存在但前端未优雅承接 → 用户卡死/原始报错」一类缺陷系统排查并修复 8 处——① 404 兜底页 `NotFound.vue` + 路由 catch-all；② 商家「定价」死链 `/merchant/pricing` 改 `/merchant/dynamic-pricing`；③ 商家守卫失败态不再 `catch` 置 null 放行，改为整页「校验失败 + 重新校验」；④ 店铺状态 `NONE` 新增分支引导（「尚未提交入驻」）；⑤ 401 透传真实文案，禁用账号/未登录不再误报「登录已过期」；⑥ 后端原始报错经 `sanitizeMessage` 友好化（如「接口不存在」→「请求的资源不存在，请刷新后重试」）；⑦ 列表/购物车重复 `toast` 去重，统一由 `request.js` 提示；⑧ 购物车/通知禁用按钮包 `el-tooltip` 解释不可点原因
-- [x] 角色路由守卫 + 登录按角色跳转：MERCHANT→/merchant/dashboard，ADMIN→/admin/dashboard，越权统一返回 code 500
+- [x] 角色路由守卫 + 登录按角色跳转：MERCHANT→/merchant/dashboard，ADMIN→/admin/dashboard，越权统一返回 code 403
 - [x] 修复 MyBatis-Plus 分页拦截器缺失（`PaginationInnerInterceptor`），此前 selectPage 的 total 恒为 0
 - [x] 库存预警列表页（商家端）：「日均销量」「预计断货」列，商家概览可点击直达
 
@@ -279,7 +300,7 @@ fresh-ecommerce/
 │   ├── ForecastModelsTest.java                  # 销量预测三模型
 │   └── PricingRulesTest.java                    # 动态定价规则
 ├── tests/
-│   ├── api_e2e.py                               # 接口端到端回归（46 项，零依赖）
+│   ├── api_e2e.py                               # 接口端到端回归（零依赖，脚本内 55 处 check）
 │   ├── scenario_business.py                     # 业务场景回归（76 项，内置频控等待重试）
 │   ├── auth_register_captcha.py                 # 注册与验证码专项（41 项）
 │   ├── refund_e2e.py                            # 退款闭环专项（33 项）
@@ -309,7 +330,10 @@ fresh-ecommerce/
 cd backend && mvn test
 
 # 接口端到端回归（需后端已在 8081 运行）
+# 跑前建议先读 .trae/skills/fresh-ecommerce-e2e/SKILL.md：环境变量、10s 下单频控、冷链采样残留清理
 python tests/api_e2e.py
+python tests/member_day_repurchase_e2e.py
+python tests/cold_chain_recoverable_e2e.py
 
 # 前端规范
 cd frontend && npm install && npm run lint
@@ -319,10 +343,12 @@ cd frontend && npm install && npm run lint
 
 ### 本地验收结果
 
+> 下表为**历史记录**（最后一次全量整理于 2026-11-04）。本轮文档同步只复跑了后端单元测试：`mvn -B test` → **Tests run: 400, Failures: 0, Errors: 0, Skipped: 0**（74 个测试类）。e2e 行未复跑，计数以脚本内 `check` 为准，不代表本次实测。
+
 | 项目 | 命令 | 结果 |
 |---|---|---|
-| 后端单元测试 | `mvn test` | ✅ **Tests run: 175, Failures: 0, Errors: 0, Skipped: 0**（26 个测试类：告警与 SLA 35 + 通知底座（短信/邮件）28 + 售后与营销 31 + 预测回测与定价规则 24 + 图像抠图 18 + 令牌吊销 11 + 骑手运力 7 + 推荐归因 6 + 支付 MQ 4 + 商品/缓存/频控 11） |
-| 接口端到端回归 | `python tests/api_e2e.py` | ✅ **PASS 46 / FAIL 0** |
+| 后端单元测试 | `mvn test` | ✅ **Tests run: 400, Failures: 0, Errors: 0, Skipped: 0**（74 个测试类，覆盖订单状态机、整单取消、退款、提现、登录限流、算法等） |
+| 接口端到端回归 | `python tests/api_e2e.py` | 历史记录 PASS / FAIL 0（脚本内 55 处 `check`，本轮未复跑） |
 | 业务场景回归 | `python tests/scenario_business.py` | ✅ **PASS 76 / FAIL 0**（内置频控等待重试） |
 | 注册与验证码专项 | `python tests/auth_register_captcha.py` | ✅ **PASS 41 / FAIL 0** |
 | 退款闭环专项 | `python tests/refund_e2e.py` | ✅ **PASS 33 / FAIL 0** |
@@ -335,11 +361,11 @@ cd frontend && npm install && npm run lint
 | 多实例共享吊销 | `python packaging/demo_multi_instance.py` | ✅ **16/16**（memory vs redis 对照，见注） |
 | 控制台页面溢出 | `node tests/page_overflow_check.cjs` | ✅ 19 个控制台页面整页溢出全部 **0px** |
 | 干净库安装 | `python tests/probe_fresh_install.py` | ✅ 14 项断言全通过 |
-| 演示后端（web-preview）专项 | `node tests/preview_phase24_regression.cjs http://127.0.0.1:3121` | ✅ **通过 29 / 失败 0**（供应商资质准入「建单+入库」双入口拦截与补证放行 + 冷链订单/运单温度绑定 + 批次 FEFO 视图，由 CI `preview` job 守护） |
-| 演示后端接口全量覆盖 | `node tests/mock_api_e2e.cjs http://127.0.0.1:3121` | ✅ **通过 246 / 失败 0**（非幂等，须跑在全新 PERSIST=0 种子上；含静态直出白名单、路径穿越、售后凭证回读、批次报废扫描、冷链手动采样与 AI 抠图断言，含纯色无主体图全透明回归） |
-| 演示后端未覆盖接口补测 | `node tests/uncovered_endpoints_e2e.cjs http://127.0.0.1:3122` | ✅ **通过 62 / 失败 0** |
-| 演示后端 UI 遍历 | `node tests/interaction_traversal.cjs http://127.0.0.1:3121` | ✅ **通过 96 / 失败 0**（101 项判定） |
-| 演示后端业务场景回归 | `node tests/journey_regression.cjs http://127.0.0.1:3121` | ✅ **通过 33 / 失败 0** |
+| 旧 Mock 演示后端专项（已归档，历史） | `node tests/preview_phase24_regression.cjs http://127.0.0.1:3121` | 历史记录：通过 29 / 失败 0（供应商资质准入「建单+入库」双入口拦截与补证放行 + 冷链订单/运单温度绑定 + 批次 FEFO 视图） |
+| 旧 Mock 演示后端接口全量覆盖（已归档，历史） | `node tests/mock_api_e2e.cjs http://127.0.0.1:3121` | 历史记录：通过 246 / 失败 0（面向旧 Mock；现 `web-preview` 已改为薄代理，不再适用） |
+| 旧 Mock 演示后端未覆盖接口补测（已归档，历史） | `node tests/uncovered_endpoints_e2e.cjs http://127.0.0.1:3122` | 历史记录：通过 62 / 失败 0 |
+| 旧 Mock 演示后端 UI 遍历（已归档，历史） | `node tests/interaction_traversal.cjs http://127.0.0.1:3121` | 历史记录：通过 96 / 失败 0（101 项判定） |
+| 旧 Mock 演示后端业务场景回归（已归档，历史） | `node tests/journey_regression.cjs http://127.0.0.1:3121` | 历史记录：通过 33 项断言 / 失败 0 |
 | 演示开场前置检查 | `node tests/demo_preflight.cjs http://127.0.0.1:3121` | ✅ **PASS 15 / WARN 1 / FAIL 0**（购物车按种子基线 `1x1+3x1` 判定，不再要求「空车」） |
 | 阶段 2/4 界面证据（需本机浏览器） | `BASE=http://127.0.0.1:3121 node tests/ui_phase24_shots.cjs` | ✅ **通过 7 / 失败 0**，页面 JS 错误 0，截图落 `docs/ui-audit/preview-phase24/` |
 | 前端构建 / 规范 | `npm run build` · `npm run lint` | ✅ 构建通过 · **0 error / 0 warning** |
@@ -353,7 +379,7 @@ cd frontend && npm install && npm run lint
 
 | 取舍 | 说明 |
 |---|---|
-| 鉴权用注解而非 Spring Security | 项目只需「登录 + 三种角色」，自研 `@RequireRole` + 拦截器更轻、更直观；越权统一返回业务码 500 与中文提示 |
+| 鉴权用注解而非 Spring Security | 项目只需「登录 + 三种角色」，自研 `@RequireRole` + 拦截器更轻、更直观；越权统一返回业务码 403 与中文提示（`ForbiddenException` 经 `GlobalExceptionHandler` 转 `Result.error(403, ...)`） |
 | 缓存用进程内 `SimpleCache` 而非 Redis | 单实例部署下无需额外中间件；接口形态与 Redis 一致，未来多实例时可直接替换实现 |
 | 令牌吊销默认内存、可一键切 Redis | `TokenBlacklist` 双实现由 `token.blacklist.store` 选择：默认 `memory`（零依赖）；多实例只改环境变量 `TOKEN_BLACKLIST_STORE=redis`，吊销即时全局生效。单机跑 A/B 两个 JVM 即可复现，见 `docs/多实例演示说明.md` |
 | 取消/退款三条入口共用一套原子核心 | 用户取消、商家关单、系统超时取消都收敛到 `doCancel` / `cancelPaidUnshipped` / `executeRefundCore`，资产回退与 CAS 幂等只有一份实现；差异仅在准入条件（已发货一律拒绝，转退款审核） |
