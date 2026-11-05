@@ -73,3 +73,9 @@ tests/ui_walk_ia/*.png
 tests/ui_live_9p/*.png
 tests/ui_live_closure/*.png
 secrets/
+
+# 像素核对截图（本地留证，不入库）
+docs/_ui_check/
+
+# 本地核对脚本与临时备份（不入库）
+_docwork/

@@ -841,8 +841,12 @@ body {
   box-shadow: var(--shadow-lg);
   /* 各页弹窗写死了 380~760px 宽度，375px 视口下必溢出：统一按视口收口 */
   max-width: calc(100vw - 32px);
-  /* Element 默认 margin-top 15vh，叠加限高会顶出视口：收到 6vh 并同步扣减限高 */
-  --el-dialog-margin-top: 6vh;
+  /* Element 默认 margin-top 15vh，叠加限高会顶出视口：收到 6vh 并同步扣减限高。
+     注意：Element 自己的 .el-dialog 规则也会声明同名变量且加载更晚，
+     仅改变量会被覆盖（实测 1280×800 下弹窗仍从 120px 起、底部按钮被裁切），
+     因此这里必须用 !important 锁住 margin，保证「限高 720 + 顶部 48 + 底部 32」不出屏。 */
+  --el-dialog-margin-top: 6vh !important;
+  margin-top: 6vh !important;
   max-height: calc(100vh - 6vh - 32px);
   display: flex;
   flex-direction: column;
