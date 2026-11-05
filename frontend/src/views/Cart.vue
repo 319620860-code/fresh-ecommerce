@@ -441,7 +441,7 @@ onMounted(load)
 .cs-price {
   font-size: var(--fs-md);
   font-weight: 600;
-  color: var(--danger);
+  color: var(--brand-price);
 }
 
 .goods-cell {
@@ -530,25 +530,25 @@ onMounted(load)
   margin: 10px 0 2px;
   padding: 9px 14px;
   border-radius: var(--radius-md);
-  border: 1px solid var(--brand-green-border, rgba(22, 163, 74, 0.18));
+  border: 1px solid var(--brand-green-border);
   background: linear-gradient(120deg, var(--brand-green-tint) 0%, var(--bg-card) 78%);
   cursor: pointer;
 }
 .memberday-tip.today {
-  border-color: rgba(245, 158, 11, 0.35);
-  background: linear-gradient(120deg, rgba(245, 158, 11, 0.12) 0%, var(--bg-card) 78%);
+  border-color: var(--accent-border-warm);
+  background: linear-gradient(120deg, var(--accent-tint-warm) 0%, var(--bg-card) 78%);
 }
 .mdt-badge {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   padding: 2px 9px;
-  border-radius: 999px;
-  color: #fff;
+  border-radius: var(--radius-full);
+  color: var(--text-invert);
   background: var(--brand-green);
 }
 .memberday-tip.today .mdt-badge {
-  color: #1f2937;
-  background: #f59e0b;
+  color: var(--text-1);
+  background: var(--brand-accent);
 }
 .mdt-text {
   flex: 1;
@@ -627,8 +627,8 @@ onMounted(load)
   margin-top: 16px;
   padding: 12px 16px;
   border: 1px dashed var(--border-1);
-  border-radius: 10px;
-  background: var(--bg-2, transparent);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
 }
 .invalid-head {
   display: flex;
@@ -712,48 +712,7 @@ onMounted(load)
 
 /* 移动端：结算栏上下两行，避免文字挤压与按钮被裁 */
 @media (max-width: 640px) {
-  /* 会员日提醒条（6b） */
-.memberday-tip {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin: 10px 0 2px;
-  padding: 9px 14px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--brand-green-border, rgba(22, 163, 74, 0.18));
-  background: linear-gradient(120deg, var(--brand-green-tint) 0%, var(--bg-card) 78%);
-  cursor: pointer;
-}
-.memberday-tip.today {
-  border-color: rgba(245, 158, 11, 0.35);
-  background: linear-gradient(120deg, rgba(245, 158, 11, 0.12) 0%, var(--bg-card) 78%);
-}
-.mdt-badge {
-  font-size: 11px;
-  font-weight: 600;
-  padding: 2px 9px;
-  border-radius: 999px;
-  color: #fff;
-  background: var(--brand-green);
-}
-.memberday-tip.today .mdt-badge {
-  color: #1f2937;
-  background: #f59e0b;
-}
-.mdt-text {
-  flex: 1;
-  min-width: 180px;
-  font-size: var(--fs-sm);
-  color: var(--text-2);
-}
-.mdt-action {
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  color: var(--brand-green);
-}
-
-.cart-bar {
+  .cart-bar {
     flex-direction: column;
     align-items: stretch;
     gap: 12px;

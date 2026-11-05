@@ -1950,7 +1950,7 @@ watch(
   flex-direction: column;
   gap: 6px;
   padding: 12px 0;
-  border-bottom: 0.5px solid var(--color-border-tertiary, rgba(0, 0, 0, 0.08));
+  border-bottom: 0.5px solid var(--border-1);
 }
 
 .platform-ticket-row:last-child {
@@ -1983,7 +1983,7 @@ watch(
 }
 
 .pt-remark {
-  color: var(--color-primary, #2e7d32);
+  color: var(--brand-green);
 }
 
 .escalate-hotline {
@@ -1993,8 +1993,8 @@ watch(
   gap: 16px;
   padding: 12px 16px;
   margin-bottom: 14px;
-  border-radius: 10px;
-  background: var(--color-primary-lighter, #eef7ee);
+  border-radius: var(--radius-md);
+  background: var(--brand-green-tint);
 }
 
 .eh-label {
@@ -2003,9 +2003,9 @@ watch(
 }
 
 .eh-phone {
-  font-size: 22px;
+  font-size: var(--fs-xl);
   font-weight: 700;
-  color: var(--color-primary, #2e7d32);
+  color: var(--brand-green);
   letter-spacing: 0.5px;
 }
 
@@ -2022,7 +2022,7 @@ watch(
 }
 
 .escalate-estimate {
-  font-size: 16px;
+  font-size: var(--fs-md);
   font-weight: 700;
   color: #e6a23c;
 }
@@ -2099,7 +2099,7 @@ watch(
   flex-direction: column;
   gap: 6px;
   padding: 12px 0;
-  border-bottom: 0.5px solid var(--color-border-tertiary, rgba(0, 0, 0, 0.08));
+  border-bottom: 0.5px solid var(--border-1);
 }
 
 .aftersale-row:last-child {
@@ -2137,7 +2137,7 @@ watch(
 .as-remark {
   font-size: var(--fs-xs);
   color: var(--text-2);
-  background: var(--color-background-secondary, #f7f6f3);
+  background: var(--bg-subtle);
   border-radius: 6px;
   padding: 6px 10px;
 }
@@ -2153,16 +2153,16 @@ watch(
   width: 64px;
   height: 64px;
   border-radius: 8px;
-  border: 0.5px solid var(--color-border-tertiary, rgba(0, 0, 0, 0.08));
+  border: 0.5px solid var(--border-1);
 }
 
 .pdf-badge {
   display: inline-block;
   padding: 0 6px;
-  border-radius: 4px;
-  background: #ef4444;
-  color: #fff;
-  font-size: 11px;
+  border-radius: var(--radius-xs);
+  background: var(--brand-price);
+  color: var(--text-invert);
+  font-size: var(--fs-xs);
   font-weight: 700;
   line-height: 1.6;
 }
@@ -2173,11 +2173,11 @@ watch(
   gap: 6px;
   padding: 6px 10px;
   border-radius: 8px;
-  border: 1px solid var(--color-border-tertiary, rgba(0, 0, 0, 0.08));
-  color: var(--brand-color, #18a058);
-  font-size: 13px;
+  border: 1px solid var(--border-1);
+  color: var(--brand-green);
+  font-size: var(--fs-sm);
   text-decoration: none;
-  background: #fff;
+  background: var(--bg-card);
 }
 
 .invoice-amount {
@@ -2189,7 +2189,7 @@ watch(
   margin-left: auto;
 }
 .storage-summary {
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--text-2);
   margin-bottom: 10px;
   line-height: 1.6;
@@ -2201,7 +2201,7 @@ watch(
   gap: 10px;
   padding: 8px 0;
   border-bottom: 1px dashed var(--border-1);
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 .storage-row:last-child {
   border-bottom: none;
@@ -2225,7 +2225,7 @@ watch(
 }
 
 .refund-meta {
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--text-2);
   margin-bottom: 10px;
 }
@@ -2267,17 +2267,17 @@ watch(
   background: var(--brand-price);
 }
 .refund-title {
-  font-size: 13px;
+  font-size: var(--fs-sm);
   font-weight: 500;
 }
 .refund-time {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-3);
   margin-left: 8px;
   font-weight: 400;
 }
 .refund-detail {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-2);
   margin-top: 2px;
 }
@@ -2289,7 +2289,7 @@ watch(
 }
 .recipe-card {
   border: 1px solid var(--border-1);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   padding: 12px 14px;
 }
 .recipe-head {
@@ -2301,7 +2301,7 @@ watch(
   font-size: 22px;
 }
 .recipe-name {
-  font-size: 15px;
+  font-size: var(--fs-md);
   font-weight: 600;
 }
 .recipe-meta {
@@ -2311,11 +2311,11 @@ watch(
   margin: 8px 0;
 }
 .recipe-time {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-2);
 }
 .recipe-line {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-2);
   margin-bottom: 6px;
   display: flex;
@@ -2327,9 +2327,9 @@ watch(
   display: inline-block;
   padding: 1px 8px;
   border-radius: 999px;
-  background: var(--surface-2, #f0f7f2);
+  background: var(--brand-green-tint);
   color: var(--text-1);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 .chip.missing {
   background: #fff7e8;
@@ -2342,7 +2342,7 @@ watch(
 .recipe-steps {
   margin: 6px 0 0;
   padding-left: 18px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-2);
   line-height: 1.7;
 }
@@ -2535,7 +2535,7 @@ watch(
   align-items: center;
   gap: 12px;
   padding: 12px 14px;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: var(--brand-green-tint);
 }
 .d-icon {
@@ -2628,7 +2628,7 @@ watch(
   gap: 10px;
   flex-wrap: wrap;
   padding-bottom: 10px;
-  border-bottom: 1px dashed var(--border-light, #ebeef5);
+  border-bottom: 1px dashed var(--border-2);
 }
 
 .group-bill-title {
@@ -2646,7 +2646,7 @@ watch(
 .group-bill-count {
   margin-left: auto;
   font-size: var(--fs-xs);
-  color: var(--brand-primary, #2e7d32);
+  color: var(--brand-green);
 }
 
 .group-bill-total {
@@ -2677,17 +2677,17 @@ watch(
 
 .group-bill-order {
   padding: 10px 12px;
-  border: 1px solid var(--border-light, #ebeef5);
+  border: 1px solid var(--border-2);
   border-radius: 8px;
   cursor: pointer;
   transition: border-color var(--transition-fast, 0.2s), background var(--transition-fast, 0.2s);
 }
 .group-bill-order:hover {
-  border-color: var(--brand-primary, #2e7d32);
+  border-color: var(--brand-green);
   background: var(--bg-hover, #f7faf7);
 }
 .group-bill-order.current {
-  border-color: var(--brand-primary, #2e7d32);
+  border-color: var(--brand-green);
   background: var(--bg-hover, #f7faf7);
   cursor: default;
 }

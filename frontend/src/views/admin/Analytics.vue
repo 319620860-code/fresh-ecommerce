@@ -437,7 +437,7 @@ onBeforeUnmount(() => {
   flex: 1;
   text-align: center;
   padding: 8px 0;
-  border-right: 1px dashed var(--brand-border, #e4e7ed);
+  border-right: 1px dashed var(--border-2);
 }
 .conv-step:last-child {
   border-right: none;
@@ -446,7 +446,7 @@ onBeforeUnmount(() => {
   font-size: 22px;
 }
 .conv-num span {
-  color: var(--text-secondary, #909399);
+  color: var(--text-3);
   font-size: 12px;
 }
 .conv-label {
@@ -456,7 +456,7 @@ onBeforeUnmount(() => {
 .conv-rate {
   margin-top: 4px;
   font-size: 12px;
-  color: var(--brand-primary, #16a34a);
+  color: var(--brand-green);
 }
 .rp-head {
   display: flex;
@@ -486,7 +486,7 @@ onBeforeUnmount(() => {
 }
 .rp-bar-wrap {
   height: 14px;
-  background: var(--bg-2, #f3f4f6);
+  background: var(--bg-muted);
   border-radius: 999px;
   overflow: hidden;
   margin-bottom: 6px;

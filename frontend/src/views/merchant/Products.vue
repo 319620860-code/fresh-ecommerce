@@ -100,17 +100,24 @@
 
     <el-dialog v-model="dialogVisible" :title="editing ? '编辑商品' : '新建商品'" width="640px">
       <el-form :model="form" label-width="100px">
-        <el-form-item label="商品名称" required>
-          <el-input v-model="form.name" placeholder="如：山东烟台红富士苹果 5kg" />
-        </el-form-item>
-        <el-form-item label="卖点">
-          <el-input v-model="form.subtitle" />
-        </el-form-item>
-        <el-form-item label="分类" required>
-          <el-select v-model="form.categoryId" placeholder="选择分类" style="width: 100%">
-            <el-option v-for="c in categories" :key="c.id" :label="c.name" :value="c.id" />
-          </el-select>
-        </el-form-item>
+        <div class="dialog-section">
+          <div class="dialog-section-title">基本信息</div>
+          <el-form-item label="商品名称" required>
+            <el-input v-model="form.name" placeholder="如：山东烟台红富士苹果 5kg" />
+          </el-form-item>
+          <el-form-item label="卖点">
+            <el-input v-model="form.subtitle" />
+          </el-form-item>
+          <el-form-item label="分类" required>
+            <el-select v-model="form.categoryId" placeholder="选择分类" style="width: 100%">
+              <el-option v-for="c in categories" :key="c.id" :label="c.name" :value="c.id" />
+            </el-select>
+          </el-form-item>
+        </div>
+        <div class="dialog-section">
+          <div class="dialog-section-title">
+            价格与库存<span class="dialog-section-desc">售价、库存与缺货预警线</span>
+          </div>
         <el-row :gutter="12">
           <el-col :span="12">
             <el-form-item label="售价" required>
@@ -147,6 +154,11 @@
             </el-form-item>
           </el-col>
         </el-row>
+        </div>
+        <div class="dialog-section">
+          <div class="dialog-section-title">
+            规格与温控<span class="dialog-section-desc">标重、新鲜度与保质期</span>
+          </div>
         <el-row :gutter="12">
           <el-col :span="12">
             <el-form-item label="单位">
@@ -239,6 +251,11 @@
         <el-form-item label="保质期(天)">
           <el-input-number v-model="form.shelfLifeDays" :min="0" :step="1" />
         </el-form-item>
+        </div>
+        <div class="dialog-section">
+          <div class="dialog-section-title">
+            图文与资质<span class="dialog-section-desc">主图、详情图与质检报告</span>
+          </div>
         <el-form-item label="商品主图">
           <div class="img-upload-block">
             <div
@@ -421,6 +438,7 @@
             JPG / PNG / WebP / <b>PDF</b>，单张 <b>≤5MB</b>；图片或 PDF 检测报告均可直接上传，上传后展示在商品详情「品质溯源」卡片
           </p>
         </el-form-item>
+        </div>
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>

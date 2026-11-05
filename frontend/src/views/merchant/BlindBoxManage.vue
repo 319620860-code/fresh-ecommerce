@@ -247,7 +247,7 @@ onMounted(async () => {
   border-radius: 8px;
   overflow: hidden;
   flex-shrink: 0;
-  background: var(--surface-2, #f5f7fa);
+  background: var(--bg-subtle);
 }
 .bb-img {
   width: 100%;

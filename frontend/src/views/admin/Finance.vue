@@ -378,8 +378,8 @@ onMounted(() => {
 }
 
 .fail-reason {
-  color: var(--danger, #f56c6c);
-  font-size: 12px;
+  color: var(--brand-price);
+  font-size: var(--fs-xs);
   line-height: 1.4;
 }
 </style>

@@ -299,7 +299,7 @@ onMounted(() => {
   margin-bottom: 8px;
 }
 .cb-cell.warn {
-  color: var(--brand-orange, #d97706);
+  color: var(--brand-accent-text);
 }
 .cost-trend {
   display: flex;

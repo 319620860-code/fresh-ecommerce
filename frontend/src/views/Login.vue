@@ -934,13 +934,13 @@ async function handleCandidateConfirm() {
   border: 1px solid rgba(255, 255, 255, 0.28);
   backdrop-filter: blur(2px);
   color: #fff;
-  font-size: 14px;
+  font-size: var(--fs-base);
   font-weight: 500;
   letter-spacing: 1.5px;
 }
 
 .brand-points .el-icon {
-  font-size: 16px;
+  font-size: var(--fs-md);
   color: var(--brand-green-mint);
 }
 
@@ -983,7 +983,7 @@ async function handleCandidateConfirm() {
   width: 100%;
   padding-left: 0;
   padding-right: 0;
-  font-size: 14px;
+  font-size: var(--fs-base);
   font-weight: 600;
   letter-spacing: 1px;
 }
@@ -1065,7 +1065,7 @@ async function handleCandidateConfirm() {
   height: 44px;
   border: none;
   border-radius: var(--radius-full);
-  font-size: 16px;
+  font-size: var(--fs-md);
   font-weight: 600;
   letter-spacing: 6px;
   background: linear-gradient(135deg, var(--brand-green-identity) 0%, var(--brand-green) 100%);
@@ -1092,7 +1092,7 @@ async function handleCandidateConfirm() {
 }
 .forgot-row :deep(.el-button.is-link) {
   color: var(--brand-green);
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 .forgot-row :deep(.el-button.is-link:hover) {
   color: var(--brand-green-deep);
@@ -1129,7 +1129,7 @@ async function handleCandidateConfirm() {
 
 .sms-hint {
   width: 100%;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-4);
   line-height: 1.4;
   margin-top: -2px;
@@ -1159,7 +1159,7 @@ async function handleCandidateConfirm() {
 }
 
 .reset-hint {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-4);
   line-height: 1.4;
   margin: -8px 0 12px;
@@ -1172,7 +1172,7 @@ async function handleCandidateConfirm() {
 
 .candidate-tip {
   margin: 0 0 10px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--el-text-color-secondary);
   line-height: 1.6;
 }

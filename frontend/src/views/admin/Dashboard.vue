@@ -5,9 +5,14 @@
       type="error"
       show-icon
       :closable="false"
-      title="平台数据加载失败，请刷新重试"
+      title="平台数据加载失败"
       style="margin-bottom: 16px"
-    />
+    >
+      <div class="load-error">
+        <span>未能获取平台概览数据，可能是网络波动或服务繁忙。</span>
+        <el-button size="small" :loading="overviewLoading" @click="loadOverview">重新加载</el-button>
+      </div>
+    </el-alert>
     <template v-else>
     <div class="kpi-grid">
       <el-card shadow="hover" class="stat-card">
@@ -160,6 +165,7 @@ function formatMoney(v) {
 }
 
 const loadFailed = ref(false)
+const overviewLoading = ref(false)
 
 const scanningExpiry = ref(false)
 const samplingCold = ref(false)
@@ -253,15 +259,21 @@ async function runPaymentReconcile() {
   }
 }
 
-onMounted(async () => {
+async function loadOverview() {
+  loadFailed.value = false
+  overviewLoading.value = true
   try {
     const res = await adminOverview()
     Object.assign(ov, res.data)
   } catch (e) {
     console.warn('[admin/Dashboard] 平台概览加载失败', e)
     loadFailed.value = true
+  } finally {
+    overviewLoading.value = false
   }
-})
+}
+
+onMounted(loadOverview)
 </script>
 
 <style scoped>
@@ -275,6 +287,14 @@ onMounted(async () => {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
+}
+.load-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 4px;
 }
 @media (max-width: 1200px) {
   .kpi-grid {

@@ -1057,7 +1057,7 @@ const features = [
   left: 6px;
   background: var(--brand-flash);
   color: #fff;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   padding: 1px 7px;
   border-radius: var(--radius-full);
 }
@@ -1071,7 +1071,7 @@ const features = [
 .fp-now {
   color: var(--brand-flash);
   font-weight: 800;
-  font-size: 18px;
+  font-size: var(--fs-lg);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1090,7 +1090,7 @@ const features = [
 }
 
 .flash-sold {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--text-4);
 }
 
@@ -1169,7 +1169,7 @@ const features = [
   background: linear-gradient(120deg, rgba(245, 158, 11, 0.12) 0%, var(--bg-card) 75%);
 }
 .mdt-badge {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   padding: 2px 9px;
   border-radius: 999px;
@@ -1391,7 +1391,7 @@ const features = [
   border-radius: 50%;
   background: var(--brand-green);
   color: #fff;
-  font-size: 18px;
+  font-size: var(--fs-lg);
   font-weight: 700;
   line-height: 1;
   display: inline-flex;
@@ -1409,7 +1409,7 @@ const features = [
   display: inline-block;
   margin: 0 0 8px;
   max-width: 100%;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   line-height: 1.6;
   color: var(--brand-accent-text);
   background: var(--amber-tint-soft);

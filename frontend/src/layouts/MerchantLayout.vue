@@ -466,7 +466,7 @@ async function logout() {
   background: var(--bg-card);
   border: 1px solid var(--border-1);
   border-radius: var(--radius-lg, 12px);
-  box-shadow: var(--shadow-card, 0 6px 24px rgba(16, 24, 20, 0.06));
+  box-shadow: var(--shadow-md);
   padding: 40px 48px;
   max-width: 560px;
   width: 100%;

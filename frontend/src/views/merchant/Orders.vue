@@ -41,7 +41,7 @@
           <el-tab-pane label="已取消" name="CANCELLED" />
         </el-tabs>
         <div style="display: flex; align-items: center; gap: 8px">
-          <span style="color: var(--text-3); font-size: 13px">每页</span>
+          <span style="color: var(--text-3); font-size: var(--fs-sm)">每页</span>
           <el-input-number
             v-model="size"
             :min="1"
@@ -52,7 +52,7 @@
             style="width: 110px"
             @change="onSizeChange"
           />
-          <span style="color: var(--text-3); font-size: 13px">条</span>
+          <span style="color: var(--text-3); font-size: var(--fs-sm)">条</span>
           <el-button :disabled="rows.length === 0" @click="doExport">导出 CSV</el-button>
         </div>
       </div>
@@ -1086,7 +1086,7 @@ async function doExport() {
 /* 售后工单行（详情抽屉） */
 .as-row {
   padding: 10px 12px;
-  border: 1px solid var(--border-color, #e5e7eb);
+  border: 1px solid var(--border-1);
   border-radius: 8px;
   margin-bottom: 8px;
 }

@@ -197,13 +197,75 @@
   --transition-fast: 0.18s var(--ease-spring);
   --transition-base: 0.25s var(--ease-spring);
 
+  /* —— 间距阶梯（4px 基准：页面分区间距用 16/20/24，卡片内边距用 12/16）—— */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* —— 行高与控件高度（表单单行控件统一 36px，紧凑场景 28px）—— */
+  --lh-tight: 1.3;
+  --lh-base: 1.6;
+  --lh-relaxed: 1.8;
+  --control-h-sm: 28px;
+  --control-h: 36px;
+  --control-h-lg: 44px;
+
+  /* —— 层级（统一收口，避免各页 z-index 互压）—— */
+  --z-header: 100;
+  --z-dropdown: 1000;
+  --z-overlay: 2000;
+  --z-toast: 3000;
+
+  /* —— 表面 / 遮罩 / 占位符 —— */
+  --bg-subtle: #fafcfb; /* 次级面板底（与白卡片拉开一层） */
+  --bg-muted: #f0f4f1; /* 轻量信息块底 */
+  --bg-mask: rgba(18, 32, 24, 0.45); /* 弹层遮罩：暖绿灰，不用纯黑 */
+  --text-placeholder: #6b7770; /* 输入占位（白底 4.67:1，可辨识且不弱于 AA） */
+  --brand-green-border: rgba(13, 128, 54, 0.18); /* 品牌绿描边（浅底块） */
+  --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+
   /* —— 布局 —— */
   --page-max: 1200px;
+  --page-max-wide: 1280px;
   --header-h: 60px;
 
   /* —— 字体 —— */
   --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "HarmonyOS Sans SC",
     "Microsoft YaHei", "Helvetica Neue", sans-serif;
+
+  /* ===== Element Plus 基础外观接管：主色已在上方品牌化，这里统一中性色/圆角/字号/遮罩 ===== */
+  --el-font-family: var(--font-sans);
+  --el-font-size-base: var(--fs-base);
+  --el-border-radius-base: var(--radius-sm);
+  --el-border-radius-small: var(--radius-xs);
+  --el-border-radius-round: var(--radius-full);
+  --el-text-color-primary: var(--text-1);
+  --el-text-color-regular: var(--text-2);
+  --el-text-color-secondary: var(--text-3);
+  --el-text-color-placeholder: var(--text-placeholder);
+  --el-border-color: var(--border-1);
+  --el-border-color-light: var(--border-2);
+  --el-border-color-lighter: var(--border-2);
+  --el-border-color-hover: var(--border-3);
+  --el-fill-color-blank: var(--bg-card);
+  --el-fill-color-light: var(--bg-hover);
+  --el-fill-color-lighter: var(--bg-subtle);
+  --el-bg-color: var(--bg-card);
+  --el-bg-color-page: var(--bg-page);
+  --el-bg-color-overlay: var(--bg-card);
+  --el-mask-color: var(--bg-mask);
+  --el-box-shadow-light: var(--shadow-md);
+  --el-box-shadow: var(--shadow-lg);
+  /* 控件高度统一：默认 36px 更易点按，紧凑表格/弹窗仍可用 size="small" 回到 28px */
+  --el-component-size: var(--control-h);
+  --el-component-size-small: var(--control-h-sm);
+  --el-component-size-large: var(--control-h-lg);
 }
 
 /* ============================================================
@@ -706,7 +768,8 @@ body {
   box-shadow: 0 0 0 1px var(--el-color-primary-light-5) inset;
 }
 
-/* 表格：表头品牌绿淡底 + 行 hover + 圆角容器 */
+/* 表格：表头品牌绿淡底 + 行 hover + 圆角容器
+   —— 单元格上下留白从默认 8px 提到 10px，长表格不再「一行贴一行」 */
 .el-table {
   --el-table-border-color: var(--border-2);
   --el-table-header-bg-color: var(--bg-table-header);
@@ -717,6 +780,13 @@ body {
 }
 .el-table th.el-table__cell {
   font-weight: 600;
+}
+.el-table td.el-table__cell,
+.el-table th.el-table__cell {
+  padding: 10px 0;
+}
+.el-table .cell {
+  line-height: var(--lh-base);
 }
 .el-table .el-table__row:hover > td.el-table__cell {
   background: var(--bg-hover) !important;
@@ -763,24 +833,95 @@ body {
   background: var(--brand-green-deep);
 }
 
-/* 弹窗：大圆角 + 柔和阴影 */
+/* 弹窗：大圆角 + 柔和阴影 + 限高
+   —— 用户明确反感「一屏塞满的纵向长弹窗」：统一限制总高，正文内部滚动，
+      头尾固定，关闭/取消按钮永远可见；长内容请改用「分区标题 + 折叠/分步」。 */
 .el-dialog {
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
   /* 各页弹窗写死了 380~760px 宽度，375px 视口下必溢出：统一按视口收口 */
   max-width: calc(100vw - 32px);
-}
-.el-dialog__body {
-  /* 表单较长的弹窗（新建商品/采购单等）在矮屏幕上内部滚动，按钮不被挤出视口 */
-  max-height: calc(100vh - 200px);
-  overflow-y: auto;
+  /* Element 默认 margin-top 15vh，叠加限高会顶出视口：收到 6vh 并同步扣减限高 */
+  --el-dialog-margin-top: 6vh;
+  max-height: calc(100vh - 6vh - 32px);
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
 }
 .el-dialog__header {
   margin-right: 0;
+  /* 右侧预留 48px 关闭按钮热区，避免长标题压到关闭按钮 */
+  padding: var(--space-4) 56px var(--space-3) var(--space-5);
+  border-bottom: 1px solid var(--border-2);
+  flex: none;
+}
+.el-dialog__body {
+  /* 表单较长的弹窗（新建商品/采购单等）在矮屏幕上内部滚动，按钮不被挤出视口 */
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  padding: var(--space-5);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.el-dialog__footer {
+  flex: none;
+  padding: var(--space-3) var(--space-5) var(--space-4);
+  border-top: 1px solid var(--border-2);
+  background: var(--bg-subtle);
 }
 .el-dialog__title {
   font-weight: 700;
   color: var(--text-1);
+}
+
+/* 窄屏弹窗：收紧内边距，把有限高度留给内容 */
+@media (max-width: 640px) {
+  .el-dialog__header {
+    padding: var(--space-3) 52px var(--space-2) var(--space-4);
+  }
+  .el-dialog__body {
+    padding: var(--space-4);
+  }
+  .el-dialog__footer {
+    padding: var(--space-3) var(--space-4);
+  }
+}
+
+/* 弹窗内分区：把长表单拆成「小标题 + 字段组」，替代一屏到底 */
+.dialog-section {
+  margin-bottom: var(--space-5);
+}
+.dialog-section:last-child {
+  margin-bottom: 0;
+}
+.dialog-section-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-1);
+}
+.dialog-section-title::before {
+  content: "";
+  width: 3px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--brand-green);
+}
+.dialog-section-desc {
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  color: var(--text-4);
+}
+.dialog-section-panel {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-2);
 }
 .el-dialog__headerbtn .el-dialog__close:hover {
   color: var(--brand-green);

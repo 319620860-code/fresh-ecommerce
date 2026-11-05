@@ -204,7 +204,7 @@ onBeforeUnmount(stopCamera)
   height: 140px;
   border-radius: 10px;
   object-fit: cover;
-  background: var(--surface-2, #f5f7fa);
+  background: var(--bg-subtle);
 }
 .result-info {
   display: flex;

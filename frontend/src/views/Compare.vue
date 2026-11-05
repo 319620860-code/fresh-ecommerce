@@ -158,10 +158,10 @@ onMounted(() => {
   border: 1px solid var(--border-1);
   border-radius: 12px;
   overflow: hidden;
-  background: var(--surface-0, #fff);
+  background: var(--bg-card);
 }
 .cg-corner {
-  background: var(--surface-2, #f5f7fa);
+  background: var(--bg-subtle);
   font-size: 13px;
   color: var(--text-2);
   padding: 14px 12px;
@@ -182,7 +182,7 @@ onMounted(() => {
   border-radius: 8px;
   overflow: hidden;
   cursor: pointer;
-  background: var(--surface-2, #f5f7fa);
+  background: var(--bg-subtle);
 }
 .cg-img :deep(.prod-img) {
   width: 100%;
@@ -213,7 +213,7 @@ onMounted(() => {
   padding: 10px 12px;
   font-size: 13px;
   color: var(--text-2);
-  background: var(--surface-2, #f5f7fa);
+  background: var(--bg-subtle);
   border-top: 1px solid var(--border-1);
 }
 .cg-label.diff {

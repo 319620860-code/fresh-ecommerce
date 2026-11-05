@@ -163,7 +163,7 @@ onMounted(load)
   color: var(--text-1);
 }
 .sum-num.good {
-  color: var(--brand-6, #1f7a4d);
+  color: var(--brand-green);
 }
 .sum-num.warn {
   color: #c2571b;
@@ -182,7 +182,7 @@ onMounted(load)
   height: 40px;
   object-fit: cover;
   border-radius: 6px;
-  background: var(--bg-2, #f5f7f5);
+  background: var(--bg-muted);
 }
 .prob-tag {
   margin-right: 6px;

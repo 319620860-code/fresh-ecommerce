@@ -102,8 +102,8 @@
           </div>
         </div>
 
-        <!-- 商品网格 -->
-        <div v-loading="loading">
+        <!-- 商品网格：首屏加载时容器高度为 0 会导致 v-loading 遮罩不可见，固定最小高度 -->
+        <div v-loading="loading" class="grid-shell" element-loading-text="正在挑选新鲜好物…">
           <el-row :gutter="16" v-if="list.length">
             <el-col v-for="item in list" :key="item.id" :xs="12" :sm="8" :md="6" class="card-col">
               <el-card
@@ -468,7 +468,7 @@ onMounted(async () => {
   padding: 10px 12px;
   border: none;
   background: transparent;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   font-size: var(--fs-sm);
   font-family: inherit;
   color: var(--text-2);
@@ -511,6 +511,10 @@ onMounted(async () => {
 .main {
   flex: 1;
   min-width: 0;
+}
+
+.grid-shell {
+  min-height: 360px;
 }
 
 .toolbar {
@@ -666,7 +670,7 @@ onMounted(async () => {
 
 .price {
   color: var(--brand-price);
-  font-size: 20px;
+  font-size: var(--fs-xl);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -699,7 +703,7 @@ onMounted(async () => {
 }
 
 .discount-hint {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--brand-accent-text);
   background: var(--amber-tint-soft);
   border-radius: var(--radius-full);
@@ -796,7 +800,7 @@ onMounted(async () => {
   margin-top: 4px;
   font-size: var(--fs-md);
   font-weight: 600;
-  color: var(--danger);
+  color: var(--brand-price);
 }
 
 /* ===== 移动端：侧栏转为横向分类条，筛选行横向滑动 ===== */
@@ -904,7 +908,7 @@ onMounted(async () => {
   }
   .sales {
     flex-basis: 100%;
-    font-size: 11px;
+    font-size: var(--fs-xs);
   }
   .product-name {
     font-size: var(--fs-sm);

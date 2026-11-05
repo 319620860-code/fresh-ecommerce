@@ -1415,7 +1415,7 @@ async function onDeactivate() {
 
 <style scoped>
 .cold-hint {
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: #909399;
 }
 .cold-hint.is-ok {
@@ -1502,7 +1502,7 @@ async function onDeactivate() {
 
 .section-title {
   margin: 0 0 16px;
-  font-size: 15px;
+  font-size: var(--fs-md);
   font-weight: 700;
   color: var(--text-1);
   display: flex;
@@ -1646,7 +1646,7 @@ async function onDeactivate() {
 }
 
 .bind-hint {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-4);
   margin: 10px 0 0;
 }
@@ -1669,14 +1669,14 @@ async function onDeactivate() {
 }
 
 .addr-geo-hint {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 1.5;
   color: var(--text-4);
   margin: 6px 0 0;
 }
 
 .addr-geo-tag {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-4);
   margin-top: 4px;
 }
@@ -1769,7 +1769,7 @@ async function onDeactivate() {
   flex-wrap: wrap;
 }
 .mc-brand {
-  font-size: 10px;
+  font-size: var(--fs-xs);
   letter-spacing: 3px;
   color: rgba(255, 255, 255, 0.5);
   font-weight: 500;
@@ -1796,7 +1796,7 @@ async function onDeactivate() {
   justify-content: space-between;
   gap: 12px;
   margin-top: 7px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: rgba(255, 255, 255, 0.66);
 }
 
@@ -1809,7 +1809,7 @@ async function onDeactivate() {
   margin-top: 9px;
 }
 .md-badge {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   padding: 2px 8px;
   border-radius: 999px;
@@ -1821,11 +1821,11 @@ async function onDeactivate() {
   color: #1f2937;
 }
 .md-benefit {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: rgba(255, 255, 255, 0.82);
 }
 .md-next {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: rgba(255, 255, 255, 0.55);
 }
 .mc-repurchase {
@@ -1833,7 +1833,7 @@ async function onDeactivate() {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: rgba(255, 255, 255, 0.72);
 }
 .mc-repurchase b {
@@ -1871,7 +1871,7 @@ async function onDeactivate() {
   font-variant-numeric: tabular-nums;
 }
 .mc-stat span {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: rgba(255, 255, 255, 0.62);
 }
 
@@ -1925,7 +1925,7 @@ async function onDeactivate() {
 }
 .coupon-sub em {
   font-style: normal;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   color: var(--brand-green);
   background: var(--brand-green-tint);
@@ -2045,7 +2045,7 @@ async function onDeactivate() {
   color: var(--brand-green-deep);
 }
 .tk-amount span {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--brand-accent-text);
 }
 .ticket.mine .tk-amount span {
@@ -2097,7 +2097,7 @@ async function onDeactivate() {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--text-4);
 }
 
@@ -2108,7 +2108,7 @@ async function onDeactivate() {
 }
 
 .tk-flag {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   line-height: 16px;
   padding: 0 7px;
   border-radius: var(--radius-full);
@@ -2149,8 +2149,13 @@ async function onDeactivate() {
 /* 会员卡操作：积分明细 / 支付方式 */
 .mc-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   margin-top: 12px;
+}
+/* 容器已用 gap 控制间距，抵消 Element 相邻按钮自带的 margin-left，避免间距翻倍 */
+.mc-actions :deep(.el-button + .el-button) {
+  margin-left: 0;
 }
 
 /* 邀请有礼 */
@@ -2163,8 +2168,8 @@ async function onDeactivate() {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: var(--surface-2, #f5f7fa);
-  border-radius: 10px;
+  background: var(--bg-subtle);
+  border-radius: var(--radius-md);
   padding: 14px 16px;
 }
 .invite-code {
@@ -2174,7 +2179,7 @@ async function onDeactivate() {
   color: var(--brand-accent);
 }
 .invite-reward {
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--text-2);
 }
 .invite-stats {
@@ -2182,7 +2187,7 @@ async function onDeactivate() {
   gap: 28px;
 }
 .invite-tips {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-3);
   line-height: 1.8;
 }
@@ -2198,7 +2203,7 @@ async function onDeactivate() {
   gap: 10px;
 }
 .cardkey-hint {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-3);
 }
 .cardkey-row {
@@ -2207,8 +2212,8 @@ async function onDeactivate() {
   justify-content: space-between;
   gap: 12px;
   padding: 8px 0;
-  border-bottom: 1px dashed var(--line-1, #ebeef5);
-  font-size: 13px;
+  border-bottom: 1px dashed var(--border-2);
+  font-size: var(--fs-sm);
 }
 .cardkey-code {
   font-family: Menlo, Consolas, monospace;
@@ -2222,7 +2227,7 @@ async function onDeactivate() {
 }
 .cardkey-time {
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 
 /* 绿色账本 */
@@ -2238,15 +2243,15 @@ async function onDeactivate() {
   gap: 2px;
 }
 .green-stat b {
-  font-size: 18px;
+  font-size: var(--fs-lg);
   color: var(--brand-accent);
 }
 .green-stat span {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-2);
 }
 .green-caliber {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-3);
   line-height: 1.6;
   margin-bottom: 10px;
@@ -2257,7 +2262,7 @@ async function onDeactivate() {
   align-items: center;
   padding: 8px 0;
   border-bottom: 1px dashed var(--border-1);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 .green-row:last-of-type {
   border-bottom: none;
@@ -2270,7 +2275,7 @@ async function onDeactivate() {
 .green-order {
   font-weight: 500;
   color: var(--text-1);
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 .green-meta {
   color: var(--text-2);
@@ -2298,7 +2303,7 @@ async function onDeactivate() {
   align-items: center;
 }
 .mcard-brand {
-  font-size: 14px;
+  font-size: var(--fs-base);
   letter-spacing: 1px;
   opacity: 0.95;
 }
@@ -2324,25 +2329,25 @@ async function onDeactivate() {
 }
 .mcard-barcode-num {
   text-align: center;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   letter-spacing: 4px;
   margin-top: 6px;
   opacity: 0.95;
 }
 .mcard-meta {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   opacity: 0.85;
   margin-top: 8px;
 }
 .mcard-benefits {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   opacity: 0.9;
   margin-top: 4px;
 }
 
 /* 积分明细 */
 .points-head {
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--text-2);
   margin-bottom: 10px;
 }
@@ -2353,7 +2358,7 @@ async function onDeactivate() {
 .points-empty {
   text-align: center;
   color: var(--text-3);
-  font-size: 13px;
+  font-size: var(--fs-sm);
   padding: 24px 0;
 }
 .points-row {
@@ -2374,11 +2379,11 @@ async function onDeactivate() {
   min-width: 0;
 }
 .points-type {
-  font-size: 13px;
+  font-size: var(--fs-sm);
   font-weight: 500;
 }
 .points-remark {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-2);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2392,7 +2397,7 @@ async function onDeactivate() {
   flex-shrink: 0;
 }
 .points-delta {
-  font-size: 14px;
+  font-size: var(--fs-base);
   font-weight: 600;
 }
 .points-delta.plus {
@@ -2403,7 +2408,7 @@ async function onDeactivate() {
 }
 .points-balance,
 .points-time {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--text-3);
 }
 .points-pager {
@@ -2418,35 +2423,35 @@ async function onDeactivate() {
   align-items: center;
   padding: 12px;
   border: 1px solid var(--border-1);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   margin-bottom: 10px;
   cursor: pointer;
   transition: border-color var(--transition-fast);
 }
 .pay-row.active {
   border-color: var(--brand-accent);
-  background: var(--surface-2, #f6fbf7);
+  background: var(--bg-subtle);
 }
 .pay-row.disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
 .pay-name {
-  font-size: 14px;
+  font-size: var(--fs-base);
   font-weight: 500;
   display: flex;
   align-items: center;
   gap: 8px;
 }
 .pay-desc {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-2);
   margin-top: 2px;
 }
 .pay-check {
   color: var(--brand-accent);
   font-weight: 700;
-  font-size: 16px;
+  font-size: var(--fs-md);
   width: 18px;
   text-align: center;
 }
@@ -2455,10 +2460,10 @@ async function onDeactivate() {
   justify-content: space-between;
   align-items: center;
   padding: 12px 2px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 .pay-note {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-3);
   line-height: 1.6;
 }

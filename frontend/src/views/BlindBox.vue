@@ -162,7 +162,7 @@ watch(() => route.query.box, () => landOnLinkedBox())
   border: 1px solid var(--border-1);
   border-radius: 12px;
   overflow: hidden;
-  background: var(--surface-0, #fff);
+  background: var(--bg-card);
   display: flex;
   flex-direction: column;
 }
@@ -175,7 +175,7 @@ watch(() => route.query.box, () => landOnLinkedBox())
 .blind-cover {
   position: relative;
   height: 150px;
-  background: var(--surface-2, #f5f7fa);
+  background: var(--bg-subtle);
 }
 .blind-img {
   width: 100%;

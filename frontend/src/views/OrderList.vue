@@ -24,7 +24,7 @@
         @close="clearLocate"
       />
 
-      <div v-loading="loading">
+      <div v-loading="loading" class="order-list-shell" element-loading-text="正在加载订单…">
         <el-empty v-if="!loading && !list.length" description="暂无相关订单">
           <el-button type="primary" @click="$router.push('/products')">去逛逛</el-button>
         </el-empty>
@@ -465,10 +465,15 @@ watch(
 
 .order-card {
   border: 1px solid var(--border-1);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   margin-bottom: 16px;
   overflow: hidden;
   transition: box-shadow var(--transition-fast);
+}
+
+/* 首屏/切页签加载时列表为空，容器高度为 0 会让 v-loading 遮罩不可见 */
+.order-list-shell {
+  min-height: 280px;
 }
 
 .order-card:hover {
@@ -486,11 +491,12 @@ watch(
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
   padding: 10px 16px;
   border: 1px solid var(--border-1);
   border-bottom: none;
-  border-radius: 10px 10px 0 0;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
   background: linear-gradient(120deg, var(--brand-green-tint), var(--brand-green-mint));
 }
 .order-group-title {
@@ -500,18 +506,26 @@ watch(
 }
 .order-group-title b {
   color: var(--brand-price);
-  font-size: 17px;
+  font-size: var(--fs-lg);
 }
-.order-group-head + .order-card {
+/* 组内子单拼成「一张账单」：中间卡去掉圆角与重复描边，最后一张收底圆角 */
+.order-group-head + .order-card,
+.order-group-head ~ .order-card {
   border-top: none;
-  border-top-left-radius: 0;
-  border-top-right-radius: 0;
+  border-radius: 0;
+}
+.order-group-head ~ .order-card:last-child {
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+}
+/* 组内相邻子单之间只留一条分割线 */
+.order-group-head ~ .order-card + .order-card {
+  border-top: 1px solid var(--border-1);
 }
 
 /* 通知定位高亮：脉冲 3 次后稳定为浅绿底，配合提示条与滚动定位 */
 .order-card.order-locate {
   background: var(--brand-green-tint);
-  border-color: var(--brand-green, #23a156);
+  border-color: var(--brand-green);
   box-shadow: 0 0 0 2px var(--brand-green-tint);
   animation: locate-pulse 1s ease-in-out 3;
 }
@@ -629,7 +643,7 @@ watch(
 
 .order-total b {
   color: var(--brand-price);
-  font-size: 17px;
+  font-size: var(--fs-lg);
 }
 
 /* 去支付：暖橙渐变强引导 */
@@ -646,6 +660,8 @@ watch(
 
 .order-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
 }
 

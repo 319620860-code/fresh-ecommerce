@@ -99,7 +99,7 @@
               <LazyImg :src="item.mainImage" class="prod-img" alt="" />
             </div>
             <div class="goods-info">
-              <div class="goods-name">{{ item.name }}</div>
+              <div class="goods-name">{{ item.name }}<span class="goods-qty-inline">×{{ item.quantity }}</span></div>
               <div class="goods-tags">
                 <el-tag :type="freshnessType(item.freshnessLevel)" size="small" round>{{
                   freshnessText(item.freshnessLevel)
@@ -993,14 +993,14 @@ onMounted(async () => {
 
 <style scoped>
 .cold-hint {
-  font-size: 13px;
-  color: #909399;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
 }
 .cold-hint.is-ok {
-  color: #18a058;
+  color: var(--brand-green);
 }
 .cold-hint.is-no {
-  color: #e6a23c;
+  color: var(--brand-accent-text);
 }
 
 .page-title {
@@ -1038,7 +1038,7 @@ onMounted(async () => {
 
 .address-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
   gap: 12px;
 }
 
@@ -1134,6 +1134,14 @@ onMounted(async () => {
 .goods-name {
   font-size: var(--fs-base);
   color: var(--text-1);
+}
+
+/* 窄屏时数量并入商品名一行，避免单价/数量/小计三列把商品名挤成竖排 */
+.goods-qty-inline {
+  display: none;
+  margin-left: 6px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
 }
 
 .goods-tags {
@@ -1477,5 +1485,50 @@ onMounted(async () => {
 }
 .ci-row b {
   color: var(--el-color-warning-dark-2);
+}
+
+/* 窄屏：商品行折成「商品信息 + 小计」两行，避免单价/数量/小计三列把商品名挤成竖排 */
+@media (max-width: 680px) {
+  .goods-head {
+    display: none;
+  }
+  .goods-row {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    row-gap: 6px;
+  }
+  .goods-info {
+    flex-basis: calc(100% - 76px);
+  }
+  .goods-price,
+  .goods-qty {
+    display: none;
+  }
+  .goods-qty-inline {
+    display: inline;
+  }
+  .goods-subtotal {
+    width: auto;
+    margin-left: auto;
+  }
+  .amount-row {
+    max-width: none;
+  }
+  .region-row {
+    flex-wrap: wrap;
+  }
+  .submit-row {
+    flex-wrap: wrap;
+  }
+  .submit-row .el-button {
+    flex: 1;
+    margin-left: 0;
+  }
+  .dt-row {
+    align-items: flex-start;
+  }
+  .dt-label {
+    width: 56px;
+  }
 }
 </style>
