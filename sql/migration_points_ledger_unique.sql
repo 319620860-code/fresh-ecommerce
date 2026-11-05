@@ -24,9 +24,16 @@ JOIN points_ledger q ON p.biz_no = q.biz_no AND p.id > q.id
 WHERE p.biz_no IS NOT NULL;
 
 -- 2) 幂等添加唯一键
-SET @idx := (SELECT COUNT(*) FROM information_schema.STATISTICS
-             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'points_ledger'
-               AND INDEX_NAME = 'uk_points_ledger_biz_no');
+--    按「列」而非「索引名」判定：库中可能已有 migration_d11_points_unique.sql 建的
+--    uk_points_bizno 或手工建的其他同名语义唯一键；只要 biz_no 已被单列唯一索引覆盖，
+--    就不再重复创建（MySQL 8 对重复索引会报 1831 弃用告警，未来版本将禁止）。
+SET @idx := (SELECT COUNT(*) FROM (
+               SELECT INDEX_NAME FROM information_schema.STATISTICS
+               WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'points_ledger'
+                 AND NON_UNIQUE = 0
+               GROUP BY INDEX_NAME
+               HAVING COUNT(*) = 1 AND MAX(COLUMN_NAME) = 'biz_no'
+             ) x);
 SET @sql := IF(@idx = 0,
   'ALTER TABLE points_ledger ADD UNIQUE KEY uk_points_ledger_biz_no (biz_no)',
   'SELECT 1');
