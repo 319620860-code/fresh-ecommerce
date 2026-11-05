@@ -1,0 +1,1 @@
+import{k as e}from"./index-BcvZ30hU.js";function s(){return e.get("/repurchase/reminders")}function a(){return e.post("/repurchase/reminders/notify")}function t(r=4){return e.get("/cart/recommend",{params:{limit:r}})}function m(r=30){return e.get("/admin/stats/recommend-funnel",{params:{days:r}})}export{m as a,t as c,a as p,s as r};

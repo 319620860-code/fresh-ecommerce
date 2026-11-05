@@ -365,8 +365,13 @@ async function onGroupCancel(entry) {
     '取消整单',
     { type: 'warning', confirmButtonText: '取消整单', cancelButtonText: '再想想' }
   )
-  await orderGroupCancel(entry.groupNo, '用户取消合单')
-  ElMessage.success('整单已取消，库存与优惠已退回')
+  // 重复取消仍返回 200，但 alreadyClosed=true：明确提示「该账单已取消」，不再静默成功
+  const res = await orderGroupCancel(entry.groupNo, '用户取消合单')
+  if (res?.data?.alreadyClosed) {
+    ElMessage.warning(res.data.message || '该账单已取消，无需重复操作')
+  } else {
+    ElMessage.success(res?.data?.message || '整单已取消，库存与优惠已退回')
+  }
   await load()
 }
 

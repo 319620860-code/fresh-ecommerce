@@ -7,6 +7,7 @@ import com.fresh.common.BizException;
 import com.fresh.dto.CreateOrderForm;
 import com.fresh.dto.DispatchMapVO;
 import com.fresh.dto.GroupPageRow;
+import com.fresh.dto.GroupCancelVO;
 import com.fresh.dto.OrderGroupVO;
 import com.fresh.dto.OrderItemVO;
 import com.fresh.dto.OrderLine;
@@ -1069,11 +1070,12 @@ public class OrderServiceImpl implements OrderService {
      *
      * <p>组级 CAS（CREATED→CLOSED）先抢占再动子单：与支付确认的 CREATED→PAID 互斥，
      * 要么整组被取消、要么整组被支付，不会出现「取消一半」。已支付/混入已支付子单明确拒绝，
-     * 引导走按店铺退款；重复取消（组已 CLOSED）直接返回，幂等且不重复回补。</p>
+     * 引导走按店铺退款；重复取消（组已 CLOSED）不回补任何资产，返回 alreadyClosed=true
+     * 让前端明确提示「该账单已取消」。</p>
      */
     @Override
     @Transactional
-    public void cancelGroup(Long userId, String groupNo, String reason) {
+    public GroupCancelVO cancelGroup(Long userId, String groupNo, String reason) {
         if (groupNo == null || groupNo.isBlank()) {
             throw new BizException("账单不存在");
         }
@@ -1085,9 +1087,9 @@ public class OrderServiceImpl implements OrderService {
         if (OrderGroup.STATUS_PAID.equals(group.getStatus())) {
             throw new BizException("账单已支付，请按店铺申请退款");
         }
-        // 幂等：已关闭（重复点击、或已被超时任务关单）直接返回，不再回补一次
+        // 已关闭（重复点击、或已被超时任务关单）：不回补第二次，但明确告知「已取消」
         if (OrderGroup.STATUS_CLOSED.equals(group.getStatus())) {
-            return;
+            return GroupCancelVO.alreadyClosed(groupNo);
         }
 
         List<Order> children = orderMapper.selectList(new LambdaQueryWrapper<Order>()
@@ -1106,7 +1108,7 @@ public class OrderServiceImpl implements OrderService {
         if (claimed == 0) {
             OrderGroup latest = orderGroupMapper.selectById(group.getId());
             if (latest != null && OrderGroup.STATUS_CLOSED.equals(latest.getStatus())) {
-                return; // 并发下已被关闭：幂等返回
+                return GroupCancelVO.alreadyClosed(groupNo); // 并发下已被关闭：不重复回补
             }
             if (latest != null && OrderGroup.STATUS_PAID.equals(latest.getStatus())) {
                 throw new BizException("账单已支付，请按店铺申请退款");
@@ -1121,6 +1123,7 @@ public class OrderServiceImpl implements OrderService {
                 doCancel(child, reasonText);
             }
         }
+        return GroupCancelVO.cancelled(groupNo);
     }
 
     /**

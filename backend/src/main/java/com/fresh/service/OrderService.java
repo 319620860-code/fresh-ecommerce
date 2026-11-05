@@ -26,9 +26,14 @@ public interface OrderService {
 
     /**
      * 取消整单（跨店合单待支付）：组内全部 CREATED 子单一次性取消并回补库存/券/积分/名额，
-     * 组置 CLOSED（USER_CANCEL）。已支付或混入已支付子单拒绝；重复取消幂等。
+     * 组置 CLOSED（USER_CANCEL）。已支付或混入已支付子单拒绝。
+     *
+     * <p>重复取消（组已 CLOSED）不再回补任何资产，但会返回 alreadyClosed=true 与提示文案，
+     * 供前端明确告知「该账单已取消」，而不是静默成功。</p>
+     *
+     * @return 本次取消结果（是否首次取消 + 提示文案）
      */
-    void cancelGroup(Long userId, String groupNo, String reason);
+    com.fresh.dto.GroupCancelVO cancelGroup(Long userId, String groupNo, String reason);
 
     /**
      * 跨店合单下单：按 merchantId 拆子单，券/积分按商品金额比例分摊到子单，

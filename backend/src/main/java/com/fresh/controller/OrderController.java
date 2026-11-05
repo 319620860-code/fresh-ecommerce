@@ -6,6 +6,7 @@ import com.fresh.common.Result;
 import com.fresh.common.UserContext;
 import com.fresh.dto.CreateOrderForm;
 import com.fresh.dto.DispatchMapVO;
+import com.fresh.dto.GroupCancelVO;
 import com.fresh.dto.LogisticsTraceVO;
 import com.fresh.dto.OrderGroupVO;
 import com.fresh.dto.OrderVO;
@@ -113,12 +114,14 @@ public class OrderController {
     /**
      * 取消整单（跨店合单待支付）：组内全部子单一次性取消，资产回补一次，组置 CLOSED。
      * 已支付账单不在此处理（按店铺走退款流程）。
+     *
+     * <p>重复取消仍是业务码 200（保持首次取消的返回约定），但 data.alreadyClosed=true
+     * 且 message 给出「该账单已取消」文案，前端据此提示；资产不会回补第二次。</p>
      */
     @PostMapping("/group/{groupNo}/cancel")
-    public Result<Void> cancelGroup(@PathVariable String groupNo,
-                                    @RequestParam(required = false) String reason) {
-        orderService.cancelGroup(currentUserId(), groupNo, reason);
-        return Result.success();
+    public Result<GroupCancelVO> cancelGroup(@PathVariable String groupNo,
+                                             @RequestParam(required = false) String reason) {
+        return Result.success(orderService.cancelGroup(currentUserId(), groupNo, reason));
     }
 
     /** 取消订单（仅待支付；合单子单会被拒绝，需取消整单） */

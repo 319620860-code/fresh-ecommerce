@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.fresh.common.BizException;
+import com.fresh.dto.GroupCancelVO;
 import com.fresh.entity.Order;
 import com.fresh.entity.OrderGroup;
 import com.fresh.entity.OrderItem;
@@ -111,7 +112,12 @@ class OrderGroupCancelTest {
         when(orderMapper.update(any(), any())).thenReturn(1);
         when(paymentMapper.selectOne(any())).thenReturn(null);
 
-        orderService.cancelGroup(7L, "G1", "用户取消合单");
+        GroupCancelVO result = orderService.cancelGroup(7L, "G1", "用户取消合单");
+
+        // 首次取消：alreadyClosed=false，文案明确「已取消」
+        assertEquals(Boolean.FALSE, result.getAlreadyClosed());
+        assertTrue(result.getMessage().contains("整单已取消"));
+        assertEquals("G1", result.getGroupNo());
 
         // 两张子单各取消一次（CAS 置 CANCELLED），组也只关闭一次
         verify(orderMapper, times(2)).update(any(), any());
@@ -144,8 +150,12 @@ class OrderGroupCancelTest {
     void cancelGroupIsIdempotentWhenAlreadyClosed() {
         when(orderGroupMapper.selectOne(any())).thenReturn(group(OrderGroup.STATUS_CLOSED));
 
-        orderService.cancelGroup(7L, "G1", "用户取消合单");
+        GroupCancelVO result = orderService.cancelGroup(7L, "G1", "用户取消合单");
 
+        // 重复取消：返回明确提示（alreadyClosed=true + 「该账单已取消」文案），而非静默成功
+        assertEquals(Boolean.TRUE, result.getAlreadyClosed());
+        assertTrue(result.getMessage().contains("该账单已取消"),
+                "第二次取消必须给前端可展示的提示文案");
         // 已关闭直接返回：不查子单、不改状态、不回补第二次
         verify(orderMapper, never()).selectList(any());
         verify(orderMapper, never()).update(any(), any());
