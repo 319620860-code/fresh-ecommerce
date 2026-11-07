@@ -30,6 +30,12 @@ public class SeckillActivity {
     /** 秒杀库存（剩余） */
     private Integer seckillStock;
 
+    /**
+     * 投放初始库存（P2 对账基线）：只在首次对账时回填，之后不随扣减变化。
+     * 为空表示尚未建立基线，对账任务按「当前剩余 + 已成交」推定并回填。
+     */
+    private Integer initialStock;
+
     /** 每人限购数量 */
     private Integer limitPerUser;
 

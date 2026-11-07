@@ -5,13 +5,17 @@ import com.fresh.common.BizException;
 import com.fresh.common.Result;
 import com.fresh.common.UserContext;
 import com.fresh.dto.CreateOrderForm;
+import com.fresh.dto.DeliveryEligibilityVO;
 import com.fresh.dto.DispatchMapVO;
 import com.fresh.dto.GroupCancelVO;
 import com.fresh.dto.LogisticsTraceVO;
 import com.fresh.dto.OrderGroupVO;
 import com.fresh.dto.OrderVO;
+import com.fresh.entity.Address;
 import com.fresh.entity.TemperatureRecord;
+import com.fresh.mapper.AddressMapper;
 import com.fresh.service.ColdChainService;
+import com.fresh.service.DeliveryEligibilityService;
 import com.fresh.service.LogisticsService;
 import com.fresh.service.OrderService;
 import com.fresh.service.RefundProgressService;
@@ -21,6 +25,7 @@ import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 
@@ -48,6 +53,42 @@ public class OrderController {
 
     @Autowired
     private StorageReminderService storageReminderService;
+
+    @Autowired
+    private AddressMapper addressMapper;
+
+    @Autowired
+    private DeliveryEligibilityService deliveryEligibilityService;
+
+    /**
+     * 配送资格预检（P0-2）：结算页提交订单前预判「半小时达 / 标准配送」及不可达原因。
+     * merchantId + lat/lng 为约定参数；city/district 参与配送区域与冷链覆盖判定，
+     * 也可改传 addressId 直接读取收货地址档案（会校验地址归属）。
+     */
+    @GetMapping("/eligibility")
+    public Result<DeliveryEligibilityVO> eligibility(
+            @RequestParam Long merchantId,
+            @RequestParam(required = false) Long addressId,
+            @RequestParam(required = false) BigDecimal lat,
+            @RequestParam(required = false) BigDecimal lng,
+            @RequestParam(required = false) String city,
+            @RequestParam(required = false) String district,
+            @RequestParam(defaultValue = "false") boolean coldChain) {
+        Address address;
+        if (addressId != null) {
+            address = addressMapper.selectById(addressId);
+            if (address == null || !currentUserId().equals(address.getUserId())) {
+                throw new BizException("收货地址不存在");
+            }
+        } else {
+            address = new Address();
+            address.setLatitude(lat);
+            address.setLongitude(lng);
+            address.setCity(city);
+            address.setDistrict(district);
+        }
+        return Result.success(deliveryEligibilityService.evaluate(merchantId, address, coldChain));
+    }
 
     /**
      * 创建订单：

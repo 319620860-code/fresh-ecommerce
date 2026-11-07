@@ -1,0 +1,17 @@
+id,caseName,distanceKm,radiusKm,merchantLat,merchantLng,addressLat,addressLng,city,district,zoneCities,requireColdChain,coldChainCovered,businessWindow,halfHourEnabled,deliveryChannel,riderPool,expectedMode,expectedReasonCode,expectedOrderable,expectedDistanceKm
+E01,地址缺坐标,2.50,3.00,30.50,104.00,-,-,成都市,武侯区,成都,false,-,FULL_DAY,1,SELF,IDLE,STANDARD,NO_COORD,true,-
+E02,门店缺坐标,2.50,3.00,-,-,30.52,104.01,成都市,武侯区,成都,false,-,FULL_DAY,1,SELF,IDLE,STANDARD,NO_COORD,true,-
+E03,距离正好等于半径,3.00,3.00,30.50,104.00,30.52,104.01,成都市,武侯区,成都,false,-,FULL_DAY,1,SELF,IDLE,HALF_HOUR,-,true,3.00
+E04,距离略超半径,3.01,3.00,30.50,104.00,30.52,104.01,成都市,武侯区,成都,false,-,FULL_DAY,1,SELF,IDLE,STANDARD,OUT_OF_RADIUS,true,3.01
+E05,距离超出半径一公里,4.00,3.00,30.50,104.00,30.52,104.01,成都市,武侯区,成都,false,-,FULL_DAY,1,SELF,IDLE,STANDARD,OUT_OF_RADIUS,true,4.00
+E06,跨城市不在配送区域,2.50,3.00,30.50,104.00,29.65,91.10,拉萨市,城关区,-,false,-,FULL_DAY,1,SELF,IDLE,STANDARD,CITY_UNSUPPORTED,false,2.50
+E07,区县冷链未覆盖,2.50,3.00,30.50,104.00,30.52,104.01,成都市,武侯区,成都,true,false,FULL_DAY,1,SELF,IDLE,STANDARD,DISTRICT_UNSUPPORTED,true,2.50
+E08,区县冷链已覆盖对照,2.50,3.00,30.50,104.00,30.52,104.01,成都市,武侯区,成都,true,true,FULL_DAY,1,SELF,IDLE,HALF_HOUR,-,true,2.50
+E09,非营业时段,2.50,3.00,30.50,104.00,30.52,104.01,成都市,武侯区,成都,false,-,OFF_NOW,1,SELF,IDLE,STANDARD,OFF_HOURS,true,2.50
+E10,自有运力无骑手,2.50,3.00,30.50,104.00,30.52,104.01,成都市,武侯区,成都,false,-,FULL_DAY,1,SELF,EMPTY,STANDARD,NO_RIDER,true,2.50
+E11,标准命中半小时达,2.50,3.00,30.50,104.00,30.52,104.01,成都市,武侯区,成都,false,-,FULL_DAY,1,SELF,IDLE,HALF_HOUR,-,true,2.50
+E12,商家未开通半小时达,2.50,3.00,30.50,104.00,30.52,104.01,成都市,武侯区,成都,false,-,FULL_DAY,0,SELF,IDLE,STANDARD,-,true,2.50
+E13,平台运力渠道跳过自有骑手预判,2.50,3.00,30.50,104.00,30.52,104.01,成都市,武侯区,成都,false,-,FULL_DAY,1,PLATFORM,EMPTY,HALF_HOUR,-,true,2.50
+E14,门店半径未配置,2.50,-,30.50,104.00,30.52,104.01,成都市,武侯区,成都,false,-,FULL_DAY,1,SELF,IDLE,STANDARD,OUT_OF_RADIUS,true,2.50
+E15,门店纬度越界,2.50,3.00,100.00,104.00,30.52,104.01,成都市,武侯区,成都,false,-,FULL_DAY,1,SELF,IDLE,STANDARD,NO_COORD,true,-
+E16,自有运力骑手已满载,2.50,3.00,30.50,104.00,30.52,104.01,成都市,武侯区,成都,false,-,FULL_DAY,1,SELF,FULL,STANDARD,NO_RIDER,true,2.50

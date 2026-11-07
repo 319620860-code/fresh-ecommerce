@@ -28,6 +28,19 @@ public class MerchantAuditVO {
 
     private String address;
 
+    /** 门店业态与坐标状态（S1 门店主数据质量闸门） */
+    private String storeFormat;
+    private String coordStatus;
+    private LocalDateTime dataCheckedAt;
+
+    /** 线下营业时段（到店场景，与线上配送时段独立；为空表示以门店公告为准） */
+    private java.time.LocalTime offlineStart;
+    private java.time.LocalTime offlineEnd;
+
+    /** 线上配送时段（半小时达营业时段） */
+    private java.time.LocalTime businessStart;
+    private java.time.LocalTime businessEnd;
+
     /** 是否具备冷链资质：1-是 0-否 */
     private Integer coldChainCertified;
 

@@ -24,6 +24,15 @@ public class DeliveryZone {
     /** 覆盖城市 */
     private String city;
 
+    /** 覆盖省份（如：四川省），可按省做覆盖审计 */
+    private String province;
+
+    /**
+     * 覆盖区县，多个用英文逗号分隔（如：双流区,温江区）。
+     * 为空表示该行沿用 zone_name 文本解析（存量兼容，判定时标记 legacy=true）。
+     */
+    private String district;
+
     /** 是否支持冷链配送：1-是 0-否 */
     private Integer coldChainSupported;
 

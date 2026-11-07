@@ -28,6 +28,8 @@ public class PromotionResult {
     private BigDecimal memberRate;
     /** 每个商品的会员价后单价（用于回填订单明细成交价） */
     private Map<Long, BigDecimal> perItemPrice;
+    /** 每个规格的会员价后单价（specId -> 单价；多规格同商品时避免按 productId 覆盖） */
+    private Map<Long, BigDecimal> perSpecPrice;
     /** 命中的用户券（单券兼容字段，多券时取第一张；未命中为 null） */
     private UserCoupon usedCoupon;
 

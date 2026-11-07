@@ -24,6 +24,15 @@ public class OrderItem {
     /** 商品 product.id */
     private Long productId;
 
+    /** 规格 product_spec.id（快照；null=未选规格，按商品默认价成交） */
+    private Long specId;
+
+    /** 规格名（快照，规格后续改名/删除不影响历史订单） */
+    private String specName;
+
+    /** 规格标重（克，快照） */
+    private Integer specWeight;
+
     /** 商品名称（快照） */
     private String productName;
 
@@ -32,6 +41,16 @@ public class OrderItem {
 
     /** 成交单价（快照，含临期折扣价） */
     private BigDecimal price;
+
+    /** 本行优惠抵扣合计（快照，P3-C3）：会员价 + 临期折扣 + 券分摊 + 秒杀差价，不含积分 */
+    private BigDecimal discountAmount;
+
+    /** 主驱动优惠类型（快照，P3-C3）：NONE/MEMBER/COUPON/SECKILL/NEAR_EXPIRY */
+    private String promoType;
+
+    /** 来源单据 id（快照，P3-C3）：NEAR_EXPIRY→discount_reminder.id；COUPON→user_coupon.id；
+     *  MEMBER/SECKILL 在现有入参中无来源单据可指（会员等级 id / 活动 id 未进入 PromotionResult、OrderLine），恒为 NULL */
+    private Long promoRefId;
 
     /** 数量 */
     private Integer quantity;

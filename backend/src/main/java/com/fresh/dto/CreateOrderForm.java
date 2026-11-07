@@ -26,6 +26,9 @@ public class CreateOrderForm {
     /** 商品 ID（直接购买） */
     private Long productId;
 
+    /** 规格 ID（直接购买可选；为空走商品默认价） */
+    private Long specId;
+
     /** 数量（直接购买） */
     @Min(value = 1, message = "购买数量不能小于 1")
     private Integer quantity;

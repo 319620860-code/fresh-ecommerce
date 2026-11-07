@@ -62,6 +62,21 @@ public class Merchant {
     /** 配送运力渠道：SELF-自有运力(默认) PLATFORM-平台运力(达达模拟，自有调度降级为兜底) */
     private String deliveryChannel;
 
+    /** 门店业态：SUPERMARKET-超市 LIFE-生活 */
+    private String storeFormat;
+
+    /** 线下营业开始（到店时段，与线上时段独立） */
+    private java.time.LocalTime offlineStart;
+
+    /** 线下营业结束（到店时段，与线上时段独立） */
+    private java.time.LocalTime offlineEnd;
+
+    /** 坐标状态：OK/SWAPPED/MISSING/OUT_OF_RANGE */
+    private String coordStatus;
+
+    /** 最近一次主数据质量校验时间 */
+    private LocalDateTime dataCheckedAt;
+
     /** 审核状态：PENDING-待审核 APPROVED-通过 REJECTED-驳回 */
     private String auditStatus;
 

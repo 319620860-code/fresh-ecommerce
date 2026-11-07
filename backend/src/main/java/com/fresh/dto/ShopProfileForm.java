@@ -30,4 +30,12 @@ public class ShopProfileForm {
 
     /** 配送半径（公里）1-50 */
     private BigDecimal deliveryRadiusKm;
+
+    /** 门店业态：SUPERMARKET-超市 LIFE-生活 */
+    private String storeFormat;
+
+    /** 线下营业时段（到店时段，与线上时段独立） */
+    private java.time.LocalTime offlineStart;
+
+    private java.time.LocalTime offlineEnd;
 }

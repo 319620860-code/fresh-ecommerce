@@ -1,23 +1,28 @@
 package com.fresh.controller;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.fresh.algorithm.StoreHoursRules;
 import com.fresh.common.Result;
+import com.fresh.dto.ShopHoursVO;
 import com.fresh.entity.Merchant;
 import com.fresh.entity.MerchantPromo;
 import com.fresh.mapper.MerchantMapper;
 import com.fresh.mapper.MerchantPromoMapper;
 import com.fresh.service.MerchantPromoService;
+import com.fresh.service.StoreHoursService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -42,7 +47,13 @@ public class PublicShopController {
     @Autowired
     private MerchantPromoService merchantPromoService;
 
-    /** 品牌馆商家列表：过审店铺均可展示，未配置宣传素材时由前端使用默认素材 */
+    @Autowired
+    private StoreHoursService storeHoursService;
+
+    /**
+     * 品牌馆商家列表：过审店铺均可展示，未配置宣传素材时由前端使用默认素材。
+     * 仅补充营业时段文案与到店状态，不暴露联系人、详细地址等经营字段。
+     */
     @GetMapping("/promo-shops")
     public Result<List<Map<String, Object>>> promoShops() {
         List<Merchant> merchants = merchantMapper.selectList(new LambdaQueryWrapper<Merchant>()
@@ -52,6 +63,7 @@ public class PublicShopController {
         for (MerchantPromo p : merchantPromoMapper.selectList(null)) {
             promos.put(p.getMerchantId(), p);
         }
+        LocalTime now = storeHoursService.now();
         List<Map<String, Object>> list = new ArrayList<>();
         for (Merchant m : merchants) {
             Map<String, Object> row = new LinkedHashMap<>();
@@ -60,11 +72,24 @@ public class PublicShopController {
             row.put("shopName", m.getShopName());
             row.put("logo", m.getLogo());
             row.put("description", m.getDescription());
+            row.put("storeFormat", m.getStoreFormat());
+            row.put("onlineHoursText", StoreHoursRules.hoursText(m.getBusinessStart(), m.getBusinessEnd()));
+            row.put("offlineHoursText", StoreHoursRules.hoursText(m.getOfflineStart(), m.getOfflineEnd()));
+            row.put("offlineOpen", StoreHoursRules.openStatus(m.getOfflineStart(), m.getOfflineEnd(), now));
             row.put("hasPromo", true);
             row.put("personalized", p != null && (p.getLink() != null || p.getQrFile() != null));
             list.add(row);
         }
         return Result.success(list);
+    }
+
+    /**
+     * 到店场景查询：门店地址 + 线上/线下双时段 + 到店营业状态（服务端校时）。
+     * 线下时段未配置时 offlineHoursText 固定为「以门店公告为准」，不回退线上时段。
+     */
+    @GetMapping("/shops/{id}/hours")
+    public Result<ShopHoursVO> shopHours(@PathVariable("id") Long id) {
+        return Result.success(storeHoursService.shopHours(id));
     }
 
     /** 宣传页页尾二维码（公开分享页使用，商家在后台上传）；未配置返回 404 */

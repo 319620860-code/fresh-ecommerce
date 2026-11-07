@@ -91,4 +91,10 @@ public class ProductVO {
 
     /** 新店扶持：商家入驻 ≤ merchant.new-boost.days 天时为 true（前端渲染「新店」角标） */
     private Boolean newMerchant;
+
+    /** 改价告警码（仅商家改价接口返回）：MARGIN_BELOW_FLOOR；正常保存为 null */
+    private String priceWarningCode;
+
+    /** 改价告警说明（与 priceWarningCode 成对返回，前端可直接提示） */
+    private String priceWarningMessage;
 }

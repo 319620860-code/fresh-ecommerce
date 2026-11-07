@@ -83,6 +83,24 @@ public class ProductDetailVO {
 
     private Integer merchantColdChainCertified;
 
+    /**
+     * 轻量规格（P2-C2）：返回全部规格（含 status=0），用 status/available 区分能否购买；
+     * 库存仍为商品层共享库存。
+     */
+    private List<ProductSpecVO> specs;
+
+    /** 商品上架状态：1-在售 0-已下架（下架仍保留只读详情，历史订单可查看） */
+    private Integer status;
+
+    /** 是否可购买：在售且所属店铺已通过审核 */
+    private Boolean purchasable;
+
+    /** 不可购买原因（purchasable=false 时返回，前后端提示同源） */
+    private String unavailableReason;
+
+    /** 所属店铺审核状态：PENDING/APPROVED/REJECTED（用户端据此提示） */
+    private String merchantAuditStatus;
+
     /** 相关推荐（同分类热销） */
     private List<ProductVO> relatedProducts;
 }

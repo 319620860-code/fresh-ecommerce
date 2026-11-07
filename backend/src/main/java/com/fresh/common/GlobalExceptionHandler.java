@@ -26,10 +26,10 @@ import java.nio.charset.StandardCharsets;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
-    /** 业务异常：直接把可读信息返回前端 */
+    /** 业务异常：直接把可读信息返回前端，并透传可识别的业务错误码（默认 500） */
     @ExceptionHandler(BizException.class)
     public Result<Void> handleBiz(BizException e) {
-        return Result.error(e.getMessage());
+        return Result.error(e.getCode(), e.getMessage());
     }
 
     /**

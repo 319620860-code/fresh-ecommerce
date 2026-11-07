@@ -13,8 +13,11 @@ import com.fresh.entity.Rider;
 import com.fresh.mapper.LogisticsTraceMapper;
 import com.fresh.mapper.OrderMapper;
 import com.fresh.mapper.RiderMapper;
+import com.fresh.service.DeliveryCapacityRiskService;
 import com.fresh.service.LogisticsService;
 import jakarta.validation.Valid;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -47,8 +50,12 @@ import java.util.stream.Collectors;
 @RequireRole(value = {"RIDER"}, message = "仅骑手账号可访问骑手端")
 public class RiderController {
 
+    private static final Logger log = LoggerFactory.getLogger(RiderController.class);
+
     @Autowired
     private RiderMapper riderMapper;
+    @Autowired
+    private DeliveryCapacityRiskService deliveryCapacityRiskService;
     @Autowired
     private OrderMapper orderMapper;
     @Autowired
@@ -91,6 +98,9 @@ public class RiderController {
         riderMapper.update(null, new LambdaUpdateWrapper<Rider>()
                 .eq(Rider::getId, rider.getId())
                 .set(Rider::getStatus, want));
+        // 上下线是运力实质性变化：复核本店已承诺半小时达的在途单，只打风险标记，
+        // 不撤销承诺、不改配送模式；标记失败也不能影响骑手状态操作本身
+        refreshCapacityRisk(rider.getMerchantId());
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("status", want);
         out.put("message", RiderCapacity.IDLE.equals(want) ? "已上线，开始接单" : "已下线，不再参与派单");
@@ -178,6 +188,15 @@ public class RiderController {
     }
 
     // ---------- 内部 ----------
+
+    /** 运力变化后复核本店半小时达在途单的风险标记；失败只告警，不影响主操作 */
+    private void refreshCapacityRisk(Long merchantId) {
+        try {
+            deliveryCapacityRiskService.refreshMerchant(merchantId);
+        } catch (Exception e) {
+            log.warn("运力风险复核失败 merchantId={}: {}", merchantId, e.getMessage());
+        }
+    }
 
     private Rider currentRider() {
         Rider rider = riderMapper.selectOne(new LambdaQueryWrapper<Rider>()

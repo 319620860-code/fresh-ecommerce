@@ -36,4 +36,10 @@ public interface SeckillService {
      * @param addressId 指定地址；为空时回落默认地址
      */
     com.fresh.dto.OrderVO kill(Long userId, Long activityId, Long addressId);
+
+    /**
+     * 抢购（指定地址 + 设备标识）：设备标识用于 P1-D3 风控的「同设备当日次数」计数，
+     * 由客户端上送，缺省时只校验用户维度。
+     */
+    com.fresh.dto.OrderVO kill(Long userId, Long activityId, Long addressId, String deviceId);
 }
