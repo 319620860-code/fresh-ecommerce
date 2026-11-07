@@ -85,6 +85,26 @@ export function deleteProduct(id) {
   return request.delete(`/merchant/products/${id}`)
 }
 
+/** 商品规格列表（P2-C2 轻量规格，含停用） */
+export function productSpecs(productId) {
+  return request.get(`/merchant/products/${productId}/specs`)
+}
+
+/** 新建商品规格 */
+export function createProductSpec(productId, data) {
+  return request.post(`/merchant/products/${productId}/specs`, data)
+}
+
+/** 编辑商品规格 */
+export function updateProductSpec(specId, data) {
+  return request.put(`/merchant/specs/${specId}`, data)
+}
+
+/** 删除商品规格 */
+export function deleteProductSpec(specId) {
+  return request.delete(`/merchant/specs/${specId}`)
+}
+
 /** 库存流水分页（进销存账；productId/bizType 可选） */
 export function stockLogList(params) {
   return request.get('/merchant/stock-logs', { params })
