@@ -140,8 +140,13 @@ ON DUPLICATE KEY UPDATE name=VALUES(name), threshold=VALUES(threshold), amount=V
     discount_rate=VALUES(discount_rate), discount_cap=VALUES(discount_cap), status=VALUES(status),
     start_time=VALUES(start_time), end_time=VALUES(end_time);
 
--- 给所有消费者默认积分 + 银卡等级，便于答辩直接演示会员价与积分抵扣
-UPDATE user SET points = 200, growth = 600, member_level_id = 2 WHERE role = 'USER';
+-- 给消费者初始化演示积分 + 银卡等级（仅供答辩演示）。
+-- 只初始化「积分为 0 且没有任何积分流水」的账号：无条件重置会把邀请奖励/消费所得直接抹掉，
+-- 且不写流水，导致 points_ledger 净额与 user.points 永久不平。
+UPDATE user u SET points = 200, growth = 600, member_level_id = 2
+WHERE u.role = 'USER'
+  AND COALESCE(u.points, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM points_ledger pl WHERE pl.user_id = u.id);
 
 -- 给所有消费者预发「满99减15」与「全场9折券」各一张（幂等：已发过则跳过）
 INSERT INTO user_coupon (user_id, template_id, coupon_code, status, claimed_at, expire_at)
