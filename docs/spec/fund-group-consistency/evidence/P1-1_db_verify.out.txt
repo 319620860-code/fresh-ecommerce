@@ -1,0 +1,33 @@
+﻿mysql : mysql: [Warning] Using a password on the command line interface can be insecure.
+所在位置 行:15 字符: 1514
++ ... erify.sql | mysql -h 127.0.0.1 -P 3306 -u root -p123456 --default-cha ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (mysql: [Warning...an be insecure.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+step
+=== 造数：券 USED@B，A 仍 PAID ===
+order_no	order_status	coupon_status	coupon_bound
+GCVERFY20261108_B	CANCELLED	USED	GCVERFY20261108_B
+step
+=== 修复前：直接按 order_no 释放（1 行 → 券被释放） ===
+released_rows	coupon_status	coupon_bound
+1	UNUSED	NULL
+active_children_still_using_coupon
+1
+step
+=== 修复后：先判断组内活跃子单数 ===
+active_children
+1
+released_rows_when_sibling_active	coupon_status
+0	USED
+step
+=== 整组取消后：释放全部子单上的券 ===
+active_children
+0
+released_rows	coupon_status	coupon_bound
+1	UNUSED	NULL
+step
+=== 清理后残留（应为 0/0/0） ===
+coupon_left	order_left	group_left
+0	0	0

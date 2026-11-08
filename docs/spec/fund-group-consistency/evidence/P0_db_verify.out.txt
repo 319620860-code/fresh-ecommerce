@@ -1,0 +1,40 @@
+﻿mysql : mysql: [Warning] Using a password on the command line interface can be insecure.
+所在位置 行:15 字符: 1512
++ ... erify.sql | mysql -h 127.0.0.1 -P 3306 -u root -p123456 --default-cha ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (mysql: [Warning...an be insecure.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+step
+=== 造数结果 ===
+id	order_no	group_no	pay_amount	status	refund_status
+165	GVERFY20261108_A	GVERFY20261108	100.00	PAID	APPROVED
+166	GVERFY20261108_B	GVERFY20261108	100.00	PAID	APPROVED
+id	pay_no	order_id	group_no	amount	status	refund_amount
+85	GVERFY20261108	165	GVERFY20261108	200.00	SUCCESS	0.00
+step
+=== B修复前：按 order_id 定位（应 0 行，退款失败） ===
+matched_rows	status	refund_amount
+0	SUCCESS	0.00
+step
+=== A修复前：按 order_id 命中并把整组置 REFUNDED（账实不符） ===
+matched_rows	status	refund_amount	payment_total
+1	REFUNDED	100.00	200.00
+step
+=== B修复后：按 group_no 定位组支付单 ===
+id	pay_no	order_id	group_no	amount	status	refund_amount
+85	GVERFY20261108	165	GVERFY20261108	200.00	SUCCESS	0.00
+step	status	refund_amount	payment_total
+B退款后	PARTIALLY_REFUNDED	100.00	200.00
+step
+=== A修复后：再退 100，累计 200 才置 REFUNDED ===
+step	status	refund_amount	payment_total
+A退款后	REFUNDED	200.00	200.00
+step
+=== 重复退款：REFUNDED 后不再命中（0 行） ===
+matched_rows	status	refund_amount
+0	REFUNDED	200.00
+step
+=== 清理后残留（应为 0/0/0） ===
+payment_left	order_left	group_left
+0	0	0

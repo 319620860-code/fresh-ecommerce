@@ -1,0 +1,27 @@
+﻿mysql : mysql: [Warning] Using a password on the command line interface can be insecure.
+所在位置 行:15 字符: 1523
++ ... erify.sql | mysql --force -h 127.0.0.1 -P 3306 -u root -p123456 --def ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (mysql: [Warning...an be insecure.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+step
+=== 修复前：同订单两张 SUCCESS，合计 200（重复扣款） ===
+id	pay_no	status	amount	refund_amount	success_total
+89	DVERFY20261108_1	SUCCESS	100.00	NULL	200.00
+90	DVERFY20261108_2	SUCCESS	100.00	NULL	200.00
+step
+=== 执行迁移脚本 §2 的 MOCK 冲正语句 ===
+corrected_rows
+1
+step
+=== 修复后：仅保留最早一张 SUCCESS，重复单已 REFUNDED ===
+id	pay_no	status	amount	refund_amount	refund_no
+89	DVERFY20261108_1	SUCCESS	100.00	NULL	NULL
+90	DVERFY20261108_2	REFUNDED	100.00	100.00	DUPDVERFY20261108_2
+effective_paid_total
+100.00
+step
+=== 清理后残留（应为 0） ===
+left_rows
+0

@@ -1,0 +1,30 @@
+﻿mysql : mysql: [Warning] Using a password on the command line interface can be insecure.
+所在位置 行:15 字符: 1514
++ ... erify.sql | mysql --force -h 127.0.0.1 -P 3306 -u root -p123456 --def ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (mysql: [Warning...an be insecure.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+step
+=== 造数：组 CREATED，两子单 CREATED ===
+group_no	status
+GGVERFY20261108	CREATED
+order_no	status
+GGVERFY20261108_A	CREATED
+GGVERFY20261108_B	CREATED
+step
+=== 修复前：子单全部取消，组仍停在 CREATED ===
+group_no	status
+GGVERFY20261108	CREATED
+step
+=== 修复后：组内已无活跃子单 → 关闭组 ===
+active_children
+0
+closed_rows
+1
+group_no	status	close_reason
+GGVERFY20261108	CLOSED	TIMEOUT
+step
+=== 清理后残留（应为 0/0） ===
+order_left	group_left
+0	0

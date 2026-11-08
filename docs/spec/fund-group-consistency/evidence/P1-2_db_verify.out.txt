@@ -1,0 +1,25 @@
+﻿mysql : mysql: [Warning] Using a password on the command line interface can be insecure.
+所在位置 行:15 字符: 1514
++ ... erify.sql | mysql --force -h 127.0.0.1 -P 3306 -u root -p123456 --def ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (mysql: [Warning...an be insecure.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+step
+=== 第一张 PENDING 插入成功 ===
+id	pay_no	status	pending_key
+86	PVERFY20261108_1	PENDING	O169
+ERROR 1062 (23000) at line 18: Duplicate entry 'O169' for key 'payment.uk_payment_pending'
+step
+=== 第二张 PENDING 应被唯一键拦截（ERROR 1062） ===
+pending_count
+1
+step
+=== 旧单失败后可重新发起（仍只有 1 张 PENDING） ===
+pay_no	status	pending_key
+PVERFY20261108_1	FAILED	NULL
+PVERFY20261108_3	PENDING	O169
+step
+=== 清理后残留（应为 0） ===
+left_rows
+0

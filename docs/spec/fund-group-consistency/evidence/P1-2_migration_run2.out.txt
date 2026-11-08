@@ -1,0 +1,15 @@
+﻿mysql : mysql: [Warning] Using a password on the command line interface can be insecure.
+所在位置 行:15 字符: 1506
++ ... 61108.sql | mysql -h 127.0.0.1 -P 3306 -u root -p123456 --default-cha ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (mysql: [Warning...an be insecure.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+notice
+payment.pending_key already exists
+notice
+payment.pending_key unique index already exists
+COLUMN_NAME	EXTRA	COLUMN_COMMENT
+pending_key	VIRTUAL GENERATED	PENDING 唯一键：单店 O+order_id / 合单 G+group_no；非 PENDING 为 NULL
+duplicate_pending_left
+0

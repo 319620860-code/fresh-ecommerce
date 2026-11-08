@@ -1,0 +1,23 @@
+﻿node : [store] 部署目录外不可写，数据回退到 C:\Users\asus\AppData\Local\Temp\rtc_p14_ut
+所在位置 行:15 字符: 1419
++ ... M = 'dumb'; node docs/spec/fund-group-consistency/evidence/P1-4_mock_ ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([store] 部署目录外不可...Temp\rtc_p14_ut:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+[demo-extras] 已为供应商「海南果业合作社」补 40 件历史退货量（履约评分演示前置）
+[store] 已将 20 个明文密码迁移为 scrypt 哈希
+[store] 已为 5 名用户补种历史积分流水
+[jwt] 未注入 JWT_SECRET，已生成并持久化一次性随机密钥（位于 C:\Users\asus\AppData\Local\Temp\rtc_p14_ut\.jwt-secret）。生产环境建议显式注入强密钥。
+seed: user=1 prodA=1(cat=11) prodB=2(cat=17)
+修复前（静默忽略）示例：couponDiscount=0 payable=39.9
+  PASS  券不存在 → 抛「优惠券不存在」  期望抛「优惠券不存在」，实际=「优惠券不存在」
+  PASS  已使用 → 抛「优惠券已使用」  期望抛「优惠券已使用」，实际=「优惠券已使用」
+  PASS  已过期 → 抛「优惠券已过期」  期望抛「优惠券已过期」，实际=「优惠券已过期」
+  PASS  模板失效 → 抛「优惠券已失效」  期望抛「优惠券已失效」，实际=「优惠券已失效」
+  PASS  不适用商品 → 抛「此券不适用于当前商品」  期望抛「此券不适用于当前商品」，实际=「此券不适用于当前商品」
+  PASS  未满门槛 → 抛「适用商品未满 ¥X，不可用此券」  期望抛「适用商品未满 ¥40.9，不可用此券」，实际=「适用商品未满 ¥40.9，不可用此券」
+  PASS  可用券仍正常抵扣 10  couponDiscount=10
+  PASS  可用券使应付金额减少 10  noCoupon=39.9 withCoupon=29.9
+
+RESULT pass=8 fail=0
