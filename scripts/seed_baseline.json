@@ -1,0 +1,121 @@
+{
+  "version": 1,
+  "captured_at": "2026-11-08T01:10:00+08:00",
+  "source": "本地 fresh_ecommerce 实库查询 + 2026-11-07 演示种子修正后的稳定态",
+  "notes": [
+    "counts 的 min 是下限：低于 min 判失败；max 为 null 表示允许业务增长，超出不算差异。",
+    "invariants 是硬约束：actual 必须等于 expected，任何非零都判失败。",
+    "availability 的 min 是演示可用性下限，低于 min 视为页面无数据。"
+  ],
+  "counts": {
+    "data_quality_event": {
+      "sql": "SELECT COUNT(*) FROM data_quality_event",
+      "baseline": 12,
+      "min": 12,
+      "max": null,
+      "why": "数据质量事件是审计留痕，只能增长不能凭空减少；基线含 1 条 STOCK_BATCH_DIFF + 11 条秒杀对账 INFO"
+    },
+    "risk_event": {
+      "sql": "SELECT COUNT(*) FROM risk_event",
+      "baseline": 4,
+      "min": 4,
+      "max": null,
+      "why": "风控事件需同时有 PASS 与 REJECT 可供演示"
+    },
+    "product_price_log": {
+      "sql": "SELECT COUNT(*) FROM product_price_log",
+      "baseline": 4,
+      "min": 4,
+      "max": null,
+      "why": "价格变更审计需覆盖 MANUAL 与 DYNAMIC_PRICING 两类来源"
+    },
+    "comp_crawl_batch": {
+      "sql": "SELECT COUNT(*) FROM comp_crawl_batch",
+      "baseline": 5,
+      "min": 5,
+      "max": null,
+      "why": "竞品采集批次需同时有 OK 与 DEGRADED 状态"
+    },
+    "order": {
+      "sql": "SELECT COUNT(*) FROM `order`",
+      "baseline": 58,
+      "min": 58,
+      "max": null,
+      "why": "订单只增不删；低于基线说明有订单被误删或库被重建"
+    },
+    "product": {
+      "sql": "SELECT COUNT(*) FROM product",
+      "baseline": 17,
+      "min": 17,
+      "max": null,
+      "why": "商品主数据被删会直接造成演示页缺货"
+    },
+    "user_coupon": {
+      "sql": "SELECT COUNT(*) FROM user_coupon",
+      "baseline": 31,
+      "min": 20,
+      "max": null,
+      "why": "券被核销会自然减少，允许从 31 降到 20；低于 20 说明种子券包未补齐"
+    }
+  },
+  "invariants": {
+    "stock_batch_diff": {
+      "sql": "SELECT COUNT(*) FROM product p WHERE p.stock <> (SELECT COALESCE(SUM(b.available_qty),0) FROM product_batch b WHERE b.product_id=p.id AND b.status=1)",
+      "expected": 0,
+      "why": "库存账实一致：product.stock 必须等于 ACTIVE 批次可用量合计"
+    },
+    "negative_stock": {
+      "sql": "SELECT COUNT(*) FROM product WHERE stock < 0",
+      "expected": 0,
+      "why": "负库存是账实错误的硬信号"
+    },
+    "negative_batch": {
+      "sql": "SELECT COUNT(*) FROM product_batch WHERE available_qty < 0",
+      "expected": 0,
+      "why": "批次可用量为负说明出库回补链路出错"
+    },
+    "coupon_claimed_mismatch": {
+      "sql": "SELECT COUNT(*) FROM coupon_template t WHERE t.claimed_count <> (SELECT COUNT(*) FROM user_coupon uc WHERE uc.template_id=t.id)",
+      "expected": 0,
+      "why": "券模板 claimed_count 必须等于 user_coupon 实际条数"
+    },
+    "seckill_reconcile_bad": {
+      "sql": "computed-in-script",
+      "expected": 0,
+      "why": "秒杀额度账与库存流水账必须全 OK（额度差=0 且流水差=0）"
+    },
+    "seckill_dq_bad_event": {
+      "sql": "SELECT COUNT(*) FROM data_quality_event WHERE rule_code='SECKILL_STOCK_DIFF' AND severity<>'INFO' AND status<>'RESOLVED'",
+      "expected": 0,
+      "why": "不允许残留未处理的秒杀对账 WARN/BLOCK 事件"
+    }
+  },
+  "availability": {
+    "demo_accounts": {
+      "expected": 3,
+      "roles": ["USER", "MERCHANT", "ADMIN"],
+      "why": "user / shop / admin 三组演示账号必须存在且角色正确"
+    },
+    "sellable_products": {
+      "sql": "SELECT COUNT(*) FROM product WHERE status=1 AND stock>0",
+      "baseline": 17,
+      "min": 15,
+      "max": null,
+      "why": "首页商品列表需有数据；允许 2 个 SKU 在演示中被抢空"
+    },
+    "running_seckill": {
+      "sql": "SELECT COUNT(*) FROM seckill_activity WHERE status=1 AND start_time<=NOW() AND end_time>=NOW()",
+      "baseline": 6,
+      "min": 3,
+      "max": null,
+      "why": "进行中的秒杀至少一整组 3 场；种子稳定态为 3 场常规 + 3 场节气专场"
+    },
+    "claimable_coupon": {
+      "sql": "SELECT COUNT(*) FROM coupon_template WHERE status=1 AND (total_count=0 OR claimed_count<total_count) AND start_time<=NOW() AND end_time>=NOW()",
+      "baseline": 8,
+      "min": 5,
+      "max": null,
+      "why": "领券中心至少保留 5 张可领券，避免演示账号领空"
+    }
+  }
+}

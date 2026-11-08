@@ -8,14 +8,22 @@
  * 侧执行（Qoder 会话没有 workbuddy_sites_deploy 工具），所以本脚本把发布前能自动化的部分做完，
  * 剩下只在 WorkBuddy 点一次「发布」。
  *
+ * 发布前固定最后一道：种子数据闸门（scripts/prepublish_seed_check.py）。连库核对计数基线、
+ * 库存账实/券计数/秒杀对账一致性、三端登录与首页数据可用性；不过就 exit 1，不生成发布令牌，
+ * web-online 服务不会启动，WorkBuddy 发布必然失败。闸门排在构建/同步之后，令牌哈希对应最终产物。
+ *
  * 用法：
- *   node scripts/publish_preprocess.cjs                    # 构建 + 同步 + 校验
+ *   node scripts/publish_preprocess.cjs                    # 构建 + 同步 + 种子闸门 + 校验
+ *   node scripts/publish_preprocess.cjs --restore-seed     # 同上，闸门阶段先恢复种子数据到基线
+ *   node scripts/publish_preprocess.cjs --seed-gate-only   # 只跑种子闸门（发布前快速体检）
  *   node scripts/publish_preprocess.cjs --skip-build       # 跳过构建，直接用现有 frontend/dist
- *   node scripts/publish_preprocess.cjs --check            # 只校验不写盘，未齐平 exit 1
+ *   node scripts/publish_preprocess.cjs --check            # 只校验不写盘，未齐平 exit 1（不跑种子闸门）
  *   node scripts/publish_preprocess.cjs --check-assets     # 只查产物自洽性（见下），不需要 frontend/dist
  *
- * 两个可选收窄开关：
+ * 三个可选开关：
  *   --targets web-preview[,node…]  只处理这几处。web-online/ 与 backend static 都不入库，CI 检出根本没有。
+ *   --force-sync                   产物侧存在手改（与上次同步留痕不符）时仍强行覆盖，并把清单写入
+ *                                  web-online/data/sync-drift.log。默认遇到这种情况直接 exit 1。
  *
  * 为什么 CI 用 --check-assets 而不是 --check：本仓库 core.autocrlf=true 且没有 .gitattributes，
  * 同一份源码在 Linux(LF) 与 Windows(CRLF) 下构建出的 chunk 内容哈希名不同（实测 209 vs 207 个文件、
@@ -43,12 +51,19 @@ const DIST_DIRS = ['assets', 'products'];
 const DIST_FILES = ['index.html', 'favicon.svg'];
 /** web-preview → web-online 同步的 Node 代码 */
 const NODE_DIRS = ['lib', 'routes'];
-/** data/ 不能整目录同步：state.json 是线上运行数据，本地副本会把它们覆盖掉，只点名同步种子代码 */
+/**
+ * data/ 不能整目录同步：state.json 是线上运行数据，本地副本会把它们覆盖掉，只点名同步种子代码。
+ * data/seed.js 已纳入源（web-preview/data/seed.js），因此种子改动能被 git 追踪、也能正常同步；
+ * 它属于「点名复制」而非「镜像目录」，所以产物侧的 state.json / prepublish_gate.json 不会被删。
+ */
 const NODE_FILES = ['server.js', 'package.json', 'data/seed.js'];
 
 const argv = process.argv.slice(2);
 const CHECK = argv.includes('--check');
 const CHECK_ASSETS = argv.includes('--check-assets');
+const SEED_GATE_ONLY = argv.includes('--seed-gate-only');
+const RESTORE_SEED = argv.includes('--restore-seed');
+const FORCE_SYNC = argv.includes('--force-sync');
 const SKIP_BUILD = argv.includes('--skip-build') || CHECK || CHECK_ASSETS;
 const TARGETS = (() => {
   const i = argv.indexOf('--targets');
@@ -154,6 +169,115 @@ function mirrorFiles(srcRoot, dstRoot, dirs, files) {
   return { copied, removed };
 }
 
+/**
+ * 同步留痕：记录上次同步写入 web-online 的文件指纹。
+ * 没有它就无法区分「源头正常前进（该覆盖）」和「产物侧被人手改（覆盖即丢代码）」。
+ */
+const SYNC_MANIFEST = path.join(ONLINE, 'data', 'sync-manifest.json');
+
+function syncRels(root) {
+  const rels = [];
+  for (const dir of NODE_DIRS) {
+    rels.push(...listFiles(path.join(root, dir)).map((r) => `${dir}/${r}`));
+  }
+  for (const name of NODE_FILES) {
+    if (fs.existsSync(path.join(root, name))) rels.push(name);
+  }
+  return rels;
+}
+
+function readSyncManifest() {
+  try {
+    return JSON.parse(fs.readFileSync(SYNC_MANIFEST, 'utf8')) || {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function writeSyncManifest() {
+  const map = {};
+  for (const rel of syncRels(ONLINE)) map[rel] = md5(path.join(ONLINE, rel));
+  fs.mkdirSync(path.dirname(SYNC_MANIFEST), { recursive: true });
+  fs.writeFileSync(SYNC_MANIFEST, JSON.stringify(map, null, 2));
+}
+
+/**
+ * 同步漂移守卫：web-preview 是源，web-online 是产物，mirrorFiles 会删除/覆盖产物侧的一切差异。
+ * 判据：产物当前 md5 ≠ 上次同步写入的 md5，且 ≠ 源头当前 md5 → 产物侧被手改。
+ * 无留痕基线时（首次运行/新增文件）无法判定方向，不拦，避免把正常的源头前进误报成漂移。
+ * @returns {string[]} 漂移文件相对路径
+ */
+function detectSyncDrift() {
+  const manifest = readSyncManifest();
+  const drift = [];
+  for (const rel of syncRels(PREVIEW)) {
+    const a = path.join(PREVIEW, rel);
+    const b = path.join(ONLINE, rel);
+    if (!fs.existsSync(b)) continue;
+    const dm = md5(b);
+    if (md5(a) === dm) continue;      // 两侧一致，无漂移
+    if (!manifest[rel]) continue;     // 没有基线，无法判定方向
+    if (manifest[rel] === dm) continue; // 产物自上次同步未动，只是源头前进了
+    drift.push(rel);
+  }
+  return drift;
+}
+
+function stepSyncDriftGuard() {
+  const drift = detectSyncDrift();
+  if (!drift.length) return;
+  const list = drift.slice(0, 10).join(', ') + (drift.length > 10 ? ' …' : '');
+  if (CHECK) {
+    console.log(`[同步] 漂移告警：web-online 有 ${drift.length} 个文件被手改（${list}）`);
+    return;
+  }
+  if (!FORCE_SYNC) {
+    fail(`web-online 存在只改在产物上的 Node 代码（${drift.length} 个：${list}）。`
+      + '继续同步会静默覆盖它们；请先回填 web-preview，确认丢弃则加 --force-sync。');
+  }
+  console.log(`[同步] WARN 已按 --force-sync 覆盖 ${drift.length} 个产物侧手改（${list}）`);
+  try {
+    fs.mkdirSync(path.join(ONLINE, 'data'), { recursive: true });
+    fs.appendFileSync(path.join(ONLINE, 'data', 'sync-drift.log'),
+      `[${new Date().toISOString()}] force-sync 覆盖 ${drift.length} 个产物侧改动：${drift.join(', ')}\n`);
+  } catch (e) {
+    console.log(`[同步] WARN 漂移留痕写入失败：${e.message}`);
+  }
+}
+
+/**
+ * 发布动作的固定前置步骤：种子数据闸门。
+ * 判据、基线、留痕全部在 prepublish_seed_check.py 内；这里只负责在构建/同步之前强制运行，
+ * 不通过就不进入发布预处理。连接参数与演示口令走环境变量，脚本里不落明文。
+ * --check / --check-assets 是只读校验模式，不发布，因此不触发闸门。
+ */
+function stepSeedGate() {
+  if (CHECK || CHECK_ASSETS) {
+    console.log(`[种子闸门] ${CHECK ? '--check' : '--check-assets'} 只读校验模式，跳过`);
+    return;
+  }
+  const gate = path.join(ROOT, 'scripts', 'prepublish_seed_check.py');
+  const args = [gate];
+  if (RESTORE_SEED) args.push('--restore');
+  console.log(`[种子闸门] ${RESTORE_SEED ? '恢复并复检' : '检查'}种子数据基线 …`);
+  const interpreters = [...new Set([process.env.PREPUBLISH_PYTHON, 'python', 'python3'].filter(Boolean))];
+  let lastError = null;
+  for (const py of interpreters) {
+    const r = spawnSync(py, args, { cwd: ROOT, stdio: 'inherit' });
+    if (r.error) {
+      lastError = r.error;
+      if (r.error.code === 'ENOENT') continue;
+      fail(`无法执行 ${py}：${r.error.message}（可用 PREPUBLISH_PYTHON 指定解释器，需安装 pymysql）`);
+    }
+    if (r.status !== 0) {
+      fail('种子数据闸门未通过：不允许发布。按上方失败项修复，或用 --restore-seed 恢复基线后重试。');
+    }
+    return;
+  }
+  fail(`找不到可用的 Python 解释器（${interpreters.join(' / ')}）：${lastError ? lastError.message : '未知原因'}`);
+
+}
+
 function stepBuild() {
   if (SKIP_BUILD) {
     console.log(`[构建] 跳过（${CHECK ? '--check' : '--skip-build'}），直接用 frontend/dist`);
@@ -185,8 +309,11 @@ function stepSync() {
   }
   if (!wants('node')) return;
   if (!fs.existsSync(ONLINE)) fail('web-online 目录不存在');
+  // 先判漂移再覆盖：产物侧手改会被 mirrorFiles 删除，必须让它在动手前暴露出来
+  stepSyncDriftGuard();
   console.log('[同步] web-preview → web-online Node 代码');
   const n = mirrorFiles(PREVIEW, ONLINE, NODE_DIRS, NODE_FILES);
+  if (!CHECK) writeSyncManifest();
   if (!n.copied.length && !n.removed.length) {
     console.log('      两侧 Node 代码已一致');
   } else {
@@ -287,8 +414,9 @@ function stepReport() {
 
 if (require.main === module) {
   // 直接执行才走构建/写盘；被 require（如 tests/publish_preprocess_selftest.cjs）时只暴露判据函数
-  if (CHECK_ASSETS) stepCheckAssets();
-  else { stepBuild(); stepSync(); stepReport(); }
+  if (SEED_GATE_ONLY) stepSeedGate();
+  else if (CHECK_ASSETS) stepCheckAssets();
+  else { stepBuild(); stepSync(); stepSeedGate(); stepReport(); }
 }
 
 module.exports = { checkAssetGraph, compareTrees, listFiles, NODE_DIRS, NODE_FILES };
