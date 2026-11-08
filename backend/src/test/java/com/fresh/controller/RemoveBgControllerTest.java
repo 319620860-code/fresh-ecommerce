@@ -46,6 +46,8 @@ class RemoveBgControllerTest {
     void setUp() {
         controller = new RemoveBgController();
         ReflectionTestUtils.setField(controller, "uploadDir", tempDir.toString());
+        // 上传频控是新增依赖：单测无人登录（UserContext.userId 为空），真实 UploadGuard 直接放行
+        ReflectionTestUtils.setField(controller, "uploadGuard", new com.fresh.common.UploadGuard());
         mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
     }
 

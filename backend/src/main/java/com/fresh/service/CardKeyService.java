@@ -103,12 +103,13 @@ public class CardKeyService {
             throw new BizException("批次号已存在，请换一个");
         }
         String benefitType = form.getBenefitType() == null ? "MEMBER" : form.getBenefitType();
+        int quantity = form.getQuantity() == null ? 50 : form.getQuantity();
         CardKeyBatch batch = new CardKeyBatch();
         batch.setBatchNo(batchNo);
         batch.setName(form.getName().trim());
         batch.setBenefitType(benefitType);
         batch.setCodePrefix(form.getCodePrefix().trim().toUpperCase());
-        batch.setQuantity(form.getQuantity());
+        batch.setQuantity(quantity);
         batch.setRemark(form.getRemark() == null ? null : form.getRemark().trim());
         batch.setStatus(1);
         batch.setCreatedBy(operatorId);
@@ -134,9 +135,21 @@ public class CardKeyService {
             if (form.getCouponTemplateId() == null) {
                 throw new BizException("券权益需要选择券模板");
             }
-            CouponTemplate tpl = couponTemplateMapper.selectById(form.getCouponTemplateId());
+            CouponTemplate tpl = couponTemplateMapper.selectByIdForUpdate(form.getCouponTemplateId());
             if (tpl == null) {
                 throw new BizException("券模板不存在");
+            }
+            if (tpl.getStatus() == null || tpl.getStatus() != 1) {
+                throw new BizException("券模板已下架，无法生成卡密");
+            }
+            // 卡密批次即批量发券：生成时按模板剩余总量校验，避免先卖码、兑换时才发现券已抢光
+            int totalCount = tpl.getTotalCount() == null ? 0 : tpl.getTotalCount();
+            int claimed = tpl.getClaimedCount() == null ? 0 : tpl.getClaimedCount();
+            if (totalCount > 0) {
+                int remaining = Math.max(0, totalCount - claimed);
+                if (quantity > remaining) {
+                    throw new BizException("券库存不足，当前仅剩 " + remaining + " 张");
+                }
             }
             batch.setCouponTemplateId(tpl.getId());
         } else {
@@ -147,7 +160,6 @@ public class CardKeyService {
         } catch (DuplicateKeyException e) {
             throw new BizException("批次号已存在，请换一个");
         }
-        int quantity = form.getQuantity() == null ? 0 : form.getQuantity();
         for (int i = 0; i < quantity; i++) {
             cardKeyMapper.insert(newCode(batch.getId(), batch.getCodePrefix(), batch.getEndAt(), now));
         }
@@ -243,6 +255,11 @@ public class CardKeyService {
         if (key.getExpireAt() != null && now.isAfter(key.getExpireAt())) {
             throw new BizException("该卡密已过期");
         }
+        // 券类卡密即定向发券：核销前先按模板总量与每人限领校验，
+        // 不把「券已抢光/已达限领」的用户卡密先标记成 USED 再走事务回滚兜底。
+        if ("COUPON".equals(batch.getBenefitType())) {
+            precheckCouponGrant(batch, userId);
+        }
         // 核销闸门：条件更新，rows==0 说明并发下已被别人抢走
         int rows = cardKeyMapper.update(null, new LambdaUpdateWrapper<CardKey>()
                 .eq(CardKey::getId, key.getId())
@@ -277,6 +294,30 @@ public class CardKeyService {
             throw new BizException("兑换尝试过多，请 1 分钟后再试");
         }
         LAST_REDEEM_AT.put(userId, start);
+    }
+
+    /**
+     * 券类卡密核销前的发放约束：模板必须仍存在，且剩余总量、每人限领都要满足。
+     * 锁定模板行，避免与领券接口并发时把 claimed_count 顶穿 total_count。
+     */
+    private void precheckCouponGrant(CardKeyBatch batch, Long userId) {
+        CouponTemplate tpl = couponTemplateMapper.selectByIdForUpdate(batch.getCouponTemplateId());
+        if (tpl == null) {
+            throw new BizException("该卡密对应的券已下架，请联系客服");
+        }
+        int totalCount = tpl.getTotalCount() == null ? 0 : tpl.getTotalCount();
+        int claimed = tpl.getClaimedCount() == null ? 0 : tpl.getClaimedCount();
+        if (totalCount > 0 && claimed >= totalCount) {
+            throw new BizException("优惠券已被抢光");
+        }
+        int perLimit = tpl.getPerLimit() == null ? 1 : tpl.getPerLimit();
+        Long mine = userCouponMapper.selectCount(new LambdaQueryWrapper<UserCoupon>()
+                .eq(UserCoupon::getUserId, userId)
+                .eq(UserCoupon::getTemplateId, tpl.getId())
+                .ne(UserCoupon::getStatus, "VOID"));
+        if (mine != null && mine >= perLimit) {
+            throw new BizException("该券每人限领 " + perLimit + " 张");
+        }
     }
 
     /** 权益到账。三类权益都自带幂等键，重复调用不会重发 */

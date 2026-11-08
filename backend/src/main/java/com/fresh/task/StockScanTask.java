@@ -1,6 +1,7 @@
 package com.fresh.task;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.fresh.common.ScheduleZone;
 import com.fresh.common.ScheduledLocked;
 import com.fresh.entity.Product;
 import com.fresh.entity.StockAlert;
@@ -79,10 +80,15 @@ public class StockScanTask {
         int expiringCreated = 0;
         int urgentCreated = 0;
         for (Product p : products) {
-            int[] created = scanProduct(p);
-            lowCreated += created[0];
-            expiringCreated += created[1];
-            urgentCreated += created.length > 2 ? created[2] : 0;
+            try {
+                int[] created = scanProduct(p);
+                lowCreated += created[0];
+                expiringCreated += created[1];
+                urgentCreated += created.length > 2 ? created[2] : 0;
+            } catch (Exception e) {
+                // 单个商品异常不中断整轮，下一轮会重新扫描
+                log.warn("库存预警扫描单商品失败，跳过: productId={}, cause={}", p.getId(), e.getMessage());
+            }
         }
         if (lowCreated > 0 || expiringCreated > 0 || urgentCreated > 0) {
             log.info("库存预警扫描完成: 新增低库存 {} 条, 临期 {} 条, 紧急临期 {} 条",
@@ -105,7 +111,7 @@ public class StockScanTask {
     }
 
     private int[] scanProduct(Product p) {
-        LocalDate today = LocalDate.now();
+        LocalDate today = ScheduleZone.today();
         LocalDate expiringLimit = today.plusDays(expiringDays);
         int lowCreated = 0;
         int expiringCreated = 0;
@@ -178,7 +184,7 @@ public class StockScanTask {
                 notificationService.create(admin.getId(), "STOCK", "平台提醒：有商品进入到期最后窗口",
                         "「" + p.getName() + "」距到期不足 " + urgentHours + " 小时（商家 "
                                 + (m == null ? p.getMerchantId() : m.getShopName()) + "），逾期将计入该商家损耗。",
-                        "STOCK_URGENT_ADMIN:" + p.getId(), "/admin/stock-alerts");
+                        "STOCK_URGENT_ADMIN:" + p.getId() + ":" + admin.getId(), "/admin/stock-alerts");
             }
         } catch (Exception e) {
             log.warn("紧急临期推送失败（不影响预警）: productId={}, err={}", p.getId(), e.getMessage());

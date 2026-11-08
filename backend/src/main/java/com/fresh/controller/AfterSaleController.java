@@ -1,8 +1,12 @@
 package com.fresh.controller;
 
 import com.fresh.common.BizException;
+import com.fresh.common.ImageGuard;
 import com.fresh.common.Result;
+import com.fresh.common.UploadGuard;
+import com.fresh.common.UploadNames;
 import com.fresh.common.UserContext;
+import com.fresh.component.RecentEvidenceRegistry;
 import com.fresh.dto.AfterSaleApplyForm;
 import com.fresh.dto.AfterSaleTicketVO;
 import com.fresh.service.AfterSaleService;
@@ -14,12 +18,13 @@ import org.springframework.web.multipart.MultipartFile;
 
 import javax.imageio.ImageIO;
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.Set;
-import java.util.UUID;
 
 /**
  * 售后工单接口（D1，需登录）。
@@ -40,6 +45,12 @@ public class AfterSaleController {
     @Autowired
     private AfterSaleService afterSaleService;
 
+    @Autowired
+    private UploadGuard uploadGuard;
+
+    @Autowired
+    private RecentEvidenceRegistry recentEvidenceRegistry;
+
     @Value("${upload.dir:./uploads}")
     private String uploadDir;
 
@@ -49,6 +60,9 @@ public class AfterSaleController {
      */
     @PostMapping("/evidence")
     public Result<String> uploadEvidence(@RequestParam("file") MultipartFile file) {
+        if (!uploadGuard.allow(UserContext.getUserId(), "aftersale-evidence")) {
+            return Result.error("上传过于频繁，请 1 分钟后再试");
+        }
         if (file == null || file.isEmpty()) {
             return Result.error("请选择要上传的凭证图片");
         }
@@ -68,34 +82,64 @@ public class AfterSaleController {
         }
         try {
             byte[] bytes = file.getBytes();
-            // PDF 为文档，原样保存不做图片像素校验；图片需校验真实内容
-            if (!".pdf".equals(ext) && !isRealImage(bytes, ext)) {
-                return Result.error("无法识别图片内容，请更换图片");
-            }
+            // PDF 校验文件头；图片先读头校验尺寸再解码，避免压缩炸弹
+            validateEvidence(bytes, ext);
             Path dir = Paths.get(uploadDir, "evidence").toAbsolutePath().normalize();
             Files.createDirectories(dir);
-            String filename = "e_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16) + ext;
-            Files.write(dir.resolve(filename), bytes);
+            String filename = UploadNames.build("e", bytes, ext);
+            Path target = dir.resolve(filename);
+            // 内容哈希命名：同一凭证重复上传直接复用
+            if (!Files.exists(target)) {
+                saveAtomically(bytes, target);
+            }
+            // 工单尚未提交时也要允许上传人预览，登记 24 小时临时归属
+            recentEvidenceRegistry.mark(filename, UserContext.getUserId());
             return Result.success("/evidence/" + filename);
+        } catch (IOException e) {
+            return Result.error(e.getMessage());
         } catch (Exception e) {
             return Result.error("凭证保存失败，请稍后重试");
         }
     }
 
     /**
-     * 按内容而不只按 Content-Type 判断：伪装成 image/png 的任意文件不应落盘成可访问资源。
-     * WebP 无内置 ImageIO 解码器，退回校验 RIFF/WEBP 文件头。
+     * 按真实内容校验凭证：伪装成 image/png 的任意文件不应落盘成可访问资源。
+     * WebP 无内置 ImageIO 解码器，退回校验 RIFF/WEBP 文件头；PDF 校验 %PDF 魔数。
      */
-    private boolean isRealImage(byte[] bytes, String ext) {
-        if (".webp".equals(ext)) {
-            return bytes.length >= 12
-                    && bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'F'
-                    && bytes[8] == 'W' && bytes[9] == 'E' && bytes[10] == 'B' && bytes[11] == 'P';
+    private void validateEvidence(byte[] bytes, String ext) throws IOException {
+        switch (ext) {
+            case ".pdf" -> {
+                if (bytes.length < 4 || bytes[0] != '%' || bytes[1] != 'P' || bytes[2] != 'D' || bytes[3] != 'F') {
+                    throw new IOException("文件内容与声明格式不符，请重新上传");
+                }
+            }
+            case ".webp" -> {
+                if (bytes.length < 12
+                        || bytes[0] != 'R' || bytes[1] != 'I' || bytes[2] != 'F' || bytes[3] != 'F'
+                        || bytes[8] != 'W' || bytes[9] != 'E' || bytes[10] != 'B' || bytes[11] != 'P') {
+                    throw new IOException("文件内容与声明格式不符，请重新上传");
+                }
+            }
+            default -> {
+                // 只读文件头拿宽高，超限直接拒绝，不分配像素内存
+                ImageGuard.requireWithinLimit(bytes);
+                try (ByteArrayInputStream in = new ByteArrayInputStream(bytes)) {
+                    if (ImageIO.read(in) == null) {
+                        throw new IOException("无法识别图片内容，请更换图片");
+                    }
+                }
+            }
         }
-        try (ByteArrayInputStream in = new ByteArrayInputStream(bytes)) {
-            return ImageIO.read(in) != null;
-        } catch (Exception e) {
-            return false;
+    }
+
+    /** 先写临时文件再原子落盘，避免异常中断留下不完整文件。 */
+    private void saveAtomically(byte[] bytes, Path target) throws IOException {
+        Path tmp = target.resolveSibling(target.getFileName() + ".tmp-" + Thread.currentThread().getId());
+        try {
+            Files.write(tmp, bytes);
+            Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(tmp);
         }
     }
 

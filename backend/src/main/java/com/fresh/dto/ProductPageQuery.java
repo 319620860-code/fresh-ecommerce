@@ -17,6 +17,9 @@ public class ProductPageQuery {
     /** 商家 ID（可选）：宣传页导流「只看这家店」按店铺筛选商品 */
     private Long merchantId;
 
+    /** 上架状态（仅管理端分页使用）：1-上架 0-下架，null 表示不限 */
+    private Integer status;
+
     /** 新鲜度分级：FRESH/COLD/FROZEN（可选） */
     private String freshnessLevel;
 

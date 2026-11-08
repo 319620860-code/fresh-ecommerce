@@ -3,6 +3,10 @@ package com.fresh.controller;
 import com.fresh.common.BackgroundRemover;
 import com.fresh.common.RequireRole;
 import com.fresh.common.Result;
+import com.fresh.common.UploadGuard;
+import com.fresh.common.UploadNames;
+import com.fresh.common.UserContext;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -14,7 +18,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.UUID;
+import java.nio.file.StandardCopyOption;
 
 /**
  * AI 抠图接口（背景去除）。
@@ -41,8 +45,14 @@ public class RemoveBgController {
     @Value("${upload.dir:./uploads}")
     private String uploadDir;
 
+    @Autowired
+    private UploadGuard uploadGuard;
+
     @PostMapping("/remove-bg")
     public Result<String> removeBackground(@RequestParam("file") MultipartFile file) {
+        if (!uploadGuard.allow(UserContext.getUserId(), "upload-remove-bg")) {
+            return Result.error("上传过于频繁，请 1 分钟后再试");
+        }
         if (file == null || file.isEmpty()) {
             return Result.error("请选择要抠图的图片");
         }
@@ -65,9 +75,17 @@ public class RemoveBgController {
 
             Path dir = Paths.get(uploadDir, "products").toAbsolutePath().normalize();
             Files.createDirectories(dir);
-            String filename = "rb_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16) + ".png";
+            String filename = UploadNames.build("rb", matted, ".png");
             Path target = dir.resolve(filename);
-            Files.write(target, matted);
+            if (!Files.exists(target)) {
+                Path tmp = dir.resolve(filename + ".tmp-" + Thread.currentThread().getId());
+                try {
+                    Files.write(tmp, matted);
+                    Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+                } finally {
+                    Files.deleteIfExists(tmp);
+                }
+            }
             return Result.success("/products/" + filename);
         } catch (IOException e) {
             // 主因：WebP 标准 ImageIO 不解码 / 文件损坏；与 FileUploadController 的降级口径一致

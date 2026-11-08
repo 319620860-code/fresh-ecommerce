@@ -40,6 +40,11 @@ public class PromotionController {
         List<Long> couponIds = form.getCouponIds() != null && !form.getCouponIds().isEmpty()
                 ? form.getCouponIds()
                 : (form.getCouponId() != null ? List.of(form.getCouponId()) : List.of());
+        // 试算不接受客户端成交价：price 只应由服务端在秒杀/预售等内部链路注入，
+        // 否则可传 0.01 把整单试算成 0.02（页面显示与实付被一起伪造）。
+        if (form.getLines() != null) {
+            form.getLines().forEach(line -> line.setPrice(null));
+        }
         return Result.success(promotionService.calculate(
                 userId, form.getLines(), couponIds, form.isUsePoints()));
     }

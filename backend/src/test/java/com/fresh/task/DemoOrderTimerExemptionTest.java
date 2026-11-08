@@ -109,6 +109,8 @@ class DemoOrderTimerExemptionTest {
         when(orderMapper.selectList(any())).thenReturn(
                 List.of(order("F20261029000002", "SHIPPED", LocalDateTime.now().minusHours(3))));
         when(traceMapper.selectList(any())).thenReturn(List.of());
+        // 终态推进走 CAS：update 返回 0 时视为并发抢占失败、不落签收轨迹，这里模拟抢占成功
+        when(orderMapper.update(any(), any())).thenReturn(1);
 
         logisticsService.autoProgress();
 

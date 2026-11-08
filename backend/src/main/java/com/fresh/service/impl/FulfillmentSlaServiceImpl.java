@@ -91,6 +91,7 @@ public class FulfillmentSlaServiceImpl implements FulfillmentSlaService {
 
         int total = 0, onTime = 0, late = 0, atRisk = 0;
         int coldTotal = 0, coldOnTime = 0, coldLate = 0;
+        int halfHourTotal = 0, halfHourOnTime = 0, halfHourLate = 0;
         long delaySum = 0;
         int delayCnt = 0;
 
@@ -104,6 +105,10 @@ public class FulfillmentSlaServiceImpl implements FulfillmentSlaService {
             if (cold) {
                 coldTotal++;
             }
+            boolean halfHour = "HALF_HOUR".equals(o.getDeliveryMode());
+            if (halfHour) {
+                halfHourTotal++;
+            }
             LocalDateTime delivered = o.getReceiveTime();
             if (delivered == null && ("DELIVERED".equals(o.getStatus()) || "COMPLETED".equals(o.getStatus()))) {
                 delivered = o.getUpdatedAt(); // 模拟配送置态时未写 receiveTime，用更新时间兜底
@@ -112,11 +117,13 @@ public class FulfillmentSlaServiceImpl implements FulfillmentSlaService {
                 if (delivered.isAfter(expected)) {
                     late++;
                     if (cold) coldLate++;
+                    if (halfHour) halfHourLate++;
                     delaySum += Duration.between(expected, delivered).toMinutes();
                     delayCnt++;
                 } else {
                     onTime++;
                     if (cold) coldOnTime++;
+                    if (halfHour) halfHourOnTime++;
                 }
             } else if (now.isAfter(expected)) {
                 atRisk++;
@@ -128,15 +135,22 @@ public class FulfillmentSlaServiceImpl implements FulfillmentSlaService {
         vo.setTotalOrders(total);
         vo.setOnTimeOrders(onTime);
         vo.setLateOrders(late);
-        vo.setOnTimeRate(rate(onTime, onTime + late));
+        // 无已送达样本时不冒充满分：返回 null，前端显示「—」（与经营指标空值口径一致）
+        vo.setOnTimeRate(onTime + late <= 0 ? null : rate(onTime, onTime + late));
         vo.setAtRiskOrders(atRisk);
         vo.setColdChainOrders(coldTotal);
-        vo.setColdChainOnTimeRate(rate(coldOnTime, coldOnTime + coldLate));
+        vo.setColdChainOnTimeRate(coldOnTime + coldLate <= 0 ? null : rate(coldOnTime, coldOnTime + coldLate));
         vo.setAvgDelayMinutes(delayCnt > 0 ? Math.round(delaySum * 1.0 / delayCnt) : 0);
+        vo.setHalfHourOrders(halfHourTotal);
+        vo.setHalfHourOnTimeOrders(halfHourOnTime);
+        // 半小时达无已送达样本时不冒充满分：返回 null，前端显示「—」（与经营指标空值口径一致）
+        vo.setHalfHourOnTimeRate(halfHourOnTime + halfHourLate <= 0
+                ? null
+                : rate(halfHourOnTime, halfHourOnTime + halfHourLate));
         return vo;
     }
 
-    /** 百分比，保留 1 位小数；分母为 0 时视为 100%（无样本不扣分）。 */
+    /** 百分比，保留 1 位小数；调用方需先判断分母，无样本时不调用（避免冒充 100%）。 */
     private double rate(int ok, int denominator) {
         if (denominator <= 0) {
             return 100.0;

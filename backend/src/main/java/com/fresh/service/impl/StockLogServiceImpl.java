@@ -294,6 +294,17 @@ public class StockLogServiceImpl implements StockLogService {
     }
 
     @Override
+    public IPage<StockLog> pageByProduct(Long productId, String bizType, int page, int size) {
+        // 管理端视角：只按商品过滤，不再限商家归属
+        LambdaQueryWrapper<StockLog> wrapper = new LambdaQueryWrapper<StockLog>()
+                .eq(StockLog::getProductId, productId)
+                .eq(bizType != null && !bizType.isBlank(), StockLog::getBizType, bizType)
+                .orderByDesc(StockLog::getCreatedAt)
+                .orderByDesc(StockLog::getId);
+        return stockLogMapper.selectPage(new Page<>(page, size), wrapper);
+    }
+
+    @Override
     public StockHealthVO health(Long userId) {
         Merchant m = resolveMerchant(userId);
         // ① 损耗侧：按商品统计损耗量与损耗率（多表关联查询）

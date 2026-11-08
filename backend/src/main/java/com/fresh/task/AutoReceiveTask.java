@@ -2,6 +2,7 @@ package com.fresh.task;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.fresh.common.ScheduleZone;
 import com.fresh.common.ScheduledLocked;
 import com.fresh.entity.Order;
 import com.fresh.mapper.OrderMapper;
@@ -53,6 +54,10 @@ public class AutoReceiveTask {
     @Value("${order.auto-receive-days:7}")
     private long autoReceiveDays;
 
+    /** 单轮最多处理订单数，避免积压时一轮跑不完、超过锁 TTL */
+    @Value("${order.auto-receive-batch-size:200}")
+    private int batchSize;
+
     /** 定时调度壳：每 5 分钟执行一轮，实际逻辑在 {@link #autoConfirm()}（管理端手动触发复用） */
     @Scheduled(fixedDelayString = "${order.auto-receive-scan-interval-ms:300000}", initialDelayString = "60000")
     @ScheduledLocked(key = "auto-receive", ttlSeconds = 240)
@@ -70,12 +75,13 @@ public class AutoReceiveTask {
         if (autoReceiveDays <= 0) {
             return confirmed;
         }
-        LocalDateTime deadline = LocalDateTime.now().minusDays(autoReceiveDays);
+        LocalDateTime deadline = ScheduleZone.now().minusDays(autoReceiveDays);
         // DELIVERED 且（送达时间早于截止线；送达时间缺失时以更新时间兜底）
         List<Order> delivered = orderMapper.selectList(new LambdaQueryWrapper<Order>()
                 .eq(Order::getStatus, "DELIVERED")
                 .and(w -> w.isNull(Order::getReceiveTime).lt(Order::getUpdatedAt, deadline)
-                        .or().lt(Order::getReceiveTime, deadline)));
+                        .or().lt(Order::getReceiveTime, deadline))
+                .last("limit " + Math.max(1, batchSize)));
 
         for (Order order : delivered) {
             // CAS：仅 DELIVERED → COMPLETED 成功才生效，防与手动确认收货并发重复置态
@@ -83,25 +89,50 @@ public class AutoReceiveTask {
                     .eq(Order::getId, order.getId())
                     .eq(Order::getStatus, "DELIVERED")
                     .set(Order::getStatus, "COMPLETED"));
-            if (rows > 0) {
-                confirmed++;
-                // P3-2：自动确认收货同样触发结算入账（与手动 receive 共用幂等入口）
-                order.setStatus("COMPLETED");
+            if (rows == 0) {
+                continue;
+            }
+            order.setStatus("COMPLETED");
+            // 先结算再释放运力：结算失败时回退状态，下一轮重试，避免「已完成但未入账」永久漏账
+            try {
                 merchantFundService.settleOrder(order);
+            } catch (Exception e) {
+                revertToDelivered(order);
+                log.error("自动确认收货结算失败，已回退为 DELIVERED 等待下一轮重试: orderNo={}, cause={}",
+                        order.getOrderNo(), e.getMessage(), e);
+                continue;
+            }
+            confirmed++;
+            try {
                 // 履约完成：释放该单占用的骑手运力（与手动 receive 同一口径）
                 riderCapacityService.release(order.getRiderId());
-                // 邀请奖励与手动确认收货同一口径：首单完成后发放（幂等），失败不影响任务
-                try {
-                    inviteService.rewardOnFirstCompleted(order.getUserId());
-                } catch (Exception e) {
-                    log.warn("自动确认收货后邀请奖励发放失败 orderNo={}: {}", order.getOrderNo(), e.getMessage());
-                }
-                log.info("自动确认收货: orderNo={}, deliveredAt={}", order.getOrderNo(), order.getReceiveTime());
+            } catch (Exception e) {
+                log.warn("自动确认收货后释放骑手运力失败 orderNo={}: {}", order.getOrderNo(), e.getMessage());
             }
+            // 邀请奖励与手动确认收货同一口径：首单完成后发放（幂等），失败不影响任务
+            try {
+                inviteService.rewardOnFirstCompleted(order.getUserId());
+            } catch (Exception e) {
+                log.warn("自动确认收货后邀请奖励发放失败 orderNo={}: {}", order.getOrderNo(), e.getMessage());
+            }
+            log.info("自动确认收货: orderNo={}, deliveredAt={}", order.getOrderNo(), order.getReceiveTime());
         }
         if (confirmed > 0) {
             log.info("本轮自动确认收货完成: {} 单", confirmed);
         }
         return confirmed;
+    }
+
+    /** 结算失败时把状态回退到 DELIVERED，让下一轮重新进入确认+结算流程（结算入口按订单号幂等）。 */
+    private void revertToDelivered(Order order) {
+        try {
+            orderMapper.update(null, new LambdaUpdateWrapper<Order>()
+                    .eq(Order::getId, order.getId())
+                    .eq(Order::getStatus, "COMPLETED")
+                    .set(Order::getStatus, "DELIVERED"));
+        } catch (Exception e) {
+            log.error("自动确认收货结算失败后回退状态失败，订单将停留在 COMPLETED 且未入账: orderNo={}, cause={}",
+                    order.getOrderNo(), e.getMessage(), e);
+        }
     }
 }

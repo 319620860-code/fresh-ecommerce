@@ -12,6 +12,8 @@ import com.fresh.dto.MerchantProductForm;
 import com.fresh.dto.NotificationVO;
 import com.fresh.dto.OrderVO;
 import com.fresh.dto.PricingSuggestionVO;
+import com.fresh.dto.ProductSpecForm;
+import com.fresh.dto.ProductSpecVO;
 import com.fresh.dto.ProductVO;
 import com.fresh.dto.ReviewAdminVO;
 import com.fresh.dto.RiderCapacityVO;
@@ -59,6 +61,9 @@ public class MerchantConsoleController {
     private MerchantConsoleService merchantConsoleService;
 
     @Autowired
+    private com.fresh.service.ProductPriceAuditService productPriceAuditService;
+
+    @Autowired
     private SalesForecastService salesForecastService;
 
     @Autowired
@@ -95,10 +100,22 @@ public class MerchantConsoleController {
         return Result.success(merchantConsoleService.createProduct(UserContext.getUserId(), form));
     }
 
-    /** 编辑商品 */
+    /**
+     * 编辑商品（P0-3）：改价在同一个事务内写 product_price_log（source=MANUAL、operator_id=当前商家账号）。
+     * 毛利护栏：新价低于成本价返回业务错误且价格不变、不写日志；
+     * 低于「成本价 × (1+毛利下限)」保存成功，并在返回的 ProductVO 中带 priceWarningCode=MARGIN_BELOW_FLOOR。
+     */
     @PutMapping("/products/{id}")
     public Result<ProductVO> update(@PathVariable Long id, @RequestBody @Valid MerchantProductForm form) {
         return Result.success(merchantConsoleService.updateProduct(UserContext.getUserId(), id, form));
+    }
+
+    /** 商品改价历史（P0-3）：谁、何时、原价、新价、来源；严格限本店商品 */
+    @GetMapping("/products/{id}/price-logs")
+    public Result<List<com.fresh.dto.PriceLogVO>> priceLogs(
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "50") int limit) {
+        return Result.success(productPriceAuditService.list(UserContext.getUserId(), id, limit));
     }
 
     /** 上架/下架 */
@@ -112,6 +129,31 @@ public class MerchantConsoleController {
     @DeleteMapping("/products/{id}")
     public Result<Void> delete(@PathVariable Long id) {
         merchantConsoleService.removeProduct(UserContext.getUserId(), id);
+        return Result.success();
+    }
+
+    /** 商品规格列表（P2-C2 轻量规格；含停用规格，供商家管理） */
+    @GetMapping("/products/{id}/specs")
+    public Result<List<ProductSpecVO>> productSpecs(@PathVariable Long id) {
+        return Result.success(merchantConsoleService.listProductSpecs(UserContext.getUserId(), id));
+    }
+
+    /** 新建商品规格（库存仍由商品共享，规格只承载名称/属性/价格） */
+    @PostMapping("/products/{id}/specs")
+    public Result<ProductSpecVO> createProductSpec(@PathVariable Long id, @RequestBody @Valid ProductSpecForm form) {
+        return Result.success(merchantConsoleService.createProductSpec(UserContext.getUserId(), id, form));
+    }
+
+    /** 编辑商品规格 */
+    @PutMapping("/specs/{specId}")
+    public Result<ProductSpecVO> updateProductSpec(@PathVariable Long specId, @RequestBody @Valid ProductSpecForm form) {
+        return Result.success(merchantConsoleService.updateProductSpec(UserContext.getUserId(), specId, form));
+    }
+
+    /** 删除商品规格（历史订单已有规格快照） */
+    @DeleteMapping("/specs/{specId}")
+    public Result<Void> removeProductSpec(@PathVariable Long specId) {
+        merchantConsoleService.removeProductSpec(UserContext.getUserId(), specId);
         return Result.success();
     }
 
@@ -193,6 +235,18 @@ public class MerchantConsoleController {
     @GetMapping("/orders/{orderNo}")
     public Result<OrderVO> orderDetail(@PathVariable String orderNo) {
         return Result.success(merchantConsoleService.orderDetail(UserContext.getUserId(), orderNo));
+    }
+
+    /**
+     * 查看收货人明文：必须填写业务原因，逐次写 MERCHANT_ORDER 审计日志；仅本店订单。
+     * 与 Mock POST /api/merchant/orders/:orderNo/reveal-receiver 同路径同语义。
+     */
+    @PostMapping("/orders/{orderNo}/reveal-receiver")
+    public Result<java.util.Map<String, Object>> revealReceiver(
+            @PathVariable String orderNo,
+            @RequestBody(required = false) java.util.Map<String, Object> body) {
+        String reason = body == null || body.get("reason") == null ? "" : String.valueOf(body.get("reason"));
+        return Result.success(merchantConsoleService.revealReceiver(UserContext.getUserId(), orderNo, reason));
     }
 
     /** 重新派单：自有渠道订单下单时未挂上骑手（运力满载/骑手离线等），商家手动重试调度引擎 */

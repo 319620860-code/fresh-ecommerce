@@ -35,6 +35,13 @@ public interface MerchantFundService {
     /** 退款冲回（仅在该单已结算时产生负数流水，幂等；余额不足部分记平台垫付流水） */
     void reverseOnRefund(Long merchantId, String orderNo, BigDecimal amount, String refundNo);
 
+    /**
+     * 售后赔付冲回（仅在该单已结算时产生负数流水，幂等）。
+     * 赔付由商家承担，避免只记平台支出而商家仍按原实付额结算；
+     * 未结算订单无需调用，{@link #settleOrder} 会在结算时直接扣减赔付。
+     */
+    void reverseOnCompensation(Long merchantId, String orderNo, BigDecimal amount, String compensationNo);
+
     /** 账户概览 */
     MerchantFundVO overview(Long merchantId);
 

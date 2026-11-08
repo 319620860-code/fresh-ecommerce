@@ -20,7 +20,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 商家活动管理实现：在 seckill_activity / presale_activity 上做归属校验后的增删改查。
@@ -41,6 +43,8 @@ public class MerchantActivityServiceImpl implements MerchantActivityService {
     private ProductMapper productMapper;
     @Autowired
     private MerchantMapper merchantMapper;
+    @Autowired
+    private com.fresh.service.OpsAuditService opsAuditService;
 
     @Override
     public List<MerchantActivityVO> list(Long userId) {
@@ -87,7 +91,9 @@ public class MerchantActivityServiceImpl implements MerchantActivityService {
         Long merchantId = resolveMerchantId(userId);
         Product p = ownedProduct(merchantId, form.getProductId());
         String type = normalizeType(form.getType());
+        validateCommon(p, form.getPrice(), form.getStock(), form.getStartTime(), form.getEndTime());
         if ("SECKILL".equals(type)) {
+            ensureNoOngoingSeckillConflict(p.getId(), form.getStartTime(), form.getEndTime(), null);
             SeckillActivity a = new SeckillActivity();
             a.setTitle(form.getTitle() != null ? form.getTitle() : (p.getName() + " · 秒杀"));
             a.setProductId(p.getId());
@@ -99,6 +105,15 @@ public class MerchantActivityServiceImpl implements MerchantActivityService {
             a.setStatus(1);
             a.setSource(normalizeSource(form.getSource()));
             seckillActivityMapper.insert(a);
+            Map<String, Object> after = new HashMap<>();
+            after.put("productId", a.getProductId());
+            after.put("price", a.getSeckillPrice());
+            after.put("stock", a.getSeckillStock());
+            after.put("startTime", a.getStartTime());
+            after.put("endTime", a.getEndTime());
+            after.put("limitPerUser", a.getLimitPerUser());
+            opsAuditService.record("ACTIVITY_CREATE", "SECKILL#" + a.getId(), userId,
+                    null, after, "商家创建秒杀活动", p.getName());
             return toVO("SECKILL", a.getId(), a.getProductId(), p, a.getTitle(), a.getSeckillPrice(),
                     a.getSeckillStock(), a.getLimitPerUser(), a.getStartTime(), a.getEndTime(), null, 1,
                     a.getCreatedAt(), a.getSource());
@@ -116,6 +131,16 @@ public class MerchantActivityServiceImpl implements MerchantActivityService {
             a.setStatus(1);
             a.setSource(normalizeSource(form.getSource()));
             presaleActivityMapper.insert(a);
+            Map<String, Object> after = new HashMap<>();
+            after.put("productId", a.getProductId());
+            after.put("price", a.getPresalePrice());
+            after.put("stock", a.getPresaleStock());
+            after.put("startTime", a.getStartTime());
+            after.put("endTime", a.getEndTime());
+            after.put("deliveryTime", a.getDeliveryTime());
+            after.put("limitPerUser", a.getLimitPerUser());
+            opsAuditService.record("ACTIVITY_CREATE", "PRESALE#" + a.getId(), userId,
+                    null, after, "商家创建预售活动", p.getName());
             return toVO("PRESALE", a.getId(), a.getProductId(), p, a.getTitle(), a.getPresalePrice(),
                     a.getPresaleStock(), a.getLimitPerUser(), a.getStartTime(), a.getEndTime(), a.getDeliveryTime(), 1,
                     a.getCreatedAt(), a.getSource());
@@ -130,6 +155,13 @@ public class MerchantActivityServiceImpl implements MerchantActivityService {
         if ("SECKILL".equals(type)) {
             SeckillActivity a = seckillActivityMapper.selectById(id);
             ownedActivity(merchantId, a, "秒杀");
+            Product p = productMapper.selectById(a.getProductId());
+            Map<String, Object> before = snapshot(a.getSeckillPrice(), a.getSeckillStock(),
+                    a.getStartTime(), a.getEndTime(), a.getLimitPerUser(), a.getTitle(), null);
+            validateCommon(p, form.getPrice(),
+                    form.getStock() != null && !form.getStock().equals(a.getSeckillStock()) ? form.getStock() : null,
+                    form.getStartTime(), form.getEndTime());
+            ensureNoOngoingSeckillConflict(a.getProductId(), form.getStartTime(), form.getEndTime(), a.getId());
             if (form.getTitle() != null) {
                 a.setTitle(form.getTitle());
             }
@@ -149,13 +181,22 @@ public class MerchantActivityServiceImpl implements MerchantActivityService {
                 a.setEndTime(form.getEndTime());
             }
             seckillActivityMapper.updateById(a);
-            Product p = productMapper.selectById(a.getProductId());
+            Map<String, Object> after = snapshot(a.getSeckillPrice(), a.getSeckillStock(),
+                    a.getStartTime(), a.getEndTime(), a.getLimitPerUser(), a.getTitle(), null);
+            opsAuditService.record("ACTIVITY_UPDATE", "SECKILL#" + a.getId(), userId, before, after,
+                    "商家编辑秒杀活动（改价/改库存/改排期）", p.getName());
             return toVO("SECKILL", a.getId(), a.getProductId(), p, a.getTitle(), a.getSeckillPrice(),
                     a.getSeckillStock(), a.getLimitPerUser(), a.getStartTime(), a.getEndTime(), null, a.getStatus(),
                     a.getCreatedAt(), a.getSource());
         } else {
             PresaleActivity a = presaleActivityMapper.selectById(id);
             ownedActivity(merchantId, a, "预售");
+            Product p = productMapper.selectById(a.getProductId());
+            Map<String, Object> before = snapshot(a.getPresalePrice(), a.getPresaleStock(),
+                    a.getStartTime(), a.getEndTime(), a.getLimitPerUser(), a.getTitle(), a.getDeliveryTime());
+            validateCommon(p, form.getPrice(),
+                    form.getStock() != null && !form.getStock().equals(a.getPresaleStock()) ? form.getStock() : null,
+                    form.getStartTime(), form.getEndTime());
             if (form.getTitle() != null) {
                 a.setTitle(form.getTitle());
             }
@@ -178,7 +219,10 @@ public class MerchantActivityServiceImpl implements MerchantActivityService {
                 a.setDeliveryTime(form.getDeliveryTime());
             }
             presaleActivityMapper.updateById(a);
-            Product p = productMapper.selectById(a.getProductId());
+            Map<String, Object> after = snapshot(a.getPresalePrice(), a.getPresaleStock(),
+                    a.getStartTime(), a.getEndTime(), a.getLimitPerUser(), a.getTitle(), a.getDeliveryTime());
+            opsAuditService.record("ACTIVITY_UPDATE", "PRESALE#" + a.getId(), userId, before, after,
+                    "商家编辑预售活动（改价/改库存/改排期）", p.getName());
             return toVO("PRESALE", a.getId(), a.getProductId(), p, a.getTitle(), a.getPresalePrice(),
                     a.getPresaleStock(), a.getLimitPerUser(), a.getStartTime(), a.getEndTime(), a.getDeliveryTime(), a.getStatus(),
                     a.getCreatedAt(), a.getSource());
@@ -193,14 +237,45 @@ public class MerchantActivityServiceImpl implements MerchantActivityService {
         if ("SECKILL".equals(t)) {
             SeckillActivity a = seckillActivityMapper.selectById(id);
             ownedActivity(merchantId, a, "秒杀");
+            Map<String, Object> before = snapshot(a.getSeckillPrice(), a.getSeckillStock(),
+                    a.getStartTime(), a.getEndTime(), a.getLimitPerUser(), a.getTitle(), null);
+            before.put("status", a.getStatus());
             a.setStatus(0);
             seckillActivityMapper.updateById(a);
+            Map<String, Object> after = new HashMap<>();
+            after.put("status", 0);
+            opsAuditService.record("ACTIVITY_DISABLE", "SECKILL#" + a.getId(), userId, before, after,
+                    "商家停用秒杀活动", null);
         } else {
             PresaleActivity a = presaleActivityMapper.selectById(id);
             ownedActivity(merchantId, a, "预售");
+            Map<String, Object> before = snapshot(a.getPresalePrice(), a.getPresaleStock(),
+                    a.getStartTime(), a.getEndTime(), a.getLimitPerUser(), a.getTitle(), a.getDeliveryTime());
+            before.put("status", a.getStatus());
             a.setStatus(0);
             presaleActivityMapper.updateById(a);
+            Map<String, Object> after = new HashMap<>();
+            after.put("status", 0);
+            opsAuditService.record("ACTIVITY_DISABLE", "PRESALE#" + a.getId(), userId, before, after,
+                    "商家停用预售活动", null);
         }
+    }
+
+    /** 活动关键值快照：改价/改库存/改排期审计用 */
+    private Map<String, Object> snapshot(BigDecimal price, Integer stock, LocalDateTime start,
+                                         LocalDateTime end, Integer limit, String title,
+                                         LocalDateTime deliveryTime) {
+        Map<String, Object> m = new HashMap<>();
+        m.put("price", price);
+        m.put("stock", stock);
+        m.put("startTime", start);
+        m.put("endTime", end);
+        m.put("limitPerUser", limit);
+        m.put("title", title);
+        if (deliveryTime != null) {
+            m.put("deliveryTime", deliveryTime);
+        }
+        return m;
     }
 
     // ==================== 归属校验 ====================
@@ -284,6 +359,51 @@ public class MerchantActivityServiceImpl implements MerchantActivityService {
             throw new BizException("活动库存不能为负");
         }
         return stock;
+    }
+
+    /**
+     * 运营侧活动参数校验：起止时间顺序、活动价不高于商品原价、活动库存不超过商品库存。
+     * 编辑场景下 stock 传 null 表示未改库存，避免历史活动库存高于当前商品库存时把无关编辑也卡死。
+     */
+    private void validateCommon(Product p, BigDecimal price, Integer stock,
+                                LocalDateTime start, LocalDateTime end) {
+        if (start != null && end != null && !start.isBefore(end)) {
+            throw new BizException("活动开始时间须早于结束时间");
+        }
+        if (p != null && price != null && p.getOriginalPrice() != null
+                && price.compareTo(p.getOriginalPrice()) > 0) {
+            throw new BizException("活动价不能高于商品原价");
+        }
+        if (p != null && stock != null && p.getStock() != null && stock > p.getStock()) {
+            throw new BizException("活动库存不能超过商品库存");
+        }
+    }
+
+    /**
+     * 同一商品同一时刻只允许一场进行中的秒杀。
+     * 未来场次允许排期重叠（商家可在开始前改期），但进入进行中状态后必须互斥，
+     * 否则商品详情页按首场取价会出现同商品同时两个秒杀价。
+     */
+    private void ensureNoOngoingSeckillConflict(Long productId, LocalDateTime start,
+                                                LocalDateTime end, Long excludeId) {
+        if (productId == null || start == null || end == null) {
+            return;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        if (start.isAfter(now) || !end.isAfter(now)) {
+            return;
+        }
+        LambdaQueryWrapper<SeckillActivity> q = new LambdaQueryWrapper<SeckillActivity>()
+                .eq(SeckillActivity::getProductId, productId)
+                .eq(SeckillActivity::getStatus, 1)
+                .le(SeckillActivity::getStartTime, now)
+                .gt(SeckillActivity::getEndTime, now);
+        if (excludeId != null) {
+            q.ne(SeckillActivity::getId, excludeId);
+        }
+        if (seckillActivityMapper.selectCount(q) > 0) {
+            throw new BizException("该商品已有进行中的秒杀场次，请先停用或错开时间");
+        }
     }
 
     // ==================== 组装 VO ====================

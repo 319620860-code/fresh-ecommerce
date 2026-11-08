@@ -20,8 +20,8 @@ public class RepurchaseReminderTask {
     @Autowired
     private RepurchaseReminderService repurchaseReminderService;
 
-    @Scheduled(cron = "${repurchase.reminder-cron:0 30 9 * * ?}")
-    @ScheduledLocked(key = "repurchase-reminder", ttlSeconds = 600)
+    @Scheduled(cron = "${repurchase.reminder-cron:0 30 9 * * ?}", zone = "Asia/Shanghai")
+    @ScheduledLocked(key = "repurchase-reminder", ttlSeconds = 300)
     public void scan() {
         try {
             int touched = repurchaseReminderService.scan();

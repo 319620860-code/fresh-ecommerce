@@ -38,6 +38,7 @@ import static org.mockito.Mockito.verify;
 class CouponScopeGuardTest {
 
     @Mock private CouponTemplateMapper couponTemplateMapper;
+    @Mock private com.fresh.service.OpsAuditService opsAuditService;
 
     private CouponServiceImpl service;
 
@@ -45,6 +46,7 @@ class CouponScopeGuardTest {
     void setUp() {
         service = new CouponServiceImpl();
         ReflectionTestUtils.setField(service, "couponTemplateMapper", couponTemplateMapper);
+        ReflectionTestUtils.setField(service, "opsAuditService", opsAuditService);
     }
 
     private AdminCouponForm form(String scope, String scopeIds) {
@@ -67,7 +69,7 @@ class CouponScopeGuardTest {
     @Test
     @DisplayName("非法 scope 值被拒，不落库")
     void rejectsUnknownScope() {
-        BizException e = assertThrows(BizException.class, () -> service.createTemplate(form("WHOLE_ORDER", "3")));
+        BizException e = assertThrows(BizException.class, () -> service.createTemplate(form("WHOLE_ORDER", "3"), 1L));
         assertTrue(e.getMessage().contains("适用范围不合法"), e.getMessage());
         verify(couponTemplateMapper, never()).insert(any(CouponTemplate.class));
     }
@@ -75,7 +77,7 @@ class CouponScopeGuardTest {
     @Test
     @DisplayName("指定分类券不给分类 id 被拒（不能静默退化成全场券）")
     void categoryScopeRequiresIds() {
-        assertTrue(assertThrows(BizException.class, () -> service.createTemplate(form("CATEGORY", null)))
+        assertTrue(assertThrows(BizException.class, () -> service.createTemplate(form("CATEGORY", null), 1L))
                 .getMessage().contains("请选择适用的商品分类"));
         verify(couponTemplateMapper, never()).insert(any(CouponTemplate.class));
     }
@@ -83,14 +85,14 @@ class CouponScopeGuardTest {
     @Test
     @DisplayName("指定商品券不给商品 id 被拒")
     void productScopeRequiresIds() {
-        assertTrue(assertThrows(BizException.class, () -> service.createTemplate(form("PRODUCT", "  ")))
+        assertTrue(assertThrows(BizException.class, () -> service.createTemplate(form("PRODUCT", "  "), 1L))
                 .getMessage().contains("请选择适用的商品"));
     }
 
     @Test
     @DisplayName("范围 id 必须是数字（防注入与脏引用）")
     void scopeIdsMustBeNumeric() {
-        assertTrue(assertThrows(BizException.class, () -> service.createTemplate(form("PRODUCT", "3,abc")))
+        assertTrue(assertThrows(BizException.class, () -> service.createTemplate(form("PRODUCT", "3,abc"), 1L))
                 .getMessage().contains("适用范围 id 不合法"));
         verify(couponTemplateMapper, never()).insert(any(CouponTemplate.class));
     }
@@ -98,7 +100,7 @@ class CouponScopeGuardTest {
     @Test
     @DisplayName("定向券如实落库 scope 与 scopeIds")
     void storesScopeAndIds() {
-        service.createTemplate(form("CATEGORY", "3, 4"));
+        service.createTemplate(form("CATEGORY", "3, 4"), 1L);
         CouponTemplate t = captured();
         assertEquals("CATEGORY", t.getScope());
         assertEquals("3,4", t.getScopeIds(), "逗号分隔并去空白");
@@ -107,7 +109,7 @@ class CouponScopeGuardTest {
     @Test
     @DisplayName("全场券一律清空 scopeIds（不接受残留范围，避免范围与 scope 自相矛盾）")
     void allScopeClearsIds() {
-        service.createTemplate(form("ALL", "7,8"));
+        service.createTemplate(form("ALL", "7,8"), 1L);
         CouponTemplate t = captured();
         assertEquals("ALL", t.getScope());
         assertNull(t.getScopeIds());
@@ -116,7 +118,7 @@ class CouponScopeGuardTest {
     @Test
     @DisplayName("scope 缺省按 ALL 处理（老客户端不传该字段仍能建券）")
     void blankScopeDefaultsToAll() {
-        service.createTemplate(form(null, null));
+        service.createTemplate(form(null, null), 1L);
         assertEquals("ALL", captured().getScope());
     }
 }

@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fresh.common.BizException;
+import com.fresh.common.ImageGuard;
 import com.fresh.entity.Merchant;
 import com.fresh.entity.MerchantPromo;
 import com.fresh.mapper.MerchantMapper;
@@ -90,6 +91,14 @@ public class MerchantPromoService {
         String ext = sniffExt(bytes);
         if (ext == null) {
             throw new BizException("仅支持 PNG / JPG / WebP 格式，建议使用白底方形码");
+        }
+        // 二维码不解码使用，但同样要先读头限制尺寸，避免几 KB 的极端大图落盘
+        if (!".webp".equals(ext)) {
+            try {
+                ImageGuard.requireWithinLimit(bytes);
+            } catch (IOException e) {
+                throw new BizException(e.getMessage());
+            }
         }
         MerchantPromo promo = ensure(find(m.getId()), m.getId());
         deleteMatching(Pattern.compile("^promo-qr(-" + m.getId() + ")?\\.(png|jpe?g|webp)$"), null);
@@ -327,19 +336,25 @@ public class MerchantPromoService {
     }
 
     private void validateImageSize(byte[] bytes) {
+        // 先只读文件头拿宽高，再解码：避免几 KB 压缩图片展开成几百 MB
+        try {
+            if (ImageGuard.dimensions(bytes) == null) {
+                // WebP 等 ImageIO 默认不支持的格式：已通过文件头校验，放行
+                return;
+            }
+            ImageGuard.requireWithinLimit(bytes);
+        } catch (IOException e) {
+            throw new BizException(e.getMessage());
+        }
         try (ByteArrayInputStream in = new ByteArrayInputStream(bytes)) {
             BufferedImage img = ImageIO.read(in);
             if (img == null) {
-                // WebP 等 ImageIO 默认不支持的格式：已通过文件头校验，放行
-                return;
+                throw new BizException("无法识别图片内容，请更换图片");
             }
             int w = img.getWidth();
             int h = img.getHeight();
             if (w < MIN_SIDE || h < MIN_SIDE) {
                 throw new BizException("图片尺寸过小（建议 ≥600×600，至少 300×300）");
-            }
-            if (w > MAX_SIDE || h > MAX_SIDE) {
-                throw new BizException("图片尺寸过大（≤3000×3000）");
             }
         } catch (BizException e) {
             throw e;

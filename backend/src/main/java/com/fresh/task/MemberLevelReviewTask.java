@@ -2,6 +2,7 @@ package com.fresh.task;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.fresh.common.ScheduleZone;
 import com.fresh.common.ScheduledLocked;
 import com.fresh.entity.MemberLevel;
 import com.fresh.entity.User;
@@ -67,9 +68,11 @@ public class MemberLevelReviewTask {
             return 0;
         }
         List<User> users = userMapper.selectList(new LambdaQueryWrapper<User>()
+                .eq(User::getRole, "USER")
                 .isNotNull(User::getGrowth));
         int changed = 0;
         for (User user : users) {
+            try {
             int growth = user.getGrowth() == null ? 0 : user.getGrowth();
             MemberLevel expected = resolveLevel(levels, growth);
             if (expected == null || Objects.equals(expected.getId(), user.getMemberLevelId())) {
@@ -94,11 +97,15 @@ public class MemberLevelReviewTask {
                     user.getId(), oldLevel == null ? "-" : oldLevel.getName(), expected.getName(), growth);
             if (downgrade) {
                 // 幂等：同一用户同一目标等级每月最多提醒一次
-                String month = java.time.LocalDate.now().toString().substring(0, 7);
+                String month = ScheduleZone.today().toString().substring(0, 7);
                 notificationService.create(user.getId(), "MEMBER", "会员等级调整",
                         "您的会员等级由「" + oldLevel.getName() + "」调整为「" + expected.getName()
                                 + "」，当前成长值 " + growth + "。继续下单消费可重新升级。",
                         "LEVEL_DOWN:" + user.getId() + ":" + expected.getId() + ":" + month, "/profile");
+            }
+            } catch (Exception e) {
+                // 单用户异常不中断整轮，下一轮会重新计算
+                log.warn("会员等级重算单用户失败，跳过: userId={}, cause={}", user.getId(), e.getMessage());
             }
         }
         if (changed > 0) {

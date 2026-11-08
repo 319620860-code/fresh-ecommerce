@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 
 /**
  * 订单状态迁移的唯一入口：把散落在订单/退款/履约流程里的 CAS 条件与状态字段写入集中到一处，
@@ -66,11 +67,17 @@ public class OrderStateMachine {
 
     /** 已送达 → 已完成（CAS：仅 DELIVERED 生效，防重复确认收货） */
     public int completeDelivered(Order order, LocalDateTime receiveTime) {
-        return orderMapper.update(null, new LambdaUpdateWrapper<Order>()
+        LambdaUpdateWrapper<Order> update = new LambdaUpdateWrapper<Order>()
                 .eq(Order::getId, order.getId())
                 .eq(Order::getStatus, "DELIVERED")
-                .set(Order::getStatus, "COMPLETED")
-                .set(Order::getReceiveTime, receiveTime));
+                .set(Order::getStatus, "COMPLETED");
+        // 收货时间=实际送达时间：手动确认只改状态，不回写时间，否则用户晚点确认会把
+        // 准时单算成迟到（SLA/售后窗口/结算全部按 receiveTime 取数）。
+        // 以数据库当前值为准做 IFNULL：即使调用方拿到的是 receive_time 为空的历史快照，
+        // 重复确认/并发确认也不会刷新已落库的收货时间，7 天售后窗口不会漂移。
+        String ts = receiveTime.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+        update.setSql("receive_time = IFNULL(receive_time, '" + ts + "')");
+        return orderMapper.update(null, update);
     }
 
     /** 合单组 CREATED → CLOSED（组级 CAS，与支付确认的 CREATED → PAID 互斥） */

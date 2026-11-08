@@ -46,6 +46,10 @@ public class DynamicPricingServiceImpl implements DynamicPricingService {
     private SalesDailyMapper salesDailyMapper;
     @Autowired
     private DiscountReminderMapper discountReminderMapper;
+    @Autowired
+    private com.fresh.service.ProductPriceAuditService productPriceAuditService;
+    @Autowired
+    private com.fresh.common.SimpleCache cache;
 
     /** 折扣率下限（最多 5 折） */
     private static final BigDecimal MIN_RATE = new BigDecimal("0.50");
@@ -141,12 +145,19 @@ public class DynamicPricingServiceImpl implements DynamicPricingService {
             throw new BizException("商品不存在或无权操作");
         }
         BigDecimal r = (rate == null ? BigDecimal.ONE : rate).setScale(2, RoundingMode.HALF_UP);
-        if (r.compareTo(BigDecimal.ONE) > 0) {
-            r = BigDecimal.ONE;
+        // 越界即拒绝：静默夹取会让商家以为设置了 1 折、实际按 5 折生效，属于资金口径错误
+        if (r.compareTo(MIN_RATE) < 0 || r.compareTo(BigDecimal.ONE) > 0) {
+            throw new BizException("折扣率须在 0.50~1.00 之间（0.70 表示 7 折），当前值 " + r.toPlainString());
         }
-        if (r.compareTo(MIN_RATE) < 0) {
-            r = MIN_RATE;
-        }
+
+        // P0-3：审计口径「变更前生效价」——已有生效折扣时取折后价，否则取当前售价
+        DiscountReminder prev = discountReminderMapper.selectOne(new LambdaQueryWrapper<DiscountReminder>()
+                .eq(DiscountReminder::getProductId, productId)
+                .eq(DiscountReminder::getStatus, 1)
+                .orderByDesc(DiscountReminder::getId)
+                .last("limit 1"));
+        BigDecimal oldEffectivePrice = (prev != null && prev.getDiscountPrice() != null)
+                ? prev.getDiscountPrice() : p.getPrice();
 
         // 失效该商品当前生效折扣
         discountReminderMapper.update(null, new LambdaUpdateWrapper<DiscountReminder>()
@@ -172,6 +183,14 @@ public class DynamicPricingServiceImpl implements DynamicPricingService {
         d.setEndTime(end);
         d.setStatus(1);
         discountReminderMapper.insert(d);
+        // 采纳后立即失效本机商品/榜单/推荐缓存（价格由读路径实时叠加，失效主要用于刷新排序与相关推荐）
+        evictProductCaches();
+
+        // P0-3 价格变更审计：智能定价采纳留痕（source=DYNAMIC_PRICING，ref_id=折扣单 id）。
+        // 这里记录的是「生效价」而非 product.price——好评率/毛利率看的是顾客实际成交价；
+        // 重复采纳同一折扣率时新旧生效价相等，record 内部会跳过，不产生噪声。
+        productPriceAuditService.record(p, oldEffectivePrice, d.getDiscountPrice(),
+                p.getOriginalPrice(), p.getOriginalPrice(), "DYNAMIC_PRICING", d.getId(), userId);
     }
 
     @Override
@@ -182,10 +201,30 @@ public class DynamicPricingServiceImpl implements DynamicPricingService {
         if (p == null || !merchantId.equals(p.getMerchantId())) {
             throw new BizException("商品不存在或无权操作");
         }
+        DiscountReminder cur = discountReminderMapper.selectOne(new LambdaQueryWrapper<DiscountReminder>()
+                .eq(DiscountReminder::getProductId, productId)
+                .eq(DiscountReminder::getStatus, 1)
+                .orderByDesc(DiscountReminder::getId)
+                .last("limit 1"));
+        BigDecimal beforeEffective = (cur != null && cur.getDiscountPrice() != null)
+                ? cur.getDiscountPrice() : p.getPrice();
         discountReminderMapper.update(null, new LambdaUpdateWrapper<DiscountReminder>()
                 .eq(DiscountReminder::getProductId, productId)
                 .eq(DiscountReminder::getStatus, 1)
                 .set(DiscountReminder::getStatus, 0));
+        // 撤销折扣同样会改变顾客实际成交价，必须留痕（否则只看到折扣消失、看不到谁在何时恢复原价）
+        productPriceAuditService.record(p, beforeEffective, p.getPrice(),
+                p.getOriginalPrice(), p.getOriginalPrice(), "DYNAMIC_PRICING",
+                cur != null ? cur.getId() : null, userId);
+        // 撤销后立即失效本机缓存，恢复原价对热销榜/推荐排序同样即时可见
+        evictProductCaches();
+    }
+
+    /** 商品价格相关缓存统一失效：详情、热销榜、推荐（推荐 key 无 product: 前缀，需单独清） */
+    private void evictProductCaches() {
+        cache.evictPrefix("product:detail:");
+        cache.evictPrefix("product:hot:");
+        cache.evictPrefix("recommend:");
     }
 
     private int urgencyRank(String u) {

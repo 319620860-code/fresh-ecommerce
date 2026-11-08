@@ -5,7 +5,9 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.fresh.common.BizException;
 import com.fresh.common.JwtUtils;
 import com.fresh.common.TokenBlacklist;
+import com.fresh.entity.PointsLedger;
 import com.fresh.entity.User;
+import com.fresh.mapper.PointsLedgerMapper;
 import com.fresh.mapper.UserMapper;
 import com.fresh.service.UserService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,7 +35,13 @@ public class UserServiceImpl implements UserService {
     private com.fresh.mapper.MerchantMapper merchantMapper;
 
     @Autowired
+    private com.fresh.service.StoreDataQualityService storeDataQualityService;
+
+    @Autowired
     private com.fresh.mapper.OrderMapper orderMapper;
+
+    @Autowired
+    private PointsLedgerMapper pointsLedgerMapper;
 
     /** 令牌黑名单：改密/找回密码后吊销该用户全部在飞令牌，防止旧 token 在有效期内继续可用（盗号改密场景） */
     @Autowired
@@ -47,12 +55,17 @@ public class UserServiceImpl implements UserService {
         if (count != null && count > 0) {
             throw new BizException("用户名已存在");
         }
+        // 手机号唯一：注册阶段不做校验会留下同号多账号，登录时按手机号取第一条会串号
+        String normalizedPhone = StringUtils.hasText(phone) ? phone.trim() : null;
+        if (normalizedPhone != null && !listByPhone(normalizedPhone).isEmpty()) {
+            throw new BizException("该手机号已注册，请直接登录或找回密码");
+        }
         boolean merchant = "MERCHANT".equals(role);
         User user = new User();
         user.setUsername(username);
         user.setPassword(passwordEncoder.encode(password));
         user.setNickname(StringUtils.hasText(nickname) ? nickname : username);
-        user.setPhone(phone);
+        user.setPhone(normalizedPhone);
         user.setRole(merchant ? "MERCHANT" : "USER");
         user.setStatus(1);
         userMapper.insert(user);
@@ -63,6 +76,8 @@ public class UserServiceImpl implements UserService {
             m.setUserId(user.getId());
             m.setShopName(StringUtils.hasText(shopName) ? shopName : (user.getNickname() + "的店铺"));
             m.setAuditStatus("PENDING");
+            // 建档即做一次主数据体检：初始化 coord_status / data_checked_at（此时坐标通常为空）
+            storeDataQualityService.applyToEntity(m);
             merchantMapper.insert(m);
         }
         return user.getId();
@@ -290,6 +305,19 @@ public class UserServiceImpl implements UserService {
         // 匿名化（updateById 会忽略 null，故用 UpdateWrapper 显式置空）：
         // 手机号释放可被新账号绑定；用户名加 del_ 前缀释放原用户名；密码置随机串，
         // 即使绕过状态校验也无法再登录；积分/成长值随账号一并放弃。
+        // 积分清零前必须补一条 DEDUCT 流水，否则账本净额与 user.points 永久不平。
+        long remainingPoints = user.getPoints() == null ? 0L : user.getPoints();
+        if (remainingPoints > 0) {
+            PointsLedger clearLedger = new PointsLedger();
+            clearLedger.setUserId(userId);
+            clearLedger.setChangeType("DEDUCT");
+            clearLedger.setPoints((int) remainingPoints);
+            clearLedger.setBalance(0);
+            clearLedger.setBizNo("DEACTIVATE:" + userId);
+            clearLedger.setRemark("账号注销，剩余积分清零");
+            clearLedger.setCreatedAt(java.time.LocalDateTime.now());
+            pointsLedgerMapper.insert(clearLedger);
+        }
         String anonName = "del_" + userId + "_"
                 + UUID.randomUUID().toString().replaceAll("-", "").substring(0, 6);
         userMapper.update(null, new LambdaUpdateWrapper<User>()

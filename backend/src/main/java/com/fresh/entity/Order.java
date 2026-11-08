@@ -61,6 +61,36 @@ public class Order {
     /** 配送模式：STANDARD-标准配送 HALF_HOUR-半小时达 */
     private String deliveryMode;
 
+    /**
+     * 半小时达不可达原因码（P0-2）：NO_COORD / OUT_OF_RADIUS / CITY_UNSUPPORTED /
+     * DISTRICT_UNSUPPORTED / OFF_HOURS / NO_RIDER；NULL 表示未降级或历史订单
+     */
+    private String deliveryReasonCode;
+
+    /**
+     * 运力风险标记：1=已给出半小时达承诺、但当前已无可派运力（订单 138 缺口回写）；
+     * 恢复有运力后置 0，不改配送模式与承诺时间，仅留痕供运营筛单。
+     */
+    private Integer capacityRisk;
+
+    /** 运力风险原因码：当前固定 NO_RIDER；恢复后置 NULL */
+    private String capacityRiskReason;
+
+    /** 最近一次进入运力风险的时间；恢复后保留，作为历史痕迹 */
+    private LocalDateTime capacityRiskAt;
+
+    /** 运力风险处置时间：非空即从后台风险清单移出（派单/联系商家/标记处理） */
+    private LocalDateTime capacityRiskHandledAt;
+
+    /** 运力风险处置动作：ASSIGN_RIDER / CONTACT_MERCHANT / MARK_HANDLED */
+    private String capacityRiskHandledAction;
+
+    /** 运力风险处置备注 */
+    private String capacityRiskHandledRemark;
+
+    /** 最近一次联系商家的时间 */
+    private LocalDateTime capacityRiskContactedAt;
+
     /** 履约模式（P0-1 零库存现采现发）：HOLD-平台持库 DROPSHIP-产地直发（跳过平台库存扣减，向供应商下发采购单） */
     private String fulfillmentMode;
 

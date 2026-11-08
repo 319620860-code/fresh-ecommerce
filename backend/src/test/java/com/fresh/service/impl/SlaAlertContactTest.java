@@ -61,8 +61,9 @@ class SlaAlertContactTest {
         List<SlaAlertVO> list = service.merchantList(7L, "PENDING");
 
         assertEquals(1, list.size());
-        assertEquals("鲜达用户", list.get(0).getReceiverName());
-        assertEquals("13800000003", list.get(0).getReceiverPhone());
+        // 商家端默认脱敏（与 Mock 同口径）：姓名留姓氏，手机留前三后四
+        assertEquals("鲜**", list.get(0).getReceiverName());
+        assertEquals("138****0003", list.get(0).getReceiverPhone());
         assertEquals("FDEMO0001SHIP", list.get(0).getOrderNo());
     }
 

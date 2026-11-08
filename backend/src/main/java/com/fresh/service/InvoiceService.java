@@ -8,7 +8,8 @@ import java.util.List;
 /**
  * 电子发票（P3-3）。
  *
- * <p>状态机：APPLIED（已申请，待开票）→ ISSUED（已开票，生成发票号）→ CANCELLED（红冲）。
+ * <p>状态机：APPLIED（已申请，待开票）→ ISSUED（已开票，生成发票号）→ CANCELLED（红冲/作废）；
+ * APPLIED 也可直接 CANCELLED（驳回，无需开票号），用于资料有误或订单状态变化时释放重开槽位。
  * <b>一单一票</b>：同一订单同时只允许一张非 CANCELLED 的发票；订单发生退款时
  * （全额或部分）原票自动红冲，用户可按剩余金额重新申请。</p>
  *
@@ -31,6 +32,6 @@ public interface InvoiceService {
     /** 开票（APPLIED → ISSUED，生成发票号） */
     Invoice issue(Long invoiceId);
 
-    /** 红冲（ISSUED → CANCELLED，需填写原因） */
+    /** 作废（ISSUED → CANCELLED 红冲；APPLIED → CANCELLED 驳回），需填写原因 */
     void cancel(Long invoiceId, String reason);
 }

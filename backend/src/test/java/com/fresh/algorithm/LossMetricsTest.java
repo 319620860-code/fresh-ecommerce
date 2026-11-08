@@ -115,6 +115,19 @@ class LossMetricsTest {
     }
 
     @Test
+    @DisplayName("窗口上界：远期库存不得混进「近 N 天临期」的分母")
+    void windowUpperBound() {
+        List<LossMetrics.Batch> batches = List.of(
+                // 400 天后才到期：常规库存，不属于本期临期，必须排除
+                b(6L, 12L, 100, 100, TODAY.plusDays(400), "5.00", 0, 0),
+                // 明天到期：1 天窗口内，必须纳入
+                b(7L, 12L, 100, 100, TODAY.plusDays(1), "5.00", 0, 0));
+        LossMetrics.Summary s = LossMetrics.measure(batches, Map.of(), TODAY, 1);
+        assertEquals(1, s.inWindowBatches(), "远期批次不能进近 1 天临期窗口");
+        assertEquals(100, s.units(), "分母只算窗口内批次，不能被远期库存稀释");
+    }
+
+    @Test
     @DisplayName("临期阈值与定价规则同一条线（7 天），不得各写一套")
     void thresholdShared() {
         assertEquals(7, LossMetrics.NEAR_EXPIRY_DAYS);

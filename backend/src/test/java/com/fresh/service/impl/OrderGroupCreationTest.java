@@ -5,10 +5,12 @@ import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.fresh.dto.CreateOrderForm;
+import com.fresh.dto.DeliveryEligibilityVO;
 import com.fresh.dto.OrderGroupVO;
 import com.fresh.dto.OrderVO;
 import com.fresh.dto.PromotionLine;
 import com.fresh.dto.PromotionResult;
+import com.fresh.common.DeliveryMode;
 import com.fresh.entity.Address;
 import com.fresh.entity.CartItem;
 import com.fresh.entity.DeliveryZone;
@@ -33,8 +35,10 @@ import com.fresh.mapper.ProductMapper;
 import com.fresh.service.BatchStockService;
 import com.fresh.service.BehaviorService;
 import com.fresh.service.CouponService;
+import com.fresh.service.DeliveryEligibilityService;
 import com.fresh.service.LogisticsService;
 import com.fresh.service.MemberService;
+import com.fresh.service.OrderItemPromoAttributionService;
 import com.fresh.service.PromotionService;
 import com.fresh.service.StockLogService;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
@@ -103,9 +107,13 @@ class OrderGroupCreationTest {
     @Mock private StockLogService stockLogService;
     @Mock private LogisticsService logisticsService;
     @Mock private PromotionService promotionService;
+    @Mock private OrderItemPromoAttributionService orderItemPromoService;
     @Mock private CouponService couponService;
     @Mock private MemberService memberService;
     @Mock private BehaviorService behaviorService;
+    @Mock private DeliveryEligibilityService deliveryEligibilityService;
+    /** 订单 VO 的「可开票/可赔余量」依赖退款内核，本测试只关心拆单分摊，统一返回 0 */
+    @Mock private RefundService refundService;
 
     @InjectMocks private OrderServiceImpl orderService;
 
@@ -142,9 +150,20 @@ class OrderGroupCreationTest {
 
         Merchant merchant = new Merchant();
         merchant.setId(MERCHANT_A);
+        // 下单前置校验会要求店铺已过审（与商品详情 purchasable 同口径）
+        merchant.setAuditStatus("APPROVED");
         merchant.setHalfHourEnabled(0);
         merchant.setDeliveryChannel("SELF");
         when(merchantMapper.selectById(any())).thenReturn(merchant);
+
+        // P0-2：配送资格判定已收口到 DeliveryEligibilityService，本测试只关心拆单/分摊，
+        // 固定返回标准配送（距离 2.5km），不依赖门店坐标/营业时段等判定细节。
+        DeliveryEligibilityVO eligibility = new DeliveryEligibilityVO();
+        eligibility.setMode(DeliveryMode.STANDARD.code());
+        eligibility.setModeText(DeliveryMode.STANDARD.label());
+        eligibility.setOrderable(true);
+        eligibility.setDistanceKm(new BigDecimal("2.50"));
+        when(deliveryEligibilityService.evaluate(any(), any(), anyBoolean())).thenReturn(eligibility);
 
         when(discountReminderMapper.selectList(any())).thenReturn(List.of());
         when(presaleActivityMapper.selectCount(any())).thenReturn(0L);
@@ -152,6 +171,7 @@ class OrderGroupCreationTest {
         when(orderMapper.update(isNull(), any())).thenReturn(1);
         when(orderItemMapper.selectList(any())).thenReturn(List.of());
         when(logisticsService.listByOrderId(any())).thenReturn(List.of());
+        when(refundService.compensableRemaining(anyLong())).thenReturn(BigDecimal.ZERO);
 
         when(orderMapper.insert(any(Order.class))).thenAnswer(inv -> {
             Order order = inv.getArgument(0);

@@ -61,6 +61,10 @@ public class GreenService {
     @Autowired
     private MemberService memberService;
 
+    /** 积分有效期（天），与会员积分保持同一配置口径；<=0 表示永不过期 */
+    @org.springframework.beans.factory.annotation.Value("${member.points.expire-days:365}")
+    private int pointsExpireDays;
+
     /**
      * 支付成功后记账 + 发绿积分（订单号幂等）。异常只记日志，绝不影响支付主链路。
      */
@@ -139,6 +143,10 @@ public class GreenService {
             ledger.setBalance(after == null || after.getPoints() == null ? 0 : (int) (long) after.getPoints());
             ledger.setBizNo("GREEN:" + order.getOrderNo());
             ledger.setRemark("惜食减碳奖励（" + count + " 件临期好物）");
+            if (pointsExpireDays > 0) {
+                // 缺少到期时间会让该笔积分永远不进入过期扫描，EXPIRE 流水结构性缺失
+                ledger.setExpireAt(now.plusDays(pointsExpireDays));
+            }
             ledger.setExpired(0);
             pointsLedgerMapper.insert(ledger);
         } catch (Exception e) {

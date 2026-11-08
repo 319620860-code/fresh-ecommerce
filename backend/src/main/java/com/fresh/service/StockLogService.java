@@ -65,6 +65,9 @@ public interface StockLogService {
     /** 商家分页查询本店库存流水 */
     IPage<StockLog> pageByMerchant(Long userId, Long productId, String bizType, int page, int size);
 
+    /** 平台管理端：按商品分页查询库存流水（不限商家归属），created_at 倒序 */
+    IPage<StockLog> pageByProduct(Long productId, String bizType, int page, int size);
+
     /**
      * 商家库存健康度：把「损耗率」与「缺货风险」两个方向失衡放在一起看，
      * 用于回答生鲜经营的核心矛盾——备货多了损耗、备货少了缺货。

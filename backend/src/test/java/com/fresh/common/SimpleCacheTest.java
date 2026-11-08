@@ -4,6 +4,14 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -60,5 +68,36 @@ class SimpleCacheTest {
         Thread.sleep(150L);
         assertEquals("new", cache.get("k", 100L, () -> "new"));
         assertEquals(2, cache.getMissCount());
+    }
+
+    @Test
+    @DisplayName("热点 key 过期瞬间并发未命中只回源一次（防击穿）")
+    void concurrentMissLoadsOnce() throws Exception {
+        SimpleCache cache = new SimpleCache();
+        AtomicInteger loads = new AtomicInteger();
+        int threads = 8;
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<String>> futures = new ArrayList<>();
+        for (int i = 0; i < threads; i++) {
+            futures.add(pool.submit(() -> {
+                start.await();
+                return cache.get("hot", 60_000L, () -> {
+                    loads.incrementAndGet();
+                    try {
+                        Thread.sleep(60L);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                    return "v";
+                });
+            }));
+        }
+        start.countDown();
+        for (Future<String> f : futures) {
+            assertEquals("v", f.get());
+        }
+        pool.shutdownNow();
+        assertEquals(1, loads.get(), "同一 key 的并发未命中应合并为一次回源");
     }
 }

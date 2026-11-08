@@ -9,11 +9,13 @@ import com.fresh.entity.MerchantFundLedger;
 import com.fresh.entity.MerchantSettlement;
 import com.fresh.entity.MerchantWithdrawal;
 import com.fresh.entity.Order;
+import com.fresh.entity.Payment;
 import com.fresh.entity.User;
 import com.fresh.mapper.MerchantFundLedgerMapper;
 import com.fresh.mapper.MerchantMapper;
 import com.fresh.mapper.MerchantSettlementMapper;
 import com.fresh.mapper.MerchantWithdrawalMapper;
+import com.fresh.mapper.PaymentMapper;
 import com.fresh.mapper.UserMapper;
 import com.fresh.service.AlipayGatewayService;
 import com.fresh.service.MerchantFundService;
@@ -58,6 +60,8 @@ public class MerchantFundServiceImpl implements MerchantFundService {
     private MerchantWithdrawalMapper withdrawalMapper;
     @Autowired
     private MerchantFundLedgerMapper ledgerMapper;
+    @Autowired
+    private PaymentMapper paymentMapper;
     @Autowired
     private AlipayGatewayService alipayGatewayService;
     @Autowired
@@ -115,7 +119,12 @@ public class MerchantFundServiceImpl implements MerchantFundService {
         if (merchant == null) {
             return;
         }
-        BigDecimal net = nz(order.getPayAmount()).subtract(nz(order.getPartialRefundAmount()));
+        // 净结算额 = 实付 − 部分退款 − 售后赔付：赔付由商家承担，不能只记平台支出，
+        // 否则商家按未扣赔付的实付额拿钱，平台赔付后无法追偿（同一笔钱付两次）。
+        BigDecimal compensation = compensationOf(order);
+        BigDecimal net = nz(order.getPayAmount())
+                .subtract(nz(order.getPartialRefundAmount()))
+                .subtract(compensation);
         if (net.signum() <= 0) {
             return;
         }
@@ -134,8 +143,13 @@ public class MerchantFundServiceImpl implements MerchantFundService {
         record.setCommission(commission);
         // 展示用快照：并发入账时可能与真实余额有极小偏差，但不影响余额本身的正确性
         record.setBalanceAfter(nz(merchant.getBalance()).add(settle));
+        String rateText = commissionRate.multiply(BigDecimal.valueOf(100))
+                .stripTrailingZeros().toPlainString();
         record.setRemark("订单确认收货结算（实付 ¥" + net.toPlainString()
-                + "，佣金 " + commissionRate.multiply(BigDecimal.valueOf(100)).stripTrailingZeros().toPlainString() + "%）");
+                + "，佣金 " + rateText + "%"
+                + (compensation.signum() > 0
+                        ? "，扣减售后赔付 ¥" + compensation.toPlainString() : "")
+                + "）");
         try {
             // 幂等闸门：先插流水再动余额——插失败说明已结算过，直接返回不加钱
             settlementMapper.insert(record);
@@ -150,19 +164,58 @@ public class MerchantFundServiceImpl implements MerchantFundService {
     @Override
     @Transactional
     public void reverseOnRefund(Long merchantId, String orderNo, BigDecimal amount, String refundNo) {
+        reverseSettlement(merchantId, orderNo, amount, refundNo, "退款");
+    }
+
+    @Override
+    @Transactional
+    public void reverseOnCompensation(Long merchantId, String orderNo, BigDecimal amount,
+                                      String compensationNo) {
+        // 与退款冲回共用同一套扣减/垫付/幂等逻辑，只把科目文案换成「赔付」；
+        // 幂等键用赔付单号（COMP 支付单的 payNo），重复赔付不会重复扣商家结算。
+        reverseSettlement(merchantId, orderNo, amount, compensationNo, "赔付");
+    }
+
+    /**
+     * 已结算订单的商家结算冲回：冲回额 = 业务金额 − 按比例冲回佣金，
+     * 余额已被提走的部分记 PLATFORM_ADVANCE 垫付科目，保证账实可对。
+     *
+     * @param label 业务标签（退款/赔付），只用于流水与告警文案
+     */
+    private void reverseSettlement(Long merchantId, String orderNo, BigDecimal amount,
+                                   String bizNo, String label) {
         if (merchantId == null || orderNo == null || amount == null || amount.signum() <= 0) {
             return;
         }
-        // 未结算的订单退款无需冲回（钱还没到商家账上）
-        Long settled = settlementMapper.selectCount(new LambdaQueryWrapper<MerchantSettlement>()
-                .eq(MerchantSettlement::getOrderNo, orderNo)
-                .eq(MerchantSettlement::getType, "SETTLE"));
-        if (settled == null || settled == 0) {
+        // 该单的结算/冲回流水：SETTLE 决定已计入的佣金，REFUND_BACK 决定已冲回的佣金。
+        // 未结算的订单退款/赔付无需冲回（钱还没到商家账上）。
+        List<MerchantSettlement> rows = settlementMapper.selectList(
+                new LambdaQueryWrapper<MerchantSettlement>().eq(MerchantSettlement::getOrderNo, orderNo));
+        BigDecimal settleCommission = null;
+        BigDecimal reversedCommission = BigDecimal.ZERO;
+        for (MerchantSettlement row : rows) {
+            if ("SETTLE".equals(row.getType())) {
+                settleCommission = nz(row.getCommission());
+            } else if ("REFUND_BACK".equals(row.getType())) {
+                // 冲回行的佣金按负值存储，累计时取绝对值
+                reversedCommission = reversedCommission.add(nz(row.getCommission()).abs());
+            }
+        }
+        if (settleCommission == null) {
             return;
         }
-        BigDecimal back = amount.multiply(BigDecimal.ONE.subtract(commissionRate))
-                .setScale(2, RoundingMode.HALF_UP);
-        if (back.signum() <= 0) {
+        // 佣金等比例冲回：冲回额 × 佣金率；累计冲回不得超过该单实际计入的佣金，
+        // 否则多次退款 + 四舍五入会把平台佣金冲成负数（超冲）。
+        BigDecimal commissionBack = amount.multiply(commissionRate)
+                .setScale(2, RoundingMode.HALF_UP)
+                .min(settleCommission.subtract(reversedCommission).max(BigDecimal.ZERO));
+        if (commissionBack.signum() < 0) {
+            commissionBack = BigDecimal.ZERO;
+        }
+        // 退给商家的结算款 = 冲回额 − 冲回佣金，保证「结算冲回 + 佣金冲回 = 实际业务金额」，
+        // 逐笔账实严丝合缝，不依赖两个独立 round2 恰好凑平。
+        BigDecimal back = amount.subtract(commissionBack).setScale(2, RoundingMode.HALF_UP);
+        if (back.signum() <= 0 && commissionBack.signum() <= 0) {
             return;
         }
         Merchant merchant = merchantMapper.selectById(merchantId);
@@ -173,11 +226,13 @@ public class MerchantFundServiceImpl implements MerchantFundService {
         record.setMerchantId(merchantId);
         record.setOrderNo(orderNo);
         record.setType("REFUND_BACK");
-        record.setRefundNo(refundNo == null || refundNo.isBlank() ? orderNo : refundNo);
+        record.setRefundNo(bizNo == null || bizNo.isBlank() ? orderNo : bizNo);
         record.setAmount(back.negate());
-        record.setCommission(BigDecimal.ZERO);
+        record.setCommission(commissionBack.negate());
         record.setBalanceAfter(nz(merchant.getBalance()).subtract(back).max(BigDecimal.ZERO));
-        record.setRemark("退款冲回（按同比例扣减结算款）");
+        // 幂等靠唯一键 (order_no,type,refund_no)：重复通知同一退款/赔付单时插不进去，直接返回不重复冲减
+        record.setRemark(label + "冲回（" + label + " ¥" + amount.toPlainString()
+                + "，冲回佣金 ¥" + commissionBack.toPlainString() + "）");
         try {
             settlementMapper.insert(record);
         } catch (DuplicateKeyException e) {
@@ -194,14 +249,28 @@ public class MerchantFundServiceImpl implements MerchantFundService {
         String ledgerKey = record.getRefundNo();
         if (recovered.signum() > 0) {
             recordLedger(merchantId, MerchantFundLedger.REVERSE, ledgerKey, recovered,
-                    "退款冲回：订单 " + orderNo + "，按同比例扣减结算款");
+                    label + "冲回：订单 " + orderNo + "，按同比例扣减结算款");
         }
         if (shortfall.signum() > 0) {
             recordLedger(merchantId, MerchantFundLedger.PLATFORM_ADVANCE, ledgerKey, shortfall,
-                    "退款冲回余额不足，平台垫付 ¥" + shortfall.toPlainString() + "（订单 " + orderNo + "）");
-            log.warn("退款冲回余额不足，记平台垫付 merchantId={} orderNo={} refundNo={} shortfall={}",
+                    label + "冲回余额不足，平台垫付 ¥" + shortfall.toPlainString() + "（订单 " + orderNo + "）");
+            log.warn(label + "冲回余额不足，记平台垫付 merchantId={} orderNo={} bizNo={} shortfall={}",
                     merchantId, orderNo, record.getRefundNo(), shortfall.toPlainString());
         }
+    }
+
+    /**
+     * 该订单已发生的售后赔付累计：COMP 支付单的退款额；
+     * DUP 前缀是重复支付的反向冲销，不属于本单赔付，必须排除。
+     */
+    private BigDecimal compensationOf(Order order) {
+        return paymentMapper.selectList(new LambdaQueryWrapper<Payment>()
+                        .eq(Payment::getOrderId, order.getId())
+                        .likeRight(Payment::getPayNo, "COMP"))
+                .stream()
+                .filter(p -> p.getRefundNo() == null || !p.getRefundNo().startsWith("DUP"))
+                .map(p -> nz(p.getRefundAmount()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     @Override
@@ -354,7 +423,24 @@ public class MerchantFundServiceImpl implements MerchantFundService {
         }
 
         Merchant merchant = merchantMapper.selectById(w.getMerchantId());
-        String payeeAccount = merchant == null ? null : merchant.getWithdrawAccount();
+        // 冻结额前置校验（对齐 Mock admin.js）：不足时终止打款并告警，绝不能用
+        // GREATEST(frozen_balance - amount, 0) 把缺口抹平——否则平台已出账但冻结来源消失。
+        if (merchant == null) {
+            alertAdmins(w.getWithdrawalNo(), "提现审核异常：商家不存在",
+                    "提现单 " + w.getWithdrawalNo() + " 找不到商家 " + w.getMerchantId() + "，审核已终止");
+            throw new BizException("商家不存在，无法核对冻结额，提现审核已终止");
+        }
+        BigDecimal frozenBefore = nz(merchant.getFrozenBalance());
+        BigDecimal withdrawAmount = nz(w.getAmount());
+        if (frozenBefore.compareTo(withdrawAmount) < 0) {
+            BigDecimal gap = withdrawAmount.subtract(frozenBefore).setScale(2, RoundingMode.HALF_UP);
+            alertAdmins(w.getWithdrawalNo(), "提现冻结额不足",
+                    "提现单 " + w.getWithdrawalNo() + " 申请 ¥" + withdrawAmount + "，当前冻结 ¥"
+                            + frozenBefore + "，缺口 ¥" + gap + "；已终止打款，请先核对资金流水");
+            throw new BizException("冻结额不足：申请 ¥" + withdrawAmount + "，当前冻结 ¥"
+                    + frozenBefore + "，缺口 ¥" + gap + "；已记录对账告警，请先核对资金流水后再审核");
+        }
+        String payeeAccount = merchant.getWithdrawAccount();
         String serial = bankSerialNo == null || bankSerialNo.isBlank() ? null : bankSerialNo.trim();
         // 打款通道优先级：
         // 1) 管理员显式给了银行流水号(≥6位) → 线下打款，强制线下（可绕开转账权限问题）
@@ -424,11 +510,10 @@ public class MerchantFundServiceImpl implements MerchantFundService {
         if (rows == 0) {
             throw new BizException("提现状态已变更，请刷新后重试");
         }
-        // 打款：冻结额扣除（线下打款视为打款登记即出账）
-        merchantMapper.update(null, new LambdaUpdateWrapper<Merchant>()
-                .eq(Merchant::getId, w.getMerchantId())
-                .setSql("frozen_balance = GREATEST(frozen_balance - " + nz(w.getAmount()).toPlainString() + ", 0)"));
-        recordLedger(w.getMerchantId(), MerchantFundLedger.PAYOUT, w.getWithdrawalNo(), w.getAmount(),
+        // 打款：冻结额扣除（线下打款视为打款登记即出账）；扣减结果必须真实入账，
+        // 冻结额只够覆盖一部分时，剩余缺口按「平台垫付」单独落一笔，保证流水合计 = 实际出账金额
+        BigDecimal released = deductFrozen(w.getMerchantId(), nz(w.getAmount()), w.getWithdrawalNo());
+        recordPayoutLedger(w.getMerchantId(), w.getWithdrawalNo(), nz(w.getAmount()), released,
                 "线下打款出账，流水号 " + serial);
     }
 
@@ -447,7 +532,9 @@ public class MerchantFundServiceImpl implements MerchantFundService {
         if (rows == 0) {
             throw new BizException("提现状态已变更，请刷新后重试");
         }
-        unfreeze(w, MerchantFundLedger.UNFREEZE, "审核驳回，冻结额退回余额");
+        BigDecimal released = unfreeze(w, MerchantFundLedger.UNFREEZE, "审核驳回，冻结额退回余额");
+        log.info("审核驳回已解冻 withdrawalNo={} 冻结额实际解冻={} 应退={}",
+                w.getWithdrawalNo(), released.toPlainString(), nz(w.getAmount()).toPlainString());
     }
 
     /** 线上转账：APPLIED → PROCESSING，落审核人与首次确认时间（同一事务）。 */
@@ -524,10 +611,9 @@ public class MerchantFundServiceImpl implements MerchantFundService {
             // 已被并发确认（或状态已非 PROCESSING），不重复扣冻结/记账
             return Boolean.FALSE;
         }
-        merchantMapper.update(null, new LambdaUpdateWrapper<Merchant>()
-                .eq(Merchant::getId, w.getMerchantId())
-                .setSql("frozen_balance = GREATEST(frozen_balance - " + nz(w.getAmount()).toPlainString() + ", 0)"));
-        recordLedger(w.getMerchantId(), MerchantFundLedger.PAYOUT, w.getWithdrawalNo(), w.getAmount(),
+        // 冻结额实际扣减多少就记多少，缺口按平台垫付落账，PAYOUT + PLATFORM_ADVANCE = 实际出账
+        BigDecimal released = deductFrozen(w.getMerchantId(), nz(w.getAmount()), w.getWithdrawalNo());
+        recordPayoutLedger(w.getMerchantId(), w.getWithdrawalNo(), nz(w.getAmount()), released,
                 "支付宝转账出账，单号 " + channelOrderId);
         return Boolean.TRUE;
     }
@@ -551,8 +637,10 @@ public class MerchantFundServiceImpl implements MerchantFundService {
             if (rows == 0) {
                 return Boolean.FALSE;
             }
-            unfreeze(w, MerchantFundLedger.PAYOUT_FAIL,
+            BigDecimal released = unfreeze(w, MerchantFundLedger.PAYOUT_FAIL,
                     "支付宝转账失败，冻结额退回余额：" + reason);
+            log.info("转账失败回滚解冻 withdrawalNo={} 冻结额实际解冻={} 应退={}",
+                    w.getWithdrawalNo(), released.toPlainString(), nz(w.getAmount()).toPlainString());
             return Boolean.TRUE;
         });
         if (Boolean.TRUE.equals(changed)) {
@@ -752,14 +840,95 @@ public class MerchantFundServiceImpl implements MerchantFundService {
                 || c.contains("BAD_RESPONSE") || c.contains("VERIFY_FAIL");
     }
 
-    /** 解冻：冻结额退回可提现余额 + 对应流水（调用方负责事务）。 */
-    private void unfreeze(MerchantWithdrawal w, String bizType, String remark) {
+    /**
+     * 解冻：冻结额退回可提现余额 + 对应流水（调用方负责事务）。
+     *
+     * <p>应解冻额是提现单全额，余额必须按全额退回（商家不该因冻结额缺口受损）；
+     * 冻结额不足的部分由平台垫付补足，单独记 PLATFORM_ADVANCE，
+     * 使 UNFREEZE/PAYOUT_FAIL + PLATFORM_ADVANCE 合计 = 实际退回余额的金额。</p>
+     *
+     * @return 冻结额中实际可解冻的金额（缺口部分不在内）
+     */
+    private BigDecimal unfreeze(MerchantWithdrawal w, String bizType, String remark) {
         BigDecimal amount = nz(w.getAmount());
-        merchantMapper.update(null, new LambdaUpdateWrapper<Merchant>()
-                .eq(Merchant::getId, w.getMerchantId())
-                .setSql("frozen_balance = GREATEST(frozen_balance - " + amount.toPlainString() + ", 0)"
-                        + ", balance = balance + " + amount.toPlainString()));
-        recordLedger(w.getMerchantId(), bizType, w.getWithdrawalNo(), amount, remark);
+        Merchant m = merchantMapper.selectById(w.getMerchantId());
+        BigDecimal frozen = nz(m == null ? null : m.getFrozenBalance());
+        BigDecimal release = frozen.min(amount);
+        BigDecimal gap = amount.subtract(release).setScale(2, RoundingMode.HALF_UP);
+        if (release.signum() > 0) {
+            // 条件更新只约束「冻结额实际扣减」，余额按全额退回；冻结不足的缺口由平台垫付补足
+            int rows = merchantMapper.update(null, new LambdaUpdateWrapper<Merchant>()
+                    .eq(Merchant::getId, w.getMerchantId())
+                    .ge(Merchant::getFrozenBalance, release)
+                    .setSql("frozen_balance = frozen_balance - " + release.toPlainString()
+                            + ", balance = balance + " + amount.toPlainString()));
+            if (rows == 0) {
+                throw new BizException("冻结额并发变更，请刷新后重试");
+            }
+            recordLedger(w.getMerchantId(), bizType, w.getWithdrawalNo(), release, remark);
+        } else if (gap.signum() > 0) {
+            // 冻结额已被并发清空：缺口整笔由平台垫付补入余额，不能静默吞掉
+            merchantMapper.update(null, new LambdaUpdateWrapper<Merchant>()
+                    .eq(Merchant::getId, w.getMerchantId())
+                    .setSql("balance = balance + " + gap.toPlainString()));
+        }
+        if (gap.signum() > 0) {
+            recordLedger(w.getMerchantId(), MerchantFundLedger.PLATFORM_ADVANCE, w.getWithdrawalNo(), gap,
+                    "解冻冻结额缺口，平台垫付 ¥" + gap.toPlainString()
+                            + "（提现单 " + w.getWithdrawalNo() + "）");
+            log.warn("提现解冻冻结额不足，缺口记平台垫付 merchantId={} withdrawalNo={} shortfall={}",
+                    w.getMerchantId(), w.getWithdrawalNo(), gap.toPlainString());
+            alertAdmins(w.getWithdrawalNo(), "提现解冻冻结额不足",
+                    "提现单 " + w.getWithdrawalNo() + " 应解冻 ¥" + amount + "，冻结仅 ¥" + frozen
+                            + "，缺口 ¥" + gap + "；已按实际冻结额解冻，缺口记平台垫付，请核对资金流水");
+        }
+        return release;
+    }
+
+    /**
+     * 扣减冻结额：按可扣额扣减，缺口告警留痕（对齐 Mock admin.js 的 WITHDRAW_FROZEN_GAP）。
+     * 用于「渠道已出账」的路径，不能因冻结不足回滚已经发生的现实资金流。
+     */
+    private BigDecimal deductFrozen(Long merchantId, BigDecimal amount, String bizNo) {
+        Merchant m = merchantMapper.selectById(merchantId);
+        BigDecimal frozen = nz(m == null ? null : m.getFrozenBalance());
+        BigDecimal release = frozen.min(amount);
+        if (release.signum() > 0) {
+            int rows = merchantMapper.update(null, new LambdaUpdateWrapper<Merchant>()
+                    .eq(Merchant::getId, merchantId)
+                    .ge(Merchant::getFrozenBalance, release)
+                    .setSql("frozen_balance = frozen_balance - " + release.toPlainString()));
+            if (rows == 0) {
+                // 并发把冻结额改小了：按 0 处理，走缺口告警，不静默丢账
+                release = BigDecimal.ZERO;
+            }
+        }
+        BigDecimal gap = amount.subtract(release).setScale(2, RoundingMode.HALF_UP);
+        if (gap.signum() > 0) {
+            alertAdmins(bizNo, "提现冻结额缺口",
+                    "提现单 " + bizNo + " 应扣 ¥" + amount + "，冻结仅 ¥" + frozen
+                            + "，缺口 ¥" + gap + "；已按可扣额扣减，请核对资金流水");
+        }
+        return release;
+    }
+
+    /**
+     * 出账流水落账：冻结额实际扣减部分记 PAYOUT，未覆盖的缺口记 PLATFORM_ADVANCE（平台垫付）。
+     * 两笔合计恒等于该笔实际出账金额，缺口在报表/对账中可按 biz_type 单独检索。
+     */
+    private void recordPayoutLedger(Long merchantId, String withdrawalNo, BigDecimal amount,
+                                    BigDecimal released, String remark) {
+        BigDecimal gap = amount.subtract(released).setScale(2, RoundingMode.HALF_UP);
+        if (released.signum() > 0) {
+            recordLedger(merchantId, MerchantFundLedger.PAYOUT, withdrawalNo, released, remark);
+        }
+        if (gap.signum() > 0) {
+            recordLedger(merchantId, MerchantFundLedger.PLATFORM_ADVANCE, withdrawalNo, gap,
+                    "出账冻结额缺口，平台垫付 ¥" + gap.toPlainString()
+                            + "（提现单 " + withdrawalNo + "）");
+            log.warn("提现出账冻结额缺口记平台垫付 merchantId={} withdrawalNo={} shortfall={}",
+                    merchantId, withdrawalNo, gap.toPlainString());
+        }
     }
 
     private void recordLedger(Long merchantId, String bizType, String bizNo,
@@ -790,7 +959,9 @@ public class MerchantFundServiceImpl implements MerchantFundService {
                 return;
             }
             for (User admin : admins) {
-                notificationService.create(admin.getId(), "WITHDRAW", title, content, bizNo, "/admin/finance");
+                // bizNo 追加管理员 id：同一事件按收件人幂等，避免唯一键导致只有第一个管理员收到
+                notificationService.create(admin.getId(), "WITHDRAW", title, content,
+                        bizNo + ":" + admin.getId(), "/admin/finance");
             }
         } catch (Exception e) {
             log.warn("提现告警通知失败：{}", e.getMessage());

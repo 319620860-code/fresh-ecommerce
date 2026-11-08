@@ -1,6 +1,7 @@
 package com.fresh.task;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.fresh.common.ScheduleZone;
 import com.fresh.common.ScheduledLocked;
 import com.fresh.entity.User;
 import com.fresh.mapper.UserMapper;
@@ -33,10 +34,10 @@ public class MemberDayReminderTask {
     @Autowired
     private NotificationService notificationService;
 
-    @Scheduled(cron = "${member.reminder-cron:0 0 9 * * ?}")
+    @Scheduled(cron = "${member.reminder-cron:0 0 9 * * ?}", zone = "Asia/Shanghai")
     @ScheduledLocked(key = "member-day-reminder", ttlSeconds = 300)
     public void scheduledRemind() {
-        remind(LocalDate.now());
+        remind(ScheduleZone.today());
     }
 
     /** 执行一轮提醒（定时任务与管理端手动触发共用），返回触达用户数 */
@@ -58,8 +59,12 @@ public class MemberDayReminderTask {
                 .eq(User::getRole, "USER")
                 .eq(User::getStatus, 1));
         for (User u : users) {
-            notificationService.create(u.getId(), "MEMBER", title, content,
-                    "MEMBER_DAY_REMINDER:" + u.getId() + ":" + target + ":" + kind, link);
+            try {
+                notificationService.create(u.getId(), "MEMBER", title, content,
+                        "MEMBER_DAY_REMINDER:" + u.getId() + ":" + target + ":" + kind, link);
+            } catch (Exception e) {
+                log.warn("会员日提醒单用户失败，继续后续用户: userId={}, cause={}", u.getId(), e.getMessage());
+            }
         }
         log.info("会员日提醒已推送: date={}, type={}, users={}", target, kind, users.size());
         return users.size();

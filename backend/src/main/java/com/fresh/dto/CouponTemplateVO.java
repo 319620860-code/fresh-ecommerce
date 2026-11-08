@@ -13,6 +13,8 @@ public class CouponTemplateVO {
     private Long id;
     private String templateCode;
     private String name;
+    /** 模板启用状态：1-启用 0-停用（管理端列表据此显示上/下架） */
+    private Integer status;
     private String type;
     private BigDecimal threshold;
     private BigDecimal amount;

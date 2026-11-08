@@ -1,12 +1,15 @@
 package com.fresh.service.impl;
 
 import com.fresh.algorithm.PricingRules;
+import com.fresh.algorithm.SolarTerm;
 import com.fresh.common.BizException;
 import com.fresh.dto.ActivityRecommendationVO;
 import com.fresh.dto.SalesForecastVO;
+import com.fresh.entity.Category;
 import com.fresh.entity.Merchant;
 import com.fresh.entity.Product;
 import com.fresh.entity.SalesDaily;
+import com.fresh.mapper.CategoryMapper;
 import com.fresh.mapper.MerchantMapper;
 import com.fresh.mapper.ProductMapper;
 import com.fresh.mapper.SalesDailyMapper;
@@ -89,6 +92,8 @@ public class ActivityRecommendationServiceImpl implements ActivityRecommendation
     private SalesDailyMapper salesDailyMapper;
     @Autowired
     private SalesForecastService salesForecastService;
+    @Autowired
+    private CategoryMapper categoryMapper;
 
     /** 秒杀窗口（小时） */
     private static final int SECKILL_WINDOW_HOURS = 2;
@@ -102,6 +107,39 @@ public class ActivityRecommendationServiceImpl implements ActivityRecommendation
     private static final double OVERSTOCK_SAFETY_FACTOR = 6.0;
     /** 预售锁量系数 */
     private static final double PRESALE_LOCK_FACTOR = 1.5;
+
+    /**
+     * 节气 → 当季时令关键词（与演示端 {@code web-online/lib/solar-term.js} 的 keywords 逐行同口径）。
+     * 关键词只用于「匹配本店在售商品」，不下发给前端做判定，避免两侧文案/匹配结果漂移。
+     */
+    private static final Map<String, List<String>> TERM_KEYWORDS = new HashMap<>();
+
+    static {
+        TERM_KEYWORDS.put("小寒", List.of("羊肉", "牛肉", "萝卜", "白菜", "柑橘", "菌菇"));
+        TERM_KEYWORDS.put("大寒", List.of("腊肉", "年糕", "橙子", "坚果", "菌菇", "白菜"));
+        TERM_KEYWORDS.put("立春", List.of("春笋", "韭菜", "豆芽", "荠菜", "草莓", "菠菜"));
+        TERM_KEYWORDS.put("雨水", List.of("菠菜", "芹菜", "蒜苗", "香椿", "樱桃", "莴笋"));
+        TERM_KEYWORDS.put("惊蛰", List.of("梨", "荠菜", "春笋", "芦笋", "莴笋", "草莓"));
+        TERM_KEYWORDS.put("春分", List.of("草莓", "菠菜", "苋菜", "豌豆", "芦笋", "芹菜"));
+        TERM_KEYWORDS.put("清明", List.of("青团", "艾草", "香椿", "马兰头", "螺蛳", "春笋"));
+        TERM_KEYWORDS.put("谷雨", List.of("香椿", "春茶", "莴笋", "鲥鱼", "蚕豆", "芦笋"));
+        TERM_KEYWORDS.put("立夏", List.of("樱桃", "杨梅", "枇杷", "蚕豆", "蒜薹", "荔枝"));
+        TERM_KEYWORDS.put("小满", List.of("苦瓜", "黄瓜", "枇杷", "荔枝", "桑葚", "丝瓜"));
+        TERM_KEYWORDS.put("芒种", List.of("杨梅", "桃子", "青梅", "玉米", "丝瓜", "荔枝"));
+        TERM_KEYWORDS.put("夏至", List.of("西瓜", "荔枝", "苦瓜", "绿豆", "番茄", "黄瓜"));
+        TERM_KEYWORDS.put("小暑", List.of("莲藕", "冬瓜", "丝瓜", "黄桃", "火龙果", "苦瓜"));
+        TERM_KEYWORDS.put("大暑", List.of("西瓜", "丝瓜", "苦瓜", "绿豆", "梨", "冬瓜"));
+        TERM_KEYWORDS.put("立秋", List.of("鸭肉", "茄子", "葡萄", "南瓜", "梨", "莲藕"));
+        TERM_KEYWORDS.put("处暑", List.of("梨", "葡萄", "莲藕", "山药", "柚子", "南瓜"));
+        TERM_KEYWORDS.put("白露", List.of("龙眼", "梨", "番薯", "石榴", "栗子", "葡萄"));
+        TERM_KEYWORDS.put("秋分", List.of("螃蟹", "石榴", "柚子", "板栗", "苹果", "葡萄"));
+        TERM_KEYWORDS.put("寒露", List.of("柿子", "板栗", "山楂", "柑橘", "藕", "柚子"));
+        TERM_KEYWORDS.put("霜降", List.of("柿子", "萝卜", "牛肉", "山药", "柚子", "板栗"));
+        TERM_KEYWORDS.put("立冬", List.of("羊肉", "萝卜", "白菜", "橙子", "菌菇", "坚果"));
+        TERM_KEYWORDS.put("小雪", List.of("腊肉", "白菜", "柑橘", "坚果", "红薯", "菌菇"));
+        TERM_KEYWORDS.put("大雪", List.of("羊肉", "火锅", "萝卜", "橙子", "菌菇", "白菜"));
+        TERM_KEYWORDS.put("冬至", List.of("饺子", "汤圆", "羊肉", "柑橘", "坚果", "橙子"));
+    }
 
     @Override
     public ActivityRecommendationVO recommend(Long userId) {
@@ -183,6 +221,36 @@ public class ActivityRecommendationServiceImpl implements ActivityRecommendation
         seckillList.sort(Comparator.comparingInt(ActivityRecommendationVO.SeckillRec::getScore).reversed());
         presaleList.sort(Comparator.comparingInt(ActivityRecommendationVO.PresaleRec::getScore).reversed());
 
+        // ---------- 惜食盲盒：临期 / 积压慢销商品自动成组 ----------
+        List<Product> boxCands = new ArrayList<>();
+        for (Product p : products) {
+            int stock = p.getStock() == null ? 0 : p.getStock();
+            if (stock <= 0) {
+                continue;
+            }
+            long dte = daysToExpiry(p, today);
+            double avgDaily = soldMap.getOrDefault(p.getId(), 0) / 14.0;
+            double dts = daysToStockout(p, avgDaily);
+            if (dte <= 7 || (dts >= 30 && avgAll > 0 && avgDaily < avgAll / 2)) {
+                boxCands.add(p);
+            }
+        }
+        boxCands.sort(Comparator
+                .comparingLong((Product p) -> daysToExpiry(p, today))
+                .thenComparing(Comparator.comparingDouble(
+                        (Product p) -> daysToStockout(p, soldMap.getOrDefault(p.getId(), 0) / 14.0)).reversed()));
+        if (boxCands.size() > 5) {
+            boxCands = new ArrayList<>(boxCands.subList(0, 5));
+        }
+        List<ActivityRecommendationVO.BlindBoxRec> blindBoxList = new ArrayList<>();
+        if (boxCands.size() >= 2) {
+            blindBoxList.add(buildBlindBox(boxCands, today));
+        }
+
+        // ---------- 节气推荐：当前节气的时令关键词匹配在售商品 ----------
+        List<ActivityRecommendationVO.SolarTermRec> solarTermList = new ArrayList<>();
+        solarTermList.add(buildSolarTerm(products, today));
+
         // ---------- 组装输出 ----------
         ActivityRecommendationVO vo = new ActivityRecommendationVO();
         vo.setGeneratedAt(now);
@@ -197,8 +265,125 @@ public class ActivityRecommendationServiceImpl implements ActivityRecommendation
         vo.setConfig(cfg);
         vo.setSeckill(seckillList);
         vo.setPresale(presaleList);
+        vo.setBlindBox(blindBoxList);
+        vo.setSolarTerm(solarTermList);
         vo.setSkipped(skippedList);
         return vo;
+    }
+
+    // ==================== 盲盒 / 节气构建 ====================
+
+    private static long daysToExpiry(Product p, LocalDate today) {
+        return p.getExpiryDate() == null ? 999L : ChronoUnit.DAYS.between(today, p.getExpiryDate());
+    }
+
+    private static double daysToStockout(Product p, double avgDaily) {
+        int stock = p.getStock() == null ? 0 : p.getStock();
+        return avgDaily > 0 ? stock / avgDaily : 999.0;
+    }
+
+    /** 把 2~5 个临期/积压单品打成一个惜食盲盒：原价合计的半价（下限 9.9），并给出可解释理由 */
+    private ActivityRecommendationVO.BlindBoxRec buildBlindBox(List<Product> cands, LocalDate today) {
+        List<ActivityRecommendationVO.BlindBoxItem> items = new ArrayList<>();
+        BigDecimal originalTotal = BigDecimal.ZERO;
+        int stockSum = 0;
+        long minDte = Long.MAX_VALUE;
+        for (Product p : cands) {
+            ActivityRecommendationVO.BlindBoxItem it = new ActivityRecommendationVO.BlindBoxItem();
+            it.setProductId(p.getId());
+            it.setProductName(p.getName());
+            it.setProductImage(p.getMainImage());
+            it.setPrice(p.getPrice() == null ? BigDecimal.ZERO : p.getPrice());
+            it.setQuantity(1);
+            items.add(it);
+            originalTotal = originalTotal.add(it.getPrice());
+            stockSum += p.getStock() == null ? 0 : p.getStock();
+            minDte = Math.min(minDte, daysToExpiry(p, today));
+        }
+        originalTotal = originalTotal.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal suggestPrice = originalTotal.multiply(new BigDecimal("0.50"))
+                .min(originalTotal.subtract(BigDecimal.ONE))
+                .max(new BigDecimal("9.90"))
+                .setScale(2, RoundingMode.HALF_UP);
+        int savePercent = originalTotal.compareTo(BigDecimal.ZERO) > 0
+                ? (int) Math.round((1 - suggestPrice.doubleValue() / originalTotal.doubleValue()) * 100)
+                : 0;
+        String urgency = minDte <= 3 ? "HIGH" : minDte <= 5 ? "MEDIUM" : "LOW";
+        int n = cands.size();
+
+        ActivityRecommendationVO.BlindBoxRec r = new ActivityRecommendationVO.BlindBoxRec();
+        r.setKey("BLINDBOX-1");
+        r.setSuggestTitle("惜食盲盒 · 临期清仓（" + n + " 件）");
+        r.setItems(items);
+        r.setItemCount(items.stream().mapToInt(ActivityRecommendationVO.BlindBoxItem::getQuantity).sum());
+        r.setOriginalTotal(originalTotal);
+        r.setSuggestPrice(suggestPrice);
+        r.setSavePercent(savePercent);
+        r.setSuggestStock(Math.min(20, Math.max(5, stockSum / n)));
+        r.setCoverImage(items.get(0).getProductImage());
+        r.setReasons(List.of("临期 / 积压商品打包清仓", "减少单品损耗，提升毛利", "盲盒形式增强下单转化"));
+        r.setUrgency(urgency);
+        r.setScore(Math.min(95, 70 + n * 3 + (minDte <= 3 ? 10 : 0)));
+        return r;
+    }
+
+    /** 当前节气 + 时令关键词匹配本店在售商品（名称或品类命中即入选，最多 6 款） */
+    private ActivityRecommendationVO.SolarTermRec buildSolarTerm(List<Product> products, LocalDate today) {
+        SolarTerm.Current cur = SolarTerm.current(today);
+        SolarTerm.Term term = cur.term();
+        List<String> kw = TERM_KEYWORDS.getOrDefault(term.name(), List.of());
+        Map<Long, String> catNames = new HashMap<>();
+        for (Category c : categoryMapper.selectList(null)) {
+            catNames.put(c.getId(), c.getName() == null ? "" : c.getName());
+        }
+        List<ActivityRecommendationVO.SolarTermProduct> matched = new ArrayList<>();
+        for (Product p : products) {
+            if (p.getStock() == null || p.getStock() <= 0) {
+                continue;
+            }
+            String name = p.getName() == null ? "" : p.getName();
+            String cname = catNames.getOrDefault(p.getCategoryId(), "");
+            boolean hit = false;
+            for (String k : kw) {
+                if (name.contains(k) || cname.contains(k)) {
+                    hit = true;
+                    break;
+                }
+            }
+            if (!hit) {
+                continue;
+            }
+            ActivityRecommendationVO.SolarTermProduct m = new ActivityRecommendationVO.SolarTermProduct();
+            m.setProductId(p.getId());
+            m.setProductName(p.getName());
+            m.setProductImage(p.getMainImage());
+            m.setPrice(p.getPrice() == null ? BigDecimal.ZERO : p.getPrice());
+            matched.add(m);
+            if (matched.size() >= 6) {
+                break;
+            }
+        }
+
+        ActivityRecommendationVO.SolarTermRec r = new ActivityRecommendationVO.SolarTermRec();
+        r.setTermName(term.name());
+        r.setNextName(cur.nextName());
+        r.setSeason(term.season());
+        r.setSeasonLabel(term.seasonLabel());
+        r.setTheme(term.theme());
+        r.setTip(term.tip());
+        r.setSuggestTitle(term.name() + "·" + term.theme());
+        r.setMatchedProducts(matched);
+        r.setMatchedCount(matched.size());
+        List<String> reasons = new ArrayList<>();
+        reasons.add("当前节气：" + term.name() + "（" + term.seasonLabel() + "季，下一个 " + cur.nextName() + "）");
+        reasons.add(term.tip());
+        reasons.add(matched.isEmpty()
+                ? "本店暂无精确时令品，建议上架当季新品引流"
+                : "匹配到 " + matched.size() + " 款当季时令商品，建议做节气体验装 / 主题秒杀");
+        r.setReasons(reasons);
+        r.setUrgency("LOW");
+        r.setScore(matched.isEmpty() ? 60 : 80);
+        return r;
     }
 
     // ==================== 秒杀推荐构建 ====================

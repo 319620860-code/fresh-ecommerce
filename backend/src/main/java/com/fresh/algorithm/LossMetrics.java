@@ -48,6 +48,7 @@ public final class LossMetrics {
                                   LocalDate today, int days) {
         int window = days > 0 ? Math.min(days, 365) : 30;
         LocalDate since = today.minusDays(window - 1L);
+        LocalDate until = today.plusDays(window);
         List<String> warnings = new ArrayList<>();
         Map<Long, int[]> agg = new LinkedHashMap<>();          // productId → units,sold,wasted,onHand,batches
         Map<Long, double[]> money = new LinkedHashMap<>();     // productId → purchaseValue,wasteValue
@@ -61,8 +62,10 @@ public final class LossMetrics {
                 skipped++;
                 continue;                                       // 无效期就无法判临期，不猜
             }
-            // 纳入条件：效期终点落在窗口内，或仍在售（尚未到期）——两者都在本窗口内处于/进入临期
-            if (b.expiresAt().isBefore(since)) {
+            // 纳入条件：效期终点落在窗口内（窗口内已到期，或窗口期内将到期）
+            // 上界必须有：否则 2027 年才到期的常规库存也会被算进「近 N 天临期」，
+            // 分母被远期库存稀释，days=1 也能把整仓算进来（口径失真）
+            if (b.expiresAt().isBefore(since) || b.expiresAt().isAfter(until)) {
                 continue;
             }
             int units = Math.max(0, b.quantity() == null ? 0 : b.quantity());

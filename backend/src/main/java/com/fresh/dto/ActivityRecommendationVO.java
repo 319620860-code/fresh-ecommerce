@@ -27,6 +27,12 @@ public class ActivityRecommendationVO {
     /** 预售推荐清单 */
     private List<PresaleRec> presale;
 
+    /** 惜食盲盒推荐清单（临期 / 积压慢销商品自动成组，对齐演示端 blindBox） */
+    private List<BlindBoxRec> blindBox;
+
+    /** 节气推荐清单（当前节气匹配当季时令商品，对齐演示端 solarTerm） */
+    private List<SolarTermRec> solarTerm;
+
     /** 未入选商品（库存紧俏等，维持原价）及原因 */
     private List<SkipItem> skipped;
 
@@ -95,6 +101,62 @@ public class ActivityRecommendationVO {
         private LocalDateTime endTime;
         private LocalDateTime deliveryTime;
         private Inputs inputs;
+        private List<String> reasons;
+        private String urgency;
+        private Integer score;
+    }
+
+    /** 盲盒内单品 */
+    @Data
+    public static class BlindBoxItem {
+        private Long productId;
+        private String productName;
+        private String productImage;
+        private BigDecimal price;
+        private Integer quantity;
+    }
+
+    /** 惜食盲盒推荐项（字段与演示端 blindBox 项一一对应） */
+    @Data
+    public static class BlindBoxRec {
+        private String key;
+        private String suggestTitle;
+        private List<BlindBoxItem> items;
+        /** 盒内件数合计 */
+        private Integer itemCount;
+        /** 原价合计 */
+        private BigDecimal originalTotal;
+        private BigDecimal suggestPrice;
+        /** 建议价相对原价的折扣百分比 */
+        private Integer savePercent;
+        private Integer suggestStock;
+        private String coverImage;
+        private List<String> reasons;
+        private String urgency;
+        private Integer score;
+    }
+
+    /** 节气推荐命中的当季商品 */
+    @Data
+    public static class SolarTermProduct {
+        private Long productId;
+        private String productName;
+        private String productImage;
+        private BigDecimal price;
+    }
+
+    /** 节气推荐项（字段与演示端 solarTerm 项一一对应） */
+    @Data
+    public static class SolarTermRec {
+        private String termName;
+        private String nextName;
+        private String season;
+        private String seasonLabel;
+        private String theme;
+        private String tip;
+        private String suggestTitle;
+        private List<SolarTermProduct> matchedProducts;
+        private Integer matchedCount;
         private List<String> reasons;
         private String urgency;
         private Integer score;

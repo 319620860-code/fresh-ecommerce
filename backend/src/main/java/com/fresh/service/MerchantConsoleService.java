@@ -29,6 +29,18 @@ public interface MerchantConsoleService {
     /** 删除商品（校验归属） */
     void removeProduct(Long userId, Long productId);
 
+    /** 商品规格列表（P2-C2，校验商品归属；含停用规格供商家管理） */
+    java.util.List<com.fresh.dto.ProductSpecVO> listProductSpecs(Long userId, Long productId);
+
+    /** 新建商品规格（校验归属 + 同商品规格名唯一） */
+    com.fresh.dto.ProductSpecVO createProductSpec(Long userId, Long productId, com.fresh.dto.ProductSpecForm form);
+
+    /** 编辑商品规格（校验规格所属商品归属） */
+    com.fresh.dto.ProductSpecVO updateProductSpec(Long userId, Long specId, com.fresh.dto.ProductSpecForm form);
+
+    /** 删除商品规格（校验规格所属商品归属；历史订单已有快照，不受影响） */
+    void removeProductSpec(Long userId, Long specId);
+
     /**
      * 设置商品履约模式（P0-1 零库存现采现发）：HOLD-平台持库 / DROPSHIP-产地直发。
      * 校验归属 + 模式合法性；切直发后该商品下单跳过平台库存、自动向供应商下发采购单、不开半小时达。
@@ -49,6 +61,12 @@ public interface MerchantConsoleService {
 
     /** 本店订单详情（含售后工单列表与待处理标记） */
     OrderVO orderDetail(Long userId, String orderNo);
+
+    /**
+     * 商家查看单笔订单收货人明文：严格校验本店归属，必须填写业务原因，每次查看写隐私审计日志。
+     * 返回 orderNo/receiverName/receiverPhone/receiverAddress/auditId/operatorName/createdAt。
+     */
+    java.util.Map<String, Object> revealReceiver(Long userId, String orderNo, String reason);
 
     /** 商家端重新派单：自有渠道订单下单时未挂上骑手，运力恢复后商家手动重试调度 */
     OrderVO redispatchOrder(Long userId, String orderNo);

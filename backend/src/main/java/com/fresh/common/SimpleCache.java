@@ -5,7 +5,9 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 
@@ -41,12 +43,17 @@ public class SimpleCache {
     }
 
     private final Map<String, Entry> store = new ConcurrentHashMap<>();
+    /** 同 key 并发未命中时，只允许一个线程回源，其余线程等待同一份结果（防击穿） */
+    private final Map<String, CompletableFuture<Object>> inFlight = new ConcurrentHashMap<>();
     private final AtomicLong seq = new AtomicLong();
     private final AtomicLong hitCount = new AtomicLong();
     private final AtomicLong missCount = new AtomicLong();
 
     /**
      * 读缓存，未命中或已过期则用 loader 装载并写回。
+     *
+     * <p>同一 key 的并发未命中只回源一次（single-flight），避免热点 key 过期瞬间大量请求打库；
+     * 长 TTL 条目写入时加入最多 10% 的提前抖动，避免批量装载的 key 在同一秒集中过期（防雪崩）。</p>
      *
      * @param ttlMillis 过期时间（毫秒）
      */
@@ -61,13 +68,53 @@ public class SimpleCache {
             }
             store.remove(key, entry);
         }
-        missCount.incrementAndGet();
-        T value = loader.get();
-        if (value != null) {
-            store.put(key, new Entry(value, now + Math.max(ttlMillis, 1), seq.incrementAndGet()));
-            trim();
+
+        CompletableFuture<Object> mine = new CompletableFuture<>();
+        CompletableFuture<Object> running = inFlight.putIfAbsent(key, mine);
+        if (running != null) {
+            // 已有线程在回源：复用同一结果，不再各打一次库
+            try {
+                return (T) running.get();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("缓存装载被中断：" + key, e);
+            } catch (java.util.concurrent.ExecutionException e) {
+                Throwable cause = e.getCause();
+                if (cause instanceof RuntimeException re) {
+                    throw re;
+                }
+                if (cause instanceof Error err) {
+                    throw err;
+                }
+                throw new IllegalStateException("缓存装载失败：" + key, cause);
+            }
         }
-        return value;
+
+        missCount.incrementAndGet();
+        try {
+            T value = loader.get();
+            if (value != null) {
+                store.put(key, new Entry(value, now + effectiveTtl(ttlMillis), seq.incrementAndGet()));
+                trim();
+            }
+            mine.complete(value);
+            return value;
+        } catch (RuntimeException | Error e) {
+            mine.completeExceptionally(e);
+            throw e;
+        } finally {
+            inFlight.remove(key, mine);
+        }
+    }
+
+    /** TTL 抖动：仅对 ≥10s 的条目生效，提前 0~10% 过期，打散同一批写入的集中失效 */
+    private long effectiveTtl(long ttlMillis) {
+        long base = Math.max(ttlMillis, 1);
+        if (ttlMillis < 10_000L) {
+            return base;
+        }
+        long jitter = (long) (ttlMillis * 0.1 * ThreadLocalRandom.current().nextDouble());
+        return Math.max(1, ttlMillis - jitter);
     }
 
     /** 容量上限：超限先清过期，再按写入顺序淘汰最旧条目 */

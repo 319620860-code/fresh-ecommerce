@@ -6,18 +6,22 @@ import com.fresh.common.MemberLevelRule;
 import com.fresh.dto.PromotionLine;
 import com.fresh.dto.PromotionResult;
 import com.fresh.dto.UserCouponVO;
+import com.fresh.entity.Category;
 import com.fresh.entity.CouponTemplate;
 import com.fresh.entity.DiscountReminder;
 import com.fresh.entity.MemberLevel;
 import com.fresh.entity.Merchant;
 import com.fresh.entity.Product;
+import com.fresh.entity.ProductSpec;
 import com.fresh.entity.User;
 import com.fresh.entity.UserCoupon;
+import com.fresh.mapper.CategoryMapper;
 import com.fresh.mapper.CouponTemplateMapper;
 import com.fresh.mapper.DiscountReminderMapper;
 import com.fresh.mapper.MemberLevelMapper;
 import com.fresh.mapper.MerchantMapper;
 import com.fresh.mapper.ProductMapper;
+import com.fresh.mapper.ProductSpecMapper;
 import com.fresh.mapper.UserCouponMapper;
 import com.fresh.mapper.UserMapper;
 import com.fresh.service.PromotionService;
@@ -70,6 +74,10 @@ public class PromotionServiceImpl implements PromotionService {
     private MemberLevelMapper memberLevelMapper;
     @Autowired
     private MerchantMapper merchantMapper;
+    @Autowired
+    private ProductSpecMapper productSpecMapper;
+    @Autowired
+    private CategoryMapper categoryMapper;
 
     private static final BigDecimal ZERO = BigDecimal.ZERO;
     /** 积分抵扣比例：100 积分 = 1 元 */
@@ -93,25 +101,53 @@ public class PromotionServiceImpl implements PromotionService {
                 .collect(Collectors.toMap(Product::getId, Function.identity(), (a, b) -> a));
         Map<Long, DiscountReminder> discountMap = activeDiscounts(productIds);
 
+        // P2-C2 轻量规格：规格级价格是成交基准；规格必须属于该商品且启用中
+        List<Long> specIds = lines.stream().map(PromotionLine::getSpecId)
+                .filter(Objects::nonNull).distinct().toList();
+        Map<Long, ProductSpec> specMap = specIds.isEmpty()
+                ? Map.of()
+                : productSpecMapper.selectBatchIds(specIds).stream()
+                .collect(Collectors.toMap(ProductSpec::getId, Function.identity(), (a, b) -> a));
+
         User user = userMapper.selectById(userId);
         if (user == null) {
             throw new BizException("用户不存在");
         }
-        MemberLevel level = memberLevelOf(MemberLevelRule.effectiveLevelId(user));
+        Long effectiveLevelId = MemberLevelRule.effectiveLevelId(user);
+        int userLevel = effectiveLevelId == null ? 1 : effectiveLevelId.intValue();
+        MemberLevel level = memberLevelOf(effectiveLevelId);
         BigDecimal memberRate = level.getDiscountRate() == null ? BigDecimal.ONE : level.getDiscountRate();
+        // 分类券要覆盖子分类：一次载入分类父子关系，供 scopeSubtotal 递归判定（Mapper 为空时退化为精确匹配）
+        Map<Long, Long> categoryParents = loadCategoryParentMap();
 
         BigDecimal productTotal = ZERO;
         BigDecimal memberDiscount = ZERO;
         Map<Long, BigDecimal> perItemPrice = new HashMap<>();
+        Map<Long, BigDecimal> perSpecPrice = new HashMap<>();
         for (PromotionLine line : lines) {
             Product p = productMap.get(line.getProductId());
             if (p == null || !Integer.valueOf(1).equals(p.getStatus())) {
                 throw new BizException("商品不存在或已下架");
             }
             int qty = line.getQuantity() == null || line.getQuantity() < 1 ? 1 : line.getQuantity();
-            BigDecimal base = line.getPrice() != null ? line.getPrice()
-                    : discountMap.containsKey(p.getId())
-                    ? discountMap.get(p.getId()).getDiscountPrice() : p.getPrice();
+            ProductSpec spec = null;
+            if (line.getSpecId() != null) {
+                spec = specMap.get(line.getSpecId());
+                if (spec == null || !Objects.equals(spec.getProductId(), p.getId())
+                        || !Integer.valueOf(1).equals(spec.getStatus())) {
+                    throw new BizException("规格不存在或已下架");
+                }
+            }
+            BigDecimal base;
+            if (line.getPrice() != null) {
+                base = line.getPrice();
+            } else if (spec != null) {
+                // 规格级价格优先于商品价/临期折扣，规格价即该行的基准售价
+                base = spec.getPrice();
+            } else {
+                base = discountMap.containsKey(p.getId())
+                        ? discountMap.get(p.getId()).getDiscountPrice() : p.getPrice();
+            }
             BigDecimal memberPrice;
             if (line.getPrice() != null) {
                 // 秒杀/预售等已指定成交价：不再叠加会员折扣（避免把活动价再打折）
@@ -121,6 +157,9 @@ public class PromotionServiceImpl implements PromotionService {
                 memberDiscount = memberDiscount.add(base.subtract(memberPrice).multiply(BigDecimal.valueOf(qty)));
             }
             perItemPrice.put(p.getId(), memberPrice);
+            if (spec != null) {
+                perSpecPrice.put(spec.getId(), memberPrice);
+            }
             productTotal = productTotal.add(memberPrice.multiply(BigDecimal.valueOf(qty)));
         }
 
@@ -142,15 +181,21 @@ public class PromotionServiceImpl implements PromotionService {
                 if (!"UNUSED".equals(uc.getStatus())) {
                     throw new BizException("优惠券已使用");
                 }
-                if (uc.getExpireAt() != null && uc.getExpireAt().isBefore(LocalDateTime.now())) {
+                // 半开过期口径：到期时刻起即不可用（与 Mock 侧 <= now 一致）
+                if (uc.getExpireAt() != null && !LocalDateTime.now().isBefore(uc.getExpireAt())) {
                     throw new BizException("优惠券已过期");
                 }
                 CouponTemplate tpl = couponTemplateMapper.selectById(uc.getTemplateId());
                 if (tpl == null || tpl.getStatus() != 1) {
                     throw new BizException("优惠券已失效");
                 }
+                // 会员定向券使用侧校验：领取侧已有等级闸门，使用侧缺失会形成「降级后仍可越级用券」
+                int requiredLevel = tpl.getMemberLevelId() == null ? 0 : tpl.getMemberLevelId();
+                if (requiredLevel > 0 && requiredLevel > userLevel) {
+                    throw new BizException("该券为会员专属，您的会员等级暂不可使用");
+                }
                 // R-05：先算适用范围小计（会员价后），订单内无适用商品则不可用
-                BigDecimal scopeTotal = scopeSubtotal(tpl, lines, productMap, perItemPrice);
+                BigDecimal scopeTotal = scopeSubtotal(tpl, lines, productMap, perItemPrice, perSpecPrice, categoryParents);
                 if (scopeTotal.compareTo(ZERO) <= 0) {
                     throw new BizException("此券不适用于当前商品");
                 }
@@ -194,7 +239,7 @@ public class PromotionServiceImpl implements PromotionService {
         BigDecimal pointsDiscount = ZERO;
         BigDecimal afterCoupon = productTotal.subtract(couponDiscount);
         if (usePoints && pointsBalance > 0 && afterCoupon.compareTo(ZERO) > 0) {
-            BigDecimal maxPointsDiscount = afterCoupon.multiply(POINTS_MAX_RATIO).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal maxPointsDiscount = afterCoupon.multiply(POINTS_MAX_RATIO).setScale(2, RoundingMode.DOWN);
             int maxPoints = maxPointsDiscount.multiply(POINTS_TO_YUAN).setScale(0, RoundingMode.DOWN).intValue();
             pointsUsed = (int) Math.min(pointsBalance, maxPoints);
             pointsDiscount = new BigDecimal(pointsUsed).divide(POINTS_TO_YUAN, 2, RoundingMode.HALF_UP);
@@ -217,9 +262,10 @@ public class PromotionServiceImpl implements PromotionService {
         result.setPayable(payable.setScale(2, RoundingMode.HALF_UP));
         result.setMemberRate(memberRate);
         result.setPerItemPrice(perItemPrice);
+        result.setPerSpecPrice(perSpecPrice);
         result.setUsedCoupon(usedCoupons.isEmpty() ? null : usedCoupons.get(0));
         result.setUsedCoupons(usedCoupons);
-        result.setAvailableCoupons(availableCoupons(userId, lines, productMap, perItemPrice));
+        result.setAvailableCoupons(availableCoupons(userId, userLevel, lines, productMap, perItemPrice, perSpecPrice, categoryParents));
         // R-14 对齐：营业时间是商家自设的（商家控制台可改，不同店铺不同），不能让前端硬编码
         // 08:00-22:00。随试算捎带「结算商家」（首个商品所属商家，与 OrderServiceImpl:458 口径
         // 一致）的营业时间，供前端结算页做非营业时段提示；未配置时兜底 08:00/22:00。
@@ -239,9 +285,11 @@ public class PromotionServiceImpl implements PromotionService {
      * 当前用户对当前订单可用的券（未使用、未过期、适用商品达到门槛）。
      * R-05：门槛与适用范围均按「适用商品小计（会员价后）」判断，定向券不会因全单金额够而被误列可用。
      */
-    private List<UserCouponVO> availableCoupons(Long userId, List<PromotionLine> lines,
+    private List<UserCouponVO> availableCoupons(Long userId, int userLevel, List<PromotionLine> lines,
                                                Map<Long, Product> productMap,
-                                               Map<Long, BigDecimal> perItemPrice) {
+                                               Map<Long, BigDecimal> perItemPrice,
+                                               Map<Long, BigDecimal> perSpecPrice,
+                                               Map<Long, Long> categoryParents) {
         List<UserCoupon> coupons = userCouponMapper.selectList(new LambdaQueryWrapper<UserCoupon>()
                 .eq(UserCoupon::getUserId, userId).eq(UserCoupon::getStatus, "UNUSED"));
         LocalDateTime now = LocalDateTime.now();
@@ -259,11 +307,16 @@ public class PromotionServiceImpl implements PromotionService {
             if (tpl == null || tpl.getStatus() != 1) {
                 continue;
             }
-            if (uc.getExpireAt() != null && uc.getExpireAt().isBefore(now)) {
+            if (uc.getExpireAt() != null && !now.isBefore(uc.getExpireAt())) {
+                continue;
+            }
+            // 会员定向券：等级不够不列入可用（前端按 levelLocked 展示锁定态）
+            int requiredLevel = tpl.getMemberLevelId() == null ? 0 : tpl.getMemberLevelId();
+            if (requiredLevel > 0 && requiredLevel > userLevel) {
                 continue;
             }
             // R-05：按适用商品小计判断门槛；无适用商品（小计为 0）直接不可用
-            BigDecimal scopeTotal = scopeSubtotal(tpl, lines, productMap, perItemPrice);
+            BigDecimal scopeTotal = scopeSubtotal(tpl, lines, productMap, perItemPrice, perSpecPrice, categoryParents);
             if (scopeTotal.compareTo(ZERO) <= 0) {
                 continue;
             }
@@ -302,7 +355,8 @@ public class PromotionServiceImpl implements PromotionService {
      * </ul>
      */
     private BigDecimal scopeSubtotal(CouponTemplate tpl, List<PromotionLine> lines,
-                                     Map<Long, Product> productMap, Map<Long, BigDecimal> perItemPrice) {
+                                     Map<Long, Product> productMap, Map<Long, BigDecimal> perItemPrice,
+                                     Map<Long, BigDecimal> perSpecPrice, Map<Long, Long> categoryParents) {
         if (lines == null || lines.isEmpty()) {
             return ZERO;
         }
@@ -320,7 +374,8 @@ public class PromotionServiceImpl implements PromotionService {
                     continue;
                 }
                 if ("CATEGORY".equals(tpl.getScope())) {
-                    if (p.getCategoryId() == null || !ids.contains(p.getCategoryId())) {
+                    // 分类券覆盖整棵子树：命中根分类时子分类商品同样可用（此前只做精确匹配）
+                    if (p.getCategoryId() == null || !categoryMatches(p.getCategoryId(), ids, categoryParents)) {
                         continue;
                     }
                 } else if ("PRODUCT".equals(tpl.getScope())) {
@@ -329,7 +384,9 @@ public class PromotionServiceImpl implements PromotionService {
                     }
                 }
             }
-            BigDecimal price = perItemPrice.get(line.getProductId());
+            BigDecimal price = line.getSpecId() != null
+                    ? perSpecPrice.get(line.getSpecId())
+                    : perItemPrice.get(line.getProductId());
             if (price == null) {
                 continue;
             }
@@ -337,6 +394,48 @@ public class PromotionServiceImpl implements PromotionService {
             total = total.add(price.multiply(BigDecimal.valueOf(qty)));
         }
         return total;
+    }
+
+    /**
+     * 分类父子关系映射（id → parentId）。Mapper 缺失（如纯反射构造的单元测试）时返回空表，
+     * 由 categoryMatches 退化为精确匹配，保证不因依赖缺失而 NPE。
+     */
+    private Map<Long, Long> loadCategoryParentMap() {
+        if (categoryMapper == null) {
+            return Map.of();
+        }
+        List<Category> cats = categoryMapper.selectList(null);
+        if (cats == null || cats.isEmpty()) {
+            return Map.of();
+        }
+        return cats.stream().filter(c -> c.getId() != null).collect(Collectors.toMap(
+                Category::getId, c -> c.getParentId() == null ? 0L : c.getParentId(), (a, b) -> a));
+    }
+
+    /** 分类命中判定：自身命中或任一祖先命中即视为命中；父子表为空时只认精确匹配。 */
+    private boolean categoryMatches(Long categoryId, List<Long> scopeIds, Map<Long, Long> categoryParents) {
+        if (categoryId == null) {
+            return false;
+        }
+        if (scopeIds.contains(categoryId)) {
+            return true;
+        }
+        if (categoryParents.isEmpty()) {
+            return false;
+        }
+        Long cur = categoryId;
+        // 分类层级实际只有两级，限制深度同时防脏数据成环
+        for (int depth = 0; depth < 32; depth++) {
+            Long parent = categoryParents.get(cur);
+            if (parent == null || parent == 0L) {
+                return false;
+            }
+            if (scopeIds.contains(parent)) {
+                return true;
+            }
+            cur = parent;
+        }
+        return false;
     }
 
     private MemberLevel memberLevelOf(Long levelId) {
@@ -356,11 +455,13 @@ public class PromotionServiceImpl implements PromotionService {
         if (productIds == null || productIds.isEmpty()) {
             return Map.of();
         }
+        LocalDateTime now = LocalDateTime.now();
         return discountReminderMapper.selectList(new LambdaQueryWrapper<DiscountReminder>()
                         .in(DiscountReminder::getProductId, productIds)
                         .eq(DiscountReminder::getStatus, 1)
-                        .lt(DiscountReminder::getStartTime, LocalDateTime.now())
-                        .gt(DiscountReminder::getEndTime, LocalDateTime.now()))
+                        // 半开区间 [start, end)：开始那一刻即生效（start <= now），结束那一刻即失效（end > now）
+                        .le(DiscountReminder::getStartTime, now)
+                        .gt(DiscountReminder::getEndTime, now))
                 .stream().collect(Collectors.toMap(DiscountReminder::getProductId, Function.identity(), (a, b) -> a));
     }
 }

@@ -1,6 +1,7 @@
 package com.fresh.task;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.fresh.common.ScheduleZone;
 import com.fresh.common.ScheduledLocked;
 import com.fresh.common.SupplierQualification;
 import com.fresh.entity.Merchant;
@@ -56,15 +57,20 @@ public class SupplierQualificationTask {
      * 巡检默认 6 小时一轮，演示与 e2e 不可能等窗口，故由管理端触发接口调用本方法。
      */
     public int runOnce() {
-        LocalDate today = LocalDate.now();
+        LocalDate today = ScheduleZone.today();
         int expired = 0;
         int expiring = 0;
         for (Supplier s : supplierMapper.selectList(new LambdaQueryWrapper<>())) {
-            int notice = checkOne(s, today);
-            if (notice == EXPIRED_NOTICE) {
-                expired++;
-            } else if (notice == EXPIRING_NOTICE) {
-                expiring++;
+            try {
+                int notice = checkOne(s, today);
+                if (notice == EXPIRED_NOTICE) {
+                    expired++;
+                } else if (notice == EXPIRING_NOTICE) {
+                    expiring++;
+                }
+            } catch (Exception e) {
+                // 单家供应商异常不中断整轮，下一轮会重新扫描
+                log.warn("供应商资质巡检单家失败，跳过: supplierId={}, cause={}", s.getId(), e.getMessage());
             }
         }
         if (expired > 0 || expiring > 0) {

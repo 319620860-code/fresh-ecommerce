@@ -54,4 +54,10 @@ public interface BatchStockService {
 
     /** 商品可用批次（到期日升序，供前端/追溯展示） */
     List<ProductBatch> listActive(Long productId);
+
+    /** 商品全部批次（含已过期/已报废），按到期日升序；管理端库存追溯用 */
+    List<ProductBatch> listByProduct(Long productId);
+
+    /** 批量查询多个商品的全部批次（管理端库存总览分页时避免 N+1） */
+    List<ProductBatch> listByProducts(java.util.Collection<Long> productIds);
 }

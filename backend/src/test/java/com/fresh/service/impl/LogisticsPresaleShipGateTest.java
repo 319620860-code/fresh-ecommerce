@@ -4,8 +4,13 @@ import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.fresh.common.BizException;
 import com.fresh.entity.Order;
+import com.fresh.entity.OrderItem;
+import com.fresh.entity.OrderRefund;
+import com.fresh.entity.OrderRefundItem;
 import com.fresh.mapper.OrderItemMapper;
 import com.fresh.mapper.OrderMapper;
+import com.fresh.mapper.OrderRefundItemMapper;
+import com.fresh.mapper.OrderRefundMapper;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -36,16 +41,51 @@ class LogisticsPresaleShipGateTest {
 
     @Mock private OrderMapper orderMapper;
     @Mock private OrderItemMapper orderItemMapper;
+    @Mock private OrderRefundMapper orderRefundMapper;
+    @Mock private OrderRefundItemMapper orderRefundItemMapper;
+    @Mock private com.fresh.service.ColdChainService coldChainService;
 
     private LogisticsServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), Order.class);
+        MapperBuilderAssistant assistant = new MapperBuilderAssistant(new MybatisConfiguration(), "");
+        TableInfoHelper.initTableInfo(assistant, Order.class);
+        TableInfoHelper.initTableInfo(assistant, OrderItem.class);
+        TableInfoHelper.initTableInfo(assistant, OrderRefund.class);
+        TableInfoHelper.initTableInfo(assistant, OrderRefundItem.class);
         service = new LogisticsServiceImpl();
         ReflectionTestUtils.setField(service, "orderMapper", orderMapper);
         ReflectionTestUtils.setField(service, "orderItemMapper", orderItemMapper);
-        when(orderItemMapper.selectList(any())).thenReturn(List.of());
+        ReflectionTestUtils.setField(service, "orderRefundMapper", orderRefundMapper);
+        ReflectionTestUtils.setField(service, "orderRefundItemMapper", orderRefundItemMapper);
+        ReflectionTestUtils.setField(service, "coldChainService", coldChainService);
+        when(orderItemMapper.selectList(any())).thenReturn(List.of(orderItem(1L, 2)));
+        when(orderRefundMapper.selectList(any())).thenReturn(List.of());
+        when(orderRefundItemMapper.selectList(any())).thenReturn(List.of());
+    }
+
+    private OrderItem orderItem(Long id, int quantity) {
+        OrderItem it = new OrderItem();
+        it.setId(id);
+        it.setOrderId(300L);
+        it.setQuantity(quantity);
+        return it;
+    }
+
+    private OrderRefund refundedRefund(Long id) {
+        OrderRefund r = new OrderRefund();
+        r.setId(id);
+        r.setOrderId(300L);
+        r.setStatus("REFUNDED");
+        return r;
+    }
+
+    private OrderRefundItem refundedItem(Long orderItemId, int quantity) {
+        OrderRefundItem ri = new OrderRefundItem();
+        ri.setOrderItemId(orderItemId);
+        ri.setQuantity(quantity);
+        return ri;
     }
 
     private Order presaleOrder(LocalDateTime deliveryTime) {
@@ -90,6 +130,39 @@ class LogisticsPresaleShipGateTest {
         Order normal = presaleOrder(LocalDateTime.now().plusDays(2));
         normal.setOrderType("NORMAL");
         when(orderMapper.selectOne(any())).thenReturn(normal);
+        when(orderMapper.update(any(), any())).thenReturn(0);
+
+        BizException ex = assertThrows(BizException.class,
+                () -> service.ship("F20261102000003", 99L, "ADMIN"));
+        assertTrue(ex.getMessage().contains("状态已变更"), ex.getMessage());
+    }
+
+    @Test
+    @DisplayName("部分退款后退完所有件数：订单仍 PAID 也不得整单发货")
+    void rejectsShipWhenAllQuantityRefunded() {
+        Order normal = presaleOrder(LocalDateTime.now().minusHours(1));
+        normal.setOrderType("NORMAL");
+        when(orderMapper.selectOne(any())).thenReturn(normal);
+        // 下单 2 件，已退款明细累计 2 件 → 剩余可发 0
+        when(orderRefundMapper.selectList(any())).thenReturn(List.of(refundedRefund(1L)));
+        when(orderRefundItemMapper.selectList(any()))
+                .thenReturn(List.of(refundedItem(1L, 2)));
+
+        BizException ex = assertThrows(BizException.class,
+                () -> service.ship("F20261102000003", 99L, "ADMIN"));
+        assertTrue(ex.getMessage().contains("已全部退款"), ex.getMessage());
+    }
+
+    @Test
+    @DisplayName("部分退款后仍有剩余件数：允许发货（走到状态 CAS）")
+    void allowsShipWhenRemainingQuantityExists() {
+        Order normal = presaleOrder(LocalDateTime.now().minusHours(1));
+        normal.setOrderType("NORMAL");
+        when(orderMapper.selectOne(any())).thenReturn(normal);
+        // 下单 2 件，仅退 1 件 → 剩余 1 件可发
+        when(orderRefundMapper.selectList(any())).thenReturn(List.of(refundedRefund(1L)));
+        when(orderRefundItemMapper.selectList(any()))
+                .thenReturn(List.of(refundedItem(1L, 1)));
         when(orderMapper.update(any(), any())).thenReturn(0);
 
         BizException ex = assertThrows(BizException.class,

@@ -21,6 +21,7 @@ import com.fresh.service.ColdChainService;
 import com.fresh.service.GreenService;
 import com.fresh.service.NotificationService;
 import com.fresh.service.OrderService;
+import com.fresh.service.impl.RefundService;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -41,6 +42,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
@@ -71,6 +74,7 @@ class PaymentConfirmProcessorTest {
     @Mock private GreenService greenService;
     @Mock private AlipayGatewayService alipayGatewayService;
     @Mock private PlatformTransactionManager transactionManager;
+    @Mock private RefundService refundService;
 
     @InjectMocks private PaymentConfirmProcessor processor;
 
@@ -130,6 +134,44 @@ class PaymentConfirmProcessorTest {
         assertEquals("SUCCESS", vo.getStatus());
         verify(orderService, never()).refundClosedOrder(any(), any(), any());
         verify(productMapper, never()).update(any(), any());
+    }
+
+    @Test
+    @DisplayName("P1-2 同订单第二张 PENDING 被支付：不得补记 SUCCESS，自动退款并抛业务异常")
+    void secondPendingPaymentIsRefundedNotRepaired() {
+        Payment pay = payment("P2", "PENDING");
+        when(paymentMapper.selectOne(any())).thenReturn(pay);
+        when(orderMapper.selectById(1L)).thenReturn(order("CREATED"));
+        when(orderMapper.selectOne(any())).thenReturn(order("PAID"));
+        when(orderItemMapper.selectList(any())).thenReturn(List.of());
+        when(orderService.markPaid(1L)).thenReturn(false);
+        // 同订单已存在另一笔成功支付 → 本笔属于重复扣款
+        when(paymentMapper.selectList(any())).thenReturn(List.of(payment("P1", "SUCCESS")));
+
+        BizException ex = assertThrows(BizException.class,
+                () -> processor.processConfirmation(9L, "P2"));
+
+        assertEquals("检测到重复支付，本笔支付款将原路退回", ex.getMessage());
+        verify(paymentMapper, never()).update(any(), any());
+        verify(refundService).refundDuplicatePayment(eq("P2"), anyString());
+    }
+
+    @Test
+    @DisplayName("P1-2 同订单没有其它成功支付：单笔支付仍按原逻辑补记 SUCCESS，不误退")
+    void singlePendingPaymentStillRepairsWithoutRefund() {
+        Payment pay = payment("P1", "PENDING");
+        when(paymentMapper.selectOne(any())).thenReturn(pay);
+        when(orderMapper.selectById(1L)).thenReturn(order("CREATED"));
+        when(orderMapper.selectOne(any())).thenReturn(order("PAID"));
+        when(orderItemMapper.selectList(any())).thenReturn(List.of());
+        when(orderService.markPaid(1L)).thenReturn(false);
+        when(paymentMapper.selectList(any())).thenReturn(List.of());
+        when(paymentMapper.update(any(), any())).thenReturn(1);
+
+        processor.processConfirmation(9L, "P1");
+
+        verify(refundService, never()).refundDuplicatePayment(anyString(), anyString());
+        verify(paymentMapper).update(any(), any());
     }
 
     @Test

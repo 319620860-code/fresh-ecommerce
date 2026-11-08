@@ -98,6 +98,12 @@ public class ReviewServiceImpl implements ReviewService {
         if (all.isEmpty()) {
             summary.setAvgRating(BigDecimal.ZERO);
             summary.setGoodRate(100);
+            // 空评价也要给出完整星级分布，避免前端评分条读到 null
+            summary.setStar5(0L);
+            summary.setStar4(0L);
+            summary.setStar3(0L);
+            summary.setStar2(0L);
+            summary.setStar1(0L);
         } else {
             Map<Integer, Long> dist = all.stream()
                     .collect(Collectors.groupingBy(Review::getRating, Collectors.counting()));

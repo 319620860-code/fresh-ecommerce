@@ -108,6 +108,18 @@ class OrderCompensableRemainingTest {
     }
 
     @Test
+    @DisplayName("重复支付的 DUP 退款不得挤占可开票/可退额度")
+    void duplicatePaymentRefundDoesNotConsumeCeiling() {
+        when(orderMapper.selectById(1L)).thenReturn(order("100.00"));
+        Payment dup = payment("100.00");
+        dup.setRefundNo("DUP2026110100001");
+        when(paymentMapper.selectList(any())).thenReturn(List.of(dup));
+
+        // 订单仍是 PAID、本单一分没退：重复支付那笔的冲销不属于本单退款
+        assertEquals(0, new BigDecimal("100.00").compareTo(service.compensableRemaining(1L)));
+    }
+
+    @Test
     @DisplayName("订单不存在时返回 0，不放行赔付")
     void missingOrderReturnsZero() {
         when(orderMapper.selectById(1L)).thenReturn(null);

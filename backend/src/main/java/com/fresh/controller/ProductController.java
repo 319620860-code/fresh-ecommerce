@@ -9,7 +9,6 @@ import com.fresh.dto.ProductVO;
 import com.fresh.dto.TemperaturePointVO;
 import com.fresh.service.ProductCompareService;
 import com.fresh.service.ProductService;
-import com.fresh.service.SearchSynonyms;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -83,10 +82,17 @@ public class ProductController {
         return Result.success(productService.page(query));
     }
 
-    /** 商品详情 */
+    /**
+     * 商品详情。
+     *
+     * @param specId 可选：指定规格。传入失效/不属于该商品的规格时返回 code=409，
+     *               明确拒绝而不是回落商品基础价。
+     */
     @GetMapping("/{id}")
-    public Result<ProductDetailVO> detail(@PathVariable Long id) {
-        return Result.success(productService.detail(id));
+    public Result<ProductDetailVO> detail(
+            @PathVariable Long id,
+            @RequestParam(required = false) Long specId) {
+        return Result.success(productService.detail(id, specId));
     }
 
     /**
@@ -135,6 +141,6 @@ public class ProductController {
      */
     @GetMapping("/search-suggest")
     public Result<List<String>> searchSuggest(@RequestParam("keyword") String keyword) {
-        return Result.success(SearchSynonyms.suggest(keyword));
+        return Result.success(productService.searchSuggest(keyword));
     }
 }

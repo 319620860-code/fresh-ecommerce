@@ -17,8 +17,27 @@ public interface ProductService {
     /** 分页查询（分类/关键词/新鲜度/冷链/临期折扣筛选 + 排序） */
     Page<ProductVO> page(ProductPageQuery query);
 
-    /** 商品详情（含商家、分类、生效折扣、相关推荐） */
+    /** 管理端商品分页：含下架商品，支持商家/分类/状态筛选，默认按 id 倒序 */
+    Page<ProductVO> adminPage(ProductPageQuery query);
+
+    /**
+     * 平台/商家共用的上下架状态变更（唯一状态变更实现）。
+     * 返回该商品当前在途订单数（PAID/SHIPPED），供平台下架时提示，不影响在途订单履约。
+     */
+    int updateStatus(Long productId, Integer status);
+
+    /**
+     * 搜索同义词建议：同组别名中仅保留能命中在售商品的词，避免“点了建议仍是空结果”。
+     */
+    List<String> searchSuggest(String keyword);
+
+    /** 商品详情（含商家、分类、生效折扣、相关推荐、可见性与规格有效性） */
     ProductDetailVO detail(Long id);
+
+    /**
+     * 商品详情 + 指定规格校验：specId 不存在/已下架时抛 409，明确拒绝而不是回落商品基础价。
+     */
+    ProductDetailVO detail(Long id, Long specId);
 
     /** 扫码购：解析商品条码（69+8 位商品号+Luhn 校验位）→ 商品概要 */
     java.util.Map<String, Object> scan(String code);

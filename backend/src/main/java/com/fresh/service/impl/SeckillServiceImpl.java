@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.fresh.algorithm.SolarTerm;
 import com.fresh.common.BizException;
+import com.fresh.common.RiskRejectException;
 import com.fresh.common.UserContext;
 import com.fresh.dto.OrderLine;
 import com.fresh.dto.OrderVO;
@@ -21,13 +22,18 @@ import com.fresh.mapper.ProductMapper;
 import com.fresh.mapper.SeckillActivityMapper;
 import com.fresh.mapper.SeckillOrderMapper;
 import com.fresh.service.OrderService;
+import com.fresh.service.RiskEventService;
 import com.fresh.service.SeckillService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
@@ -45,6 +51,10 @@ import java.util.stream.Collectors;
 @Service
 public class SeckillServiceImpl implements SeckillService {
 
+    private static final Logger log = LoggerFactory.getLogger(SeckillServiceImpl.class);
+
+    private static final String SCENE_SECKILL = "SECKILL";
+
     @Autowired
     private SeckillActivityMapper seckillActivityMapper;
     @Autowired
@@ -57,6 +67,16 @@ public class SeckillServiceImpl implements SeckillService {
     private OrderMapper orderMapper;
     @Autowired
     private OrderService orderService;
+    @Autowired
+    private RiskEventService riskEventService;
+
+    /** D3 风控阈值：同一用户当日最多参与秒杀次数（<=0 关闭该规则） */
+    @Value("${risk.seckill.kill.daily-per-user:10}")
+    private int seckillUserDailyMax;
+
+    /** D3 风控阈值：同一设备当日最多参与秒杀次数（<=0 关闭该规则） */
+    @Value("${risk.seckill.kill.daily-per-device:10}")
+    private int seckillDeviceDailyMax;
 
     @Override
     public List<SeckillActivityVO> listActivities() {
@@ -171,12 +191,18 @@ public class SeckillServiceImpl implements SeckillService {
     @Override
     @Transactional
     public OrderVO kill(Long userId, Long activityId) {
-        return kill(userId, activityId, null);
+        return kill(userId, activityId, null, null);
     }
 
     @Override
     @Transactional
     public OrderVO kill(Long userId, Long activityId, Long addressId) {
+        return kill(userId, activityId, addressId, null);
+    }
+
+    @Override
+    @Transactional
+    public OrderVO kill(Long userId, Long activityId, Long addressId, String deviceId) {
         // 悲观行锁：锁定活动行直至事务提交，使下方「名额统计 + 库存扣减 + 写入」串行化，
         // 杜绝并发下非原子读后写导致的限购被击穿（见并发压测 BUG-03 关联项）。
         SeckillActivity activity = seckillActivityMapper.selectForUpdate(activityId);
@@ -187,12 +213,45 @@ public class SeckillServiceImpl implements SeckillService {
         if (now.isBefore(activity.getStartTime())) {
             throw new BizException("秒杀尚未开始，请稍候");
         }
-        if (now.isAfter(activity.getEndTime())) {
+        // P1-5 活动区间统一为半开区间 [start, end)：end 时刻即视为结束，避免「刚好整点」仍可下单
+        if (!now.isBefore(activity.getEndTime())) {
             throw new BizException("秒杀已结束");
         }
         Product product = productMapper.selectById(activity.getProductId());
         if (product == null || !Integer.valueOf(1).equals(product.getStatus())) {
             throw new BizException("秒杀商品已下架");
+        }
+
+        // 0. D3 风控：同 user / 同 device 当日秒杀次数阈值。
+        //    用户维度取 seckill_order 当日真实参与记录；设备维度取 risk_event 当日事件
+        //    （成功抢购会写 PASS，拒绝会写 REJECT，二者都计入次数）。
+        //    命中后只抛携带审计字段的拒绝异常，由控制器在事务回滚、连接归还后补写 REJECT：
+        //    本方法持有活动行锁与一条连接，用 REQUIRES_NEW 落审计会申请第二条连接，
+        //    高并发拒绝场景下会互相等待直至抽干连接池。
+        String device = normalizeDevice(deviceId);
+        LocalDateTime dayStart = LocalDate.now().atStartOfDay();
+        if (seckillUserDailyMax > 0) {
+            Long userTodayCount = seckillOrderMapper.selectCount(new LambdaQueryWrapper<SeckillOrder>()
+                    .eq(SeckillOrder::getUserId, userId)
+                    .ge(SeckillOrder::getCreatedAt, dayStart));
+            long todayCount = userTodayCount == null ? 0L : userTodayCount;
+            if (todayCount >= seckillUserDailyMax) {
+                throw new RiskRejectException("今日秒杀参与次数已达上限，请明天再来",
+                        SCENE_SECKILL, "USER", String.valueOf(userId), "SECKILL_USER_DAILY_LIMIT",
+                        "activityId=" + activityId + ",todayCount=" + todayCount
+                                + ",threshold=" + seckillUserDailyMax
+                                + (device == null ? "" : ",device=" + device));
+            }
+        }
+        if (device != null && seckillDeviceDailyMax > 0) {
+            long deviceTodayCount = riskEventService.countToday(SCENE_SECKILL, "DEVICE", device);
+            if (deviceTodayCount >= seckillDeviceDailyMax) {
+                throw new RiskRejectException("该设备今日秒杀参与次数已达上限",
+                        SCENE_SECKILL, "DEVICE", device, "SECKILL_DEVICE_DAILY_LIMIT",
+                        "userId=" + userId + ",activityId=" + activityId
+                                + ",todayCount=" + deviceTodayCount
+                                + ",threshold=" + seckillDeviceDailyMax);
+            }
         }
 
         // 1. 限购校验（只统计未取消的参与：已取消订单的名额已释放，不占限购）
@@ -211,7 +270,11 @@ public class SeckillServiceImpl implements SeckillService {
                 .ge(SeckillActivity::getSeckillStock, 1)
                 .setSql("seckill_stock = seckill_stock - 1"));
         if (rows == 0) {
-            throw new BizException("已抢光，下次手速要快");
+            // 售罄审计不能在当前事务内落库：本方法抛异常会回滚，写进去的记录也会丢；
+            // 若改用 REQUIRES_NEW 又会为每个失败请求多占一条连接，高并发下抽干连接池。
+            // 因此把库存上下文带出事务，由调用方在事务结束后写一条 REJECT 事件。
+            int remaining = activity.getSeckillStock() == null ? 0 : activity.getSeckillStock();
+            throw new SoldOutException(activityId, product.getId(), remaining);
         }
 
         // 3. 以秒杀价创建订单（addressId 非空=用户自选地址；为空=默认地址；冷链校验在下单内完成）
@@ -231,6 +294,16 @@ public class SeckillServiceImpl implements SeckillService {
             seckillOrderMapper.insert(seckillOrder);
         } catch (DuplicateKeyException e) {
             throw new BizException("每人限购 " + limit + " 件，请勿重复抢购");
+        }
+
+        // 5. D3 风控放行留痕：用户维度 + 设备维度各一条 PASS。
+        //    设备维度的 PASS 同时是「同设备当日次数」的计数来源，故必须在抢购成功后写入。
+        safeRecordPass("USER", String.valueOf(userId), "SECKILL_KILL",
+                "activityId=" + activityId + ",orderId=" + order.getId()
+                        + (device == null ? "" : ",device=" + device));
+        if (device != null) {
+            safeRecordPass("DEVICE", device, "SECKILL_KILL",
+                    "userId=" + userId + ",activityId=" + activityId + ",orderId=" + order.getId());
         }
         return order;
     }
@@ -311,7 +384,8 @@ public class SeckillServiceImpl implements SeckillService {
             vo.setActivityStatus("UPCOMING");
             vo.setStatusText("即将开始");
             vo.setRemainSeconds(secondsBetween(now, a.getStartTime()));
-        } else if (now.isAfter(a.getEndTime())) {
+        // 半开区间 [start, end)：end 时刻已结束
+        } else if (!now.isBefore(a.getEndTime())) {
             vo.setActivityStatus("ENDED");
             vo.setStatusText("已结束");
             vo.setRemainSeconds(0L);
@@ -325,5 +399,58 @@ public class SeckillServiceImpl implements SeckillService {
 
     private long secondsBetween(LocalDateTime from, LocalDateTime to) {
         return Duration.between(from, to).getSeconds();
+    }
+
+    /** 设备标识归一：去空白、空串视为未提供，超长截断到列宽（64） */
+    private String normalizeDevice(String deviceId) {
+        if (deviceId == null) {
+            return null;
+        }
+        String dev = deviceId.trim();
+        if (dev.isEmpty()) {
+            return null;
+        }
+        return dev.length() <= 64 ? dev : dev.substring(0, 64);
+    }
+
+    /** 放行留痕失败不影响抢购结果 */
+    private void safeRecordPass(String subjectType, String subjectId, String ruleCode, String evidence) {
+        try {
+            riskEventService.recordPass(SCENE_SECKILL, subjectType, subjectId, ruleCode, evidence);
+        } catch (Exception e) {
+            log.warn("风控放行事件落库失败 scene={} rule={} subject={}", SCENE_SECKILL, ruleCode, subjectId, e);
+        }
+    }
+
+    /**
+     * 售罄拒绝：携带审计所需的库存上下文，供调用方在事务结束后落库。
+     *
+     * <p>文案与普通 {@link BizException} 一致，前端无感知；携带 activityId / productId /
+     * 加锁后读到的剩余库存，保证审计记录可复盘到具体场次与库存快照。</p>
+     */
+    public static class SoldOutException extends BizException {
+
+        private final Long activityId;
+        private final Long productId;
+        private final int remainingStock;
+
+        public SoldOutException(Long activityId, Long productId, int remainingStock) {
+            super("已抢光，下次手速要快");
+            this.activityId = activityId;
+            this.productId = productId;
+            this.remainingStock = remainingStock;
+        }
+
+        public Long getActivityId() {
+            return activityId;
+        }
+
+        public Long getProductId() {
+            return productId;
+        }
+
+        public int getRemainingStock() {
+            return remainingStock;
+        }
     }
 }

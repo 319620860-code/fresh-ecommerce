@@ -27,6 +27,11 @@ import java.util.UUID;
 @Service
 public class InvoiceServiceImpl implements InvoiceService {
 
+    /** 与 invoice 表字段长度一致，提前校验避免 500 / 截断 */
+    private static final int MAX_TITLE_LEN = 200;
+    private static final int MAX_CONTENT_LEN = 255;
+    private static final int MAX_REMARK_LEN = 255;
+
     @Autowired
     private InvoiceMapper invoiceMapper;
     @Autowired
@@ -73,18 +78,23 @@ public class InvoiceServiceImpl implements InvoiceService {
         if (existed != null && existed > 0) {
             throw new BizException("该订单已申请过发票，如需重开请先红冲原票");
         }
-        String type = "COMPANY".equalsIgnoreCase(form.getType()) ? "COMPANY" : "PERSONAL";
-        String title = form.getTitle() == null ? "" : form.getTitle().trim();
-        if (title.isEmpty()) {
-            throw new BizException("请填写发票抬头");
+        String rawType = form.getType() == null ? "" : form.getType().trim();
+        String type;
+        if (rawType.isEmpty() || "PERSONAL".equalsIgnoreCase(rawType)) {
+            type = "PERSONAL";
+        } else if ("COMPANY".equalsIgnoreCase(rawType)) {
+            type = "COMPANY";
+        } else {
+            // 未知类型不能静默按个人开票，否则企业抬头会被开成个人票（税号同时丢失）
+            throw new BizException("发票类型仅支持个人或企业");
         }
-        if ("COMPANY".equals(type)) {
-            String taxNo = form.getTaxNo() == null ? "" : form.getTaxNo().trim();
-            if (taxNo.isEmpty()) {
-                throw new BizException("企业抬头必须填写纳税人识别号");
-            }
-            form.setTaxNo(taxNo);
+        String title = cleanText(form.getTitle(), "发票抬头", MAX_TITLE_LEN, true);
+        String content = cleanText(form.getContent(), "发票内容", MAX_CONTENT_LEN, false);
+        if (content.isEmpty()) {
+            content = "生鲜商品";
         }
+        String remark = cleanText(form.getRemark(), "备注", MAX_REMARK_LEN, false);
+        String taxNo = "COMPANY".equals(type) ? normalizeTaxNo(form.getTaxNo()) : null;
         Invoice inv = new Invoice();
         inv.setOrderId(order.getId());
         inv.setOrderNo(order.getOrderNo());
@@ -92,20 +102,20 @@ public class InvoiceServiceImpl implements InvoiceService {
         inv.setMerchantId(order.getMerchantId());
         inv.setType(type);
         inv.setTitle(title);
-        inv.setTaxNo("COMPANY".equals(type) ? form.getTaxNo() : null);
-        inv.setContent(form.getContent() == null || form.getContent().isBlank()
-                ? "生鲜商品" : form.getContent().trim());
+        inv.setTaxNo(taxNo);
+        inv.setContent(content);
         inv.setAmount(amount);
         inv.setStatus("APPLIED");
-        inv.setRemark(form.getRemark());
+        inv.setRemark(remark.isEmpty() ? null : remark);
         inv.setApplyTime(LocalDateTime.now());
         invoiceMapper.insert(inv);
         // 站内信：通知平台管理员有新发票待开具（与 mock 实现同契约）
         List<User> admins = userMapper.selectList(new LambdaQueryWrapper<User>().eq(User::getRole, "ADMIN"));
         for (User admin : admins) {
+            // bizNo 追加管理员 id：同一事件按收件人幂等，否则全局唯一键只放行第一个管理员
             notificationService.create(admin.getId(), "INVOICE", "新发票待开具",
                     String.format("用户「%s」申请开票 ¥%s（订单 %s），请及时处理", title, amount.toPlainString(), order.getOrderNo()),
-                    "INV_APPLY:" + inv.getId(), "/admin/finance");
+                    "INV_APPLY:" + inv.getId() + ":" + admin.getId(), "/admin/finance");
         }
         return inv;
     }
@@ -150,7 +160,14 @@ public class InvoiceServiceImpl implements InvoiceService {
             throw new BizException("该发票已开具，请勿重复操作");
         }
         if (!"APPLIED".equals(inv.getStatus())) {
-            throw new BizException("该发票已红冲，无法开具");
+            throw new BizException("该发票已作废，无法开具");
+        }
+        // 开具前再次确认订单仍处于可开票状态：红冲依赖各退款出口主动调用，
+        // 这里做兜底，避免订单已取消却仍把票开出去（T14 二次核算的另一半）
+        Order order = orderMapper.selectById(inv.getOrderId());
+        if (order == null || !("PAID".equals(order.getStatus()) || "SHIPPED".equals(order.getStatus())
+                || "DELIVERED".equals(order.getStatus()) || "COMPLETED".equals(order.getStatus()))) {
+            throw new BizException("订单状态已变更，无法开具");
         }
         // 开具时刻二次核算：申请后发生的退款/赔付会让存档金额偏离净支付额（T14）
         BigDecimal net = orderService.compensableRemaining(inv.getOrderId());
@@ -170,6 +187,11 @@ public class InvoiceServiceImpl implements InvoiceService {
         if (rows == 0) {
             throw new BizException("发票状态已变更，请刷新后重试");
         }
+        // 同步内存对象：站内信/邮件必须用二次核算后的净额，而不是申请时的存档金额
+        inv.setStatus("ISSUED");
+        inv.setAmount(net);
+        inv.setInvoiceNo(invoiceNo);
+        inv.setIssueTime(LocalDateTime.now());
         // 站内信：通知用户发票已开具，可到我的发票查看/下载
         notificationService.create(inv.getUserId(), "INVOICE", "发票已开具",
                 String.format("您的电子发票已开好（号码 %s，金额 ¥%s），前往「我的发票」查看下载",
@@ -190,28 +212,80 @@ public class InvoiceServiceImpl implements InvoiceService {
         if (inv == null) {
             throw new BizException("发票不存在");
         }
-        if (!"ISSUED".equals(inv.getStatus())) {
-            throw new BizException("只有已开具的发票可以红冲");
+        boolean pending = "APPLIED".equals(inv.getStatus());
+        if (!pending && !"ISSUED".equals(inv.getStatus())) {
+            throw new BizException("该发票已作废，请勿重复操作");
+        }
+        String reasonText = cleanText(reason, "作废原因", MAX_REMARK_LEN, false);
+        if (reasonText.isEmpty()) {
+            reasonText = pending ? "申请已驳回" : "手工红冲";
         }
         int rows = invoiceMapper.update(null, new LambdaUpdateWrapper<Invoice>()
                 .eq(Invoice::getId, invoiceId)
-                .eq(Invoice::getStatus, "ISSUED")
+                .in(Invoice::getStatus, "APPLIED", "ISSUED")
                 .set(Invoice::getStatus, "CANCELLED")
                 .set(Invoice::getCancelTime, LocalDateTime.now())
-                .set(Invoice::getRemark, reason == null || reason.isBlank() ? "手工红冲" : reason.trim()));
+                .set(Invoice::getRemark, reasonText));
         if (rows == 0) {
             throw new BizException("发票状态已变更，请刷新后重试");
+        }
+        if (pending) {
+            // 待开票驳回：不产生红冲票，用户可修改抬头后立即重开（一单一票槽位已释放）
+            notificationService.create(inv.getUserId(), "INVOICE", "发票申请已驳回",
+                    String.format("订单 %s 的发票申请未通过：%s，可修改抬头后重新申请",
+                            inv.getOrderNo(), reasonText),
+                    "INV_REJECT:" + inv.getId(), "/invoices");
+            mailToUser(inv.getUserId(), "【鲜达生鲜】电子发票申请未通过",
+                    String.format("订单 %s 的发票申请未通过：%s。如需开票请在「我的发票」重新申请。",
+                            inv.getOrderNo(), reasonText));
+            return;
         }
         // 站内信：通知用户原票已红冲作废，可重新申请
         notificationService.create(inv.getUserId(), "INVOICE", "发票已作废",
                 String.format("订单 %s 的发票（号码 %s）已红冲作废%s，如需开票请重新申请",
                         inv.getOrderNo(), inv.getInvoiceNo() == null ? "无" : inv.getInvoiceNo(),
-                        reason == null || reason.isBlank() ? "" : "：" + reason.trim()),
+                        "：" + reasonText),
                 "INV_CANCEL:" + inv.getId(), "/invoices");
         mailToUser(inv.getUserId(), "【鲜达生鲜】电子发票已红冲 " + (inv.getInvoiceNo() == null ? "" : inv.getInvoiceNo()),
-                String.format("订单 %s 的发票（号码 %s）已红冲作废%s。如需开票请在「我的发票」重新申请。",
+                String.format("订单 %s 的发票（号码 %s）已红冲作废：%s。如需开票请在「我的发票」重新申请。",
                         inv.getOrderNo(), inv.getInvoiceNo() == null ? "无" : inv.getInvoiceNo(),
-                        reason == null || reason.isBlank() ? "" : "：" + reason.trim()));
+                        reasonText));
+    }
+
+    /** 统一文本清洗：去首尾空白、限制长度、拒绝控制字符，错误信息带字段名 */
+    private static String cleanText(String raw, String field, int maxLen, boolean required) {
+        String s = raw == null ? "" : raw.trim();
+        if (required && s.isEmpty()) {
+            throw new BizException("请填写" + field);
+        }
+        if (s.length() > maxLen) {
+            throw new BizException(field + "最多 " + maxLen + " 个字符");
+        }
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c < 0x20 || c == 0x7F) {
+                throw new BizException(field + "包含非法字符");
+            }
+        }
+        return s;
+    }
+
+    /**
+     * 纳税人识别号：15-20 位数字/大写字母；18 位统一社会信用代码不含 I/O/S/V/Z。
+     * 个人抬头不走这里，税号一律置空。
+     */
+    private static String normalizeTaxNo(String raw) {
+        String s = raw == null ? "" : raw.trim().toUpperCase();
+        if (s.isEmpty()) {
+            throw new BizException("企业抬头必须填写纳税人识别号");
+        }
+        if (!s.matches("[0-9A-Z]{15,20}")) {
+            throw new BizException("纳税人识别号应为 15-20 位数字或大写字母");
+        }
+        if (s.length() == 18 && s.matches(".*[IOSVZ].*")) {
+            throw new BizException("纳税人识别号格式不正确（18 位统一社会信用代码不含 I/O/S/V/Z）");
+        }
+        return s;
     }
 
     /**
