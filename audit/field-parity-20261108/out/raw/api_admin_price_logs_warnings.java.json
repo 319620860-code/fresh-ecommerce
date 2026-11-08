@@ -1,0 +1,13 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "total": 2,
+  "byCode": [
+   {
+    "code": "MARGIN_BELOW_FLOOR",
+    "count": 2
+   }
+  ]
+ }
+}

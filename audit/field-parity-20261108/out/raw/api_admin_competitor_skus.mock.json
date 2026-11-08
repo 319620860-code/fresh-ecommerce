@@ -1,0 +1,142 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "records": [
+   {
+    "id": 500001,
+    "batchId": 5,
+    "competitor": "SAMS",
+    "storeName": "成都武侯区山姆生活超市",
+    "city": "成都",
+    "categoryName": "蔬菜豆制品",
+    "skuName": "有机菠菜 300g",
+    "specText": "300g/份",
+    "price": "123.82",
+    "originalPrice": "165.28",
+    "capturedAt": "2026-11-08 12:08:00"
+   },
+   {
+    "id": 500002,
+    "batchId": 5,
+    "competitor": "SAMS",
+    "storeName": "北京海淀区山姆生活超市",
+    "city": "北京",
+    "categoryName": "时令水果",
+    "skuName": "丹东99草莓 2盒装",
+    "specText": "2盒/组",
+    "price": "35.5",
+    "originalPrice": "49.54",
+    "capturedAt": "2026-11-08 12:08:00"
+   },
+   {
+    "id": 500003,
+    "batchId": 5,
+    "competitor": "SAMS",
+    "storeName": "上海静安区山姆生鲜店",
+    "city": "上海",
+    "categoryName": "禽蛋",
+    "skuName": "散养土鸡蛋 30枚",
+    "specText": "30枚/盒",
+    "price": "66.84",
+    "originalPrice": "93.5",
+    "capturedAt": "2026-11-08 12:08:00"
+   },
+   {
+    "id": 500004,
+    "batchId": 5,
+    "competitor": "SAMS",
+    "storeName": "成都成华区山姆会员店",
+    "city": "成都",
+    "categoryName": "热带水果",
+    "skuName": "金枕榴莲 1个",
+    "specText": "约3-4斤",
+    "price": "66.09",
+    "originalPrice": "78.66",
+    "capturedAt": "2026-11-08 12:08:00"
+   },
+   {
+    "id": 500005,
+    "batchId": 5,
+    "competitor": "SAMS",
+    "storeName": "北京海淀区山姆生活超市",
+    "city": "北京",
+    "categoryName": "虾蟹贝类",
+    "skuName": "厄瓜多尔冻白虾 2kg",
+    "specText": "40/50规格",
+    "price": "93.8",
+    "originalPrice": "129.67",
+    "capturedAt": "2026-11-08 12:08:00"
+   },
+   {
+    "id": 500006,
+    "batchId": 5,
+    "competitor": "SAMS",
+    "storeName": "上海静安区山姆前置仓",
+    "city": "上海",
+    "categoryName": "乳品烘焙",
+    "skuName": "低温鲜牛奶 2提",
+    "specText": "12盒×2",
+    "price": "83.77",
+    "originalPrice": "108.47",
+    "capturedAt": "2026-11-08 12:08:00"
+   },
+   {
+    "id": 500007,
+    "batchId": 5,
+    "competitor": "SAMS",
+    "storeName": "成都高新区山姆前置仓",
+    "city": "成都",
+    "categoryName": "牛排羊肉",
+    "skuName": "内蒙古羔羊腿 2kg",
+    "specText": "2kg/件",
+    "price": "20.29",
+    "originalPrice": "24.71",
+    "capturedAt": "2026-11-08 12:08:00"
+   },
+   {
+    "id": 500008,
+    "batchId": 5,
+    "competitor": "SAMS",
+    "storeName": "北京海淀区山姆生活超市",
+    "city": "北京",
+    "categoryName": "苹果梨",
+    "skuName": "烟台红富士苹果 5kg",
+    "specText": "5kg/箱",
+    "price": "67.22",
+    "originalPrice": "79.18",
+    "capturedAt": "2026-11-08 12:08:00"
+   },
+   {
+    "id": 500009,
+    "batchId": 5,
+    "competitor": "SAMS",
+    "storeName": "上海静安区山姆会员店",
+    "city": "上海",
+    "categoryName": "浆果类",
+    "skuName": "云南蓝莓 12盒",
+    "specText": "中大果",
+    "price": "21.04",
+    "originalPrice": "28.15",
+    "capturedAt": "2026-11-08 12:08:00"
+   },
+   {
+    "id": 500010,
+    "batchId": 5,
+    "competitor": "SAMS",
+    "storeName": "成都锦江区山姆前置仓",
+    "city": "成都",
+    "categoryName": "禽类",
+    "skuName": "清远鸡 1只",
+    "specText": "约2.2斤",
+    "price": "93.04",
+    "originalPrice": "127.37",
+    "capturedAt": "2026-11-08 12:08:00"
+   }
+  ],
+  "total": 160,
+  "size": 10,
+  "current": 1,
+  "pages": 16
+ }
+}

@@ -1,0 +1,206 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": [
+  {
+   "id": 115,
+   "type": "SLA",
+   "title": "履约超时，补偿券已发放",
+   "content": "订单 F20261107214518A63DA7 超预计送达 2 分钟；本单免运费、无可退配送费，按「超时必赔」承诺改发「履约超时补偿券」一张（无门槛可用，已放入你的券包），无需申请。",
+   "readFlag": 0,
+   "link": "/profile",
+   "bizNo": "SLA_FREEFREIGHT_COMP:138",
+   "createdAt": "2026-11-07T22:17:23"
+  },
+  {
+   "id": 113,
+   "type": "ORDER",
+   "title": "支付成功",
+   "content": "订单 F20261107214518A63DA7 已支付 ¥49.22，我们会尽快为您备货。",
+   "readFlag": 0,
+   "link": "/order/F20261107214518A63DA7",
+   "bizNo": "PAID:F20261107214518A63DA7",
+   "createdAt": "2026-11-07T21:45:21"
+  },
+  {
+   "id": 112,
+   "type": "ORDER",
+   "title": "支付成功",
+   "content": "订单 F20261107213002FE7560 已支付 ¥59.90，我们会尽快为您备货。",
+   "readFlag": 0,
+   "link": "/order/F20261107213002FE7560",
+   "bizNo": "PAID:F20261107213002FE7560",
+   "createdAt": "2026-11-07T21:30:02"
+  },
+  {
+   "id": 111,
+   "type": "ORDER",
+   "title": "支付成功",
+   "content": "订单 F202611072128456B7C17 已支付 ¥49.90，我们会尽快为您备货。",
+   "readFlag": 0,
+   "link": "/order/F202611072128456B7C17",
+   "bizNo": "PAID:F202611072128456B7C17",
+   "createdAt": "2026-11-07T21:28:46"
+  },
+  {
+   "id": 110,
+   "type": "ORDER",
+   "title": "支付成功",
+   "content": "订单 F20261107212610A2EEDB 已支付 ¥53.13，我们会尽快为您备货。",
+   "readFlag": 0,
+   "link": "/order/F20261107212610A2EEDB",
+   "bizNo": "PAID:F20261107212610A2EEDB",
+   "createdAt": "2026-11-07T21:26:10"
+  },
+  {
+   "id": 109,
+   "type": "ORDER",
+   "title": "支付成功",
+   "content": "订单 F202611072125413C07A2 已支付 ¥68.06，我们会尽快为您备货。",
+   "readFlag": 0,
+   "link": "/order/F202611072125413C07A2",
+   "bizNo": "PAID:F202611072125413C07A2",
+   "createdAt": "2026-11-07T21:25:46"
+  },
+  {
+   "id": 108,
+   "type": "ORDER",
+   "title": "支付成功",
+   "content": "订单 F202611072125063A705F 已支付 ¥177.82，我们会尽快为您备货。",
+   "readFlag": 0,
+   "link": "/order/F202611072125063A705F",
+   "bizNo": "PAID:F202611072125063A705F",
+   "createdAt": "2026-11-07T21:25:10"
+  },
+  {
+   "id": 107,
+   "type": "ORDER",
+   "title": "支付成功",
+   "content": "订单 F20261107212449DD3919 已支付 ¥98.43，我们会尽快为您备货。",
+   "readFlag": 0,
+   "link": "/order/F20261107212449DD3919",
+   "bizNo": "PAID:F20261107212449DD3919",
+   "createdAt": "2026-11-07T21:24:54"
+  },
+  {
+   "id": 106,
+   "type": "ORDER",
+   "title": "商品已发货",
+   "content": "订单 F202611072122548C4605 已由平台骑手取货配送，可在订单详情查看物流轨迹。",
+   "readFlag": 0,
+   "link": "/order/F202611072122548C4605",
+   "bizNo": "SHIPPED:F202611072122548C4605",
+   "createdAt": "2026-11-07T21:24:06"
+  },
+  {
+   "id": 104,
+   "type": "ORDER",
+   "title": "支付成功",
+   "content": "订单 F20261107212254F50812 已支付 ¥75.62，我们会尽快为您备货。",
+   "readFlag": 0,
+   "link": "/order/F20261107212254F50812",
+   "bizNo": "PAID:F20261107212254F50812",
+   "createdAt": "2026-11-07T21:22:54"
+  },
+  {
+   "id": 105,
+   "type": "ORDER",
+   "title": "支付成功",
+   "content": "订单 F202611072122548C4605 已支付 ¥49.22，我们会尽快为您备货。",
+   "readFlag": 0,
+   "link": "/order/F202611072122548C4605",
+   "bizNo": "PAID:F202611072122548C4605",
+   "createdAt": "2026-11-07T21:22:54"
+  },
+  {
+   "id": 103,
+   "type": "ORDER",
+   "title": "支付成功",
+   "content": "订单 F202611072120200210E4 已支付 ¥37.91，我们会尽快为您备货。",
+   "readFlag": 0,
+   "link": "/order/F202611072120200210E4",
+   "bizNo": "PAID:F202611072120200210E4",
+   "createdAt": "2026-11-07T21:20:20"
+  },
+  {
+   "id": 102,
+   "type": "ORDER",
+   "title": "退款已完成",
+   "content": "订单 FDEMO0004RFAP 已退款 ¥85.80，款项将原路退回支付账户。取消原因：退款：礼盒封条被拆开，疑似二次销售",
+   "readFlag": 0,
+   "link": "/order/FDEMO0004RFAP",
+   "bizNo": "REFUND_DONE:FDEMO0004RFAP",
+   "createdAt": "2026-11-07T18:43:41"
+  },
+  {
+   "id": 97,
+   "type": "ORDER",
+   "title": "商品已发货",
+   "content": "订单 F202611060106396BF6F9 已由平台骑手取货配送，可在订单详情查看物流轨迹。",
+   "readFlag": 0,
+   "link": "/order/F202611060106396BF6F9",
+   "bizNo": "SHIPPED:F202611060106396BF6F9",
+   "createdAt": "2026-11-06T02:58:19"
+  },
+  {
+   "id": 98,
+   "type": "ORDER",
+   "title": "商品已发货",
+   "content": "订单 F2026110601073384C6B9 已由平台骑手取货配送，可在订单详情查看物流轨迹。",
+   "readFlag": 0,
+   "link": "/order/F2026110601073384C6B9",
+   "bizNo": "SHIPPED:F2026110601073384C6B9",
+   "createdAt": "2026-11-06T02:58:19"
+  },
+  {
+   "id": 81,
+   "type": "ORDER",
+   "title": "支付成功",
+   "content": "订单 F2026110601073384C6B9 已支付 ¥132.05，我们会尽快为您备货。",
+   "readFlag": 0,
+   "link": "/order/F2026110601073384C6B9",
+   "bizNo": "PAID:F2026110601073384C6B9",
+   "createdAt": "2026-11-06T01:07:33"
+  },
+  {
+   "id": 82,
+   "type": "ORDER",
+   "title": "温控异常，暂缓发货",
+   "content": "订单 F2026110601073384C6B9 因温控异常暂缓发货（「厄瓜多尔冻白虾 2kg（40/50规格）」当前 -10.0℃，合规 -22.0~-15.0℃），商家正在复检；超时可无责取消退款。",
+   "readFlag": 0,
+   "link": "/order/F2026110601073384C6B9",
+   "bizNo": "COLDHOLD:F2026110601073384C6B9",
+   "createdAt": "2026-11-06T01:07:33"
+  },
+  {
+   "id": 79,
+   "type": "ORDER",
+   "title": "商品已发货",
+   "content": "订单 F20261106010458173D11 已由平台骑手取货配送，可在订单详情查看物流轨迹。",
+   "readFlag": 0,
+   "link": "/order/F20261106010458173D11",
+   "bizNo": "SHIPPED:F20261106010458173D11",
+   "createdAt": "2026-11-06T01:07:04"
+  },
+  {
+   "id": 80,
+   "type": "ORDER",
+   "title": "商品已发货",
+   "content": "订单 F202611060104581214F0 已由平台骑手取货配送，可在订单详情查看物流轨迹。",
+   "readFlag": 0,
+   "link": "/order/F202611060104581214F0",
+   "bizNo": "SHIPPED:F202611060104581214F0",
+   "createdAt": "2026-11-06T01:07:04"
+  },
+  {
+   "id": 78,
+   "type": "ORDER",
+   "title": "支付成功",
+   "content": "订单 F202611060106396BF6F9 已支付 ¥37.91，我们会尽快为您备货。",
+   "readFlag": 0,
+   "link": "/order/F202611060106396BF6F9",
+   "bizNo": "PAID:F202611060106396BF6F9",
+   "createdAt": "2026-11-06T01:06:39"
+  }
+ ]
+}

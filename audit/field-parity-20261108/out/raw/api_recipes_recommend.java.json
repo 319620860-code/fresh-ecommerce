@@ -1,0 +1,160 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "source": "ALL",
+  "orderNo": null,
+  "basisProducts": [],
+  "recipes": [
+   {
+    "id": "fruit-cup",
+    "name": "水果酸奶杯",
+    "emoji": "🍓",
+    "scene": "早餐轻食",
+    "timeMinutes": 5,
+    "difficulty": "简单",
+    "ingredients": [
+     {
+      "name": "丹东 99 草莓",
+      "productId": 3,
+      "amount": "6 颗"
+     },
+     {
+      "name": "云南蓝莓",
+      "productId": 4,
+      "amount": "1 盒"
+     },
+     {
+      "name": "山东烟台红富士苹果",
+      "productId": 1,
+      "amount": "半个"
+     },
+     {
+      "name": "酸奶",
+      "productId": null,
+      "amount": "1 杯"
+     }
+    ],
+    "steps": [
+     "水果洗净切块",
+     "杯底铺酸奶",
+     "码上水果再淋一层酸奶"
+    ],
+    "matched": [],
+    "missing": [
+     {
+      "name": "丹东 99 草莓",
+      "productId": 3
+     },
+     {
+      "name": "云南蓝莓",
+      "productId": 4
+     },
+     {
+      "name": "山东烟台红富士苹果",
+      "productId": 1
+     },
+     {
+      "name": "酸奶",
+      "productId": null
+     }
+    ],
+    "reason": "为你精选"
+   },
+   {
+    "id": "tomato-egg",
+    "name": "番茄炒蛋",
+    "emoji": "🍅",
+    "scene": "快手家常",
+    "timeMinutes": 10,
+    "difficulty": "简单",
+    "ingredients": [
+     {
+      "name": "有机西红柿",
+      "productId": 13,
+      "amount": "2 个"
+     },
+     {
+      "name": "散养土鸡蛋",
+      "productId": 7,
+      "amount": "3 枚"
+     },
+     {
+      "name": "葱花",
+      "productId": null,
+      "amount": "少许"
+     }
+    ],
+    "steps": [
+     "西红柿切块，鸡蛋打散加少许盐",
+     "热油滑炒鸡蛋至凝固盛出",
+     "爆香葱花下西红柿炒软",
+     "回锅鸡蛋翻匀出锅"
+    ],
+    "matched": [],
+    "missing": [
+     {
+      "name": "有机西红柿",
+      "productId": 13
+     },
+     {
+      "name": "散养土鸡蛋",
+      "productId": 7
+     },
+     {
+      "name": "葱花",
+      "productId": null
+     }
+    ],
+    "reason": "为你精选"
+   },
+   {
+    "id": "spinach-soup",
+    "name": "菠菜蛋花汤",
+    "emoji": "🥬",
+    "scene": "快手家常",
+    "timeMinutes": 10,
+    "difficulty": "简单",
+    "ingredients": [
+     {
+      "name": "有机菠菜",
+      "productId": 12,
+      "amount": "1 把"
+     },
+     {
+      "name": "散养土鸡蛋",
+      "productId": 7,
+      "amount": "1 枚"
+     },
+     {
+      "name": "香油",
+      "productId": null,
+      "amount": "几滴"
+     }
+    ],
+    "steps": [
+     "菠菜洗净焯水 10 秒",
+     "清水烧开下菠菜",
+     "淋入蛋液搅出蛋花",
+     "点香油出锅"
+    ],
+    "matched": [],
+    "missing": [
+     {
+      "name": "有机菠菜",
+      "productId": 12
+     },
+     {
+      "name": "散养土鸡蛋",
+      "productId": 7
+     },
+     {
+      "name": "香油",
+      "productId": null
+     }
+    ],
+    "reason": "为你精选"
+   }
+  ]
+ }
+}

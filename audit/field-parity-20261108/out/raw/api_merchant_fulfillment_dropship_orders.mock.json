@@ -1,0 +1,27 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": [
+  {
+   "id": 37,
+   "orderNo": "FDEMO0009DROP",
+   "status": "PAID",
+   "payAmount": 168,
+   "totalAmount": 168,
+   "receiverName": "张三",
+   "receiverPhone": "13800000003",
+   "payTime": "2026-11-08 06:47:45",
+   "shipTime": null,
+   "createdAt": "2026-11-08 06:47:45",
+   "dispatches": [
+    {
+     "purchaseNo": "CGDROPSHIP0001",
+     "productId": 6,
+     "quantity": 1,
+     "supplier": "海南果业合作社",
+     "status": "PENDING"
+    }
+   ]
+  }
+ ]
+}

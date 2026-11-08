@@ -1,0 +1,10 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "auditStatus": "APPROVED",
+  "shopName": "优选生鲜旗舰店",
+  "auditRemark": null,
+  "appliedAt": "2026-09-09 12:47:45"
+ }
+}

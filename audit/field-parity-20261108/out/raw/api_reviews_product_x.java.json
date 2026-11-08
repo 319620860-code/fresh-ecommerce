@@ -1,0 +1,18 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "summary": {
+   "avgRating": 0,
+   "totalCount": 0,
+   "star5": null,
+   "star4": null,
+   "star3": null,
+   "star2": null,
+   "star1": null,
+   "goodRate": 100
+  },
+  "records": [],
+  "total": 0
+ }
+}

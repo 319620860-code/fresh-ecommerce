@@ -1,0 +1,33 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "channels": [
+   {
+    "code": "ALIPAY",
+    "name": "支付宝",
+    "desc": "支付宝网页支付（AI 网页应用收款）",
+    "enabled": true,
+    "demo": false
+   },
+   {
+    "code": "WECHAT",
+    "name": "微信支付（演示）",
+    "desc": "演示通道：不发起真实扣款，仅用于流程展示",
+    "enabled": true,
+    "demo": true
+   },
+   {
+    "code": "UNIONPAY",
+    "name": "云闪付（演示）",
+    "desc": "演示通道：不发起真实扣款，仅用于流程展示",
+    "enabled": true,
+    "demo": true
+   }
+  ],
+  "preference": {
+   "channel": "ALIPAY",
+   "autoPay": false
+  }
+ }
+}

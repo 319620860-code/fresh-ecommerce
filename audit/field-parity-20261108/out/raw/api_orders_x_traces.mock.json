@@ -1,0 +1,14 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": [
+  {
+   "id": 36,
+   "node": "PAID",
+   "description": "订单支付成功，已下发供应商直发",
+   "location": "产地仓",
+   "coldTemp": null,
+   "traceTime": "2026-11-08 06:47:45"
+  }
+ ]
+}

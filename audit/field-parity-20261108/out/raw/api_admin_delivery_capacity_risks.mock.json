@@ -1,0 +1,44 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "records": [
+   {
+    "id": 30,
+    "orderNo": "FDEMO0002CREA",
+    "merchantId": 1,
+    "merchantName": "优选生鲜旗舰店",
+    "merchantContactName": "王店长",
+    "merchantContactPhone": "13800000002",
+    "status": "CREATED",
+    "statusText": "待支付",
+    "deliveryMode": "HALF_HOUR",
+    "deliveryModeText": "半小时达",
+    "expectedArrivalTime": "2026-11-08 13:07:45",
+    "promiseUnchanged": true,
+    "riderId": 1,
+    "riderName": "骑手小鲜",
+    "riderLoad": 3,
+    "riderMaxLoad": 3,
+    "onlineRiderCount": 5,
+    "freeRiderCount": 4,
+    "merchantAuditStatus": "APPROVED",
+    "merchantStatusText": "营业中",
+    "merchantBusinessHours": "08:00–22:00",
+    "capacityRiskReason": "PLATFORM_UNAVAILABLE",
+    "capacityRiskReasonLabel": "平台运力未接入",
+    "capacityRiskText": "平台运力未接入（镜像未对接第三方运力），需人工补派",
+    "capacityRiskAt": "2026-11-08 12:36:08",
+    "capacityRiskContactedAt": null,
+    "capacityRiskContactedAction": null,
+    "receiverName": "张*",
+    "receiverPhone": "138****0003",
+    "receiverAddress": "四川省成都市武侯区***"
+   }
+  ],
+  "total": 1,
+  "size": 10,
+  "current": 1,
+  "pages": 1
+ }
+}

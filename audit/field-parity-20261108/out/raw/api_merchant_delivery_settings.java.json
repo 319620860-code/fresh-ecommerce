@@ -1,0 +1,18 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "halfHourEnabled": true,
+  "businessStart": "00:00:00",
+  "businessEnd": "23:59:59",
+  "deliveryChannel": "PLATFORM",
+  "platformOnline": true,
+  "platformProvider": {
+   "code": "DADA",
+   "name": "达达快送",
+   "mode": "模拟接入",
+   "online": true,
+   "todayDispatched": 0
+  }
+ }
+}

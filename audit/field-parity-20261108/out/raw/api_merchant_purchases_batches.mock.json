@@ -1,0 +1,51 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": [
+  {
+   "id": 2,
+   "purchaseNo": "CG1793076465510J5R1",
+   "productId": 1,
+   "productName": "山东烟台红富士苹果 5kg 礼盒装",
+   "productImage": "/products/apple.jpg",
+   "batchNo": "BX-P1-02",
+   "supplier": "海南果业合作社",
+   "quantity": 60,
+   "remaining": 55,
+   "producedAt": "2026-10-28",
+   "expiresAt": "2026-11-11",
+   "daysLeft": 3,
+   "stockedAt": "2026-10-27 12:47:45"
+  },
+  {
+   "id": 1,
+   "purchaseNo": "CG1791521265510K3T9",
+   "productId": 1,
+   "productName": "山东烟台红富士苹果 5kg 礼盒装",
+   "productImage": "/products/apple.jpg",
+   "batchNo": "BX-P1-01",
+   "supplier": "海南果业合作社",
+   "quantity": 100,
+   "remaining": 65,
+   "producedAt": "2026-10-11",
+   "expiresAt": "2026-11-20",
+   "daysLeft": 12,
+   "stockedAt": "2026-10-09 12:47:45"
+  },
+  {
+   "id": 3,
+   "purchaseNo": "CG1793681265510T7Q4",
+   "productId": 1,
+   "productName": "山东烟台红富士苹果 5kg 礼盒装",
+   "productImage": "/products/apple.jpg",
+   "batchNo": "BX-P1-03",
+   "supplier": "海南果业合作社",
+   "quantity": 40,
+   "remaining": 40,
+   "producedAt": "2026-11-04",
+   "expiresAt": "2026-11-28",
+   "daysLeft": 20,
+   "stockedAt": "2026-11-03 12:47:45"
+  }
+ ]
+}

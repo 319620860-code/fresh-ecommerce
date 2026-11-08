@@ -1,0 +1,142 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "records": [
+   {
+    "id": 56,
+    "productId": 4,
+    "productName": "云南蓝莓 12盒（中大果）",
+    "changeQty": -2,
+    "beforeStock": 42,
+    "afterStock": 40,
+    "bizType": "EXPIRE",
+    "bizTypeText": "过期报废",
+    "bizNo": "DEMOLOSS-F5",
+    "remark": "订货过量：补货量高于动销，整盒压到期",
+    "createdAt": "2026-10-21 12:47:45"
+   },
+   {
+    "id": 55,
+    "productId": 7,
+    "productName": "散养土鸡蛋 30枚",
+    "changeQty": -3,
+    "beforeStock": 303,
+    "afterStock": 300,
+    "bizType": "DAMAGE",
+    "bizTypeText": "损耗出库",
+    "bizNo": "DEMOLOSS-F4",
+    "remark": "顾客损耗：拣货与包装防护不足造成的破损",
+    "createdAt": "2026-11-02 12:47:45"
+   },
+   {
+    "id": 54,
+    "productId": 13,
+    "productName": "有机西红柿 2kg",
+    "changeQty": -5,
+    "beforeStock": 105,
+    "afterStock": 100,
+    "bizType": "DAMAGE",
+    "bizTypeText": "损耗出库",
+    "bizNo": "DEMOLOSS-F3",
+    "remark": "来货质量：到货即有压伤，需向供应商退货并计入评分",
+    "createdAt": "2026-11-04 12:47:45"
+   },
+   {
+    "id": 53,
+    "productId": 14,
+    "productName": "低温鲜牛奶 2提（12盒）",
+    "changeQty": -2,
+    "beforeStock": 72,
+    "afterStock": 70,
+    "bizType": "EXPIRE",
+    "bizTypeText": "过期报废",
+    "bizNo": "DEMOLOSS-F2",
+    "remark": "仓储问题：冷柜后段温度偏高，叶菜与奶品先受影响",
+    "createdAt": "2026-11-06 12:47:45"
+   },
+   {
+    "id": 52,
+    "productId": 3,
+    "productName": "丹东 99 草莓 2盒装",
+    "changeQty": -4,
+    "beforeStock": 84,
+    "afterStock": 80,
+    "bizType": "EXPIRE",
+    "bizTypeText": "过期报废",
+    "bizNo": "DEMOLOSS-F1",
+    "remark": "陈列滞销：陈列末位、到点没折扣出去",
+    "createdAt": "2026-11-07 12:47:45"
+   },
+   {
+    "id": 51,
+    "productId": 13,
+    "productName": "有机西红柿 2kg",
+    "changeQty": -1,
+    "beforeStock": 101,
+    "afterStock": 100,
+    "bizType": "ORDER_RESERVE",
+    "bizTypeText": "下单预占",
+    "bizNo": "F20261108024745H2UVFX",
+    "remark": "预售下单预占",
+    "createdAt": "2026-11-08 02:47:45"
+   },
+   {
+    "id": 50,
+    "productId": 2,
+    "productName": "泰国金枕榴莲 1个（约3-4斤）",
+    "changeQty": -1,
+    "beforeStock": 57,
+    "afterStock": 56,
+    "bizType": "ORDER_RESERVE",
+    "bizTypeText": "下单预占",
+    "bizNo": "F20261108124145PU5BK5",
+    "remark": "预售下单预占",
+    "createdAt": "2026-11-08 12:41:45"
+   },
+   {
+    "id": 49,
+    "productId": 2,
+    "productName": "泰国金枕榴莲 1个（约3-4斤）",
+    "changeQty": -1,
+    "beforeStock": 57,
+    "afterStock": 56,
+    "bizType": "ORDER_RESERVE",
+    "bizTypeText": "下单预占",
+    "bizNo": "F20261107164745HWLSBR",
+    "remark": "预售下单预占",
+    "createdAt": "2026-11-07 16:47:45"
+   },
+   {
+    "id": 48,
+    "productId": 1,
+    "productName": "山东烟台红富士苹果 5kg 礼盒装",
+    "changeQty": -1,
+    "beforeStock": 201,
+    "afterStock": 200,
+    "bizType": "ORDER_RESERVE",
+    "bizTypeText": "下单预占",
+    "bizNo": "FDEMO0002CREA",
+    "remark": "下单预占",
+    "createdAt": "2026-11-08 12:37:45"
+   },
+   {
+    "id": 47,
+    "productId": 7,
+    "productName": "散养土鸡蛋 30枚",
+    "changeQty": -1,
+    "beforeStock": 301,
+    "afterStock": 300,
+    "bizType": "ORDER_RESERVE",
+    "bizTypeText": "下单预占",
+    "bizNo": "F20261019100640LBLUGD",
+    "remark": "下单预占",
+    "createdAt": "2026-10-19 10:06:40"
+   }
+  ],
+  "total": 56,
+  "size": 10,
+  "current": 1,
+  "pages": 6
+ }
+}

@@ -1,0 +1,22 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": [
+  {
+   "id": 1,
+   "shopName": "优选生鲜旗舰店",
+   "logo": "🏪",
+   "description": "产地直供，全程冷链，当日采当日发。",
+   "hasPromo": true,
+   "personalized": false
+  },
+  {
+   "id": 2,
+   "shopName": "冷鲜世家",
+   "logo": "🧊",
+   "description": "专注冻品冻肉供应链。",
+   "hasPromo": true,
+   "personalized": false
+  }
+ ]
+}

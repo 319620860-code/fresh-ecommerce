@@ -1,0 +1,14 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "id": 2,
+  "withdrawNo": "W20261107004745DEMO01",
+  "status": "PAID",
+  "statusText": "转账成功",
+  "amount": 300,
+  "transferNo": "DEMOBANK660000002",
+  "paidAt": "2026-11-08 00:47:45",
+  "failReason": null
+ }
+}

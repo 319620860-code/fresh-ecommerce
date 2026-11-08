@@ -1,0 +1,20 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "id": 2,
+  "title": "鲜果惜食盒",
+  "description": "颜值稍逊但风味不打折的临期水果组合（随机 2 样）",
+  "price": "39.9",
+  "originalTotal": "149.8",
+  "savePercent": 73,
+  "stock": 6,
+  "soldOut": false,
+  "coverImage": "/products/strawberry.jpg",
+  "itemCount": 2,
+  "categoryHints": [
+   "浆果类"
+  ],
+  "merchantName": "优选生鲜旗舰店"
+ }
+}

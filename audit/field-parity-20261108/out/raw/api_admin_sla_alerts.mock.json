@@ -1,0 +1,19 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": [
+  {
+   "id": 1,
+   "orderId": 29,
+   "orderNo": "FDEMO0001SHIP",
+   "merchantId": 1,
+   "expectedArrivalTime": "2026-11-08 10:32:45",
+   "overdueMinutes": 135,
+   "status": "PENDING",
+   "createdAt": "2026-11-08 10:47:45",
+   "handledAt": null,
+   "orderStatus": "SHIPPED",
+   "orderStatusText": "配送中"
+  }
+ ]
+}

@@ -1,0 +1,165 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "products": [
+   {
+    "id": 1,
+    "name": "山东烟台红富士苹果 5kg 礼盒装",
+    "mainImage": "/products/apple.jpg",
+    "onSale": true,
+    "price": "¥39.90",
+    "originalPrice": "¥59.90",
+    "originPlace": "山东烟台",
+    "categoryName": "苹果梨",
+    "shelfLife": "30 天",
+    "levelText": "生鲜",
+    "spec": "5000g",
+    "unit": "箱",
+    "coldChain": "否",
+    "servingTag": "家庭装",
+    "sales": "1531 件",
+    "stock": "210 件",
+    "merchantName": "优选生鲜旗舰店"
+   },
+   {
+    "id": 2,
+    "name": "泰国金枕榴莲 1个（约3-4斤）",
+    "mainImage": "/products/durian.jpg",
+    "onSale": true,
+    "price": "¥89.90",
+    "originalPrice": "¥109.90",
+    "originPlace": "泰国东部",
+    "categoryName": "热带水果",
+    "shelfLife": "7 天",
+    "levelText": "生鲜",
+    "spec": "—",
+    "unit": "个",
+    "coldChain": "否",
+    "servingTag": "—",
+    "sales": "320 件",
+    "stock": "56 件",
+    "merchantName": "优选生鲜旗舰店"
+   }
+  ],
+  "rows": [
+   {
+    "key": "price",
+    "label": "价格",
+    "values": [
+     "¥39.90",
+     "¥89.90"
+    ],
+    "diff": true
+   },
+   {
+    "key": "originalPrice",
+    "label": "原价",
+    "values": [
+     "¥59.90",
+     "¥109.90"
+    ],
+    "diff": true
+   },
+   {
+    "key": "originPlace",
+    "label": "产地",
+    "values": [
+     "山东烟台",
+     "泰国东部"
+    ],
+    "diff": true
+   },
+   {
+    "key": "categoryName",
+    "label": "分类",
+    "values": [
+     "苹果梨",
+     "热带水果"
+    ],
+    "diff": true
+   },
+   {
+    "key": "shelfLife",
+    "label": "保质期",
+    "values": [
+     "30 天",
+     "7 天"
+    ],
+    "diff": true
+   },
+   {
+    "key": "levelText",
+    "label": "温层",
+    "values": [
+     "生鲜",
+     "生鲜"
+    ],
+    "diff": false
+   },
+   {
+    "key": "spec",
+    "label": "规格",
+    "values": [
+     "5000g",
+     "—"
+    ],
+    "diff": true
+   },
+   {
+    "key": "unit",
+    "label": "计价单位",
+    "values": [
+     "箱",
+     "个"
+    ],
+    "diff": true
+   },
+   {
+    "key": "coldChain",
+    "label": "冷链配送",
+    "values": [
+     "否",
+     "否"
+    ],
+    "diff": false
+   },
+   {
+    "key": "servingTag",
+    "label": "适吃场景",
+    "values": [
+     "家庭装",
+     "—"
+    ],
+    "diff": true
+   },
+   {
+    "key": "sales",
+    "label": "销量",
+    "values": [
+     "1531 件",
+     "320 件"
+    ],
+    "diff": true
+   },
+   {
+    "key": "stock",
+    "label": "库存",
+    "values": [
+     "210 件",
+     "56 件"
+    ],
+    "diff": true
+   },
+   {
+    "key": "merchantName",
+    "label": "所属商家",
+    "values": [
+     "优选生鲜旗舰店",
+     "优选生鲜旗舰店"
+    ],
+    "diff": false
+   }
+  ]
+ }
+}

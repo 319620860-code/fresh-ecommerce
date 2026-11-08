@@ -1,0 +1,24 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "orderNo": "FDEMO0009DROP",
+  "orderStatus": "PAID",
+  "itemCount": 1,
+  "eatFirst": "内蒙古草原羔羊腿 2kg",
+  "summary": "共 1 件商品：内蒙古草原羔羊腿 2kg 保质期最短（365 天），建议优先食用；冷冻类商品可 -18℃ 长期保存，食用前按序取用更不浪费。",
+  "items": [
+   {
+    "productId": 6,
+    "productName": "内蒙古草原羔羊腿 2kg",
+    "quantity": 1,
+    "categoryName": "牛排羊肉",
+    "shelfLifeDays": 365,
+    "freshnessLevel": "FROZEN",
+    "storageTip": "-18℃ 冷冻保存；食用前提前解冻，解冻后 24 小时内吃完，避免反复冻融",
+    "eatOrder": 1
+   }
+  ],
+  "generatedAt": "2026-11-08 12:48:12"
+ }
+}

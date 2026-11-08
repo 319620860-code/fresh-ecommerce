@@ -1,0 +1,42 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "records": [
+   {
+    "id": 2,
+    "merchantId": 1,
+    "name": "彭州有机蔬菜基地",
+    "contact": "王菜农",
+    "phone": "13700003333",
+    "remark": "当日采当日发",
+    "createdAt": 1788929265510,
+    "creditCode": "92510182MA6CP3Q77D",
+    "licenseNo": "510182120250B8899",
+    "foodLicenseNo": "JY25101820887654",
+    "licenseExpiry": "2026-10-27",
+    "foodLicenseExpiry": "2027-09-04",
+    "qualificationStatus": "EXPIRED"
+   },
+   {
+    "id": 1,
+    "merchantId": 1,
+    "name": "海南果业合作社",
+    "contact": "李四",
+    "phone": "13700002222",
+    "remark": "主营热带水果",
+    "createdAt": 1788929265510,
+    "creditCode": "93460000MA5T1X8K2B",
+    "licenseNo": "460000120260A1234",
+    "foodLicenseNo": "JY14601001234567",
+    "licenseExpiry": "2027-12-13",
+    "foodLicenseExpiry": "2026-12-03",
+    "qualificationStatus": "VERIFIED"
+   }
+  ],
+  "total": 2,
+  "size": 10,
+  "current": 1,
+  "pages": 1
+ }
+}

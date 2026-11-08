@@ -1,0 +1,17 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "total": 32,
+  "byCode": [
+   {
+    "code": "MARGIN_LOW",
+    "count": 16
+   },
+   {
+    "code": "DISCOUNT_GT_50",
+    "count": 16
+   }
+  ]
+ }
+}

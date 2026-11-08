@@ -1,0 +1,56 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "total": 20,
+  "passed": 16,
+  "failed": 4,
+  "passRate": "80.0",
+  "issues": [
+   {
+    "productId": 2,
+    "productName": "泰国金枕榴莲 1个（约3-4斤）",
+    "image": "/products/durian.jpg",
+    "width": 1280,
+    "height": 900,
+    "sizeBytes": 207341,
+    "problems": [
+     "比例偏离 (建议 1:1)"
+    ]
+   },
+   {
+    "productId": 5,
+    "productName": "新疆库尔勒香梨 5kg",
+    "image": "/products/pear.jpg",
+    "width": 1280,
+    "height": 853,
+    "sizeBytes": 131484,
+    "problems": [
+     "比例偏离 (建议 1:1)"
+    ]
+   },
+   {
+    "productId": 10,
+    "productName": "阳澄湖大闸蟹 8只礼盒（公3.5母2.5）",
+    "image": "/products/crab.jpg",
+    "width": 626,
+    "height": 417,
+    "sizeBytes": 91258,
+    "problems": [
+     "比例偏离 (建议 1:1)"
+    ]
+   },
+   {
+    "productId": 11,
+    "productName": "手工虾饺皇 1袋（24只）",
+    "image": "/products/dumpling.jpg",
+    "width": 1440,
+    "height": 1080,
+    "sizeBytes": 146882,
+    "problems": [
+     "比例偏离 (建议 1:1)"
+    ]
+   }
+  ]
+ }
+}

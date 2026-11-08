@@ -1,0 +1,9 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "provider": "cloud",
+  "mock": false,
+  "captchaRequired": true
+ }
+}

@@ -1,0 +1,3135 @@
+{
+  "counts": {
+    "java": 307,
+    "node": 310,
+    "shared": 300,
+    "only_java": 7,
+    "only_node": 10
+  },
+  "shared": [
+    {
+      "method": "DELETE",
+      "path": "/api/addresses/:x",
+      "java": [
+        "AddressController.java"
+      ],
+      "node": [
+        "user.js"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/admin/delivery-zones/:x",
+      "java": [
+        "AdminDeliveryZoneController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/cart/:x",
+      "java": [
+        "CartController.java"
+      ],
+      "node": [
+        "user.js"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/merchant/activities/:x",
+      "java": [
+        "ActivityManageController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/merchant/products/:x",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/merchant/promo-settings/img",
+      "java": [
+        "MerchantPromoController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/merchant/promo-settings/qr",
+      "java": [
+        "MerchantPromoController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/merchant/specs/:x",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/merchant/suppliers/:x",
+      "java": [
+        "SupplierController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/addresses",
+      "java": [
+        "AddressController.java"
+      ],
+      "node": [
+        "user.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/addresses/cold-chain",
+      "java": [
+        "AddressController.java"
+      ],
+      "node": [
+        "user.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/card-keys/batches",
+      "java": [
+        "AdminCardKeyController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/card-keys/codes",
+      "java": [
+        "AdminCardKeyController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/competitor/batches",
+      "java": [
+        "AdminCompetitorController.java"
+      ],
+      "node": [
+        "insight.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/competitor/batches/:x",
+      "java": [
+        "AdminCompetitorController.java"
+      ],
+      "node": [
+        "insight.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/competitor/skus",
+      "java": [
+        "AdminCompetitorController.java"
+      ],
+      "node": [
+        "insight.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/competitor/stores",
+      "java": [
+        "AdminCompetitorController.java"
+      ],
+      "node": [
+        "insight.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/coupons",
+      "java": [
+        "AdminConsoleController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/data-quality/events",
+      "java": [
+        "AdminDataQualityController.java"
+      ],
+      "node": [
+        "insight.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/data-quality/stats",
+      "java": [
+        "AdminDataQualityController.java"
+      ],
+      "node": [
+        "insight.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/delivery-capacity/riders",
+      "java": [
+        "AdminDeliveryCapacityController.java"
+      ],
+      "node": [
+        "insight.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/delivery-capacity/risks",
+      "java": [
+        "AdminDeliveryCapacityController.java"
+      ],
+      "node": [
+        "insight.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/delivery-zones",
+      "java": [
+        "AdminDeliveryZoneController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/delivery-zones/check",
+      "java": [
+        "AdminDeliveryZoneController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/fulfillment/promised-config",
+      "java": [
+        "AdminConsoleController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/fulfillment/sla",
+      "java": [
+        "AdminConsoleController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/images/audit",
+      "java": [
+        "AdminConsoleController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/invoices",
+      "java": [
+        "AdminConsoleController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/merchants",
+      "java": [
+        "AdminConsoleController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/merchants/:x/quality",
+      "java": [
+        "AdminConsoleController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/overview",
+      "java": [
+        "AdminConsoleController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/platform-tickets",
+      "java": [
+        "AdminPlatformTicketController.java"
+      ],
+      "node": [
+        "platform.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/price-logs/warnings",
+      "java": [
+        "AdminPriceWarningController.java"
+      ],
+      "node": [
+        "insight.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/privacy/audit-logs",
+      "java": [
+        "AdminPrivacyController.java"
+      ],
+      "node": [
+        "insight.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/products",
+      "java": [
+        "AdminPriceLogController.java"
+      ],
+      "node": [
+        "admin.js",
+        "insight.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/products/:x/price-logs",
+      "java": [
+        "AdminPriceLogController.java"
+      ],
+      "node": [
+        "insight.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/risk-events",
+      "java": [
+        "AdminRiskEventController.java"
+      ],
+      "node": [
+        "insight.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/risk-events/stats",
+      "java": [
+        "AdminRiskEventController.java"
+      ],
+      "node": [
+        "insight.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/seckill-reconcile/history",
+      "java": [
+        "AdminSeckillReconcileController.java"
+      ],
+      "node": [
+        "insight.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/seckill-reconcile/preview",
+      "java": [
+        "AdminSeckillReconcileController.java"
+      ],
+      "node": [
+        "insight.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/sla-alerts",
+      "java": [
+        "AdminConsoleController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/stats/analytics",
+      "java": [
+        "AdminConsoleController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/stats/conversion-funnel",
+      "java": [
+        "AdminConsoleController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/stats/recommend-funnel",
+      "java": [
+        "AdminConsoleController.java"
+      ],
+      "node": [
+        "growth.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/stats/repurchase-compare",
+      "java": [
+        "AdminConsoleController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/users",
+      "java": [
+        "AdminConsoleController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/withdrawals",
+      "java": [
+        "AdminConsoleController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/withdrawals/:x/transfer-status",
+      "java": [
+        "AdminConsoleController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/aftersale/my",
+      "java": [
+        "AfterSaleController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/captcha",
+      "java": [
+        "CaptchaController.java"
+      ],
+      "node": [
+        "auth.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/email/config",
+      "java": [
+        "AuthController.java"
+      ],
+      "node": [
+        "auth.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/profile",
+      "java": [
+        "AuthController.java"
+      ],
+      "node": [
+        "auth.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/sms/config",
+      "java": [
+        "AuthController.java"
+      ],
+      "node": [
+        "auth.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/blind-boxes",
+      "java": [
+        "BlindBoxController.java"
+      ],
+      "node": [
+        "blind-box.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/blind-boxes/:x",
+      "java": [
+        "BlindBoxController.java"
+      ],
+      "node": [
+        "blind-box.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/card-keys/records",
+      "java": [
+        "CardKeyController.java"
+      ],
+      "node": [
+        "user.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/cart",
+      "java": [
+        "CartController.java"
+      ],
+      "node": [
+        "user.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/cart/recommend",
+      "java": [
+        "CartController.java"
+      ],
+      "node": [
+        "growth.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/categories",
+      "java": [
+        "CategoryController.java"
+      ],
+      "node": [
+        "catalog.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/cold-chain/temperature",
+      "java": [
+        "ColdChainController.java"
+      ],
+      "node": [
+        "ops.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/cold-chain/zones",
+      "java": [
+        "ColdChainController.java"
+      ],
+      "node": [
+        "ops.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/config/amap",
+      "java": [
+        "PublicConfigController.java"
+      ],
+      "node": [
+        "catalog.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/config/freight",
+      "java": [
+        "PublicConfigController.java"
+      ],
+      "node": [
+        "catalog.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/coupons/claimable",
+      "java": [
+        "CouponController.java"
+      ],
+      "node": [
+        "user.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/coupons/my",
+      "java": [
+        "CouponController.java"
+      ],
+      "node": [
+        "user.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/delivery-zones",
+      "java": [
+        "DeliveryZoneController.java"
+      ],
+      "node": [
+        "catalog.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/delivery/:x/report-info",
+      "java": [
+        "DeliveryReportController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/geo/geocode",
+      "java": [
+        "GeoController.java"
+      ],
+      "node": [
+        "geo.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/invite/my",
+      "java": [
+        "InviteController.java"
+      ],
+      "node": [
+        "user.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/invoices/my",
+      "java": [
+        "InvoiceController.java"
+      ],
+      "node": [
+        "user.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/invoices/order/:x",
+      "java": [
+        "InvoiceController.java"
+      ],
+      "node": [
+        "user.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/member/card",
+      "java": [
+        "MemberController.java"
+      ],
+      "node": [
+        "user.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/member/checkin",
+      "java": [
+        "MemberController.java"
+      ],
+      "node": [
+        "user.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/member/green",
+      "java": [
+        "GreenController.java"
+      ],
+      "node": [
+        "user.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/member/info",
+      "java": [
+        "MemberController.java"
+      ],
+      "node": [
+        "user.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/member/points/ledger",
+      "java": [
+        "MemberController.java"
+      ],
+      "node": [
+        "user.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/activities",
+      "java": [
+        "ActivityManageController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/activity-recommendations",
+      "java": [
+        "ActivityManageController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/blind-boxes",
+      "java": [
+        "BlindBoxController.java"
+      ],
+      "node": [
+        "blind-box.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/delivery-settings",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/fulfillment/cost-summary",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/fulfillment/dropship-orders",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/fulfillment/sla",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/funds",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/funds/settlements",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/funds/withdrawals",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/images/audit",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/loss-advisor/brief",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/loss/structure",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/notifications",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/notifications/unread-count",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/orders",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/orders/:x",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/orders/:x/report-link",
+      "java": [
+        "DeliveryReportController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/orders/export",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/overview",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/pricing/suggestions",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/products",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/products/:x/specs",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/promo-settings",
+      "java": [
+        "MerchantPromoController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/purchases",
+      "java": [
+        "PurchaseController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/purchases/batches",
+      "java": [
+        "PurchaseController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/purchases/stats",
+      "java": [
+        "PurchaseController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/reviews",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/riders/capacity",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/sales-forecast",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/sales-trend",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/shop",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/shop/status",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/sla-alerts",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/sla-alerts/pending-count",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/stock-logs",
+      "java": [
+        "StockLogController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/stock-logs/health",
+      "java": [
+        "StockLogController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/suppliers",
+      "java": [
+        "SupplierController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/suppliers/page",
+      "java": [
+        "SupplierController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/suppliers/scorecard",
+      "java": [
+        "SupplierController.java"
+      ],
+      "node": [
+        "ops.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/traffic-sources",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/notifications",
+      "java": [
+        "NotificationController.java"
+      ],
+      "node": [
+        "user.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/notifications/unread-count",
+      "java": [
+        "NotificationController.java"
+      ],
+      "node": [
+        "user.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/orders",
+      "java": [
+        "OrderController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/orders/:x",
+      "java": [
+        "OrderController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/orders/:x/cold-chain",
+      "java": [
+        "OrderController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/orders/:x/dispatch-map",
+      "java": [
+        "OrderController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/orders/:x/refund/progress",
+      "java": [
+        "OrderController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/orders/:x/storage-advice",
+      "java": [
+        "OrderController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/orders/:x/traces",
+      "java": [
+        "OrderController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/orders/eligibility",
+      "java": [
+        "OrderController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/orders/group/:x",
+      "java": [
+        "OrderController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/payments/:x",
+      "java": [
+        "PaymentController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/payments/alipay/return",
+      "java": [
+        "AlipayPaymentController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/payments/channels",
+      "java": [
+        "PaymentController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/payments/preference",
+      "java": [
+        "PaymentController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/platform-tickets",
+      "java": [
+        "PlatformTicketController.java"
+      ],
+      "node": [
+        "platform.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/presales",
+      "java": [
+        "PresaleController.java"
+      ],
+      "node": [
+        "activity.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/presales/:x",
+      "java": [
+        "PresaleController.java"
+      ],
+      "node": [
+        "activity.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/products",
+      "java": [
+        "ProductController.java"
+      ],
+      "node": [
+        "catalog.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/products/:x",
+      "java": [
+        "ProductController.java"
+      ],
+      "node": [
+        "catalog.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/products/:x/cold-chain",
+      "java": [
+        "ProductController.java"
+      ],
+      "node": [
+        "catalog.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/products/compare",
+      "java": [
+        "ProductController.java"
+      ],
+      "node": [
+        "catalog.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/products/hot",
+      "java": [
+        "ProductController.java"
+      ],
+      "node": [
+        "catalog.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/products/recommend",
+      "java": [
+        "ProductController.java"
+      ],
+      "node": [
+        "catalog.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/products/scan",
+      "java": [
+        "ProductController.java"
+      ],
+      "node": [
+        "catalog.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/products/search-suggest",
+      "java": [
+        "ProductController.java"
+      ],
+      "node": [
+        "catalog.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/public/promo-img",
+      "java": [
+        "PublicShopController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/public/promo-qr",
+      "java": [
+        "PublicShopController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/public/promo-shops",
+      "java": [
+        "PublicShopController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/public/shops/:x/hours",
+      "java": [
+        "PublicShopController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/recipes/recommend",
+      "java": [
+        "RecipeController.java"
+      ],
+      "node": [
+        "user.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/repurchase/reminders",
+      "java": [
+        "RepurchaseController.java"
+      ],
+      "node": [
+        "growth.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/reviews/order-item/:x",
+      "java": [
+        "ReviewController.java"
+      ],
+      "node": [
+        "user.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/reviews/product/:x",
+      "java": [
+        "ReviewController.java"
+      ],
+      "node": [
+        "user.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/rider/orders",
+      "java": [
+        "RiderController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/rider/profile",
+      "java": [
+        "RiderController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/seckills",
+      "java": [
+        "SeckillController.java"
+      ],
+      "node": [
+        "activity.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/seckills/:x",
+      "java": [
+        "SeckillController.java"
+      ],
+      "node": [
+        "activity.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/seckills/solar-term",
+      "java": [
+        "SeckillController.java"
+      ],
+      "node": [
+        "activity.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/stock-alerts",
+      "java": [
+        "StockAlertController.java"
+      ],
+      "node": [
+        "ops.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/stock-alerts/restock-advice",
+      "java": [
+        "StockAlertController.java"
+      ],
+      "node": [
+        "ops.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/stock-alerts/restock-suggestions",
+      "java": [
+        "StockAlertController.java"
+      ],
+      "node": [
+        "ops.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/addresses",
+      "java": [
+        "AddressController.java"
+      ],
+      "node": [
+        "user.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/auto-receive/scan",
+      "java": [
+        "AdminConsoleController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/card-keys/batches",
+      "java": [
+        "AdminCardKeyController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/card-keys/batches/:x/revoke",
+      "java": [
+        "AdminCardKeyController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/card-keys/codes/:x/revoke",
+      "java": [
+        "AdminCardKeyController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/cold-chain/sample",
+      "java": [
+        "AdminConsoleController.java"
+      ],
+      "node": [
+        "ops.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/competitor/batches/seed",
+      "java": [
+        "AdminCompetitorController.java"
+      ],
+      "node": [
+        "insight.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/coupons",
+      "java": [
+        "AdminConsoleController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/data-quality/events/:x/handle",
+      "java": [
+        "AdminDataQualityController.java"
+      ],
+      "node": [
+        "insight.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/data-quality/scan",
+      "java": [
+        "AdminDataQualityController.java"
+      ],
+      "node": [
+        "insight.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/delivery-capacity/refresh",
+      "java": [
+        "AdminDeliveryCapacityController.java"
+      ],
+      "node": [
+        "insight.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/delivery-capacity/risks/:x/assign-rider",
+      "java": [
+        "AdminDeliveryCapacityController.java"
+      ],
+      "node": [
+        "insight.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/delivery-capacity/risks/:x/contact-merchant",
+      "java": [
+        "AdminDeliveryCapacityController.java"
+      ],
+      "node": [
+        "insight.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/delivery-capacity/risks/:x/handle",
+      "java": [
+        "AdminDeliveryCapacityController.java"
+      ],
+      "node": [
+        "insight.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/delivery-zones",
+      "java": [
+        "AdminDeliveryZoneController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/delivery-zones/batch",
+      "java": [
+        "AdminDeliveryZoneController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/expiry-writeoff/scan",
+      "java": [
+        "AdminConsoleController.java"
+      ],
+      "node": [
+        "ops.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/images/audit/notify",
+      "java": [
+        "AdminConsoleController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/invoices/:x/cancel",
+      "java": [
+        "AdminConsoleController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/invoices/:x/issue",
+      "java": [
+        "AdminConsoleController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/member-level/review",
+      "java": [
+        "AdminConsoleController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/order-timeout/scan",
+      "java": [
+        "AdminConsoleController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/payment-reconcile/scan",
+      "java": [
+        "AdminConsoleController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/platform-tickets/:x/handle",
+      "java": [
+        "AdminPlatformTicketController.java"
+      ],
+      "node": [
+        "platform.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/points/expire-scan",
+      "java": [
+        "AdminConsoleController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/privacy/unmask",
+      "java": [
+        "AdminPrivacyController.java"
+      ],
+      "node": [
+        "insight.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/refund-audit/scan",
+      "java": [
+        "AdminConsoleController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/risk-events/:x/review",
+      "java": [
+        "AdminRiskEventController.java"
+      ],
+      "node": [
+        "insight.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/seckill-reconcile/run",
+      "java": [
+        "AdminSeckillReconcileController.java"
+      ],
+      "node": [
+        "insight.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/sla-alerts/scan",
+      "java": [
+        "AdminConsoleController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/sla/scan",
+      "java": [
+        "AdminConsoleController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/stock-scan/run",
+      "java": [
+        "AdminConsoleController.java"
+      ],
+      "node": [
+        "ops.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/store-data-quality/scan",
+      "java": [
+        "AdminConsoleController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/supplier-qualification/scan",
+      "java": [
+        "AdminConsoleController.java"
+      ],
+      "node": [
+        "ops.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/tasks/repurchase-reminder",
+      "java": [
+        "AdminConsoleController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/withdrawals/:x/audit",
+      "java": [
+        "AdminConsoleController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/aftersale/apply",
+      "java": [
+        "AfterSaleController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/aftersale/evidence",
+      "java": [
+        "AfterSaleController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/ai/ask",
+      "java": [
+        "AiAssistantController.java"
+      ],
+      "node": [
+        "ai.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/deactivate",
+      "java": [
+        "AuthController.java"
+      ],
+      "node": [
+        "auth.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/email/bind",
+      "java": [
+        "AuthController.java"
+      ],
+      "node": [
+        "auth.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/email/login",
+      "java": [
+        "AuthController.java"
+      ],
+      "node": [
+        "auth.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/email/send",
+      "java": [
+        "AuthController.java"
+      ],
+      "node": [
+        "auth.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/login",
+      "java": [
+        "AuthController.java"
+      ],
+      "node": [
+        "auth.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/logout",
+      "java": [
+        "AuthController.java"
+      ],
+      "node": [
+        "auth.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/phone/bind",
+      "java": [
+        "AuthController.java"
+      ],
+      "node": [
+        "auth.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/register",
+      "java": [
+        "AuthController.java"
+      ],
+      "node": [
+        "auth.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/sms/change",
+      "java": [
+        "AuthController.java"
+      ],
+      "node": [
+        "auth.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/sms/login",
+      "java": [
+        "AuthController.java"
+      ],
+      "node": [
+        "auth.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/sms/login/confirm",
+      "java": [
+        "AuthController.java"
+      ],
+      "node": [
+        "auth.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/sms/reset",
+      "java": [
+        "AuthController.java"
+      ],
+      "node": [
+        "auth.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/sms/reset/confirm",
+      "java": [
+        "AuthController.java"
+      ],
+      "node": [
+        "auth.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/sms/send",
+      "java": [
+        "AuthController.java"
+      ],
+      "node": [
+        "auth.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/behaviors",
+      "java": [
+        "BehaviorController.java"
+      ],
+      "node": [
+        "user.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/blind-boxes/:x/order",
+      "java": [
+        "BlindBoxController.java"
+      ],
+      "node": [
+        "blind-box.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/card-keys/redeem",
+      "java": [
+        "CardKeyController.java"
+      ],
+      "node": [
+        "user.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/cart",
+      "java": [
+        "CartController.java"
+      ],
+      "node": [
+        "user.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/cold-chain/report",
+      "java": [
+        "DeliveryReportController.java"
+      ],
+      "node": [
+        "ops.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/cold-chain/simulate-breach",
+      "java": [
+        "ColdChainController.java"
+      ],
+      "node": [
+        "ops.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/coupons/claim",
+      "java": [
+        "CouponController.java"
+      ],
+      "node": [
+        "user.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/delivery/:x/report",
+      "java": [
+        "DeliveryReportController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/invoices",
+      "java": [
+        "InvoiceController.java"
+      ],
+      "node": [
+        "user.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/member/checkin",
+      "java": [
+        "MemberController.java"
+      ],
+      "node": [
+        "user.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/merchant/activities",
+      "java": [
+        "ActivityManageController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/merchant/aftersale/:x/handle",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/merchant/blind-boxes",
+      "java": [
+        "BlindBoxController.java"
+      ],
+      "node": [
+        "blind-box.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/merchant/funds/withdraw",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/merchant/order-items/:x/weight",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/merchant/orders/:x/cancel",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/merchant/orders/:x/fallback-platform",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/merchant/orders/:x/redispatch",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/merchant/orders/:x/refund/audit",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/merchant/pricing/apply",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/merchant/pricing/revert",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/merchant/products",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/merchant/products/:x/specs",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/merchant/promo-settings/img",
+      "java": [
+        "MerchantPromoController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/merchant/promo-settings/qr",
+      "java": [
+        "MerchantPromoController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/merchant/purchases",
+      "java": [
+        "PurchaseController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/merchant/purchases/:x/cancel",
+      "java": [
+        "PurchaseController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/merchant/purchases/:x/receive",
+      "java": [
+        "PurchaseController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/merchant/purchases/:x/return",
+      "java": [
+        "PurchaseController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/merchant/purchases/batch",
+      "java": [
+        "PurchaseController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/merchant/reviews/:x/reply",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/merchant/stock-logs/loss",
+      "java": [
+        "StockLogController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/merchant/suppliers",
+      "java": [
+        "SupplierController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/orders",
+      "java": [
+        "OrderController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/orders/:x/cancel",
+      "java": [
+        "OrderController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/orders/:x/picking",
+      "java": [
+        "OrderController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/orders/:x/picking-done",
+      "java": [
+        "OrderController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/orders/:x/receive",
+      "java": [
+        "OrderController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/orders/:x/refund/apply",
+      "java": [
+        "OrderController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/orders/:x/ship",
+      "java": [
+        "OrderController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/orders/:x/simulate-delivery",
+      "java": [
+        "OrderController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/orders/:x/storage-reminder",
+      "java": [
+        "OrderController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/orders/group/:x/cancel",
+      "java": [
+        "OrderController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/payments/:x/confirm",
+      "java": [
+        "PaymentController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/payments/create",
+      "java": [
+        "PaymentController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/payments/group/create",
+      "java": [
+        "PaymentController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/payments/preference",
+      "java": [
+        "PaymentController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/platform-tickets",
+      "java": [
+        "PlatformTicketController.java"
+      ],
+      "node": [
+        "platform.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/presales/:x/reserve",
+      "java": [
+        "PresaleController.java"
+      ],
+      "node": [
+        "activity.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/products/:x/arrival-reminder",
+      "java": [
+        "ProductController.java"
+      ],
+      "node": [
+        "catalog.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/promotions/calculate",
+      "java": [
+        "PromotionController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/repurchase/reminders/notify",
+      "java": [
+        "RepurchaseController.java"
+      ],
+      "node": [
+        "growth.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/reviews",
+      "java": [
+        "ReviewController.java"
+      ],
+      "node": [
+        "user.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/rider/location",
+      "java": [
+        "RiderController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/rider/orders/:x/accept",
+      "java": [
+        "RiderController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/rider/orders/:x/deliver",
+      "java": [
+        "RiderController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/rider/orders/:x/pickup",
+      "java": [
+        "RiderController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/rider/status",
+      "java": [
+        "RiderController.java"
+      ],
+      "node": [
+        "order.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/seckills/:x/kill",
+      "java": [
+        "SeckillController.java"
+      ],
+      "node": [
+        "activity.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/stock-alerts/:x/handle",
+      "java": [
+        "StockAlertController.java"
+      ],
+      "node": [
+        "ops.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/stock-alerts/restock-purchase",
+      "java": [
+        "StockAlertController.java"
+      ],
+      "node": [
+        "ops.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/upload/image",
+      "java": [
+        "FileUploadController.java"
+      ],
+      "node": [
+        "ops.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/upload/remove-bg",
+      "java": [
+        "RemoveBgController.java"
+      ],
+      "node": [
+        "ops.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/upload/report",
+      "java": [
+        "FileUploadController.java"
+      ],
+      "node": [
+        "ops.js"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/addresses/:x",
+      "java": [
+        "AddressController.java"
+      ],
+      "node": [
+        "user.js"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/addresses/:x/default",
+      "java": [
+        "AddressController.java"
+      ],
+      "node": [
+        "user.js"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/admin/delivery-zones/:x",
+      "java": [
+        "AdminDeliveryZoneController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/admin/merchants/:x/audit",
+      "java": [
+        "AdminConsoleController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/admin/merchants/:x/cold-chain",
+      "java": [
+        "AdminConsoleController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/admin/sla-alerts/:x/handle",
+      "java": [
+        "AdminConsoleController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/admin/users/:x/status",
+      "java": [
+        "AdminConsoleController.java"
+      ],
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/cart/:x",
+      "java": [
+        "CartController.java"
+      ],
+      "node": [
+        "user.js"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/merchant/activities/:x",
+      "java": [
+        "ActivityManageController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/merchant/blind-boxes/:x/status",
+      "java": [
+        "BlindBoxController.java"
+      ],
+      "node": [
+        "blind-box.js"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/merchant/delivery-settings",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/merchant/funds/withdraw-account",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/merchant/notifications/:x/read",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/merchant/products/:x",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/merchant/products/:x/fulfillment-mode",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/merchant/products/:x/status",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/merchant/promo-settings",
+      "java": [
+        "MerchantPromoController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/merchant/purchases/:x",
+      "java": [
+        "PurchaseController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/merchant/shop",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/merchant/sla-alerts/:x/handle",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/merchant/specs/:x",
+      "java": [
+        "MerchantConsoleController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/merchant/suppliers/:x",
+      "java": [
+        "SupplierController.java"
+      ],
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/notifications/:x/read",
+      "java": [
+        "NotificationController.java"
+      ],
+      "node": [
+        "user.js"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/notifications/read-all",
+      "java": [
+        "NotificationController.java"
+      ],
+      "node": [
+        "user.js"
+      ]
+    }
+  ],
+  "only_java": [
+    {
+      "method": "GET",
+      "path": "/",
+      "java": [
+        "SpaMetaController.java"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/loss/metrics",
+      "java": [
+        "MerchantConsoleController.java"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/merchant/products/:x/price-logs",
+      "java": [
+        "MerchantConsoleController.java"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/robots.txt",
+      "java": [
+        "SpaMetaController.java"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/sitemap.xml",
+      "java": [
+        "SpaMetaController.java"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/competitor/batches",
+      "java": [
+        "AdminCompetitorController.java"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/payments/alipay/notify",
+      "java": [
+        "AlipayPaymentController.java"
+      ]
+    }
+  ],
+  "only_node": [
+    {
+      "method": "GET",
+      "path": "/api/admin/test-residue/scan",
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/withdraw-mode",
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/system/diag",
+      "node": [
+        "system.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/system/egress-probe",
+      "node": [
+        "system.js"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/system/export",
+      "node": [
+        "system.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/price-audit/refresh",
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/test-residue/coupons/void",
+      "node": [
+        "admin.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/internal/alerts/dispatch",
+      "node": [
+        "ops.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/merchant/orders/:x/reveal-receiver",
+      "node": [
+        "merchant.js"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/system/import",
+      "node": [
+        "system.js"
+      ]
+    }
+  ]
+}

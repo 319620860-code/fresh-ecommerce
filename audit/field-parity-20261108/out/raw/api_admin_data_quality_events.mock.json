@@ -1,0 +1,129 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "records": [
+   {
+    "id": 7003,
+    "createdAt": "2026-11-07 12:48:08",
+    "eventDay": "2026-11-07",
+    "domain": "STORE",
+    "ruleCode": "STORE_ADDRESS_INCOMPLETE",
+    "bizKey": "store#100",
+    "detail": "门店地址缺少门牌号，已由商家补齐",
+    "severity": "WARN",
+    "status": "HANDLED",
+    "handledByName": "数据治理-阿数",
+    "handledAt": "2026-11-07 16:48:08"
+   },
+   {
+    "id": 7004,
+    "createdAt": "2026-11-06 12:12:08",
+    "eventDay": "2026-11-06",
+    "domain": "PRODUCT",
+    "ruleCode": "PRODUCT_SPEC_PARSED",
+    "bizKey": "product#101",
+    "detail": "规格字段自动解析成功（5kg/箱）",
+    "severity": "INFO",
+    "status": "HANDLED",
+    "handledByName": "数据治理-阿数",
+    "handledAt": "2026-11-06 16:48:08"
+   },
+   {
+    "id": 7012,
+    "createdAt": "2026-11-06 07:24:08",
+    "eventDay": "2026-11-06",
+    "domain": "STORE",
+    "ruleCode": "STORE_BUSINESS_HOURS_INVALID",
+    "bizKey": "store#109",
+    "detail": "营业时间 22:00-08:00 跨天未标注",
+    "severity": "WARN",
+    "status": "OPEN",
+    "handledByName": null,
+    "handledAt": null
+   },
+   {
+    "id": 7005,
+    "createdAt": "2026-11-05 11:36:08",
+    "eventDay": "2026-11-05",
+    "domain": "ORDER",
+    "ruleCode": "ORDER_ADDRESS_ABNORMAL",
+    "bizKey": "order#102",
+    "detail": "收货地址含非法字符，已人工修正",
+    "severity": "BLOCK",
+    "status": "HANDLED",
+    "handledByName": "数据治理-阿数",
+    "handledAt": "2026-11-05 16:48:08"
+   },
+   {
+    "id": 7006,
+    "createdAt": "2026-11-04 11:00:08",
+    "eventDay": "2026-11-04",
+    "domain": "PRICE",
+    "ruleCode": "PRICE_ROLLBACK_DETECTED",
+    "bizKey": "price#103",
+    "detail": "检测到改价被回滚，已确认属于正常撤回",
+    "severity": "WARN",
+    "status": "HANDLED",
+    "handledByName": "数据治理-阿数",
+    "handledAt": "2026-11-04 16:48:08"
+   },
+   {
+    "id": 7007,
+    "createdAt": "2026-11-03 10:24:08",
+    "eventDay": "2026-11-03",
+    "domain": "STOCK",
+    "ruleCode": "STOCK_INVENTORY_MISMATCH",
+    "bizKey": "stock#104",
+    "detail": "盘点差异 2 件，低于容差阈值，忽略",
+    "severity": "WARN",
+    "status": "IGNORED",
+    "handledByName": "平台运营-小鲜",
+    "handledAt": "2026-11-03 16:48:08"
+   },
+   {
+    "id": 7008,
+    "createdAt": "2026-11-02 09:48:08",
+    "eventDay": "2026-11-02",
+    "domain": "DELIVERY",
+    "ruleCode": "DELIVERY_ZONE_OVERLAP",
+    "bizKey": "delivery#105",
+    "detail": "两条配送区域重叠，已合并",
+    "severity": "INFO",
+    "status": "HANDLED",
+    "handledByName": "数据治理-阿数",
+    "handledAt": "2026-11-02 16:48:08"
+   },
+   {
+    "id": 7010,
+    "createdAt": "2026-11-01 08:36:08",
+    "eventDay": "2026-11-01",
+    "domain": "PRODUCT",
+    "ruleCode": "PRODUCT_TITLE_TOO_LONG",
+    "bizKey": "product#107",
+    "detail": "标题超过 40 字，已截断",
+    "severity": "INFO",
+    "status": "HANDLED",
+    "handledByName": "数据治理-阿数",
+    "handledAt": "2026-11-01 16:48:08"
+   },
+   {
+    "id": 7011,
+    "createdAt": "2026-10-31 08:00:08",
+    "eventDay": "2026-10-31",
+    "domain": "ORDER",
+    "ruleCode": "ORDER_PAY_AMOUNT_MISMATCH",
+    "bizKey": "order#108",
+    "detail": "实付与应付差额 0.01 元，已冲正",
+    "severity": "BLOCK",
+    "status": "HANDLED",
+    "handledByName": "数据治理-阿数",
+    "handledAt": "2026-10-31 16:48:08"
+   }
+  ],
+  "total": 9,
+  "size": 10,
+  "current": 1,
+  "pages": 1
+ }
+}

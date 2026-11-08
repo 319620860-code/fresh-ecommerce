@@ -1,0 +1,96 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": [
+  {
+   "id": 3,
+   "type": "AFTER_SALE",
+   "title": "售后工单已提交",
+   "content": "工单 AS20261108115745LQ7Y 已提交，商家将尽快处理。",
+   "readFlag": 0,
+   "link": "/order/FDEMO0001SHIP",
+   "bizNo": "AFTER_SALE:AS20261108115745LQ7Y",
+   "createdAt": "2026-11-08 11:57:45"
+  },
+  {
+   "id": 1,
+   "type": "ORDER",
+   "title": "订单已发货",
+   "content": "您的订单 FDEMO0001SHIP 已发货，冷链运输中，预计 40 分钟送达",
+   "readFlag": 0,
+   "link": "/orders?orderNo=FDEMO0001SHIP",
+   "bizNo": "SHIP:FDEMO0001SHIP",
+   "createdAt": "2026-11-08 09:47:45"
+  },
+  {
+   "id": 9,
+   "type": "ORDER",
+   "title": "平台已受理你的介入申请",
+   "content": "订单 F20261104093708REVZ5D 的「售后被拒」介入工单 PT20261108064745SQB6 已受理，平台将在 24 小时内核实处理，结果会在此通知。",
+   "readFlag": 0,
+   "link": "/order/F20261104093708REVZ5D",
+   "bizNo": "PLATFORM_TICKET:PT20261108064745SQB6",
+   "createdAt": "2026-11-08 06:47:45"
+  },
+  {
+   "id": 13,
+   "type": "ORDER",
+   "title": "平台介入结果：未支持本次申请",
+   "content": "订单 F20261106090733M22NDB 的介入工单经平台核实：经核实签收后放置超过 24 小时才申请，无法认定损耗发生在配送环节，不予支持退款。如仍有异议，可补充证据后再次联系我们。",
+   "readFlag": 0,
+   "link": "/order/F20261106090733M22NDB",
+   "bizNo": "PLATFORM_RESULT:PT20261106181233H9TK",
+   "createdAt": "2026-11-07 00:12:33"
+  },
+  {
+   "id": 11,
+   "type": "ORDER",
+   "title": "平台已受理你的介入申请",
+   "content": "订单 F20261106090733M22NDB 的「其他问题」介入工单 PT20261106181233H9TK 已受理，平台将在 24 小时内核实处理，结果会在此通知。",
+   "readFlag": 0,
+   "link": "/order/F20261106090733M22NDB",
+   "bizNo": "PLATFORM_TICKET:PT20261106181233H9TK",
+   "createdAt": "2026-11-06 18:12:33"
+  },
+  {
+   "id": 7,
+   "type": "AFTER_SALE",
+   "title": "售后工单处理结果：商家已拒绝",
+   "content": "工单 AS20261104142208BLC7 商家已拒绝，原因：签收已超过 24 小时且未提供开箱凭证，无法认定变质发生在配送环节。如需继续协商可联系平台客服，或直接申请平台介入。",
+   "readFlag": 0,
+   "link": "/order/F20261104093708REVZ5D?escalate=1",
+   "bizNo": "AFTER_SALE_M:AS20261104142208BLC7",
+   "createdAt": "2026-11-04 17:22:08"
+  },
+  {
+   "id": 6,
+   "type": "AFTER_SALE",
+   "title": "售后工单已提交",
+   "content": "工单 AS20261104142208BLC7 已提交，商家将尽快处理。",
+   "readFlag": 0,
+   "link": "/order/F20261104093708REVZ5D",
+   "bizNo": "AFTER_SALE:AS20261104142208BLC7",
+   "createdAt": "2026-11-04 14:22:08"
+  },
+  {
+   "id": 5,
+   "type": "AFTER_SALE",
+   "title": "售后已自动退款",
+   "content": "工单 AS20261102143952SELY 已通过极速赔自动审核，补差 ¥5.35 原路退回。",
+   "readFlag": 0,
+   "link": "/order/F20261102094452RSH6J7",
+   "bizNo": "AFTER_SALE:AS20261102143952SELY",
+   "createdAt": "2026-11-02 14:39:52"
+  },
+  {
+   "id": 17,
+   "type": "COUPON",
+   "title": "优惠券到账",
+   "content": "新人专享 满30减10 已放入您的卡包",
+   "readFlag": 1,
+   "link": "/profile",
+   "bizNo": "COUPON:1",
+   "createdAt": "2026-10-19 12:47:45"
+  }
+ ]
+}

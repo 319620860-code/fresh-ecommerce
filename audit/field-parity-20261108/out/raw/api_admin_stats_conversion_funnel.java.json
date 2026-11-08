@@ -1,0 +1,15 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "windowDays": 30,
+  "viewUsers": 7,
+  "cartUsers": 7,
+  "orderUsers": 3,
+  "userCount": 11,
+  "viewToCartRate": "100.0",
+  "cartToOrderRate": "42.9",
+  "viewToOrderRate": "42.9",
+  "sampleNote": "近 30 天 · 样本 11 人（去重）；「下单」为提交订单口径（含未支付），比率样本 <5 人不展示"
+ }
+}

@@ -1,0 +1,14 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "merchantId": 1,
+  "coordStatus": "OK",
+  "coordCorrected": false,
+  "latitude": "30.578900",
+  "longitude": "103.947600",
+  "blocking": false,
+  "blockingText": "",
+  "checks": []
+ }
+}

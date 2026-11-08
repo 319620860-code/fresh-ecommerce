@@ -1,0 +1,37 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": [
+  {
+   "supplierId": 1,
+   "purchaseCount": 3,
+   "purchaseQty": 200,
+   "returnedQty": 40,
+   "lossQty": 0,
+   "returnRate": "0.2",
+   "lossRate": 0,
+   "score": 88,
+   "grade": "B",
+   "watch": true,
+   "supplierName": "海南果业合作社",
+   "qualificationStatus": "VERIFIED",
+   "advice": "建议减少订单占比，或要求到货时提供采收时间与预冷记录"
+  },
+  {
+   "supplierId": 2,
+   "supplierName": "彭州有机蔬菜基地",
+   "purchaseCount": 0,
+   "purchaseQty": 0,
+   "returnedQty": 0,
+   "lossQty": 0,
+   "returnRate": 0,
+   "lossRate": 0,
+   "score": null,
+   "grade": "N",
+   "watch": false,
+   "noData": true,
+   "qualificationStatus": "VERIFIED",
+   "advice": "尚无采购记录，暂不参与考核"
+  }
+ ]
+}

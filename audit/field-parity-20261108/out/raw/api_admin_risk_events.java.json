@@ -1,0 +1,72 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "records": [
+   {
+    "id": 64,
+    "scene": "STORE",
+    "subjectType": "STORE",
+    "subjectId": "1",
+    "ruleCode": "STORE_COORD_OUT_OF_BOUNDS",
+    "evidence": "门店坐标在成都市域范围内，校验通过",
+    "decision": "PASS",
+    "reviewed": false,
+    "reviewedBy": null,
+    "reviewedAt": null,
+    "reviewConclusion": null,
+    "reviewedByName": null,
+    "createdAt": "2026-11-07T09:30:00"
+   },
+   {
+    "id": 63,
+    "scene": "PRICE_CHANGE",
+    "subjectType": "PRODUCT",
+    "subjectId": "7",
+    "ruleCode": "PRICE_BELOW_COST",
+    "evidence": "改价 29.00，毛利 7.4% 低于下限 15%",
+    "decision": "REJECT",
+    "reviewed": false,
+    "reviewedBy": null,
+    "reviewedAt": null,
+    "reviewConclusion": null,
+    "reviewedByName": null,
+    "createdAt": "2026-11-05T15:00:00"
+   },
+   {
+    "id": 62,
+    "scene": "SECKILL",
+    "subjectType": "USER",
+    "subjectId": "3",
+    "ruleCode": "SECKILL_USER_DAILY_LIMIT",
+    "evidence": "当日第 1 次抢购，额度内放行",
+    "decision": "PASS",
+    "reviewed": false,
+    "reviewedBy": null,
+    "reviewedAt": null,
+    "reviewConclusion": null,
+    "reviewedByName": null,
+    "createdAt": "2026-11-07T10:15:00"
+   },
+   {
+    "id": 61,
+    "scene": "SECKILL",
+    "subjectType": "USER",
+    "subjectId": "22",
+    "ruleCode": "SECKILL_DEVICE_DAILY_LIMIT",
+    "evidence": "同一设备当日第 4 次抢购，超过 3 次上限",
+    "decision": "REJECT",
+    "reviewed": false,
+    "reviewedBy": null,
+    "reviewedAt": null,
+    "reviewConclusion": null,
+    "reviewedByName": null,
+    "createdAt": "2026-11-07T10:12:00"
+   }
+  ],
+  "total": 4,
+  "size": 10,
+  "current": 1,
+  "pages": 1
+ }
+}

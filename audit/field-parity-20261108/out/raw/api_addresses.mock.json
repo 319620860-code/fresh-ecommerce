@@ -1,0 +1,54 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": [
+  {
+   "id": 1,
+   "userId": 3,
+   "receiver": "张三",
+   "phone": "13800000003",
+   "province": "四川省",
+   "city": "成都市",
+   "district": "武侯区",
+   "detail": "科华北路 66 号",
+   "isDefault": 1,
+   "inColdZone": 1,
+   "latitude": "30.6394",
+   "longitude": "104.0633",
+   "createdAt": 1788929265510,
+   "updatedAt": 1788929265510
+  },
+  {
+   "id": 2,
+   "userId": 3,
+   "receiver": "张三",
+   "phone": "13800000003",
+   "province": "四川省",
+   "city": "成都市",
+   "district": "武侯区",
+   "detail": "天府大道北段 1288 号",
+   "isDefault": 0,
+   "inColdZone": 1,
+   "latitude": "30.6394",
+   "longitude": "104.0633",
+   "createdAt": 1788929265510,
+   "updatedAt": 1788929265510
+  },
+  {
+   "id": 3,
+   "userId": 3,
+   "receiver": "张三",
+   "phone": "13800000003",
+   "province": "四川省",
+   "city": "成都市",
+   "district": "双流区",
+   "detail": "航空港南路 88 号",
+   "isDefault": 0,
+   "inColdZone": 1,
+   "latitude": "30.5789",
+   "longitude": "103.9476",
+   "createdAt": 1788929265510,
+   "updatedAt": 1788929265510
+  }
+ ]
+}

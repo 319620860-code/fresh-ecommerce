@@ -1,0 +1,11 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "orderNo": "FDEMO0009DROP",
+  "hasRefund": false,
+  "status": "NONE",
+  "statusText": "无退款申请",
+  "timeline": []
+ }
+}

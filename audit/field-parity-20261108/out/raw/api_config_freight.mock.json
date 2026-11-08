@@ -1,0 +1,8 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "enabled": true,
+  "freeFreightThreshold": 49
+ }
+}

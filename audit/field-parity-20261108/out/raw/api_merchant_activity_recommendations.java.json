@@ -1,0 +1,448 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "generatedAt": "2026-11-08T12:48:10.4393501",
+  "config": {
+   "seckillWindowHours": 2,
+   "presaleWindowDays": 3,
+   "presaleDeliveryLeadDays": 2,
+   "minRate": "0.50",
+   "stockSafetyFactor": "4.0",
+   "dataAsOf": "2026-11-08",
+   "forecastModel": "Holt线性趋势"
+  },
+  "seckill": [
+   {
+    "productId": 900001,
+    "productName": "CONC压测商品-秒杀末位",
+    "productImage": "/products/apple.jpg",
+    "categoryId": 7,
+    "freshnessLevel": "FRESH",
+    "suggestTitle": "CONC压测商品-秒杀末位 · 智能秒杀推荐",
+    "suggestSeckillPrice": "7.00",
+    "suggestRate": "0.70",
+    "suggestStock": 10,
+    "limitPerUser": 1,
+    "startTime": "2026-11-08T18:00:00",
+    "endTime": "2026-11-08T20:00:00",
+    "inputs": {
+     "stock": 100,
+     "alertThreshold": 10,
+     "avgDaily": "0.0",
+     "daysToStockout": "999.0",
+     "daysToExpiry": 999,
+     "forecastDemand": 0,
+     "price": "10.00"
+    },
+    "reasons": [
+     "严重积压(可售999天)",
+     "库存可售999天（积压）",
+     "近14天日均销0.0件，建议秒杀库存10件",
+     "智能排期：11月8日 18:00 开抢（2小时场）"
+    ],
+    "urgency": "HIGH",
+    "score": 90
+   },
+   {
+    "productId": 900002,
+    "productName": "CONC压测商品-下单取消",
+    "productImage": "/products/apple.jpg",
+    "categoryId": 7,
+    "freshnessLevel": "FRESH",
+    "suggestTitle": "CONC压测商品-下单取消 · 智能秒杀推荐",
+    "suggestSeckillPrice": "7.00",
+    "suggestRate": "0.70",
+    "suggestStock": 10,
+    "limitPerUser": 1,
+    "startTime": "2026-11-08T18:00:00",
+    "endTime": "2026-11-08T20:00:00",
+    "inputs": {
+     "stock": 500,
+     "alertThreshold": 10,
+     "avgDaily": "0.0",
+     "daysToStockout": "999.0",
+     "daysToExpiry": 999,
+     "forecastDemand": 0,
+     "price": "10.00"
+    },
+    "reasons": [
+     "严重积压(可售999天)",
+     "库存可售999天（积压）",
+     "近14天日均销0.0件，建议秒杀库存10件",
+     "智能排期：11月8日 18:00 开抢（2小时场）"
+    ],
+    "urgency": "HIGH",
+    "score": 90
+   },
+   {
+    "productId": 900003,
+    "productName": "CONC压测商品-秒杀日限",
+    "productImage": "/products/apple.jpg",
+    "categoryId": 7,
+    "freshnessLevel": "FRESH",
+    "suggestTitle": "CONC压测商品-秒杀日限 · 智能秒杀推荐",
+    "suggestSeckillPrice": "7.00",
+    "suggestRate": "0.70",
+    "suggestStock": 10,
+    "limitPerUser": 1,
+    "startTime": "2026-11-08T18:00:00",
+    "endTime": "2026-11-08T20:00:00",
+    "inputs": {
+     "stock": 1000,
+     "alertThreshold": 10,
+     "avgDaily": "0.0",
+     "daysToStockout": "999.0",
+     "daysToExpiry": 999,
+     "forecastDemand": 0,
+     "price": "10.00"
+    },
+    "reasons": [
+     "严重积压(可售999天)",
+     "库存可售999天（积压）",
+     "近14天日均销0.0件，建议秒杀库存10件",
+     "智能排期：11月8日 18:00 开抢（2小时场）"
+    ],
+    "urgency": "HIGH",
+    "score": 90
+   },
+   {
+    "productId": 12,
+    "productName": "有机菠菜 300g",
+    "productImage": "/products/spinach.jpg",
+    "categoryId": 5,
+    "freshnessLevel": "FRESH",
+    "suggestTitle": "有机菠菜 300g · 智能秒杀推荐",
+    "suggestSeckillPrice": "7.43",
+    "suggestRate": "0.75",
+    "suggestStock": 10,
+    "limitPerUser": 1,
+    "startTime": "2026-11-08T18:00:00",
+    "endTime": "2026-11-08T20:00:00",
+    "inputs": {
+     "stock": 300,
+     "alertThreshold": 10,
+     "avgDaily": "14.93",
+     "daysToStockout": "20.1",
+     "daysToExpiry": 3,
+     "forecastDemand": 1,
+     "price": "9.90"
+    },
+    "reasons": [
+     "临期3天",
+     "库存可售20天",
+     "近14天日均销14.93件，建议秒杀库存10件",
+     "智能排期：11月8日 18:00 开抢（2小时场）"
+    ],
+    "urgency": "MEDIUM",
+    "score": 80
+   },
+   {
+    "productId": 2,
+    "productName": "泰国金枕榴莲 1个（约3-4斤）",
+    "productImage": "/products/durian.jpg",
+    "categoryId": 9,
+    "freshnessLevel": "FRESH",
+    "suggestTitle": "泰国金枕榴莲 1个（约3-4斤） · 智能秒杀推荐",
+    "suggestSeckillPrice": "76.42",
+    "suggestRate": "0.85",
+    "suggestStock": 10,
+    "limitPerUser": 1,
+    "startTime": "2026-11-08T18:00:00",
+    "endTime": "2026-11-08T20:00:00",
+    "inputs": {
+     "stock": 56,
+     "alertThreshold": 20,
+     "avgDaily": "13.5",
+     "daysToStockout": "4.15",
+     "daysToExpiry": 7,
+     "forecastDemand": 1,
+     "price": "89.90"
+    },
+    "reasons": [
+     "临期7天内",
+     "库存可售4天",
+     "近14天日均销13.5件，建议秒杀库存10件",
+     "智能排期：11月8日 18:00 开抢（2小时场）"
+    ],
+    "urgency": "LOW",
+    "score": 65
+   },
+   {
+    "productId": 3,
+    "productName": "丹东 99 草莓 2盒装",
+    "productImage": "/products/strawberry.jpg",
+    "categoryId": 8,
+    "freshnessLevel": "FRESH",
+    "suggestTitle": "丹东 99 草莓 2盒装 · 智能秒杀推荐",
+    "suggestSeckillPrice": "59.42",
+    "suggestRate": "0.85",
+    "suggestStock": 10,
+    "limitPerUser": 1,
+    "startTime": "2026-11-08T18:00:00",
+    "endTime": "2026-11-08T20:00:00",
+    "inputs": {
+     "stock": 77,
+     "alertThreshold": 10,
+     "avgDaily": "13.64",
+     "daysToStockout": "5.64",
+     "daysToExpiry": 5,
+     "forecastDemand": 1,
+     "price": "69.90"
+    },
+    "reasons": [
+     "临期7天内",
+     "库存可售5天",
+     "近14天日均销13.64件，建议秒杀库存10件",
+     "智能排期：11月8日 18:00 开抢（2小时场）"
+    ],
+    "urgency": "LOW",
+    "score": 65
+   },
+   {
+    "productId": 4,
+    "productName": "云南蓝莓 12盒（中大果）",
+    "productImage": "/products/blueberry.jpg",
+    "categoryId": 8,
+    "freshnessLevel": "FRESH",
+    "suggestTitle": "云南蓝莓 12盒（中大果） · 智能秒杀推荐",
+    "suggestSeckillPrice": "67.92",
+    "suggestRate": "0.85",
+    "suggestStock": 10,
+    "limitPerUser": 1,
+    "startTime": "2026-11-08T18:00:00",
+    "endTime": "2026-11-08T20:00:00",
+    "inputs": {
+     "stock": 39,
+     "alertThreshold": 10,
+     "avgDaily": "13.79",
+     "daysToStockout": "2.83",
+     "daysToExpiry": 5,
+     "forecastDemand": 1,
+     "price": "79.90"
+    },
+    "reasons": [
+     "临期7天内",
+     "库存可售2天",
+     "近14天日均销13.79件，建议秒杀库存10件",
+     "智能排期：11月8日 18:00 开抢（2小时场）"
+    ],
+    "urgency": "LOW",
+    "score": 65
+   },
+   {
+    "productId": 8,
+    "productName": "清远鸡 1只（约2.2斤）",
+    "productImage": "/products/chicken.jpg",
+    "categoryId": 11,
+    "freshnessLevel": "COLD",
+    "suggestTitle": "清远鸡 1只（约2.2斤） · 智能秒杀推荐",
+    "suggestSeckillPrice": "57.80",
+    "suggestRate": "0.85",
+    "suggestStock": 10,
+    "limitPerUser": 1,
+    "startTime": "2026-11-08T18:00:00",
+    "endTime": "2026-11-08T20:00:00",
+    "inputs": {
+     "stock": 60,
+     "alertThreshold": 10,
+     "avgDaily": "14.36",
+     "daysToStockout": "4.18",
+     "daysToExpiry": 7,
+     "forecastDemand": 1,
+     "price": "68.00"
+    },
+    "reasons": [
+     "临期7天内",
+     "库存可售4天",
+     "近14天日均销14.36件，建议秒杀库存10件",
+     "智能排期：11月8日 18:00 开抢（2小时场）"
+    ],
+    "urgency": "LOW",
+    "score": 65
+   },
+   {
+    "productId": 10,
+    "productName": "阳澄湖大闸蟹 8只礼盒（公3.5母2.5）",
+    "productImage": "/products/crab.jpg",
+    "categoryId": 13,
+    "freshnessLevel": "COLD",
+    "suggestTitle": "阳澄湖大闸蟹 8只礼盒（公3.5母2.5） · 智能秒杀推荐",
+    "suggestSeckillPrice": "338.30",
+    "suggestRate": "0.85",
+    "suggestStock": 10,
+    "limitPerUser": 1,
+    "startTime": "2026-11-08T18:00:00",
+    "endTime": "2026-11-08T20:00:00",
+    "inputs": {
+     "stock": 60,
+     "alertThreshold": 10,
+     "avgDaily": "14.64",
+     "daysToStockout": "4.1",
+     "daysToExpiry": 5,
+     "forecastDemand": 1,
+     "price": "398.00"
+    },
+    "reasons": [
+     "临期7天内",
+     "库存可售4天",
+     "近14天日均销14.64件，建议秒杀库存10件",
+     "智能排期：11月8日 18:00 开抢（2小时场）"
+    ],
+    "urgency": "LOW",
+    "score": 65
+   },
+   {
+    "productId": 13,
+    "productName": "有机西红柿 2kg",
+    "productImage": "/products/tomato.jpg",
+    "categoryId": 5,
+    "freshnessLevel": "FRESH",
+    "suggestTitle": "有机西红柿 2kg · 智能秒杀推荐",
+    "suggestSeckillPrice": "16.92",
+    "suggestRate": "0.85",
+    "suggestStock": 10,
+    "limitPerUser": 1,
+    "startTime": "2026-11-08T18:00:00",
+    "endTime": "2026-11-08T20:00:00",
+    "inputs": {
+     "stock": 100,
+     "alertThreshold": 10,
+     "avgDaily": "15.07",
+     "daysToStockout": "6.64",
+     "daysToExpiry": 5,
+     "forecastDemand": 1,
+     "price": "19.90"
+    },
+    "reasons": [
+     "临期7天内",
+     "库存可售6天",
+     "近14天日均销15.07件，建议秒杀库存10件",
+     "智能排期：11月8日 18:00 开抢（2小时场）"
+    ],
+    "urgency": "LOW",
+    "score": 65
+   }
+  ],
+  "presale": [
+   {
+    "productId": 5,
+    "productName": "新疆库尔勒香梨 5kg",
+    "productImage": "/products/pear.jpg",
+    "categoryId": 7,
+    "freshnessLevel": "FRESH",
+    "suggestTitle": "新疆库尔勒香梨 5kg · 智能预售推荐",
+    "suggestPresalePrice": "26.91",
+    "suggestRate": "0.90",
+    "suggestStock": 63,
+    "limitPerUser": 3,
+    "startTime": "2026-11-09T10:00:00",
+    "endTime": "2026-11-12T10:00:00",
+    "deliveryTime": "2026-11-18T10:00:00",
+    "inputs": {
+     "stock": 143,
+     "alertThreshold": 10,
+     "avgDaily": "13.93",
+     "daysToStockout": "10.27",
+     "daysToExpiry": 36,
+     "forecastDemand": 42,
+     "price": "29.90"
+    },
+    "reasons": [
+     "产地直发可预订，提前锁量（采摘日2026-10-30）",
+     "近14天日均销13.93件，预售窗口(3天)预测需求42件",
+     "预售价=原价×0.90（锁量优惠）",
+     "排期：11月9日 开订 → 11月12日 截单 → 预计11月18日发货"
+    ],
+    "urgency": "MEDIUM",
+    "score": 79
+   },
+   {
+    "productId": 7,
+    "productName": "散养土鸡蛋 30枚",
+    "productImage": "/products/egg.jpg",
+    "categoryId": 12,
+    "freshnessLevel": "FRESH",
+    "suggestTitle": "散养土鸡蛋 30枚 · 智能预售推荐",
+    "suggestPresalePrice": "32.22",
+    "suggestRate": "0.90",
+    "suggestStock": 65,
+    "limitPerUser": 3,
+    "startTime": "2026-11-09T10:00:00",
+    "endTime": "2026-11-12T10:00:00",
+    "deliveryTime": "2026-11-18T10:00:00",
+    "inputs": {
+     "stock": 298,
+     "alertThreshold": 10,
+     "avgDaily": "14.21",
+     "daysToStockout": "20.96",
+     "daysToExpiry": 24,
+     "forecastDemand": 43,
+     "price": "35.80"
+    },
+    "reasons": [
+     "产地直发可预订，提前锁量（采摘日2026-11-02）",
+     "近14天日均销14.21件，预售窗口(3天)预测需求43件",
+     "预售价=原价×0.90（锁量优惠）",
+     "排期：11月9日 开订 → 11月12日 截单 → 预计11月18日发货"
+    ],
+    "urgency": "MEDIUM",
+    "score": 79
+   },
+   {
+    "productId": 1,
+    "productName": "山东烟台红富士苹果 5kg 礼盒装",
+    "productImage": "/products/apple.jpg",
+    "categoryId": 7,
+    "freshnessLevel": "FRESH",
+    "suggestTitle": "山东烟台红富士苹果 5kg 礼盒装 · 智能预售推荐",
+    "suggestPresalePrice": "35.91",
+    "suggestRate": "0.90",
+    "suggestStock": 60,
+    "limitPerUser": 3,
+    "startTime": "2026-11-09T10:00:00",
+    "endTime": "2026-11-12T10:00:00",
+    "deliveryTime": "2026-11-18T10:00:00",
+    "inputs": {
+     "stock": 210,
+     "alertThreshold": 10,
+     "avgDaily": "13.36",
+     "daysToStockout": "15.72",
+     "daysToExpiry": 23,
+     "forecastDemand": 40,
+     "price": "39.90"
+    },
+    "reasons": [
+     "产地直发可预订，提前锁量（采摘日2026-11-01）",
+     "近14天日均销13.36件，预售窗口(3天)预测需求40件",
+     "预售价=原价×0.90（锁量优惠）",
+     "排期：11月9日 开订 → 11月12日 截单 → 预计11月18日发货"
+    ],
+    "urgency": "MEDIUM",
+    "score": 78
+   }
+  ],
+  "skipped": [
+   {
+    "productId": 6,
+    "productName": "内蒙古草原羔羊腿 2kg",
+    "reason": "库存紧俏（可售2天），维持原价避免误伤"
+   },
+   {
+    "productId": 9,
+    "productName": "厄瓜多尔冻白虾 2kg（40/50规格）",
+    "reason": "库存紧俏（可售2天），维持原价避免误伤"
+   },
+   {
+    "productId": 11,
+    "productName": "手工虾饺皇 1袋（24只）",
+    "reason": "动销正常，暂无需活动"
+   },
+   {
+    "productId": 14,
+    "productName": "低温鲜牛奶 2提（12盒）",
+    "reason": "库存紧俏（可售4天），维持原价避免误伤"
+   }
+  ]
+ }
+}

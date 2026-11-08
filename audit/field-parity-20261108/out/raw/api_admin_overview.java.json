@@ -1,0 +1,15 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "totalUsers": 98,
+  "totalMerchants": 3,
+  "approvedMerchants": 3,
+  "pendingMerchants": 0,
+  "totalProducts": 20,
+  "totalOrders": 58,
+  "totalSales": "2608.68",
+  "todayOrders": 0,
+  "todaySales": 0
+ }
+}

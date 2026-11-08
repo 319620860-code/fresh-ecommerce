@@ -1,0 +1,188 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "total": 16,
+  "passed": 0,
+  "failed": 16,
+  "passRate": 0,
+  "issues": [
+   {
+    "productId": 1,
+    "productName": "山东烟台红富士苹果 5kg 礼盒装",
+    "image": "/products/apple.jpg",
+    "width": 0,
+    "height": 0,
+    "sizeBytes": 0,
+    "problems": [
+     "无法读取"
+    ]
+   },
+   {
+    "productId": 2,
+    "productName": "泰国金枕榴莲 1个（约3-4斤）",
+    "image": "/products/durian.jpg",
+    "width": 0,
+    "height": 0,
+    "sizeBytes": 0,
+    "problems": [
+     "无法读取"
+    ]
+   },
+   {
+    "productId": 3,
+    "productName": "丹东 99 草莓 2盒装",
+    "image": "/products/strawberry.jpg",
+    "width": 0,
+    "height": 0,
+    "sizeBytes": 0,
+    "problems": [
+     "无法读取"
+    ]
+   },
+   {
+    "productId": 4,
+    "productName": "云南蓝莓 12盒（中大果）",
+    "image": "/products/blueberry.jpg",
+    "width": 0,
+    "height": 0,
+    "sizeBytes": 0,
+    "problems": [
+     "无法读取"
+    ]
+   },
+   {
+    "productId": 5,
+    "productName": "新疆库尔勒香梨 5kg",
+    "image": "/products/pear.jpg",
+    "width": 0,
+    "height": 0,
+    "sizeBytes": 0,
+    "problems": [
+     "无法读取"
+    ]
+   },
+   {
+    "productId": 6,
+    "productName": "内蒙古草原羔羊腿 2kg",
+    "image": "/products/lamb.jpg",
+    "width": 0,
+    "height": 0,
+    "sizeBytes": 0,
+    "problems": [
+     "无法读取"
+    ]
+   },
+   {
+    "productId": 7,
+    "productName": "散养土鸡蛋 30枚",
+    "image": "/products/egg.jpg",
+    "width": 0,
+    "height": 0,
+    "sizeBytes": 0,
+    "problems": [
+     "无法读取"
+    ]
+   },
+   {
+    "productId": 8,
+    "productName": "清远鸡 1只（约2.2斤）",
+    "image": "/products/chicken.jpg",
+    "width": 0,
+    "height": 0,
+    "sizeBytes": 0,
+    "problems": [
+     "无法读取"
+    ]
+   },
+   {
+    "productId": 9,
+    "productName": "厄瓜多尔冻白虾 2kg（40/50规格）",
+    "image": "/products/shrimp.jpg",
+    "width": 0,
+    "height": 0,
+    "sizeBytes": 0,
+    "problems": [
+     "无法读取"
+    ]
+   },
+   {
+    "productId": 10,
+    "productName": "阳澄湖大闸蟹 8只礼盒（公3.5母2.5）",
+    "image": "/products/crab.jpg",
+    "width": 0,
+    "height": 0,
+    "sizeBytes": 0,
+    "problems": [
+     "无法读取"
+    ]
+   },
+   {
+    "productId": 11,
+    "productName": "手工虾饺皇 1袋（24只）",
+    "image": "/products/dumpling.jpg",
+    "width": 0,
+    "height": 0,
+    "sizeBytes": 0,
+    "problems": [
+     "无法读取"
+    ]
+   },
+   {
+    "productId": 12,
+    "productName": "有机菠菜 300g",
+    "image": "/products/spinach.jpg",
+    "width": 0,
+    "height": 0,
+    "sizeBytes": 0,
+    "problems": [
+     "无法读取"
+    ]
+   },
+   {
+    "productId": 13,
+    "productName": "有机西红柿 2kg",
+    "image": "/products/tomato.jpg",
+    "width": 0,
+    "height": 0,
+    "sizeBytes": 0,
+    "problems": [
+     "无法读取"
+    ]
+   },
+   {
+    "productId": 14,
+    "productName": "低温鲜牛奶 2提（12盒）",
+    "image": "/products/milk.jpg",
+    "width": 0,
+    "height": 0,
+    "sizeBytes": 0,
+    "problems": [
+     "无法读取"
+    ]
+   },
+   {
+    "productId": 15,
+    "productName": "智利车厘子 JJ 级 2kg 新店尝鲜",
+    "image": "/products/cherry.jpg",
+    "width": 0,
+    "height": 0,
+    "sizeBytes": 0,
+    "problems": [
+     "无法读取"
+    ]
+   },
+   {
+    "productId": 16,
+    "productName": "山西运城富士苹果 3kg 新店特惠",
+    "image": "/products/apple-fuji.jpg",
+    "width": 0,
+    "height": 0,
+    "sizeBytes": 0,
+    "problems": [
+     "无法读取"
+    ]
+   }
+  ]
+ }
+}

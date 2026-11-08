@@ -1,0 +1,16 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "id": 1,
+  "name": "骑手小鲜",
+  "phone": "13910000001",
+  "status": "DISPATCHED",
+  "maxLoad": 3,
+  "activeOrders": 3,
+  "headroom": 0,
+  "serviceRadiusKm": 3,
+  "latitude": "30.6",
+  "longitude": "103.98"
+ }
+}

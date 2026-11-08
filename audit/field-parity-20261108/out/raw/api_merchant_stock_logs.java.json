@@ -1,0 +1,142 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "records": [
+   {
+    "id": 194,
+    "productId": 12,
+    "productName": "有机菠菜 300g",
+    "changeQty": -80,
+    "beforeStock": 80,
+    "afterStock": 0,
+    "bizType": "EXPIRE",
+    "bizTypeText": "过期报废",
+    "bizNo": null,
+    "remark": "批次到期自动报废：批次 INIT，到期日 2026-11-07",
+    "createdAt": "2026-11-08T00:00:32"
+   },
+   {
+    "id": 193,
+    "productId": 3,
+    "productName": "丹东 99 草莓 2盒装",
+    "changeQty": -2,
+    "beforeStock": 79,
+    "afterStock": 77,
+    "bizType": "ORDER_RESERVE",
+    "bizTypeText": "下单预占",
+    "bizNo": "FDEMO0010SPEC",
+    "remark": "演示订单：多规格商品下单扣减",
+    "createdAt": "2026-11-07T22:55:00"
+   },
+   {
+    "id": 183,
+    "productId": 3,
+    "productName": "丹东 99 草莓 2盒装",
+    "changeQty": 1,
+    "beforeStock": 75,
+    "afterStock": 76,
+    "bizType": "MANUAL",
+    "bizTypeText": "后台调整",
+    "bizNo": "CLEANUP-F20261107215119AE54D7",
+    "remark": "订单139脏数据清理：还原下单预占库存（-1 → +1）；商品库存已被一次无流水改动抬至76，本次仅回补批次3",
+    "createdAt": "2026-11-07T22:41:54"
+   },
+   {
+    "id": 182,
+    "productId": 1,
+    "productName": "山东烟台红富士苹果 5kg 礼盒装",
+    "changeQty": 1,
+    "beforeStock": 189,
+    "afterStock": 190,
+    "bizType": "MANUAL",
+    "bizTypeText": "后台调整",
+    "bizNo": "CLEANUP-F202611072141535B0C60",
+    "remark": "订单136脏数据清理：还原下单预占库存（-1 → +1），批次1同步回补",
+    "createdAt": "2026-11-07T22:41:54"
+   },
+   {
+    "id": 167,
+    "productId": 3,
+    "productName": "丹东 99 草莓 2盒装",
+    "changeQty": -1,
+    "beforeStock": 76,
+    "afterStock": 75,
+    "bizType": "ORDER_RESERVE",
+    "bizTypeText": "下单预占",
+    "bizNo": "F20261107215119AE54D7",
+    "remark": "下单预占库存",
+    "createdAt": "2026-11-07T21:51:19"
+   },
+   {
+    "id": 162,
+    "productId": 4,
+    "productName": "云南蓝莓 12盒（中大果）",
+    "changeQty": 1,
+    "beforeStock": 37,
+    "afterStock": 38,
+    "bizType": "ORDER_CANCEL",
+    "bizTypeText": "取消回补",
+    "bizNo": "F202611072142055962E9",
+    "remark": "用户取消",
+    "createdAt": "2026-11-07T21:42:11"
+   },
+   {
+    "id": 161,
+    "productId": 4,
+    "productName": "云南蓝莓 12盒（中大果）",
+    "changeQty": -1,
+    "beforeStock": 38,
+    "afterStock": 37,
+    "bizType": "ORDER_RESERVE",
+    "bizTypeText": "下单预占",
+    "bizNo": "F202611072142055962E9",
+    "remark": "下单预占库存",
+    "createdAt": "2026-11-07T21:42:05"
+   },
+   {
+    "id": 160,
+    "productId": 1,
+    "productName": "山东烟台红富士苹果 5kg 礼盒装",
+    "changeQty": -1,
+    "beforeStock": 189,
+    "afterStock": 188,
+    "bizType": "ORDER_RESERVE",
+    "bizTypeText": "下单预占",
+    "bizNo": "F202611072141535B0C60",
+    "remark": "下单预占库存",
+    "createdAt": "2026-11-07T21:41:53"
+   },
+   {
+    "id": 159,
+    "productId": 4,
+    "productName": "云南蓝莓 12盒（中大果）",
+    "changeQty": -1,
+    "beforeStock": 39,
+    "afterStock": 38,
+    "bizType": "ORDER_RESERVE",
+    "bizTypeText": "下单预占",
+    "bizNo": "F20261107213002FE7560",
+    "remark": "下单预占库存",
+    "createdAt": "2026-11-07T21:30:02"
+   },
+   {
+    "id": 158,
+    "productId": 3,
+    "productName": "丹东 99 草莓 2盒装",
+    "changeQty": -1,
+    "beforeStock": 76,
+    "afterStock": 75,
+    "bizType": "ORDER_RESERVE",
+    "bizTypeText": "下单预占",
+    "bizNo": "F202611072128456B7C17",
+    "remark": "下单预占库存",
+    "createdAt": "2026-11-07T21:28:46"
+   }
+  ],
+  "total": 65,
+  "size": 10,
+  "current": 1,
+  "pages": 7
+ }
+}

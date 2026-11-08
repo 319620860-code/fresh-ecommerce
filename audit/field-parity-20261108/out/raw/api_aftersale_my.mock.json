@@ -1,0 +1,82 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": [
+  {
+   "id": 1,
+   "ticketNo": "AS20261108115745LQ7Y",
+   "orderNo": "FDEMO0001SHIP",
+   "orderItemId": 38,
+   "productId": 3,
+   "productName": "丹东 99 草莓 2盒装",
+   "quantity": 1,
+   "type": "QUALITY",
+   "typeText": "商品变质",
+   "status": "PENDING",
+   "statusText": "待商家处理",
+   "applyAmount": "69.9",
+   "refundDiff": null,
+   "specWeight": 500,
+   "actualWeight": null,
+   "autoApproved": 0,
+   "riskFlag": 1,
+   "reason": "草莓盒底渗水并发软，开箱后有两颗明显霉斑，无法食用",
+   "refundNo": null,
+   "handleRemark": "预估金额超过极速赔上限 ¥50",
+   "evidenceUrls": [
+    "/products/strawberry.jpg"
+   ],
+   "createdAt": "2026-11-08 11:57:45"
+  },
+  {
+   "id": 3,
+   "ticketNo": "AS20261104142208BLC7",
+   "orderNo": "F20261104093708REVZ5D",
+   "orderItemId": 8,
+   "productId": 12,
+   "productName": "有机菠菜 300g",
+   "quantity": 1,
+   "type": "QUALITY",
+   "typeText": "商品变质",
+   "status": "REJECTED",
+   "statusText": "商家已拒绝",
+   "applyAmount": "9.9",
+   "refundDiff": null,
+   "specWeight": 300,
+   "actualWeight": null,
+   "autoApproved": 0,
+   "riskFlag": 1,
+   "reason": "有机菠菜签收次日叶片发黄打蔫，怀疑冷链断链导致损耗",
+   "refundNo": null,
+   "handleRemark": "商家拒绝：签收已超过 24 小时且未提供开箱凭证，无法认定变质发生在配送环节",
+   "evidenceUrls": [],
+   "createdAt": "2026-11-04 14:22:08"
+  },
+  {
+   "id": 2,
+   "ticketNo": "AS20261102143952SELY",
+   "orderNo": "F20261102094452RSH6J7",
+   "orderItemId": 6,
+   "productId": 9,
+   "productName": "厄瓜多尔冻白虾 2kg（40/50规格）",
+   "quantity": 1,
+   "type": "WEIGHT",
+   "typeText": "缺重少称",
+   "status": "REFUNDED",
+   "statusText": "已退款",
+   "applyAmount": "5.35",
+   "refundDiff": "5.35",
+   "specWeight": 2000,
+   "actualWeight": 1843,
+   "autoApproved": 1,
+   "riskFlag": 0,
+   "reason": "冻白虾净重不足，解冻后称重明显低于标重 2kg",
+   "refundNo": "RF20261102143952765V",
+   "handleRemark": "缺重 77g，按实付单价自动补差 ¥5.35，已原路退回",
+   "evidenceUrls": [
+    "/products/shrimp.jpg"
+   ],
+   "createdAt": "2026-11-02 14:39:52"
+  }
+ ]
+}

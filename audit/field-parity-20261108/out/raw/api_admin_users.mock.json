@@ -1,0 +1,122 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "records": [
+   {
+    "id": 20,
+    "username": "member05",
+    "nickname": "会员吴先生",
+    "phone": "138****0005",
+    "role": "USER",
+    "roleText": "消费者",
+    "status": 1,
+    "statusText": "正常",
+    "createdAt": "2026-07-11 12:47:45"
+   },
+   {
+    "id": 19,
+    "username": "member04",
+    "nickname": "会员周阿姨",
+    "phone": "138****0004",
+    "role": "USER",
+    "roleText": "消费者",
+    "status": 1,
+    "statusText": "正常",
+    "createdAt": "2026-07-11 12:47:45"
+   },
+   {
+    "id": 18,
+    "username": "member03",
+    "nickname": "会员张同学",
+    "phone": "138****0003",
+    "role": "USER",
+    "roleText": "消费者",
+    "status": 1,
+    "statusText": "正常",
+    "createdAt": "2026-07-11 12:47:45"
+   },
+   {
+    "id": 17,
+    "username": "member02",
+    "nickname": "会员刘女士",
+    "phone": "138****0002",
+    "role": "USER",
+    "roleText": "消费者",
+    "status": 1,
+    "statusText": "正常",
+    "createdAt": "2026-07-11 12:47:45"
+   },
+   {
+    "id": 16,
+    "username": "member01",
+    "nickname": "会员陈先生",
+    "phone": "138****0001",
+    "role": "USER",
+    "roleText": "消费者",
+    "status": 1,
+    "statusText": "正常",
+    "createdAt": "2026-07-11 12:47:45"
+   },
+   {
+    "id": 15,
+    "username": "rider05",
+    "nickname": "骑手小满",
+    "phone": "139****0005",
+    "role": "RIDER",
+    "roleText": "RIDER",
+    "status": 1,
+    "statusText": "正常",
+    "createdAt": "2026-08-10 12:47:45"
+   },
+   {
+    "id": 14,
+    "username": "rider04",
+    "nickname": "骑手阿速",
+    "phone": "139****0004",
+    "role": "RIDER",
+    "roleText": "RIDER",
+    "status": 1,
+    "statusText": "正常",
+    "createdAt": "2026-08-10 12:47:45"
+   },
+   {
+    "id": 13,
+    "username": "rider03",
+    "nickname": "骑手老周",
+    "phone": "139****0003",
+    "role": "RIDER",
+    "roleText": "RIDER",
+    "status": 1,
+    "statusText": "正常",
+    "createdAt": "2026-08-10 12:47:45"
+   },
+   {
+    "id": 12,
+    "username": "rider02",
+    "nickname": "骑手阿冷",
+    "phone": "139****0002",
+    "role": "RIDER",
+    "roleText": "RIDER",
+    "status": 1,
+    "statusText": "正常",
+    "createdAt": "2026-08-10 12:47:45"
+   },
+   {
+    "id": 11,
+    "username": "rider01",
+    "nickname": "骑手小鲜",
+    "phone": "139****0001",
+    "role": "RIDER",
+    "roleText": "RIDER",
+    "status": 1,
+    "statusText": "正常",
+    "createdAt": "2026-08-10 12:47:45"
+   }
+  ],
+  "total": 20,
+  "size": 10,
+  "current": 1,
+  "pages": 2
+ }
+}

@@ -1,0 +1,26 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "todo": [],
+  "doing": [
+   {
+    "orderNo": "FDEMO0001SHIP",
+    "status": "SHIPPED",
+    "payAmount": "89.90",
+    "deliveryMode": "RIDER",
+    "deliveryType": "COLD_CHAIN",
+    "receiverName": "演示消费者",
+    "receiverPhone": "13800000003",
+    "receiverAddress": "四川省成都市武侯区天府大道北段 100 号 鲜达大厦 808 室",
+    "expectedArrivalTime": "2026-11-08T10:31:00",
+    "etaMinutes": 40,
+    "deliveryDistanceKm": "3.50",
+    "createdAt": "2026-11-04T11:47:19",
+    "accepted": false
+   }
+  ],
+  "done": [],
+  "total": 1
+ }
+}

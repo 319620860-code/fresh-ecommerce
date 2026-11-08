@@ -1,0 +1,15 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "windowDays": 30,
+  "totalOrders": 29,
+  "onTimeOrders": 26,
+  "lateOrders": 2,
+  "onTimeRate": "92.9",
+  "atRiskOrders": 1,
+  "coldChainOrders": 16,
+  "coldChainOnTimeRate": "86.7",
+  "avgDelayMinutes": 41
+ }
+}

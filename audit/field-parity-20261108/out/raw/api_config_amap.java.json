@@ -1,0 +1,9 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "enabled": true,
+  "key": "5b4d93f6245604c0fada14927f0acb64",
+  "securityCode": "a5c849ea7c7c3656745bc5ea9ff848d2"
+ }
+}

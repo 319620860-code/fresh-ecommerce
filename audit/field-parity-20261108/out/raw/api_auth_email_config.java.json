@@ -1,0 +1,10 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "provider": "smtp",
+  "mock": false,
+  "captchaRequired": true,
+  "enabled": true
+ }
+}

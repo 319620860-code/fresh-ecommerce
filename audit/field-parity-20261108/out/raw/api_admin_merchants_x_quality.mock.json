@@ -1,0 +1,15 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "merchantId": 1,
+  "shopName": "优选生鲜旗舰店",
+  "coordStatus": "OK",
+  "coordCorrected": false,
+  "latitude": "30.5789",
+  "longitude": "103.9476",
+  "blocking": false,
+  "blockingText": null,
+  "checks": []
+ }
+}

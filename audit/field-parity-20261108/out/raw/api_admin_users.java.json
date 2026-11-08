@@ -1,0 +1,122 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "records": [
+   {
+    "id": 900009,
+    "username": "conc_u009",
+    "nickname": "压测用户9",
+    "phone": "19900000009",
+    "role": "USER",
+    "roleText": "消费者",
+    "status": 1,
+    "statusText": "正常",
+    "createdAt": "2026-11-08T12:47:47"
+   },
+   {
+    "id": 900008,
+    "username": "conc_u008",
+    "nickname": "压测用户8",
+    "phone": "19900000008",
+    "role": "USER",
+    "roleText": "消费者",
+    "status": 1,
+    "statusText": "正常",
+    "createdAt": "2026-11-08T12:47:47"
+   },
+   {
+    "id": 900006,
+    "username": "conc_u006",
+    "nickname": "压测用户6",
+    "phone": "19900000006",
+    "role": "USER",
+    "roleText": "消费者",
+    "status": 1,
+    "statusText": "正常",
+    "createdAt": "2026-11-08T12:47:47"
+   },
+   {
+    "id": 900007,
+    "username": "conc_u007",
+    "nickname": "压测用户7",
+    "phone": "19900000007",
+    "role": "USER",
+    "roleText": "消费者",
+    "status": 1,
+    "statusText": "正常",
+    "createdAt": "2026-11-08T12:47:47"
+   },
+   {
+    "id": 900005,
+    "username": "conc_u005",
+    "nickname": "压测用户5",
+    "phone": "19900000005",
+    "role": "USER",
+    "roleText": "消费者",
+    "status": 1,
+    "statusText": "正常",
+    "createdAt": "2026-11-08T12:47:47"
+   },
+   {
+    "id": 900001,
+    "username": "conc_u001",
+    "nickname": "压测用户1",
+    "phone": "19900000001",
+    "role": "USER",
+    "roleText": "消费者",
+    "status": 1,
+    "statusText": "正常",
+    "createdAt": "2026-11-08T12:47:47"
+   },
+   {
+    "id": 900002,
+    "username": "conc_u002",
+    "nickname": "压测用户2",
+    "phone": "19900000002",
+    "role": "USER",
+    "roleText": "消费者",
+    "status": 1,
+    "statusText": "正常",
+    "createdAt": "2026-11-08T12:47:47"
+   },
+   {
+    "id": 900010,
+    "username": "conc_u010",
+    "nickname": "压测用户10",
+    "phone": "19900000010",
+    "role": "USER",
+    "roleText": "消费者",
+    "status": 1,
+    "statusText": "正常",
+    "createdAt": "2026-11-08T12:47:47"
+   },
+   {
+    "id": 900080,
+    "username": "conc_u080",
+    "nickname": "压测用户80",
+    "phone": "19900000080",
+    "role": "USER",
+    "roleText": "消费者",
+    "status": 1,
+    "statusText": "正常",
+    "createdAt": "2026-11-08T12:47:47"
+   },
+   {
+    "id": 900003,
+    "username": "conc_u003",
+    "nickname": "压测用户3",
+    "phone": "19900000003",
+    "role": "USER",
+    "roleText": "消费者",
+    "status": 1,
+    "statusText": "正常",
+    "createdAt": "2026-11-08T12:47:47"
+   }
+  ],
+  "total": 98,
+  "size": 10,
+  "current": 1,
+  "pages": 10
+ }
+}

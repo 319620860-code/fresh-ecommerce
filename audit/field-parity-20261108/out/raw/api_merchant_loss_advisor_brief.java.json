@@ -1,0 +1,71 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "summary": "今日 10 件商品存在动销风险：在险货值 ¥62452.80，按建议折扣预计可回收 ¥36414.65，仍有 ¥26038.15 存在损耗风险；优先处理「有机菠菜 300g」。",
+  "totals": {
+   "riskProducts": 10,
+   "stockAtRisk": 2292,
+   "valueAtRisk": "62452.80",
+   "expectedRecovery": "36414.65",
+   "expectedLossWithPlan": "26038.15"
+  },
+  "actions": [
+   {
+    "productId": 12,
+    "productName": "有机菠菜 300g",
+    "daysToExpiry": 3,
+    "stock": 300,
+    "suggestRate": "0.75",
+    "suggestPrice": "7.43",
+    "urgency": "MEDIUM",
+    "reason": "临期3天"
+   },
+   {
+    "productId": 900001,
+    "productName": "CONC压测商品-秒杀末位",
+    "daysToExpiry": 999,
+    "stock": 100,
+    "suggestRate": "0.70",
+    "suggestPrice": "7.00",
+    "urgency": "MEDIUM",
+    "reason": "严重积压(可售999天)"
+   },
+   {
+    "productId": 900002,
+    "productName": "CONC压测商品-下单取消",
+    "daysToExpiry": 999,
+    "stock": 500,
+    "suggestRate": "0.70",
+    "suggestPrice": "7.00",
+    "urgency": "MEDIUM",
+    "reason": "严重积压(可售999天)"
+   },
+   {
+    "productId": 900003,
+    "productName": "CONC压测商品-秒杀日限",
+    "daysToExpiry": 999,
+    "stock": 1000,
+    "suggestRate": "0.70",
+    "suggestPrice": "7.00",
+    "urgency": "MEDIUM",
+    "reason": "严重积压(可售999天)"
+   },
+   {
+    "productId": 4,
+    "productName": "云南蓝莓 12盒（中大果）",
+    "daysToExpiry": 5,
+    "stock": 39,
+    "suggestRate": "0.85",
+    "suggestPrice": "67.92",
+    "urgency": "LOW",
+    "reason": "临期7天内"
+   }
+  ],
+  "tips": [
+   "今日优先：「有机菠菜 300g」剩 3 天到期，建议 7.5 折（¥7.43）",
+   "3 件商品近 14 天无动销：单靠折扣难以回收，可考虑组合装/菜谱推荐导流",
+   "采纳建议后可在「动态定价」页追踪折扣生效与销量回升，形成损耗治理闭环"
+  ]
+ }
+}

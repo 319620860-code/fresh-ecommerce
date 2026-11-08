@@ -1,0 +1,9 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "orderNo": "FDEMO0010SPEC",
+  "token": "c1bf91711b606d152b71",
+  "path": "/delivery-report?orderNo=FDEMO0010SPEC&token=c1bf91711b606d152b71"
+ }
+}

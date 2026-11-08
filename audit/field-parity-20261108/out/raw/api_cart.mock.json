@@ -1,0 +1,44 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": [
+  {
+   "id": 1,
+   "productId": 1,
+   "name": "山东烟台红富士苹果 5kg 礼盒装",
+   "subtitle": "脆甜多汁 · 礼盒标配",
+   "mainImage": "/products/apple.jpg",
+   "price": "39.9",
+   "originalPrice": "59.9",
+   "discountPrice": "39.9",
+   "unit": "箱",
+   "stock": 200,
+   "freshnessLevel": "FRESH",
+   "coldChainRequired": 0,
+   "quantity": 1,
+   "checked": 1,
+   "subtotal": "39.9",
+   "invalid": false,
+   "invalidReason": null
+  },
+  {
+   "id": 2,
+   "productId": 3,
+   "name": "丹东 99 草莓 2盒装",
+   "subtitle": "当日采摘 · 顺丰冷链",
+   "mainImage": "/products/strawberry.jpg",
+   "price": "69.9",
+   "originalPrice": "99.9",
+   "discountPrice": "69.9",
+   "unit": "组",
+   "stock": 80,
+   "freshnessLevel": "FRESH",
+   "coldChainRequired": 1,
+   "quantity": 1,
+   "checked": 1,
+   "subtotal": "69.9",
+   "invalid": false,
+   "invalidReason": null
+  }
+ ]
+}

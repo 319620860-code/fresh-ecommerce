@@ -1,0 +1,17 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "total": 20,
+  "open": 19,
+  "blockOpen": 0,
+  "warnOpen": 0,
+  "domains": [
+   {
+    "domain": "STOCK",
+    "total": 20,
+    "open": 19
+   }
+  ]
+ }
+}

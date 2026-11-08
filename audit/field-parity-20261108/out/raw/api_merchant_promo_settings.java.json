@@ -1,0 +1,14 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "merchantId": 1,
+  "shopName": "优选生鲜旗舰店",
+  "link": "http://localhost:8081/promo?shop=1",
+  "qr": null,
+  "hasPromo": true,
+  "personalized": true,
+  "imgs": {},
+  "updatedAt": "2026-11-04 15:47:19"
+ }
+}

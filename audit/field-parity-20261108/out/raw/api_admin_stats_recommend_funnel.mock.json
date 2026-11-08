@@ -1,0 +1,42 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "days": 30,
+  "exposures": 84,
+  "clicks": 14,
+  "ctr": "16.67",
+  "convertedOrders": 10,
+  "conversionRate": "71.43",
+  "recommendGmv": "1030.13",
+  "totalGmv": "1929.42",
+  "gmvShare": "53.39",
+  "sources": [
+   {
+    "source": "rec:detail",
+    "exposures": 30,
+    "clicks": 5,
+    "orders": 4,
+    "gmv": "527.25",
+    "ctr": "16.67"
+   },
+   {
+    "source": "rec:cart",
+    "exposures": 24,
+    "clicks": 4,
+    "orders": 3,
+    "gmv": "314.45",
+    "ctr": "16.67"
+   },
+   {
+    "source": "rec:home",
+    "exposures": 30,
+    "clicks": 5,
+    "orders": 3,
+    "gmv": "188.43",
+    "ctr": "16.67"
+   }
+  ],
+  "note": "成交归因口径：点击后 7 天内支付且订单含该商品；一单只计首次命中来源"
+ }
+}

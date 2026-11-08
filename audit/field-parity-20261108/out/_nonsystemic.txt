@@ -1,0 +1,697 @@
+﻿### /api/addresses J 200 M 200 4
+  type_mismatch $[].createdAt | J: string; null=0/5; 2026-11-04T08:03:56,2026-11-07T22:58:37,2026-11-07T23:10:05 | M: integer; null=0/3; 1788929265510,1788929265510,1788929265510
+  nullability_mismatch $[].latitude | J: decimal,null; null=1/5; 30.639400,30.650000,31.000000 | M: decimal; null=0/3; 30.6394,30.6394,30.5789
+  nullability_mismatch $[].longitude | J: decimal,null; null=1/5; 104.063300,104.180000,103.620000 | M: decimal; null=0/3; 104.0633,104.0633,103.9476
+  type_mismatch $[].updatedAt | J: string; null=0/5; 2026-11-04T08:03:56,2026-11-07T23:10:05,2026-11-07T23:10:05 | M: integer; null=0/3; 1788929265510,1788929265510,1788929265510
+### /api/admin/competitor/batches J 200 M 200 7
+  field_missing_in_java $[].capturedAtMs | J: None | M: integer; null=0/8; 1794110880000,1794108060000,1794105240000
+  field_missing_in_java $[].competitorName | J: None | M: string; null=0/8; 山姆,盒马,朴朴超市
+  field_missing_in_mock $[].createdAt | J: string; null=0/5; 2026-11-07T22:11:17,2026-11-07T22:11:17,2026-11-07T22:11:17 | M: None
+  nullability_mismatch $[].diff | J: integer,null; null=1/5; 0,0,20 | M: integer; null=0/8; 0,0,0
+  nullability_mismatch $[].note | J: string; null=0/5; AES-CBC 8 组固定向量跨语言交叉验证 8/8 通过；实时数据已 405 断流,43 个接口 / 127 条 SKU / 2 家门店；样本 | M: null,string; null=3/8; 首批实测数据（覆盖城市补齐）,首批实测数据（覆盖城市补齐）,首批实测数据（覆盖城市补齐）
+  nullability_mismatch $[].reportedTotal | J: integer,null; null=1/5; 8,71,20 | M: integer; null=0/8; 160,182,144
+  nullability_mismatch $[].statusReason | J: null,string; null=1/5; 对账一致：上报 8 / 实采 8，差额 0，空成功 0,实采 127 条，成功 43，空成功 0；无自报口径，不做差额判定,对账一致： | M: string; null=0/8; 上报与实采一致,空成功 1 次（已单独计数，未并入成功）,空成功 1 次（已单独计数，未并入成功）
+### /api/admin/competitor/batches/:x J 200 M 200 8
+  field_missing_in_java $.batch.capturedAtMs | J: None | M: integer; null=0/1; 1794110880000
+  field_missing_in_java $.batch.competitorName | J: None | M: string; null=0/1; 山姆
+  field_missing_in_mock $.batch.createdAt | J: string; null=0/1; 2026-11-07T22:11:17 | M: None
+  field_missing_in_java $.cityReconcile[] | J: None | M: object; null=0/8; 
+  field_missing_in_java $.cityReconcile[].actualCount | J: None | M: integer; null=0/8; 6,6,12
+  field_missing_in_java $.cityReconcile[].city | J: None | M: string; null=0/8; 成都,成都,成都
+  field_missing_in_java $.cityReconcile[].reportedTotal | J: None | M: integer; null=0/8; 6,6,12
+  field_missing_in_java $.cityReconcile[].storeFormat | J: None | M: string; null=0/8; SUPERMARKET,LIFE,ALL
+### /api/admin/competitor/skus J 200 M 200 12
+  field_missing_in_java $.records[] | J: None | M: object; null=0/8; 
+  field_missing_in_java $.records[].batchId | J: None | M: integer; null=0/8; 5,5,5
+  field_missing_in_java $.records[].capturedAt | J: None | M: string; null=0/8; 2026-11-08 12:08:00,2026-11-08 12:08:00,2026-11-08 12:08:00
+  field_missing_in_java $.records[].categoryName | J: None | M: string; null=0/8; 蔬菜豆制品,时令水果,禽蛋
+  field_missing_in_java $.records[].city | J: None | M: string; null=0/8; 成都,北京,上海
+  field_missing_in_java $.records[].competitor | J: None | M: string; null=0/8; SAMS,SAMS,SAMS
+  field_missing_in_java $.records[].id | J: None | M: integer; null=0/8; 500001,500002,500003
+  field_missing_in_java $.records[].originalPrice | J: None | M: decimal; null=0/8; 165.28,49.54,93.5
+  field_missing_in_java $.records[].price | J: None | M: decimal; null=0/8; 123.82,35.5,66.84
+  field_missing_in_java $.records[].skuName | J: None | M: string; null=0/8; 有机菠菜 300g,丹东99草莓 2盒装,散养土鸡蛋 30枚
+  field_missing_in_java $.records[].specText | J: None | M: string; null=0/8; 300g/份,2盒/组,30枚/盒
+  field_missing_in_java $.records[].storeName | J: None | M: string; null=0/8; 成都武侯区山姆生活超市,北京海淀区山姆生活超市,上海静安区山姆生鲜店
+### /api/admin/competitor/stores J 200 M 200 13
+  field_missing_in_java $.records[] | J: None | M: object; null=0/8; 
+  field_missing_in_java $.records[].address | J: None | M: string; null=0/8; 成都武侯区人民路 123 号,北京海淀区科华北路 624 号,上海静安区天府大道 183 号
+  field_missing_in_java $.records[].batchId | J: None | M: integer; null=0/8; 5,5,5
+  field_missing_in_java $.records[].capturedAt | J: None | M: string; null=0/8; 2026-11-08 12:08:00,2026-11-08 12:08:00,2026-11-08 12:08:00
+  field_missing_in_java $.records[].city | J: None | M: string; null=0/8; 成都,北京,上海
+  field_missing_in_java $.records[].competitor | J: None | M: string; null=0/8; SAMS,SAMS,SAMS
+  field_missing_in_java $.records[].id | J: None | M: integer; null=0/8; 50001,50002,50003
+  field_missing_in_java $.records[].latitude | J: None | M: decimal; null=0/8; 30.65,39.83,31.23
+  field_missing_in_java $.records[].longitude | J: None | M: decimal; null=0/8; 104.03,116.36,121.51
+  field_missing_in_java $.records[].onlineEnd | J: None | M: string; null=0/8; 20:00,21:00,22:00
+  field_missing_in_java $.records[].onlineStart | J: None | M: string; null=0/8; 07:00,08:00,09:00
+  field_missing_in_java $.records[].storeFormat | J: None | M: string; null=0/8; SUPERMARKET,LIFE,SUPERMARKET
+  field_missing_in_java $.records[].storeName | J: None | M: string; null=0/8; 成都武侯区山姆生活超市,北京海淀区山姆生活超市,上海静安区山姆生鲜店
+### /api/admin/coupons J 200 M 200 7
+  field_missing_in_mock $[].claimableLeft | J: null; null=8/8;  | M: None
+  field_missing_in_mock $[].claimedByMe | J: null; null=8/8;  | M: None
+  nullability_mismatch $[].discountCap | J: decimal; null=0/8; 0.00,0.00,0.00 | M: integer,null; null=7/8; 30
+  nullability_mismatch $[].discountRate | J: decimal; null=0/8; 1.00,1.00,1.00 | M: decimal,null; null=7/8; 0.9
+  field_missing_in_mock $[].levelLocked | J: boolean; null=0/8; False,False,False | M: None
+  type_mismatch $[].scopeIds | J: null; null=8/8;  | M: null,string; null=6/8; 3,1
+  field_missing_in_java $[].status | J: None | M: integer; null=0/8; 1,1,1
+### /api/admin/data-quality/events J 200 M 200 3
+  type_mismatch $.records[].handledAt | J: null; null=8/8;  | M: null,string; null=1/8; 2026-11-07 16:48:08,2026-11-06 16:48:08,2026-11-05 16:48:08
+  field_missing_in_mock $.records[].handledBy | J: null; null=8/8;  | M: None
+  type_mismatch $.records[].handledByName | J: null; null=8/8;  | M: null,string; null=1/8; 数据治理-阿数,数据治理-阿数,数据治理-阿数
+### /api/admin/data-quality/stats J 200 M 200 2
+  field_missing_in_java $.handled | J: None | M: integer; null=0/1; 7
+  field_missing_in_java $.ignored | J: None | M: integer; null=0/1; 1
+### /api/admin/delivery-capacity/risks J 200 M 200 10
+  field_missing_in_mock $.records[].createdAt | J: string; null=0/1; 2026-11-07T23:01:27 | M: None
+  field_missing_in_mock $.records[].orderId | J: integer; null=0/1; 159 | M: None
+  type_mismatch $.records[].riderId | J: null; null=1/1;  | M: integer; null=0/1; 1
+  nullability_mismatch $.records[].riderId | J: null; null=1/1;  | M: integer; null=0/1; 1
+  type_mismatch $.records[].riderLoad | J: null; null=1/1;  | M: integer; null=0/1; 3
+  nullability_mismatch $.records[].riderLoad | J: null; null=1/1;  | M: integer; null=0/1; 3
+  type_mismatch $.records[].riderMaxLoad | J: null; null=1/1;  | M: integer; null=0/1; 3
+  nullability_mismatch $.records[].riderMaxLoad | J: null; null=1/1;  | M: integer; null=0/1; 3
+  type_mismatch $.records[].riderName | J: null; null=1/1;  | M: string; null=0/1; 骑手小鲜
+  nullability_mismatch $.records[].riderName | J: null; null=1/1;  | M: string; null=0/1; 骑手小鲜
+### /api/admin/delivery-zones J 200 M 200 1
+  type_mismatch $[].createdAt | J: string; null=0/3; 2026-11-04T08:03:56,2026-11-04T08:03:56,2026-11-04T08:03:56 | M: integer; null=0/3; 1786337265510,1786337265510,1786337265510
+### /api/admin/invoices J 200 M 200 18
+  field_missing_in_java $[] | J: None | M: object; null=0/2; 
+  field_missing_in_java $[].amount | J: None | M: decimal; null=0/2; 104.82,29.7
+  field_missing_in_java $[].applyTime | J: None | M: string; null=0/2; 2026-11-05 12:47:45,2026-11-06 12:47:45
+  field_missing_in_java $[].cancelTime | J: None | M: null; null=2/2; 
+  field_missing_in_java $[].content | J: None | M: string; null=0/2; 生鲜商品,生鲜商品
+  field_missing_in_java $[].createdAt | J: None | M: string; null=0/2; 2026-11-05 12:47:45,2026-11-06 12:47:45
+  field_missing_in_java $[].id | J: None | M: integer; null=0/2; 2,1
+  field_missing_in_java $[].invoiceNo | J: None | M: null,string; null=1/2; FP202600000002
+  field_missing_in_java $[].issueTime | J: None | M: null,string; null=1/2; 2026-11-07 12:47:45
+  field_missing_in_java $[].merchantId | J: None | M: integer; null=0/2; 1,1
+  field_missing_in_java $[].orderId | J: None | M: integer; null=0/2; 1,32
+  field_missing_in_java $[].orderNo | J: None | M: string; null=0/2; F202610270947152LY5YY,FDEMO0004RFAP
+  field_missing_in_java $[].remark | J: None | M: string; null=0/2; ,
+  field_missing_in_java $[].status | J: None | M: string; null=0/2; ISSUED,APPLIED
+  field_missing_in_java $[].taxNo | J: None | M: string; null=0/2; 91510100MA6XXXXXX,91510100MA6XXXXXX
+  field_missing_in_java $[].title | J: None | M: string; null=0/2; 成都鲜达餐饮有限公司,成都鲜达餐饮有限公司
+  field_missing_in_java $[].type | J: None | M: string; null=0/2; COMPANY,COMPANY
+  field_missing_in_java $[].userId | J: None | M: integer; null=0/2; 3,3
+### /api/admin/merchants J 200 M 200 8
+  field_missing_in_mock $.records[].businessEnd | J: string; null=0/3; 23:59:59,20:00:00,23:59:59 | M: None
+  field_missing_in_mock $.records[].businessStart | J: string; null=0/3; 00:00:00,08:00:00,00:00:00 | M: None
+  field_missing_in_mock $.records[].coordStatus | J: string; null=0/3; OK,OK,OK | M: None
+  field_missing_in_mock $.records[].dataCheckedAt | J: string; null=0/3; 2026-11-08T03:30:00,2026-11-08T03:30:00,2026-11-08T12:47:48 | M: None
+  nullability_mismatch $.records[].logo | J: null,string; null=1/3; 🌱,🏪 | M: string; null=0/2; 🧊,🏪
+  field_missing_in_mock $.records[].offlineEnd | J: null; null=3/3;  | M: None
+  field_missing_in_mock $.records[].offlineStart | J: null; null=3/3;  | M: None
+  field_missing_in_mock $.records[].storeFormat | J: null; null=3/3;  | M: None
+### /api/admin/merchants/:x/quality J 200 M 200 3
+  type_mismatch $.blockingText | J: string; null=0/1;  | M: null; null=1/1; 
+  nullability_mismatch $.blockingText | J: string; null=0/1;  | M: null; null=1/1; 
+  field_missing_in_java $.shopName | J: None | M: string; null=0/1; 优选生鲜旗舰店
+### /api/admin/platform-tickets J 200 M 200 31
+  field_missing_in_java $[] | J: None | M: object; null=0/3; 
+  field_missing_in_java $[].active | J: None | M: boolean; null=0/3; True,False,False
+  field_missing_in_java $[].ageMinutes | J: None | M: integer; null=0/3; 360,2556,5510
+  field_missing_in_java $[].createdAt | J: None | M: string; null=0/3; 2026-11-08 06:47:45,2026-11-06 18:12:33,2026-11-04 16:58:21
+  field_missing_in_java $[].delayMinutes | J: None | M: integer; null=0/3; 25,25,25
+  field_missing_in_java $[].handleRemark | J: None | M: null,string; null=1/3; 经核实签收后放置超过 24 小时才申请，无法认定损耗发生在配送环节，不予支持退款,商家称重与装箱录像未能证明足量，平台按其他问题先行赔
+  field_missing_in_java $[].handledAt | J: None | M: null,string; null=1/3; 2026-11-07 00:12:33,2026-11-05 00:58:21
+  field_missing_in_java $[].handledBy | J: None | M: null,string; null=1/3; 平台管理员,平台管理员
+  field_missing_in_java $[].id | J: None | M: integer; null=0/3; 1,2,3
+  field_missing_in_java $[].merchantId | J: None | M: integer; null=0/3; 1,1,1
+  field_missing_in_java $[].merchantName | J: None | M: string; null=0/3; 优选生鲜旗舰店,优选生鲜旗舰店,优选生鲜旗舰店
+  field_missing_in_java $[].orderNo | J: None | M: string; null=0/3; F20261104093708REVZ5D,F20261106090733M22NDB,F20261103105321RXKYJU
+  field_missing_in_java $[].orderPayAmount | J: None | M: decimal; null=0/3; 70.71,153.43,28.4
+  field_missing_in_java $[].orderStatus | J: None | M: string; null=0/3; COMPLETED,COMPLETED,COMPLETED
+  field_missing_in_java $[].orderStatusText | J: None | M: string; null=0/3; 已完成,已完成,已完成
+  field_missing_in_java $[].overdue | J: None | M: boolean; null=0/3; False,False,False
+  field_missing_in_java $[].reason | J: None | M: string; null=0/3; 已补充开箱照片与签收时间，菠菜到货当晚即发黄，商家仍拒绝售后，请平台核实,榴莲开果后果肉夹生无法食用，商家认为是我放置过久，请平台判定责任,香梨
+  field_missing_in_java $[].receiverName | J: None | M: string; null=0/3; 张*,张*,会**
+  field_missing_in_java $[].receiverPhone | J: None | M: string; null=0/3; 138****0003,138****0003,138****0004
+  field_missing_in_java $[].refundAmount | J: None | M: decimal,integer; null=0/3; 9.9,0,8
+### /api/admin/products J 200 M 200 8
+  field_missing_in_java $[].costPrice | J: None | M: decimal; null=0/8; 22.2,24.74,12.34
+  field_missing_in_java $[].grossMarginRate | J: None | M: decimal,integer; null=0/8; 37.99,37.99,37.99
+  field_missing_in_java $[].grossProfit | J: None | M: decimal; null=0/8; 13.6,15.16,7.56
+  field_missing_in_mock $[].mainImage | J: string; null=0/8; /products/apple.jpg,/products/apple.jpg,/products/apple.jpg | M: None
+  field_missing_in_java $[].originalPrice | J: None | M: decimal,integer; null=0/8; 42.8,59.9,29.9
+  field_missing_in_java $[].priceAudit | J: None | M: null; null=8/8; 
+  field_missing_in_java $[].stock | J: None | M: integer; null=0/8; 300,200,100
+  field_missing_in_java $[].unit | J: None | M: string; null=0/8; 盒,箱,箱
+### /api/admin/products/:x/price-logs J 200 M 200 8
+  type_mismatch $[].newOriginalPrice | J: null; null=3/3;  | M: decimal; null=0/8; 42.8,44.51,44.51
+  nullability_mismatch $[].newOriginalPrice | J: null; null=3/3;  | M: decimal; null=0/8; 42.8,44.51,44.51
+  type_mismatch $[].oldOriginalPrice | J: null; null=3/3;  | M: decimal; null=0/8; 44.51,44.51,44.51
+  nullability_mismatch $[].oldOriginalPrice | J: null; null=3/3;  | M: decimal; null=0/8; 44.51,44.51,44.51
+  nullability_mismatch $[].operatorId | J: integer,null; null=1/3; 2,2 | M: integer; null=0/8; 2,3,2
+  nullability_mismatch $[].operatorName | J: null,string; null=1/3; 优选生鲜旗舰店,优选生鲜旗舰店 | M: string; null=0/8; 平台运营-小鲜,商家运营-王店长,系统
+  field_missing_in_java $[].productName | J: None | M: string; null=0/8; 散养土鸡蛋 30枚,散养土鸡蛋 30枚,散养土鸡蛋 30枚
+  type_mismatch $[].refId | J: integer,null; null=2/3; 1 | M: null,string; null=5/8; 20260000,20260003,20260006
+### /api/admin/risk-events J 200 M 200 5
+  field_missing_in_mock $.records[].reviewConclusion | J: null; null=4/4;  | M: None
+  field_missing_in_mock $.records[].reviewedAt | J: null; null=4/4;  | M: None
+  field_missing_in_mock $.records[].reviewedByName | J: null; null=4/4;  | M: None
+  field_missing_in_java $.records[].score | J: None | M: integer; null=0/8; 95,44,82
+  field_missing_in_java $.records[].userPhone | J: None | M: string; null=0/8; 138****0003,138****0001,138****0002
+### /api/admin/seckill-reconcile/history J 200 M 200 14
+  field_missing_in_mock $[].diff | J: integer; null=0/8; 0,0,0 | M: None
+  field_missing_in_mock $[].eventId | J: integer; null=0/8; 78,77,76 | M: None
+  field_missing_in_mock $[].expectedRemaining | J: integer; null=0/8; 30,40,60 | M: None
+  field_missing_in_java $[].gradeText | J: None | M: string; null=0/8; 账账一致,账账一致,账账一致
+  field_missing_in_java $[].id | J: None | M: integer; null=0/8; 100,200,300
+  field_missing_in_java $[].ledgerDiffText | J: None | M: string; null=0/8; 一致,一致,一致
+  field_missing_in_java $[].ledgerExplain | J: None | M: string; null=0/8; 流水账一致：成交条数 = stock_log 流水出库件数,流水账一致：成交条数 = stock_log 流水出库件数,流水账一致：成交条数 =
+  field_missing_in_java $[].quotaDiffText | J: None | M: string; null=0/8; 一致,一致,一致
+  field_missing_in_java $[].quotaExplain | J: None | M: string; null=0/8; 额度账一致：当前剩余 = 投放基线 − 成交条数,额度账一致：当前剩余 = 投放基线 − 成交条数,额度账一致：当前剩余 = 投放基线 − 成交
+  field_missing_in_mock $[].severity | J: string; null=0/8; INFO,INFO,INFO | M: None
+  field_missing_in_java $[].statusText | J: None | M: string; null=0/8; 进行中,进行中,进行中
+  field_missing_in_java $[].suggestion | J: None | M: string; null=0/8; 两账一致，无需处理；保持日常抽盘即可,两账一致，无需处理；保持日常抽盘即可,两账一致，无需处理；保持日常抽盘即可
+  type_mismatch $[].title | J: null; null=8/8;  | M: string; null=0/8; 草莓秒杀 · 丹东99 直降 20 元,蓝莓秒杀 · 云南12盒中大果,白虾秒杀 · 厄瓜多尔40/50大规格
+  nullability_mismatch $[].title | J: null; null=8/8;  | M: string; null=0/8; 草莓秒杀 · 丹东99 直降 20 元,蓝莓秒杀 · 云南12盒中大果,白虾秒杀 · 厄瓜多尔40/50大规格
+### /api/admin/seckill-reconcile/preview J 200 M 200 16
+  type_mismatch $[].createdAt | J: null; null=8/8;  | M: string; null=0/8; 2026-11-08 02:10:00,2026-11-08 02:10:00,2026-11-08 02:10:00
+  nullability_mismatch $[].createdAt | J: null; null=8/8;  | M: string; null=0/8; 2026-11-08 02:10:00,2026-11-08 02:10:00,2026-11-08 02:10:00
+  field_missing_in_mock $[].diff | J: integer; null=0/8; 0,0,0 | M: None
+  field_missing_in_mock $[].eventId | J: null; null=8/8;  | M: None
+  field_missing_in_mock $[].expectedRemaining | J: integer; null=0/8; 76,38,40 | M: None
+  field_missing_in_java $[].gradeText | J: None | M: string; null=0/8; 账账一致,账账一致,账账一致
+  field_missing_in_java $[].id | J: None | M: integer; null=0/8; 100,200,300
+  field_missing_in_java $[].ledgerDiffText | J: None | M: string; null=0/8; 一致,一致,一致
+  field_missing_in_java $[].ledgerExplain | J: None | M: string; null=0/8; 流水账一致：成交条数 = stock_log 流水出库件数,流水账一致：成交条数 = stock_log 流水出库件数,流水账一致：成交条数 =
+  field_missing_in_java $[].quotaDiffText | J: None | M: string; null=0/8; 一致,一致,一致
+  field_missing_in_java $[].quotaExplain | J: None | M: string; null=0/8; 额度账一致：当前剩余 = 投放基线 − 成交条数,额度账一致：当前剩余 = 投放基线 − 成交条数,额度账一致：当前剩余 = 投放基线 − 成交
+  field_missing_in_mock $[].severity | J: string; null=0/8; INFO,INFO,INFO | M: None
+  type_mismatch $[].status | J: null; null=8/8;  | M: string; null=0/8; ONGOING,ONGOING,ONGOING
+  nullability_mismatch $[].status | J: null; null=8/8;  | M: string; null=0/8; ONGOING,ONGOING,ONGOING
+  field_missing_in_java $[].statusText | J: None | M: string; null=0/8; 进行中,进行中,进行中
+  field_missing_in_java $[].suggestion | J: None | M: string; null=0/8; 两账一致，无需处理；保持日常抽盘即可,两账一致，无需处理；保持日常抽盘即可,两账一致，无需处理；保持日常抽盘即可
+### /api/admin/sla-alerts J 200 M 200 5
+  field_missing_in_mock $[].handleAction | J: null; null=1/1;  | M: None
+  field_missing_in_mock $[].handleRemark | J: null; null=1/1;  | M: None
+  field_missing_in_mock $[].handledBy | J: null; null=1/1;  | M: None
+  field_missing_in_mock $[].receiverName | J: string; null=0/1; 演示消费者 | M: None
+  field_missing_in_mock $[].receiverPhone | J: string; null=0/1; 13800000003 | M: None
+### /api/admin/withdrawals J 200 M 200 14
+  nullability_mismatch $[].auditRemark | J: string; null=0/4; e2e 线下已打款,e2e 驳回,e2e 线下已打款 | M: null,string; null=1/2; 审核通过，已打款
+  nullability_mismatch $[].auditTime | J: string; null=0/4; 2026-11-06T01:05:34,2026-11-06T01:05:34,2026-11-06T00:59:38 | M: null,string; null=1/2; 2026-11-08 00:47:45
+  field_missing_in_mock $[].auditorId | J: integer; null=0/4; 1,1,1 | M: None
+  nullability_mismatch $[].bankSerialNo | J: null,string; null=2/4; E2E010457,E2E005901 | M: string; null=0/1; DEMOBANK660000002
+  field_missing_in_mock $[].channel | J: string; null=0/4; OFFLINE,OFFLINE,OFFLINE | M: None
+  field_missing_in_mock $[].channelOrderId | J: null; null=4/4;  | M: None
+  field_missing_in_mock $[].channelStatus | J: null,string; null=2/4; MANUAL,MANUAL | M: None
+  field_missing_in_mock $[].confirmTime | J: string; null=0/4; 2026-11-06T01:05:34,2026-11-06T01:05:34,2026-11-06T00:59:38 | M: None
+  field_missing_in_mock $[].failReason | J: null; null=4/4;  | M: None
+  field_missing_in_mock $[].nextRetryAt | J: null; null=4/4;  | M: None
+  nullability_mismatch $[].paidAt | J: null,string; null=2/4; 2026-11-06T01:05:34,2026-11-06T00:59:38 | M: string; null=0/1; 2026-11-08 00:47:45
+  field_missing_in_mock $[].receiptUrl | J: null; null=4/4;  | M: None
+  field_missing_in_mock $[].retryCount | J: integer; null=0/4; 0,0,0 | M: None
+  field_missing_in_mock $[].version | J: integer; null=0/4; 1,1,1 | M: None
+### /api/aftersale/my J 200 M 200 24
+  field_missing_in_java $[] | J: None | M: object; null=0/3; 
+  field_missing_in_java $[].actualWeight | J: None | M: integer,null; null=2/3; 1843
+  field_missing_in_java $[].applyAmount | J: None | M: decimal; null=0/3; 69.9,9.9,5.35
+  field_missing_in_java $[].autoApproved | J: None | M: integer; null=0/3; 0,0,1
+  field_missing_in_java $[].createdAt | J: None | M: string; null=0/3; 2026-11-08 11:57:45,2026-11-04 14:22:08,2026-11-02 14:39:52
+  field_missing_in_java $[].evidenceUrls | J: None | M: array; null=0/3; 
+  field_missing_in_java $[].evidenceUrls[] | J: None | M: string; null=0/2; /products/strawberry.jpg,/products/shrimp.jpg
+  field_missing_in_java $[].handleRemark | J: None | M: string; null=0/3; 预估金额超过极速赔上限 ¥50,商家拒绝：签收已超过 24 小时且未提供开箱凭证，无法认定变质发生在配送环节,缺重 77g，按实付单价自动补差 
+  field_missing_in_java $[].id | J: None | M: integer; null=0/3; 1,3,2
+  field_missing_in_java $[].orderItemId | J: None | M: integer; null=0/3; 38,8,6
+  field_missing_in_java $[].orderNo | J: None | M: string; null=0/3; FDEMO0001SHIP,F20261104093708REVZ5D,F20261102094452RSH6J7
+  field_missing_in_java $[].productId | J: None | M: integer; null=0/3; 3,12,9
+  field_missing_in_java $[].productName | J: None | M: string; null=0/3; 丹东 99 草莓 2盒装,有机菠菜 300g,厄瓜多尔冻白虾 2kg（40/50规格）
+  field_missing_in_java $[].quantity | J: None | M: integer; null=0/3; 1,1,1
+  field_missing_in_java $[].reason | J: None | M: string; null=0/3; 草莓盒底渗水并发软，开箱后有两颗明显霉斑，无法食用,有机菠菜签收次日叶片发黄打蔫，怀疑冷链断链导致损耗,冻白虾净重不足，解冻后称重明显低于标重 
+  field_missing_in_java $[].refundDiff | J: None | M: decimal,null; null=2/3; 5.35
+  field_missing_in_java $[].refundNo | J: None | M: null,string; null=2/3; RF20261102143952765V
+  field_missing_in_java $[].riskFlag | J: None | M: integer; null=0/3; 1,1,0
+  field_missing_in_java $[].specWeight | J: None | M: integer; null=0/3; 500,300,2000
+  field_missing_in_java $[].status | J: None | M: string; null=0/3; PENDING,REJECTED,REFUNDED
+### /api/card-keys/records J 200 M 200 2
+  type_mismatch $[].redeemedBy | J: null; null=1/1;  | M: string; null=0/1; 鲜达用户
+  nullability_mismatch $[].redeemedBy | J: null; null=1/1;  | M: string; null=0/1; 鲜达用户
+### /api/cart J 200 M 200 4
+  type_mismatch $[].discountPrice | J: null; null=2/2;  | M: decimal; null=0/2; 39.9,69.9
+  nullability_mismatch $[].discountPrice | J: null; null=2/2;  | M: decimal; null=0/2; 39.9,69.9
+  field_missing_in_mock $[].merchantId | J: integer; null=0/2; 1,1 | M: None
+  field_missing_in_mock $[].merchantName | J: string; null=0/2; 优选生鲜旗舰店,优选生鲜旗舰店 | M: None
+### /api/cart/recommend J 200 M 200 14
+  field_missing_in_mock $.items[].alertThreshold | J: null; null=4/4;  | M: None
+  field_missing_in_mock $.items[].costPrice | J: null; null=4/4;  | M: None
+  field_missing_in_mock $.items[].priceWarningCode | J: null; null=4/4;  | M: None
+  field_missing_in_mock $.items[].priceWarningMessage | J: null; null=4/4;  | M: None
+  field_missing_in_java $.items[].purchasable | J: None | M: boolean; null=0/4; True,True,True
+  field_missing_in_mock $.items[].recommendReason | J: null; null=4/4;  | M: None
+  field_missing_in_mock $.items[].recommendScore | J: null; null=4/4;  | M: None
+  nullability_mismatch $.items[].servingTag | J: null,string; null=2/4; FAMILY,FAMILY | M: string; null=0/4; FAMILY,FAMILY,FAMILY
+  type_mismatch $.items[].specWeight | J: null; null=4/4;  | M: integer; null=0/4; 2000,1650,5000
+  nullability_mismatch $.items[].specWeight | J: null; null=4/4;  | M: integer; null=0/4; 2000,1650,5000
+  field_missing_in_mock $.items[].status | J: null; null=4/4;  | M: None
+  field_missing_in_mock $.items[].tempZone | J: null; null=4/4;  | M: None
+  type_mismatch $.items[].weightTolerance | J: null; null=4/4;  | M: decimal; null=0/4; 0.06,0.06,0.05
+  nullability_mismatch $.items[].weightTolerance | J: null; null=4/4;  | M: decimal; null=0/4; 0.06,0.06,0.05
+### /api/config/amap J 200 M 200 1
+  field_missing_in_mock $.securityCode | J: string; null=0/1; a5c849ea7c7c3656745bc5ea9ff848d2 | M: None
+### /api/coupons/claimable J 200 M 200 3
+  nullability_mismatch $[].discountCap | J: decimal; null=0/8; 0.00,0.00,0.00 | M: integer,null; null=6/7; 30
+  nullability_mismatch $[].discountRate | J: decimal; null=0/8; 1.00,1.00,1.00 | M: decimal,null; null=6/7; 0.9
+  type_mismatch $[].scopeIds | J: null; null=8/8;  | M: null,string; null=5/7; 1,3
+### /api/coupons/my J 200 M 200 3
+  nullability_mismatch $[].discountCap | J: decimal; null=0/7; 0.00,0.00,0.00 | M: integer,null; null=3/4; 30
+  nullability_mismatch $[].discountRate | J: decimal; null=0/7; 1.00,1.00,1.00 | M: decimal,null; null=3/4; 0.9
+  type_mismatch $[].scopeIds | J: null; null=7/7;  | M: null,string; null=2/4; 3,1
+### /api/delivery-zones J 200 M 200 1
+  type_mismatch $[].createdAt | J: string; null=0/3; 2026-11-04T08:03:56,2026-11-04T08:03:56,2026-11-04T08:03:56 | M: integer; null=0/3; 1786337265510,1786337265510,1786337265510
+### /api/geo/geocode J 200 M 200 3
+  field_missing_in_mock $.city | J: string; null=0/1; 成都市 | M: None
+  field_missing_in_mock $.district | J: string; null=0/1; 武侯区 | M: None
+  field_missing_in_mock $.province | J: string; null=0/1; 四川省 | M: None
+### /api/invoices/my J 200 M 200 18
+  field_missing_in_java $[] | J: None | M: object; null=0/2; 
+  field_missing_in_java $[].amount | J: None | M: decimal; null=0/2; 104.82,29.7
+  field_missing_in_java $[].applyTime | J: None | M: string; null=0/2; 2026-11-05 12:47:45,2026-11-06 12:47:45
+  field_missing_in_java $[].cancelTime | J: None | M: null; null=2/2; 
+  field_missing_in_java $[].content | J: None | M: string; null=0/2; 生鲜商品,生鲜商品
+  field_missing_in_java $[].createdAt | J: None | M: string; null=0/2; 2026-11-05 12:47:45,2026-11-06 12:47:45
+  field_missing_in_java $[].id | J: None | M: integer; null=0/2; 2,1
+  field_missing_in_java $[].invoiceNo | J: None | M: null,string; null=1/2; FP202600000002
+  field_missing_in_java $[].issueTime | J: None | M: null,string; null=1/2; 2026-11-07 12:47:45
+  field_missing_in_java $[].merchantId | J: None | M: integer; null=0/2; 1,1
+  field_missing_in_java $[].orderId | J: None | M: integer; null=0/2; 1,32
+  field_missing_in_java $[].orderNo | J: None | M: string; null=0/2; F202610270947152LY5YY,FDEMO0004RFAP
+  field_missing_in_java $[].remark | J: None | M: string; null=0/2; ,
+  field_missing_in_java $[].status | J: None | M: string; null=0/2; ISSUED,APPLIED
+  field_missing_in_java $[].taxNo | J: None | M: string; null=0/2; 91510100MA6XXXXXX,91510100MA6XXXXXX
+  field_missing_in_java $[].title | J: None | M: string; null=0/2; 成都鲜达餐饮有限公司,成都鲜达餐饮有限公司
+  field_missing_in_java $[].type | J: None | M: string; null=0/2; COMPANY,COMPANY
+  field_missing_in_java $[].userId | J: None | M: integer; null=0/2; 3,3
+### /api/member/info J 200 M 200 1
+  field_missing_in_mock $.savedOrderCount | J: integer; null=0/1; 25 | M: None
+### /api/member/points/ledger J 200 M 200 1
+  nullability_mismatch $.records[].expireAt | J: null,string; null=1/8; 2027-11-07T21:45:21,2027-11-07T21:30:03,2027-11-07T21:28:46 | M: string; null=0/5; 2027-11-08 12:47:45,2027-11-08 12:47:45,2027-11-08 12:47:45
+### /api/merchant/activities J 200 M 200 1
+  type_mismatch $[].createdAt | J: string; null=0/8; 2026-11-04T08:03:56,2026-11-04T08:03:56,2026-11-04T08:03:56 | M: integer; null=0/8; 1793940465509,1793940465509,1793854065509
+### /api/merchant/activity-recommendations J 200 M 200 67
+  field_missing_in_java $.blindBox | J: None | M: array; null=0/1; 
+  field_missing_in_java $.blindBox[] | J: None | M: object; null=0/1; 
+  field_missing_in_java $.blindBox[].coverImage | J: None | M: string; null=0/1; /products/spinach.jpg
+  field_missing_in_java $.blindBox[].itemCount | J: None | M: integer; null=0/1; 5
+  field_missing_in_java $.blindBox[].items | J: None | M: array; null=0/1; 
+  field_missing_in_java $.blindBox[].items[] | J: None | M: object; null=0/5; 
+  field_missing_in_java $.blindBox[].items[].price | J: None | M: decimal,integer; null=0/5; 9.9,79.9,69.9
+  field_missing_in_java $.blindBox[].items[].productId | J: None | M: integer; null=0/5; 12,4,3
+  field_missing_in_java $.blindBox[].items[].productImage | J: None | M: string; null=0/5; /products/spinach.jpg,/products/blueberry.jpg,/products/strawberry.jpg
+  field_missing_in_java $.blindBox[].items[].productName | J: None | M: string; null=0/5; 有机菠菜 300g,云南蓝莓 12盒（中大果）,丹东 99 草莓 2盒装
+  field_missing_in_java $.blindBox[].items[].quantity | J: None | M: integer; null=0/5; 1,1,1
+  field_missing_in_java $.blindBox[].key | J: None | M: string; null=0/1; BLINDBOX-1
+  field_missing_in_java $.blindBox[].originalTotal | J: None | M: decimal; null=0/1; 647.6
+  field_missing_in_java $.blindBox[].reasons | J: None | M: array; null=0/1; 
+  field_missing_in_java $.blindBox[].reasons[] | J: None | M: string; null=0/3; 临期 / 积压商品打包清仓,减少单品损耗，提升毛利,盲盒形式增强下单转化
+  field_missing_in_java $.blindBox[].savePercent | J: None | M: integer; null=0/1; 50
+  field_missing_in_java $.blindBox[].score | J: None | M: integer; null=0/1; 95
+  field_missing_in_java $.blindBox[].suggestPrice | J: None | M: decimal; null=0/1; 323.8
+  field_missing_in_java $.blindBox[].suggestStock | J: None | M: integer; null=0/1; 20
+  field_missing_in_java $.blindBox[].suggestTitle | J: None | M: string; null=0/1; 惜食盲盒 · 临期清仓（5 件）
+### /api/merchant/blind-boxes J 200 M 200 2
+  field_missing_in_java $[].items[].boxId | J: None | M: integer; null=0/5; 2,2,1
+  field_missing_in_java $[].items[].id | J: None | M: integer; null=0/5; 4,5,1
+### /api/merchant/fulfillment/dropship-orders J 200 M 200 18
+  field_missing_in_java $[] | J: None | M: object; null=0/1; 
+  field_missing_in_java $[].createdAt | J: None | M: string; null=0/1; 2026-11-08 06:47:45
+  field_missing_in_java $[].dispatches | J: None | M: array; null=0/1; 
+  field_missing_in_java $[].dispatches[] | J: None | M: object; null=0/1; 
+  field_missing_in_java $[].dispatches[].productId | J: None | M: integer; null=0/1; 6
+  field_missing_in_java $[].dispatches[].purchaseNo | J: None | M: string; null=0/1; CGDROPSHIP0001
+  field_missing_in_java $[].dispatches[].quantity | J: None | M: integer; null=0/1; 1
+  field_missing_in_java $[].dispatches[].status | J: None | M: string; null=0/1; PENDING
+  field_missing_in_java $[].dispatches[].supplier | J: None | M: string; null=0/1; 海南果业合作社
+  field_missing_in_java $[].id | J: None | M: integer; null=0/1; 37
+  field_missing_in_java $[].orderNo | J: None | M: string; null=0/1; FDEMO0009DROP
+  field_missing_in_java $[].payAmount | J: None | M: integer; null=0/1; 168
+  field_missing_in_java $[].payTime | J: None | M: string; null=0/1; 2026-11-08 06:47:45
+  field_missing_in_java $[].receiverName | J: None | M: string; null=0/1; 张三
+  field_missing_in_java $[].receiverPhone | J: None | M: string; null=0/1; 13800000003
+  field_missing_in_java $[].shipTime | J: None | M: null; null=1/1; 
+  field_missing_in_java $[].status | J: None | M: string; null=0/1; PAID
+  field_missing_in_java $[].totalAmount | J: None | M: integer; null=0/1; 168
+### /api/merchant/funds/withdrawals J 200 M 200 15
+  nullability_mismatch $[].auditRemark | J: string; null=0/4; e2e 线下已打款,e2e 驳回,e2e 线下已打款 | M: null,string; null=1/2; 审核通过，已打款
+  nullability_mismatch $[].auditTime | J: string; null=0/4; 2026-11-06T01:05:34,2026-11-06T01:05:34,2026-11-06T00:59:38 | M: null,string; null=1/2; 2026-11-08 00:47:45
+  field_missing_in_mock $[].auditorId | J: integer; null=0/4; 1,1,1 | M: None
+  nullability_mismatch $[].bankSerialNo | J: null,string; null=2/4; E2E010457,E2E005901 | M: string; null=0/1; DEMOBANK660000002
+  field_missing_in_mock $[].channel | J: string; null=0/4; OFFLINE,OFFLINE,OFFLINE | M: None
+  field_missing_in_mock $[].channelOrderId | J: null; null=4/4;  | M: None
+  field_missing_in_mock $[].channelStatus | J: null,string; null=2/4; MANUAL,MANUAL | M: None
+  field_missing_in_mock $[].confirmTime | J: string; null=0/4; 2026-11-06T01:05:34,2026-11-06T01:05:34,2026-11-06T00:59:38 | M: None
+  field_missing_in_mock $[].failReason | J: null; null=4/4;  | M: None
+  field_missing_in_mock $[].nextRetryAt | J: null; null=4/4;  | M: None
+  nullability_mismatch $[].paidAt | J: null,string; null=2/4; 2026-11-06T01:05:34,2026-11-06T00:59:38 | M: string; null=0/1; 2026-11-08 00:47:45
+  field_missing_in_mock $[].payeeAccount | J: null; null=4/4;  | M: None
+  field_missing_in_mock $[].receiptUrl | J: null; null=4/4;  | M: None
+  field_missing_in_mock $[].retryCount | J: integer; null=0/4; 0,0,0 | M: None
+  field_missing_in_mock $[].version | J: integer; null=0/4; 1,1,1 | M: None
+### /api/merchant/orders J 200 M 200 50
+  field_missing_in_java $.records[].addressId | J: None | M: integer; null=0/8; 1,1,1
+  field_missing_in_mock $.records[].aftersaleTickets | J: null; null=8/8;  | M: None
+  field_missing_in_java $.records[].coldAbnormal | J: None | M: integer; null=0/8; 0,0,0
+  field_missing_in_mock $.records[].coldBlocked | J: null; null=8/8;  | M: None
+  field_missing_in_mock $.records[].coldHold | J: null; null=8/8;  | M: None
+  field_missing_in_java $.records[].couponIds | J: None | M: null; null=8/8; 
+  nullability_mismatch $.records[].delayMinutes | J: integer,null; null=4/8; 0,0,0 | M: integer; null=0/8; 0,0,0
+  field_missing_in_mock $.records[].deliveryChannel | J: null,string; null=1/8; SELF,PLATFORM,PLATFORM | M: None
+  nullability_mismatch $.records[].deliveryDistanceKm | J: decimal; null=0/8; 12.96,0.00,0.00 | M: decimal,null; null=1/8; 3.5,3.5,3.5
+  field_missing_in_mock $.records[].deliveryReasonCode | J: null; null=8/8;  | M: None
+  field_missing_in_mock $.records[].deliveryReasonText | J: null; null=8/8;  | M: None
+  nullability_mismatch $.records[].etaMinutes | J: integer; null=0/8; 45,10,10 | M: integer,null; null=1/8; 40,40,40
+  nullability_mismatch $.records[].expectedArrivalTime | J: null,string; null=1/8; 2026-11-07T22:00:02,2026-11-07T21:58:46,2026-11-07T21:52:54 | M: string; null=0/8; 2026-11-08 11:47:45,2026-11-07 17:47:45,2026-11-10 02:00:00
+  type_mismatch $.records[].expectedDeliveryTime | J: null; null=8/8;  | M: null,string; null=5/8; 2026-11-10 00:00:00,2026-11-10 00:00:00,2026-11-10 00:00:00
+  type_mismatch $.records[].fulfillmentMode | J: null; null=8/8;  | M: string; null=0/1; DROPSHIP
+  nullability_mismatch $.records[].fulfillmentMode | J: null; null=8/8;  | M: string; null=0/1; DROPSHIP
+  field_missing_in_mock $.records[].groupNo | J: null,string; null=2/8; FDEMO0010SPEC,G202611072122544E6721,F202611060408580B8B60 | M: None
+  field_missing_in_mock $.records[].items[].actualWeight | J: null; null=10/10;  | M: None
+  type_mismatch $.records[].items[].discountAmount | J: decimal; null=0/10; 1.00,20.00,20.00 | M: null; null=9/9; 
+  nullability_mismatch $.records[].items[].discountAmount | J: decimal; null=0/10; 1.00,20.00,20.00 | M: null; null=9/9; 
+### /api/merchant/orders/:x J 200 M 200 53
+  field_missing_in_java $.addressId | J: None | M: integer; null=0/1; 1
+  field_missing_in_java $.coldAbnormal | J: None | M: integer; null=0/1; 0
+  field_missing_in_mock $.coldBlocked | J: null; null=1/1;  | M: None
+  field_missing_in_mock $.coldHold | J: null; null=1/1;  | M: None
+  field_missing_in_java $.couponIds | J: None | M: null; null=1/1; 
+  type_mismatch $.delayMinutes | J: null; null=1/1;  | M: integer; null=0/1; 0
+  nullability_mismatch $.delayMinutes | J: null; null=1/1;  | M: integer; null=0/1; 0
+  field_missing_in_mock $.deliveryChannel | J: string; null=0/1; SELF | M: None
+  type_mismatch $.deliveryDistanceKm | J: decimal; null=0/1; 12.96 | M: null; null=1/1; 
+  nullability_mismatch $.deliveryDistanceKm | J: decimal; null=0/1; 12.96 | M: null; null=1/1; 
+  field_missing_in_mock $.deliveryReasonCode | J: null; null=1/1;  | M: None
+  field_missing_in_mock $.deliveryReasonText | J: null; null=1/1;  | M: None
+  type_mismatch $.etaMinutes | J: integer; null=0/1; 45 | M: null; null=1/1; 
+  nullability_mismatch $.etaMinutes | J: integer; null=0/1; 45 | M: null; null=1/1; 
+  type_mismatch $.expectedArrivalTime | J: null; null=1/1;  | M: string; null=0/1; 2026-11-08 11:47:45
+  nullability_mismatch $.expectedArrivalTime | J: null; null=1/1;  | M: string; null=0/1; 2026-11-08 11:47:45
+  type_mismatch $.fulfillmentMode | J: null; null=1/1;  | M: string; null=0/1; DROPSHIP
+  nullability_mismatch $.fulfillmentMode | J: null; null=1/1;  | M: string; null=0/1; DROPSHIP
+  field_missing_in_mock $.groupNo | J: string; null=0/1; FDEMO0010SPEC | M: None
+  field_missing_in_mock $.items[].actualWeight | J: null; null=1/1;  | M: None
+### /api/merchant/overview J 200 M 200 1
+  field_missing_in_mock $.statusCounts.DELIVERED | J: integer; null=0/1; 14 | M: None
+### /api/merchant/pricing/suggestions J 200 M 200 3
+  type_mismatch $[].currentDiscountPrice | J: decimal,null; null=7/8; 55.93 | M: null; null=8/8; 
+  type_mismatch $[].currentRate | J: decimal,null; null=7/8; 0.70 | M: null; null=8/8; 
+  nullability_mismatch $[].expiryDate | J: null,string; null=3/8; 2026-11-11,2026-11-13,2026-11-13 | M: string; null=0/8; 2026-11-10,2026-11-12,2026-11-12
+### /api/merchant/products J 200 M 200 18
+  field_missing_in_java $.records[].createdAt | J: None | M: string; null=0/8; 2026-09-09 12:47:45,2026-09-09 12:47:45,2026-09-09 12:47:45
+  field_missing_in_java $.records[].description | J: None | M: string; null=0/8; 烟台栖霞核心产区，糖度 14+，果径 80mm 以上，礼盒装送礼自用两相宜。,泰国东部老树果，干包黄肉，甜度高纤维细，到货即食。,丹东东港九九草
+  type_mismatch $.records[].discountPrice | J: null; null=8/8;  | M: decimal,null; null=7/8; 55.93
+  type_mismatch $.records[].discountRate | J: null; null=8/8;  | M: decimal,null; null=7/8; 0.7
+  field_missing_in_java $.records[].dynamicExpireAt | J: None | M: null; null=8/8; 
+  field_missing_in_java $.records[].dynamicPrice | J: None | M: null; null=8/8; 
+  field_missing_in_java $.records[].dynamicRate | J: None | M: null; null=8/8; 
+  nullability_mismatch $.records[].expiryDate | J: null,string; null=3/8; 2026-12-01,2026-11-15,2026-11-13 | M: string; null=0/8; 2026-12-07,2026-11-14,2026-11-12
+  field_missing_in_java $.records[].images | J: None | M: string; null=0/8; /products/apple.jpg,/products/durian.jpg,/products/strawberry.jpg
+  type_mismatch $.records[].newMerchant | J: null; null=8/8;  | M: boolean; null=0/8; False,False,False
+  nullability_mismatch $.records[].newMerchant | J: null; null=8/8;  | M: boolean; null=0/8; False,False,False
+  field_missing_in_mock $.records[].priceWarningCode | J: null; null=8/8;  | M: None
+  field_missing_in_mock $.records[].priceWarningMessage | J: null; null=8/8;  | M: None
+  field_missing_in_java $.records[].productionDate | J: None | M: string; null=0/8; 2026-11-07,2026-11-07,2026-11-07
+  field_missing_in_java $.records[].purchasable | J: None | M: boolean; null=0/8; True,True,True
+  field_missing_in_mock $.records[].recommendReason | J: null; null=8/8;  | M: None
+  field_missing_in_mock $.records[].recommendScore | J: null; null=8/8;  | M: None
+  field_missing_in_java $.records[].shelfLifeDays | J: None | M: integer; null=0/8; 30,7,5
+### /api/merchant/promo-settings J 200 M 200 4
+  type_mismatch $.link | J: string; null=0/1; http://localhost:8081/promo?shop=1 | M: null; null=1/1; 
+  nullability_mismatch $.link | J: string; null=0/1; http://localhost:8081/promo?shop=1 | M: null; null=1/1; 
+  type_mismatch $.updatedAt | J: string; null=0/1; 2026-11-04 15:47:19 | M: null; null=1/1; 
+  nullability_mismatch $.updatedAt | J: string; null=0/1; 2026-11-04 15:47:19 | M: null; null=1/1; 
+### /api/merchant/purchases J 200 M 200 8
+  nullability_mismatch $.records[].amount | J: decimal,null; null=2/4; 298.50,298.50 | M: decimal,integer; null=0/5; 104.16,160,728
+  type_mismatch $.records[].batchNo | J: null; null=4/4;  | M: null,string; null=2/5; BX-P1-03,BX-P1-02,BX-P1-01
+  type_mismatch $.records[].expiresAt | J: null; null=4/4;  | M: null,string; null=2/5; 2026-11-28,2026-11-11,2026-11-20
+  type_mismatch $.records[].producedAt | J: null; null=4/4;  | M: null,string; null=2/5; 2026-11-04,2026-10-28,2026-10-11
+  type_mismatch $.records[].stockedAt | J: null; null=4/4;  | M: null,string; null=2/5; 2026-11-03 12:47:45,2026-10-27 12:47:45,2026-10-09 12:47:45
+  type_mismatch $.records[].supplierId | J: null; null=4/4;  | M: integer; null=0/5; 1,2,1
+  nullability_mismatch $.records[].supplierId | J: null; null=4/4;  | M: integer; null=0/5; 1,2,1
+  nullability_mismatch $.records[].unitPrice | J: decimal,null; null=2/4; 298.50,298.50 | M: decimal,integer; null=0/5; 104.16,0.8,18.2
+### /api/merchant/purchases/batches J 200 M 200 14
+  field_missing_in_java $[] | J: None | M: object; null=0/3; 
+  field_missing_in_java $[].batchNo | J: None | M: string; null=0/3; BX-P1-02,BX-P1-01,BX-P1-03
+  field_missing_in_java $[].daysLeft | J: None | M: integer; null=0/3; 3,12,20
+  field_missing_in_java $[].expiresAt | J: None | M: string; null=0/3; 2026-11-11,2026-11-20,2026-11-28
+  field_missing_in_java $[].id | J: None | M: integer; null=0/3; 2,1,3
+  field_missing_in_java $[].producedAt | J: None | M: string; null=0/3; 2026-10-28,2026-10-11,2026-11-04
+  field_missing_in_java $[].productId | J: None | M: integer; null=0/3; 1,1,1
+  field_missing_in_java $[].productImage | J: None | M: string; null=0/3; /products/apple.jpg,/products/apple.jpg,/products/apple.jpg
+  field_missing_in_java $[].productName | J: None | M: string; null=0/3; 山东烟台红富士苹果 5kg 礼盒装,山东烟台红富士苹果 5kg 礼盒装,山东烟台红富士苹果 5kg 礼盒装
+  field_missing_in_java $[].purchaseNo | J: None | M: string; null=0/3; CG1793076465510J5R1,CG1791521265510K3T9,CG1793681265510T7Q4
+  field_missing_in_java $[].quantity | J: None | M: integer; null=0/3; 60,100,40
+  field_missing_in_java $[].remaining | J: None | M: integer; null=0/3; 55,65,40
+  field_missing_in_java $[].stockedAt | J: None | M: string; null=0/3; 2026-10-27 12:47:45,2026-10-09 12:47:45,2026-11-03 12:47:45
+  field_missing_in_java $[].supplier | J: None | M: string; null=0/3; 海南果业合作社,海南果业合作社,海南果业合作社
+### /api/merchant/purchases/stats J 200 M 200 3
+  field_missing_in_mock $.cancelledAmount | J: decimal; null=0/1; 0.00 | M: None
+  field_missing_in_mock $.supplierRank[].count | J: integer; null=0/1; 4 | M: None
+  field_missing_in_mock $.supplierRank[].supplierId | J: null; null=1/1;  | M: None
+### /api/merchant/reviews J 200 M 200 1
+  type_mismatch $.records[].reply | J: null; null=3/3;  | M: null,string; null=6/8; 非常抱歉给您带来不好的体验，已反馈配送与品控核查，会安排客服跟进补偿。,感谢支持，会持续把控品质！
+### /api/merchant/sales-forecast J 200 M 200 1
+  field_missing_in_java $.holidayEnabled | J: None | M: boolean; null=0/1; True
+### /api/merchant/shop J 200 M 200 7
+  field_missing_in_mock $.businessEnd | J: string; null=0/1; 23:59:59 | M: None
+  field_missing_in_mock $.businessStart | J: string; null=0/1; 00:00:00 | M: None
+  field_missing_in_mock $.coordStatus | J: string; null=0/1; OK | M: None
+  field_missing_in_mock $.dataCheckedAt | J: string; null=0/1; 2026-11-08T12:48:09 | M: None
+  field_missing_in_mock $.offlineEnd | J: null; null=1/1;  | M: None
+  field_missing_in_mock $.offlineStart | J: null; null=1/1;  | M: None
+  field_missing_in_mock $.storeFormat | J: null; null=1/1;  | M: None
+### /api/merchant/sla-alerts J 200 M 200 5
+  field_missing_in_mock $[].handleAction | J: null; null=1/1;  | M: None
+  field_missing_in_mock $[].handleRemark | J: null; null=1/1;  | M: None
+  field_missing_in_mock $[].handledBy | J: null; null=1/1;  | M: None
+  field_missing_in_mock $[].orderStatus | J: string; null=0/1; SHIPPED | M: None
+  field_missing_in_mock $[].orderStatusText | J: string; null=0/1; 配送中 | M: None
+### /api/merchant/stock-logs J 200 M 200 1
+  nullability_mismatch $.records[].bizNo | J: null,string; null=1/8; FDEMO0010SPEC,CLEANUP-F20261107215119AE54D7,CLEANUP-F20261107214153 | M: string; null=0/8; DEMOLOSS-F5,DEMOLOSS-F4,DEMOLOSS-F3
+### /api/merchant/stock-logs/health J 200 M 200 1
+  field_missing_in_java $.topLoss[].productImage | J: None | M: string; null=0/5; /products/tomato.jpg,/products/strawberry.jpg,/products/egg.jpg
+### /api/merchant/suppliers J 200 M 200 14
+  field_missing_in_java $[] | J: None | M: object; null=0/2; 
+  field_missing_in_java $[].contact | J: None | M: string; null=0/2; 王菜农,李四
+  field_missing_in_java $[].createdAt | J: None | M: integer; null=0/2; 1788929265510,1788929265510
+  field_missing_in_java $[].creditCode | J: None | M: string; null=0/2; 92510182MA6CP3Q77D,93460000MA5T1X8K2B
+  field_missing_in_java $[].foodLicenseExpiry | J: None | M: string; null=0/2; 2027-09-04,2026-12-03
+  field_missing_in_java $[].foodLicenseNo | J: None | M: string; null=0/2; JY25101820887654,JY14601001234567
+  field_missing_in_java $[].id | J: None | M: integer; null=0/2; 2,1
+  field_missing_in_java $[].licenseExpiry | J: None | M: string; null=0/2; 2026-10-27,2027-12-13
+  field_missing_in_java $[].licenseNo | J: None | M: string; null=0/2; 510182120250B8899,460000120260A1234
+  field_missing_in_java $[].merchantId | J: None | M: integer; null=0/2; 1,1
+  field_missing_in_java $[].name | J: None | M: string; null=0/2; 彭州有机蔬菜基地,海南果业合作社
+  field_missing_in_java $[].phone | J: None | M: string; null=0/2; 13700003333,13700002222
+  field_missing_in_java $[].qualificationStatus | J: None | M: string; null=0/2; EXPIRED,VERIFIED
+  field_missing_in_java $[].remark | J: None | M: string; null=0/2; 当日采当日发,主营热带水果
+### /api/merchant/suppliers/page J 200 M 200 14
+  field_missing_in_java $.records[] | J: None | M: object; null=0/2; 
+  field_missing_in_java $.records[].contact | J: None | M: string; null=0/2; 王菜农,李四
+  field_missing_in_java $.records[].createdAt | J: None | M: integer; null=0/2; 1788929265510,1788929265510
+  field_missing_in_java $.records[].creditCode | J: None | M: string; null=0/2; 92510182MA6CP3Q77D,93460000MA5T1X8K2B
+  field_missing_in_java $.records[].foodLicenseExpiry | J: None | M: string; null=0/2; 2027-09-04,2026-12-03
+  field_missing_in_java $.records[].foodLicenseNo | J: None | M: string; null=0/2; JY25101820887654,JY14601001234567
+  field_missing_in_java $.records[].id | J: None | M: integer; null=0/2; 2,1
+  field_missing_in_java $.records[].licenseExpiry | J: None | M: string; null=0/2; 2026-10-27,2027-12-13
+  field_missing_in_java $.records[].licenseNo | J: None | M: string; null=0/2; 510182120250B8899,460000120260A1234
+  field_missing_in_java $.records[].merchantId | J: None | M: integer; null=0/2; 1,1
+  field_missing_in_java $.records[].name | J: None | M: string; null=0/2; 彭州有机蔬菜基地,海南果业合作社
+  field_missing_in_java $.records[].phone | J: None | M: string; null=0/2; 13700003333,13700002222
+  field_missing_in_java $.records[].qualificationStatus | J: None | M: string; null=0/2; EXPIRED,VERIFIED
+  field_missing_in_java $.records[].remark | J: None | M: string; null=0/2; 当日采当日发,主营热带水果
+### /api/merchant/suppliers/scorecard J 200 M 200 15
+  field_missing_in_java $[] | J: None | M: object; null=0/2; 
+  field_missing_in_java $[].advice | J: None | M: string; null=0/2; 建议减少订单占比，或要求到货时提供采收时间与预冷记录,尚无采购记录，暂不参与考核
+  field_missing_in_java $[].grade | J: None | M: string; null=0/2; B,N
+  field_missing_in_java $[].lossQty | J: None | M: integer; null=0/2; 0,0
+  field_missing_in_java $[].lossRate | J: None | M: integer; null=0/2; 0,0
+  field_missing_in_java $[].noData | J: None | M: boolean; null=0/1; True
+  field_missing_in_java $[].purchaseCount | J: None | M: integer; null=0/2; 3,0
+  field_missing_in_java $[].purchaseQty | J: None | M: integer; null=0/2; 200,0
+  field_missing_in_java $[].qualificationStatus | J: None | M: string; null=0/2; VERIFIED,VERIFIED
+  field_missing_in_java $[].returnRate | J: None | M: decimal,integer; null=0/2; 0.2,0
+  field_missing_in_java $[].returnedQty | J: None | M: integer; null=0/2; 40,0
+  field_missing_in_java $[].score | J: None | M: integer,null; null=1/2; 88
+  field_missing_in_java $[].supplierId | J: None | M: integer; null=0/2; 1,2
+  field_missing_in_java $[].supplierName | J: None | M: string; null=0/2; 海南果业合作社,彭州有机蔬菜基地
+  field_missing_in_java $[].watch | J: None | M: boolean; null=0/2; True,False
+### /api/orders J 200 M 200 52
+  field_missing_in_java $.records[].addressId | J: None | M: integer; null=0/8; 1,1,1
+  field_missing_in_mock $.records[].aftersalePending | J: null; null=8/8;  | M: None
+  field_missing_in_mock $.records[].aftersaleTickets | J: null; null=8/8;  | M: None
+  field_missing_in_java $.records[].coldAbnormal | J: None | M: integer; null=0/8; 0,0,0
+  field_missing_in_mock $.records[].coldBlocked | J: null; null=8/8;  | M: None
+  field_missing_in_mock $.records[].coldHold | J: null; null=8/8;  | M: None
+  field_missing_in_java $.records[].couponIds | J: None | M: null; null=8/8; 
+  nullability_mismatch $.records[].delayMinutes | J: integer,null; null=4/8; 0,0,0 | M: integer; null=0/8; 0,0,0
+  field_missing_in_mock $.records[].deliveryChannel | J: string; null=0/8; SELF,SELF,PLATFORM | M: None
+  nullability_mismatch $.records[].deliveryDistanceKm | J: decimal; null=0/8; 11.85,12.96,0.00 | M: decimal,null; null=1/8; 3.5,3.5,3.5
+  field_missing_in_mock $.records[].deliveryReasonCode | J: null,string; null=7/8; NO_RIDER | M: None
+  field_missing_in_mock $.records[].deliveryReasonText | J: null,string; null=7/8; 本店暂无可用骑手运力 | M: None
+  nullability_mismatch $.records[].etaMinutes | J: integer; null=0/8; 30,45,10 | M: integer,null; null=1/8; 40,40,40
+  nullability_mismatch $.records[].expectedArrivalTime | J: null,string; null=1/8; 2026-11-07T23:31:27,2026-11-07T22:00:02,2026-11-07T21:58:46 | M: string; null=0/8; 2026-11-08 11:47:45,2026-11-07 17:47:45,2026-11-10 02:00:00
+  type_mismatch $.records[].expectedDeliveryTime | J: null; null=8/8;  | M: null,string; null=7/8; 2026-11-10 00:00:00
+  type_mismatch $.records[].fulfillmentMode | J: null; null=8/8;  | M: string; null=0/1; DROPSHIP
+  nullability_mismatch $.records[].fulfillmentMode | J: null; null=8/8;  | M: string; null=0/1; DROPSHIP
+  field_missing_in_mock $.records[].groupNo | J: null,string; null=2/8; FDEMO0009RISK,FDEMO0010SPEC,G202611072122544E6721 | M: None
+  field_missing_in_mock $.records[].items[].actualWeight | J: null; null=9/9;  | M: None
+  type_mismatch $.records[].items[].discountAmount | J: decimal; null=0/9; 0.00,1.00,20.00 | M: null; null=9/9; 
+### /api/orders/:x J 200 M 200 43
+  field_missing_in_java $.addressId | J: None | M: integer; null=0/1; 1
+  field_missing_in_mock $.aftersalePending | J: null; null=1/1;  | M: None
+  field_missing_in_mock $.aftersaleTickets | J: null; null=1/1;  | M: None
+  field_missing_in_java $.coldAbnormal | J: None | M: integer; null=0/1; 0
+  field_missing_in_mock $.coldBlocked | J: null; null=1/1;  | M: None
+  field_missing_in_mock $.coldHold | J: null; null=1/1;  | M: None
+  field_missing_in_java $.couponIds | J: None | M: null; null=1/1; 
+  type_mismatch $.delayMinutes | J: null; null=1/1;  | M: integer; null=0/1; 0
+  nullability_mismatch $.delayMinutes | J: null; null=1/1;  | M: integer; null=0/1; 0
+  field_missing_in_mock $.deliveryChannel | J: string; null=0/1; SELF | M: None
+  type_mismatch $.deliveryDistanceKm | J: decimal; null=0/1; 11.85 | M: null; null=1/1; 
+  nullability_mismatch $.deliveryDistanceKm | J: decimal; null=0/1; 11.85 | M: null; null=1/1; 
+  field_missing_in_mock $.deliveryReasonCode | J: string; null=0/1; NO_RIDER | M: None
+  field_missing_in_mock $.deliveryReasonText | J: string; null=0/1; 本店暂无可用骑手运力 | M: None
+  type_mismatch $.etaMinutes | J: integer; null=0/1; 30 | M: null; null=1/1; 
+  nullability_mismatch $.etaMinutes | J: integer; null=0/1; 30 | M: null; null=1/1; 
+  type_mismatch $.fulfillmentMode | J: null; null=1/1;  | M: string; null=0/1; DROPSHIP
+  nullability_mismatch $.fulfillmentMode | J: null; null=1/1;  | M: string; null=0/1; DROPSHIP
+  field_missing_in_mock $.groupNo | J: string; null=0/1; FDEMO0009RISK | M: None
+  field_missing_in_mock $.items[].actualWeight | J: null; null=1/1;  | M: None
+### /api/orders/:x/dispatch-map J 200 M 200 4
+  type_mismatch $.distanceKm | J: decimal; null=0/1; 11.85 | M: null; null=1/1; 
+  nullability_mismatch $.distanceKm | J: decimal; null=0/1; 11.85 | M: null; null=1/1; 
+  type_mismatch $.etaMinutes | J: integer; null=0/1; 30 | M: null; null=1/1; 
+  nullability_mismatch $.etaMinutes | J: integer; null=0/1; 30 | M: null; null=1/1; 
+### /api/orders/:x/traces J 200 M 200 7
+  field_missing_in_java $[] | J: None | M: object; null=0/1; 
+  field_missing_in_java $[].coldTemp | J: None | M: null; null=1/1; 
+  field_missing_in_java $[].description | J: None | M: string; null=0/1; 订单支付成功，已下发供应商直发
+  field_missing_in_java $[].id | J: None | M: integer; null=0/1; 36
+  field_missing_in_java $[].location | J: None | M: string; null=0/1; 产地仓
+  field_missing_in_java $[].node | J: None | M: string; null=0/1; PAID
+  field_missing_in_java $[].traceTime | J: None | M: string; null=0/1; 2026-11-08 06:47:45
+### /api/platform-tickets J 200 M 200 18
+  field_missing_in_java $[] | J: None | M: object; null=0/2; 
+  field_missing_in_java $[].active | J: None | M: boolean; null=0/2; True,False
+  field_missing_in_java $[].createdAt | J: None | M: string; null=0/2; 2026-11-08 06:47:45,2026-11-06 18:12:33
+  field_missing_in_java $[].delayMinutes | J: None | M: integer; null=0/2; 25,25
+  field_missing_in_java $[].handleRemark | J: None | M: null,string; null=1/2; 经核实签收后放置超过 24 小时才申请，无法认定损耗发生在配送环节，不予支持退款
+  field_missing_in_java $[].handledAt | J: None | M: null,string; null=1/2; 2026-11-07 00:12:33
+  field_missing_in_java $[].id | J: None | M: integer; null=0/2; 1,2
+  field_missing_in_java $[].orderNo | J: None | M: string; null=0/2; F20261104093708REVZ5D,F20261106090733M22NDB
+  field_missing_in_java $[].reason | J: None | M: string; null=0/2; 已补充开箱照片与签收时间，菠菜到货当晚即发黄，商家仍拒绝售后，请平台核实,榴莲开果后果肉夹生无法食用，商家认为是我放置过久，请平台判定责任
+  field_missing_in_java $[].refundAmount | J: None | M: decimal,integer; null=0/2; 9.9,0
+  field_missing_in_java $[].refundNo | J: None | M: null; null=2/2; 
+  field_missing_in_java $[].slaDeadline | J: None | M: string; null=0/2; 2026-11-09 06:47:45,2026-11-07 18:12:33
+  field_missing_in_java $[].sourceText | J: None | M: string; null=0/2; 用户申请,用户申请
+  field_missing_in_java $[].status | J: None | M: string; null=0/2; PENDING,REJECTED
+  field_missing_in_java $[].statusText | J: None | M: string; null=0/2; 待平台处理,平台驳回
+  field_missing_in_java $[].ticketNo | J: None | M: string; null=0/2; PT20261108064745SQB6,PT20261106181233H9TK
+  field_missing_in_java $[].type | J: None | M: string; null=0/2; AFTERSALE_REJECTED,OTHER
+  field_missing_in_java $[].typeText | J: None | M: string; null=0/2; 售后被拒,其他问题
+### /api/presales J 200 M 200 1
+  nullability_mismatch $[].deliveryTime | J: string; null=0/4; 2026-11-10T10:00:00,2026-11-10T10:00:00,2026-11-15T14:00:00 | M: null,string; null=2/4; 2026-11-16 10:00:00,2026-11-15 14:00:00
+### /api/products J 200 M 200 15
+  field_missing_in_mock $.records[].alertThreshold | J: null; null=8/8;  | M: None
+  field_missing_in_mock $.records[].costPrice | J: null; null=8/8;  | M: None
+  field_missing_in_mock $.records[].priceWarningCode | J: null; null=8/8;  | M: None
+  field_missing_in_mock $.records[].priceWarningMessage | J: null; null=8/8;  | M: None
+  field_missing_in_java $.records[].purchasable | J: None | M: boolean; null=0/8; True,True,True
+  type_mismatch $.records[].qualityReportName | J: null; null=8/8;  | M: null,string; null=4/8; 有机产品认证与农残检测报告（菠菜）,2026-10 批次农残检测报告（丹东 99 草莓）,2026-Q4 出入境检验检疫报告（冻白虾）
+  type_mismatch $.records[].qualityReportUrl | J: null; null=8/8;  | M: null,string; null=4/8; /products/spinach.jpg,/products/strawberry.jpg,/products/shrimp.jpg
+  field_missing_in_mock $.records[].recommendReason | J: null; null=8/8;  | M: None
+  field_missing_in_mock $.records[].recommendScore | J: null; null=8/8;  | M: None
+  type_mismatch $.records[].specWeight | J: null; null=8/8;  | M: integer; null=0/8; 1650,5000,2000
+  nullability_mismatch $.records[].specWeight | J: null; null=8/8;  | M: integer; null=0/8; 1650,5000,2000
+  field_missing_in_mock $.records[].status | J: null; null=8/8;  | M: None
+  field_missing_in_mock $.records[].tempZone | J: null; null=8/8;  | M: None
+  type_mismatch $.records[].weightTolerance | J: null; null=8/8;  | M: decimal; null=0/8; 0.06,0.05,0.06
+  nullability_mismatch $.records[].weightTolerance | J: null; null=8/8;  | M: decimal; null=0/8; 0.06,0.05,0.06
+### /api/products/:x J 200 M 200 4
+  type_mismatch $.merchantLogo | J: string; null=0/1; 🏪 | M: null; null=1/1; 
+  nullability_mismatch $.merchantLogo | J: string; null=0/1; 🏪 | M: null; null=1/1; 
+  field_missing_in_java $.newMerchant | J: None | M: boolean; null=0/1; False
+  field_missing_in_mock $.status | J: integer; null=0/1; 1 | M: None
+### /api/products/hot J 200 M 200 15
+  field_missing_in_mock $[].alertThreshold | J: null; null=8/8;  | M: None
+  field_missing_in_mock $[].costPrice | J: null; null=8/8;  | M: None
+  field_missing_in_mock $[].priceWarningCode | J: null; null=8/8;  | M: None
+  field_missing_in_mock $[].priceWarningMessage | J: null; null=8/8;  | M: None
+  field_missing_in_java $[].purchasable | J: None | M: boolean; null=0/8; True,True,True
+  type_mismatch $[].qualityReportName | J: null; null=8/8;  | M: null,string; null=4/8; 有机产品认证与农残检测报告（菠菜）,2026-10 批次农残检测报告（丹东 99 草莓）,2026-Q4 出入境检验检疫报告（冻白虾）
+  type_mismatch $[].qualityReportUrl | J: null; null=8/8;  | M: null,string; null=4/8; /products/spinach.jpg,/products/strawberry.jpg,/products/shrimp.jpg
+  field_missing_in_mock $[].recommendReason | J: null; null=8/8;  | M: None
+  field_missing_in_mock $[].recommendScore | J: null; null=8/8;  | M: None
+  type_mismatch $[].specWeight | J: null; null=8/8;  | M: integer; null=0/8; 1650,5000,2000
+  nullability_mismatch $[].specWeight | J: null; null=8/8;  | M: integer; null=0/8; 1650,5000,2000
+  field_missing_in_mock $[].status | J: null; null=8/8;  | M: None
+  field_missing_in_mock $[].tempZone | J: null; null=8/8;  | M: None
+  type_mismatch $[].weightTolerance | J: null; null=8/8;  | M: decimal; null=0/8; 0.06,0.05,0.06
+  nullability_mismatch $[].weightTolerance | J: null; null=8/8;  | M: decimal; null=0/8; 0.06,0.05,0.06
+### /api/products/recommend J 200 M 200 15
+  field_missing_in_mock $[].alertThreshold | J: null; null=8/8;  | M: None
+  field_missing_in_mock $[].costPrice | J: null; null=8/8;  | M: None
+  nullability_mismatch $[].expiryDate | J: null,string; null=1/8; 2026-12-02,2026-11-13,2026-11-16 | M: string; null=0/8; 2026-12-07,2026-12-07,2026-11-12
+  field_missing_in_mock $[].priceWarningCode | J: null; null=8/8;  | M: None
+  field_missing_in_mock $[].priceWarningMessage | J: null; null=8/8;  | M: None
+  field_missing_in_java $[].purchasable | J: None | M: boolean; null=0/8; True,True,True
+  type_mismatch $[].qualityReportName | J: null; null=8/8;  | M: null,string; null=4/8; 2026-10 批次农残检测报告（丹东 99 草莓）,有机产品认证与农残检测报告（菠菜）,2026-Q4 出入境检验检疫报告（冻白虾）
+  type_mismatch $[].qualityReportUrl | J: null; null=8/8;  | M: null,string; null=4/8; /products/strawberry.jpg,/products/spinach.jpg,/products/shrimp.jpg
+  nullability_mismatch $[].servingTag | J: null,string; null=3/8; FAMILY,FAMILY,FAMILY | M: string; null=0/8; FAMILY,FAMILY,SMALL
+  type_mismatch $[].specWeight | J: null; null=8/8;  | M: integer; null=0/8; 1650,5000,500
+  nullability_mismatch $[].specWeight | J: null; null=8/8;  | M: integer; null=0/8; 1650,5000,500
+  field_missing_in_mock $[].status | J: null; null=8/8;  | M: None
+  field_missing_in_mock $[].tempZone | J: null; null=8/8;  | M: None
+  type_mismatch $[].weightTolerance | J: null; null=8/8;  | M: decimal; null=0/8; 0.06,0.05,0.08
+  nullability_mismatch $[].weightTolerance | J: null; null=8/8;  | M: decimal; null=0/8; 0.06,0.05,0.08
+### /api/public/promo-shops J 200 M 200 5
+  nullability_mismatch $[].logo | J: null,string; null=1/3; 🏪,🌱 | M: string; null=0/2; 🏪,🧊
+  field_missing_in_mock $[].offlineHoursText | J: string; null=0/3; 以门店公告为准,以门店公告为准,以门店公告为准 | M: None
+  field_missing_in_mock $[].offlineOpen | J: string; null=0/3; UNKNOWN,UNKNOWN,UNKNOWN | M: None
+  field_missing_in_mock $[].onlineHoursText | J: string; null=0/3; 00:00–23:59,08:00–20:00,00:00–23:59 | M: None
+  field_missing_in_mock $[].storeFormat | J: null; null=3/3;  | M: None
+### /api/reviews/product/:x J 200 M 200 19
+  field_missing_in_java $.records[] | J: None | M: object; null=0/1; 
+  field_missing_in_java $.records[].anonymous | J: None | M: integer; null=0/1; 0
+  field_missing_in_java $.records[].content | J: None | M: string; null=0/1; 土鸡蛋蛋黄很黄，快递无破损
+  field_missing_in_java $.records[].createdAt | J: None | M: string; null=0/1; 2026-11-05 12:47:45
+  field_missing_in_java $.records[].id | J: None | M: integer; null=0/1; 5
+  field_missing_in_java $.records[].images | J: None | M: array; null=0/1; 
+  field_missing_in_java $.records[].rating | J: None | M: integer; null=0/1; 4
+  field_missing_in_java $.records[].reply | J: None | M: null; null=1/1; 
+  field_missing_in_java $.records[].userNickname | J: None | M: string; null=0/1; 鲜**户
+  type_mismatch $.summary.star1 | J: null; null=1/1;  | M: integer; null=0/1; 0
+  nullability_mismatch $.summary.star1 | J: null; null=1/1;  | M: integer; null=0/1; 0
+  type_mismatch $.summary.star2 | J: null; null=1/1;  | M: integer; null=0/1; 0
+  nullability_mismatch $.summary.star2 | J: null; null=1/1;  | M: integer; null=0/1; 0
+  type_mismatch $.summary.star3 | J: null; null=1/1;  | M: integer; null=0/1; 0
+  nullability_mismatch $.summary.star3 | J: null; null=1/1;  | M: integer; null=0/1; 0
+  type_mismatch $.summary.star4 | J: null; null=1/1;  | M: integer; null=0/1; 1
+  nullability_mismatch $.summary.star4 | J: null; null=1/1;  | M: integer; null=0/1; 1
+  type_mismatch $.summary.star5 | J: null; null=1/1;  | M: integer; null=0/1; 0
+  nullability_mismatch $.summary.star5 | J: null; null=1/1;  | M: integer; null=0/1; 0
+### /api/rider/orders J 200 M 200 28
+  field_missing_in_mock $.doing[] | J: object; null=0/1;  | M: None
+  field_missing_in_mock $.doing[].accepted | J: boolean; null=0/1; False | M: None
+  field_missing_in_mock $.doing[].createdAt | J: string; null=0/1; 2026-11-04T11:47:19 | M: None
+  field_missing_in_mock $.doing[].deliveryDistanceKm | J: decimal; null=0/1; 3.50 | M: None
+  field_missing_in_mock $.doing[].deliveryMode | J: string; null=0/1; RIDER | M: None
+  field_missing_in_mock $.doing[].deliveryType | J: string; null=0/1; COLD_CHAIN | M: None
+  field_missing_in_mock $.doing[].etaMinutes | J: integer; null=0/1; 40 | M: None
+  field_missing_in_mock $.doing[].expectedArrivalTime | J: string; null=0/1; 2026-11-08T10:31:00 | M: None
+  field_missing_in_mock $.doing[].orderNo | J: string; null=0/1; FDEMO0001SHIP | M: None
+  field_missing_in_mock $.doing[].payAmount | J: decimal; null=0/1; 89.90 | M: None
+  field_missing_in_mock $.doing[].receiverAddress | J: string; null=0/1; 四川省成都市武侯区天府大道北段 100 号 鲜达大厦 808 室 | M: None
+  field_missing_in_mock $.doing[].receiverName | J: string; null=0/1; 演示消费者 | M: None
+  field_missing_in_mock $.doing[].receiverPhone | J: string; null=0/1; 13800000003 | M: None
+  field_missing_in_mock $.doing[].status | J: string; null=0/1; SHIPPED | M: None
+  field_missing_in_java $.todo[] | J: None | M: object; null=0/2; 
+  field_missing_in_java $.todo[].accepted | J: None | M: boolean; null=0/2; False,False
+  field_missing_in_java $.todo[].createdAt | J: None | M: string; null=0/2; 2026-11-05 09:19:12,2026-11-07 09:38:47
+  field_missing_in_java $.todo[].deliveryDistanceKm | J: None | M: decimal; null=0/2; 3.5,3.5
+  field_missing_in_java $.todo[].deliveryMode | J: None | M: string; null=0/2; STANDARD,STANDARD
+  field_missing_in_java $.todo[].deliveryType | J: None | M: string; null=0/2; NORMAL,COLD_CHAIN
+### /api/seckills J 200 M 200 1
+  type_mismatch $[].source | J: null; null=8/8;  | M: null,string; null=6/8; solar-term,solar-term

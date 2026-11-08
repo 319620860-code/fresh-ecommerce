@@ -1,0 +1,20 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": [
+  {
+   "id": 21,
+   "code": "PTS-QNC8-AC0E-9T6A-EPNV",
+   "batchId": 2,
+   "batchNo": "CARD-DEMO-PTS500",
+   "batchName": "500 积分补给卡密",
+   "status": "USED",
+   "statusText": "已兑换",
+   "userId": 3,
+   "redeemedBy": "鲜达用户",
+   "redeemedAt": "2026-11-06 12:47:45",
+   "expireAt": "2027-02-06 12:47:45",
+   "createdAt": "2026-11-08 12:47:45"
+  }
+ ]
+}

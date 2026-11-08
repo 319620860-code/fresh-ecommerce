@@ -1,0 +1,70 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "summary": "今日 6 件商品存在动销风险：在险货值 ¥26654.40，按建议折扣预计可回收 ¥18899.94，仍有 ¥7754.46 存在损耗风险；优先处理「有机菠菜 300g」。",
+  "totals": {
+   "riskProducts": 6,
+   "stockAtRisk": 336,
+   "valueAtRisk": "26654.4",
+   "expectedRecovery": "18899.94",
+   "expectedLossWithPlan": "7754.46"
+  },
+  "actions": [
+   {
+    "productId": 12,
+    "productName": "有机菠菜 300g",
+    "daysToExpiry": 2,
+    "stock": 80,
+    "suggestRate": "0.65",
+    "suggestPrice": "6.44",
+    "urgency": "HIGH",
+    "reason": "临期2天内"
+   },
+   {
+    "productId": 3,
+    "productName": "丹东 99 草莓 2盒装",
+    "daysToExpiry": 4,
+    "stock": 80,
+    "suggestRate": "0.75",
+    "suggestPrice": "52.43",
+    "urgency": "MEDIUM",
+    "reason": "临期4天内"
+   },
+   {
+    "productId": 4,
+    "productName": "云南蓝莓 12盒（中大果）",
+    "daysToExpiry": 4,
+    "stock": 40,
+    "suggestRate": "0.75",
+    "suggestPrice": "59.93",
+    "urgency": "MEDIUM",
+    "reason": "临期4天内"
+   },
+   {
+    "productId": 8,
+    "productName": "清远鸡 1只（约2.2斤）",
+    "daysToExpiry": 6,
+    "stock": 60,
+    "suggestRate": "0.85",
+    "suggestPrice": "57.8",
+    "urgency": "LOW",
+    "reason": "临期7天内"
+   },
+   {
+    "productId": 2,
+    "productName": "泰国金枕榴莲 1个（约3-4斤）",
+    "daysToExpiry": 6,
+    "stock": 56,
+    "suggestRate": "0.85",
+    "suggestPrice": "76.42",
+    "urgency": "LOW",
+    "reason": "临期7天内"
+   }
+  ],
+  "tips": [
+   "今日优先：「有机菠菜 300g」剩 2 天到期，建议 6.5 折（¥6.44）",
+   "采纳建议后可在「动态定价」页追踪折扣生效与销量回升，形成损耗治理闭环"
+  ]
+ }
+}

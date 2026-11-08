@@ -1,0 +1,39 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": [
+  {
+   "id": 1,
+   "title": "临期蔬菜惜食盒",
+   "description": "当日分拣的临期蔬菜蛋品组合（随机 2 样），卖完即止",
+   "price": "29.70",
+   "originalTotal": "45.70",
+   "savePercent": 35,
+   "stock": 10,
+   "soldOut": false,
+   "coverImage": "/products/spinach.jpg",
+   "itemCount": 2,
+   "categoryHints": [
+    "蔬菜豆制品",
+    "禽蛋"
+   ],
+   "merchantName": "优选生鲜旗舰店"
+  },
+  {
+   "id": 2,
+   "title": "鲜果惜食盒",
+   "description": "颜值稍逊但风味不打折的临期水果组合（随机 2 样）",
+   "price": "97.37",
+   "originalTotal": "149.80",
+   "savePercent": 35,
+   "stock": 6,
+   "soldOut": false,
+   "coverImage": "/products/strawberry.jpg",
+   "itemCount": 2,
+   "categoryHints": [
+    "浆果类"
+   ],
+   "merchantName": "优选生鲜旗舰店"
+  }
+ ]
+}

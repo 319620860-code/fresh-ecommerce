@@ -1,0 +1,54 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "total": 4,
+  "passCount": 2,
+  "rejectCount": 2,
+  "reviewCount": 0,
+  "pendingReviewCount": 0,
+  "reviewedCount": 0,
+  "byScene": [
+   {
+    "key": "SECKILL",
+    "count": 2
+   },
+   {
+    "key": "PRICE_CHANGE",
+    "count": 1
+   },
+   {
+    "key": "STORE",
+    "count": 1
+   }
+  ],
+  "byRule": [
+   {
+    "key": "PRICE_BELOW_COST",
+    "count": 1
+   },
+   {
+    "key": "SECKILL_DEVICE_DAILY_LIMIT",
+    "count": 1
+   },
+   {
+    "key": "SECKILL_USER_DAILY_LIMIT",
+    "count": 1
+   },
+   {
+    "key": "STORE_COORD_OUT_OF_BOUNDS",
+    "count": 1
+   }
+  ],
+  "byDecision": [
+   {
+    "key": "PASS",
+    "count": 2
+   },
+   {
+    "key": "REJECT",
+    "count": 2
+   }
+  ]
+ }
+}

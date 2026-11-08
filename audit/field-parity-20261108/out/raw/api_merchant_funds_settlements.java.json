@@ -1,0 +1,42 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": [
+  {
+   "id": 3,
+   "merchantId": 1,
+   "orderNo": "F2026110418254425655D",
+   "type": "SETTLE",
+   "refundNo": "",
+   "amount": "36.01",
+   "commission": "1.90",
+   "balanceAfter": "223.99",
+   "remark": "订单确认收货结算（实付 ¥37.91，佣金 5%）",
+   "createdAt": "2026-11-04T18:39:59"
+  },
+  {
+   "id": 2,
+   "merchantId": 1,
+   "orderNo": "F20261104175104C1B629",
+   "type": "SETTLE",
+   "refundNo": "",
+   "amount": "72.03",
+   "commission": "3.79",
+   "balanceAfter": "187.98",
+   "remark": "订单确认收货结算（实付 ¥75.82，佣金 5%）",
+   "createdAt": "2026-11-04T18:26:19"
+  },
+  {
+   "id": 1,
+   "merchantId": 1,
+   "orderNo": "F2026110415475707C1FE",
+   "type": "SETTLE",
+   "refundNo": "",
+   "amount": "115.95",
+   "commission": "6.10",
+   "balanceAfter": "115.95",
+   "remark": "订单确认收货结算（实付 ¥122.05，佣金 5%）",
+   "createdAt": "2026-11-04T17:51:39"
+  }
+ ]
+}

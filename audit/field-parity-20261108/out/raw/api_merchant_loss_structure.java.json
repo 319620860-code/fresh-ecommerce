@@ -1,0 +1,94 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "windowDays": 30,
+  "totalQty": 96,
+  "totalValue": "1335.78",
+  "rows": [
+   {
+    "code": "UNRECORDED",
+    "label": "未标注原因",
+    "action": "补录原因后才能定位该改哪一环",
+    "qty": 80,
+    "value": "594.4",
+    "share": "83.3"
+   },
+   {
+    "code": "INCOMING_QUALITY",
+    "label": "来货质量",
+    "action": "退货并计入供应商评分，要求到货提供采收时间与预冷记录",
+    "qty": 5,
+    "value": "262.15",
+    "share": "5.2"
+   },
+   {
+    "code": "SLOW_SHELF",
+    "label": "陈列滞销",
+    "action": "调整陈列动线并提前进入临期折扣清仓",
+    "qty": 4,
+    "value": "119.72",
+    "share": "4.2"
+   },
+   {
+    "code": "CUSTOMER",
+    "label": "顾客损耗",
+    "action": "加强拣货与包装防护，复核客诉定责",
+    "qty": 3,
+    "value": "179.79",
+    "share": "3.1"
+   },
+   {
+    "code": "STORAGE",
+    "label": "仓储问题",
+    "action": "检查冷柜温度与堆码，必要时走温控异常上报通道",
+    "qty": 2,
+    "value": "134.86",
+    "share": "2.1"
+   },
+   {
+    "code": "OVER_ORDER",
+    "label": "订货过量",
+    "action": "下调该 SKU 安全库存与补货量，复核补货建议",
+    "qty": 2,
+    "value": "44.86",
+    "share": "2.1"
+   }
+  ],
+  "topProducts": [
+   {
+    "productId": 12,
+    "productName": "有机菠菜 300g",
+    "qty": 80,
+    "value": "594.4"
+   },
+   {
+    "productId": 3,
+    "productName": "丹东 99 草莓 2盒装",
+    "qty": 5,
+    "value": "262.15"
+   },
+   {
+    "productId": 1,
+    "productName": "山东烟台红富士苹果 5kg 礼盒装",
+    "qty": 4,
+    "value": "119.72"
+   },
+   {
+    "productId": 4,
+    "productName": "云南蓝莓 12盒（中大果）",
+    "qty": 3,
+    "value": "179.79"
+   },
+   {
+    "productId": 2,
+    "productName": "泰国金枕榴莲 1个（约3-4斤）",
+    "qty": 2,
+    "value": "134.86"
+   }
+  ],
+  "dominantCode": "UNRECORDED",
+  "dominantShare": "83.3",
+  "action": "补录原因后才能定位该改哪一环"
+ }
+}

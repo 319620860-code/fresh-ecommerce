@@ -1,0 +1,10 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "provider": "mock",
+  "mock": true,
+  "enabled": false,
+  "captchaRequired": false
+ }
+}

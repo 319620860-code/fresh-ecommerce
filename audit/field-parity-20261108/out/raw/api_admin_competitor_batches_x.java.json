@@ -1,0 +1,27 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "batch": {
+   "id": 6,
+   "batchKey": "seed-dingdong-20261107",
+   "competitor": "DINGDONG",
+   "capturedAt": "2026-11-07T18:00:00",
+   "source": "PROTOCOL",
+   "evidenceLevel": "L1+",
+   "endpointCount": 8,
+   "reportedTotal": 8,
+   "actualCount": 8,
+   "diff": 0,
+   "successCount": 8,
+   "emptySuccessCount": 0,
+   "status": "OK",
+   "statusReason": "对账一致：上报 8 / 实采 8，差额 0，空成功 0",
+   "note": "AES-CBC 8 组固定向量跨语言交叉验证 8/8 通过；实时数据已 405 断流",
+   "storeCount": 0,
+   "skuCount": 0,
+   "createdAt": "2026-11-07T22:11:17"
+  },
+  "cityReconcile": []
+ }
+}

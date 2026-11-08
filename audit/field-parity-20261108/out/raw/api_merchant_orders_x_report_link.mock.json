@@ -1,0 +1,9 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "orderNo": "FDEMO0009DROP",
+  "token": "dbb40a42b5b16f127d5e",
+  "path": "/delivery-report?orderNo=FDEMO0009DROP&token=dbb40a42b5b16f127d5e&sharecode=&lt;REDACTED&gt;"
+ }
+}

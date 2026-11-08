@@ -1,0 +1,50 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "userId": 3,
+  "nickname": "鲜达用户",
+  "points": 810,
+  "growth": 600,
+  "memberLevelId": 2,
+  "levelName": "银卡会员",
+  "discountRate": "0.95",
+  "pointsRate": "1.2",
+  "totalSaved": "60.17",
+  "savedThisYear": "60.17",
+  "nextLevelName": "金卡会员",
+  "nextDiscountRate": "0.9",
+  "nextPointsRate": "1.5",
+  "nextGrowthMin": 2000,
+  "gapToNext": 1400,
+  "memberDayLabel": "每周三",
+  "isMemberDay": false,
+  "nextMemberDate": "2026-11-11",
+  "daysToMemberDay": 3,
+  "memberDayBenefit": "会员日下单积分双倍",
+  "myRepurchase": {
+   "windowDays": 90,
+   "count": 13,
+   "memberAvg": "3.8",
+   "sampleSize": 6,
+   "minSampleSize": 5,
+   "showPlatformAvg": true
+  },
+  "repurchaseCompare": {
+   "windowDays": 90,
+   "memberMonthlyRepurchase": "1.3",
+   "normalMonthlyRepurchase": "0.3",
+   "memberAvgRepurchase": "3.8",
+   "memberRepurchaseRate": 100,
+   "normalRepurchaseRate": 100,
+   "memberRepeatBuyers": 6,
+   "normalRepeatBuyers": 3,
+   "ratio": "4.3",
+   "memberUsers": 6,
+   "normalUsers": 3,
+   "sampleSize": 6,
+   "minSampleSize": 5,
+   "label": "会员月均复购 1.3 次，是普通用户（0.3 次）的 4.3 倍"
+  }
+ }
+}

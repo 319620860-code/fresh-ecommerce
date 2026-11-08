@@ -1,0 +1,121 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "records": [
+   {
+    "id": 67,
+    "changeType": "EARN",
+    "changeTypeText": "消费得积分",
+    "points": 59,
+    "balance": 1063,
+    "remark": "订单消费得积分",
+    "expireAt": "2027-11-07T21:45:21",
+    "expired": 0,
+    "createdAt": "2026-11-07T21:45:21"
+   },
+   {
+    "id": 66,
+    "changeType": "EARN",
+    "changeTypeText": "消费得积分",
+    "points": 71,
+    "balance": 1004,
+    "remark": "订单消费得积分",
+    "expireAt": "2027-11-07T21:30:03",
+    "expired": 0,
+    "createdAt": "2026-11-07T21:30:02"
+   },
+   {
+    "id": 65,
+    "changeType": "EARN",
+    "changeTypeText": "消费得积分",
+    "points": 59,
+    "balance": 933,
+    "remark": "订单消费得积分",
+    "expireAt": "2027-11-07T21:28:46",
+    "expired": 0,
+    "createdAt": "2026-11-07T21:28:46"
+   },
+   {
+    "id": 64,
+    "changeType": "EARN",
+    "changeTypeText": "消费得积分",
+    "points": 5,
+    "balance": 874,
+    "remark": "惜食减碳奖励（1 件临期好物）",
+    "expireAt": null,
+    "expired": 0,
+    "createdAt": "2026-11-07T21:26:10"
+   },
+   {
+    "id": 63,
+    "changeType": "EARN",
+    "changeTypeText": "消费得积分",
+    "points": 63,
+    "balance": 869,
+    "remark": "订单消费得积分",
+    "expireAt": "2027-11-07T21:26:11",
+    "expired": 0,
+    "createdAt": "2026-11-07T21:26:10"
+   },
+   {
+    "id": 62,
+    "changeType": "EARN",
+    "changeTypeText": "消费得积分",
+    "points": 81,
+    "balance": 806,
+    "remark": "订单消费得积分",
+    "expireAt": "2027-11-07T21:25:46",
+    "expired": 0,
+    "createdAt": "2026-11-07T21:25:46"
+   },
+   {
+    "id": 61,
+    "changeType": "EARN",
+    "changeTypeText": "消费得积分",
+    "points": 213,
+    "balance": 725,
+    "remark": "订单消费得积分",
+    "expireAt": "2027-11-07T21:25:11",
+    "expired": 0,
+    "createdAt": "2026-11-07T21:25:10"
+   },
+   {
+    "id": 60,
+    "changeType": "EARN",
+    "changeTypeText": "消费得积分",
+    "points": 118,
+    "balance": 512,
+    "remark": "订单消费得积分",
+    "expireAt": "2027-11-07T21:24:54",
+    "expired": 0,
+    "createdAt": "2026-11-07T21:24:54"
+   },
+   {
+    "id": 59,
+    "changeType": "EARN",
+    "changeTypeText": "消费得积分",
+    "points": 59,
+    "balance": 394,
+    "remark": "订单消费得积分",
+    "expireAt": "2027-11-07T21:22:55",
+    "expired": 0,
+    "createdAt": "2026-11-07T21:22:54"
+   },
+   {
+    "id": 58,
+    "changeType": "EARN",
+    "changeTypeText": "消费得积分",
+    "points": 90,
+    "balance": 335,
+    "remark": "订单消费得积分",
+    "expireAt": "2027-11-07T21:22:54",
+    "expired": 0,
+    "createdAt": "2026-11-07T21:22:54"
+   }
+  ],
+  "total": 48,
+  "page": 1,
+  "size": 10
+ }
+}

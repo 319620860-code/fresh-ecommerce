@@ -1,0 +1,96 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": [
+  {
+   "id": 116,
+   "type": "STOCK",
+   "title": "商品即将到期（最后提醒）",
+   "content": "「丹东 99 草莓 2盒装」距到期不足 24 小时，当前库存 77 件。请在「库存预警」页选择折扣清仓或报损下架，逾期将由系统按过期报废处理。",
+   "readFlag": 0,
+   "link": "/merchant/stock-alerts",
+   "bizNo": "STOCK_URGENT:3",
+   "createdAt": "2026-11-08T00:00:32"
+  },
+  {
+   "id": 118,
+   "type": "STOCK",
+   "title": "商品即将到期（最后提醒）",
+   "content": "「云南蓝莓 12盒（中大果）」距到期不足 24 小时，当前库存 39 件。请在「库存预警」页选择折扣清仓或报损下架，逾期将由系统按过期报废处理。",
+   "readFlag": 0,
+   "link": "/merchant/stock-alerts",
+   "bizNo": "STOCK_URGENT:4",
+   "createdAt": "2026-11-08T00:00:32"
+  },
+  {
+   "id": 100,
+   "type": "ORDER",
+   "title": "商品已发货",
+   "content": "订单 F20261106032154BE8227 已由平台骑手取货配送，可在订单详情查看物流轨迹。",
+   "readFlag": 0,
+   "link": "/order/F20261106032154BE8227",
+   "bizNo": "SHIPPED:F20261106032154BE8227",
+   "createdAt": "2026-11-06T03:23:20"
+  },
+  {
+   "id": 99,
+   "type": "ORDER",
+   "title": "支付成功",
+   "content": "订单 F20261106032154BE8227 已支付 ¥59.90，我们会尽快为您备货。",
+   "readFlag": 0,
+   "link": "/order/F20261106032154BE8227",
+   "bizNo": "PAID:F20261106032154BE8227",
+   "createdAt": "2026-11-06T03:22:06"
+  },
+  {
+   "id": 54,
+   "type": "REFUND_AUDIT",
+   "title": "退款审核催办",
+   "content": "订单 FDEMO0004RFAP 的退款申请已等待 34 小时，请尽快在商家后台审核处理",
+   "readFlag": 0,
+   "link": "/merchant/orders",
+   "bizNo": "REFUND_REMIND:FDEMO0004RFAP",
+   "createdAt": "2026-11-06T00:42:34"
+  },
+  {
+   "id": 52,
+   "type": "ORDER",
+   "title": "商品已发货",
+   "content": "订单 F20261104212928FD91A8 已由平台骑手取货配送，可在订单详情查看物流轨迹。",
+   "readFlag": 0,
+   "link": "/order/F20261104212928FD91A8",
+   "bizNo": "SHIPPED:F20261104212928FD91A8",
+   "createdAt": "2026-11-04T21:30:39"
+  },
+  {
+   "id": 51,
+   "type": "ORDER",
+   "title": "支付成功",
+   "content": "订单 F20261104212928FD91A8 已支付 ¥139.00，我们会尽快为您备货。",
+   "readFlag": 0,
+   "link": "/order/F20261104212928FD91A8",
+   "bizNo": "PAID:F20261104212928FD91A8",
+   "createdAt": "2026-11-04T21:29:31"
+  },
+  {
+   "id": 20,
+   "type": "SLA_ALERT",
+   "title": "订单履约超时提醒",
+   "content": "订单 FDEMO0001SHIP 已超预计送达 135 分钟，请及时跟进配送",
+   "readFlag": 0,
+   "link": "/merchant/orders",
+   "bizNo": "SLA_ALERT:7",
+   "createdAt": "2026-11-04T15:48:03"
+  },
+  {
+   "id": 17,
+   "type": "SLA_ALERT",
+   "title": "订单履约超时提醒",
+   "content": "有 1 笔配送中的订单已超过预计送达时间，请及时联系骑手处理。",
+   "readFlag": 0,
+   "link": "/merchant/orders",
+   "bizNo": "SEED_MSG_SLA_2",
+   "createdAt": "2026-11-04T15:17:19"
+  }
+ ]
+}

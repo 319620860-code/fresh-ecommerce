@@ -1,0 +1,10 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "checkedToday": false,
+  "streak": 0,
+  "points": 810,
+  "todayPoints": 5
+ }
+}

@@ -1,0 +1,51 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "lossQty": 96,
+  "inQty": 3348,
+  "lossRate": "2.87",
+  "onSaleCount": 17,
+  "stockoutRiskCount": 3,
+  "stockoutRiskRate": "17.65",
+  "expiringCount": 7,
+  "topLoss": [
+   {
+    "productId": 12,
+    "productName": "有机菠菜 300g",
+    "lossQty": 80,
+    "inQty": 380,
+    "lossRate": "21.05"
+   },
+   {
+    "productId": 3,
+    "productName": "丹东 99 草莓 2盒装",
+    "lossQty": 5,
+    "inQty": 95,
+    "lossRate": "5.26"
+   },
+   {
+    "productId": 1,
+    "productName": "山东烟台红富士苹果 5kg 礼盒装",
+    "lossQty": 4,
+    "inQty": 225,
+    "lossRate": "1.78"
+   },
+   {
+    "productId": 4,
+    "productName": "云南蓝莓 12盒（中大果）",
+    "lossQty": 3,
+    "inQty": 44,
+    "lossRate": "6.82"
+   },
+   {
+    "productId": 2,
+    "productName": "泰国金枕榴莲 1个（约3-4斤）",
+    "lossQty": 2,
+    "inQty": 58,
+    "lossRate": "3.45"
+   }
+  ],
+  "conclusion": "相对均衡：损耗率 2.87% 低于行业平均 8%，缺货风险占比 17.65%。当前补货策略处于合理区间，可保持并持续观察。"
+ }
+}

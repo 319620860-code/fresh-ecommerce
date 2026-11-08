@@ -1,0 +1,53 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "records": [
+   {
+    "id": 3,
+    "productId": 3,
+    "productName": "丹东 99 草莓 2盒装",
+    "productImage": "/products/strawberry.jpg",
+    "orderNo": "FDEMO0007REVK",
+    "userNickname": "匿名用户",
+    "rating": 4,
+    "content": "草莓个头挺大，甜度可以，就是有点压痕，希望包装再加强。",
+    "images": [],
+    "reply": null,
+    "createdAt": "2026-11-03T04:03:56"
+   },
+   {
+    "id": 2,
+    "productId": 2,
+    "productName": "泰国金枕榴莲 1个（约3-4斤）",
+    "productImage": "/products/durian.jpg",
+    "orderNo": "FDEMO0007REVK",
+    "userNickname": "鲜***户",
+    "rating": 5,
+    "content": "干苞黄肉，榴莲味浓郁，开了四房肉，值得。",
+    "images": [],
+    "reply": null,
+    "createdAt": "2026-11-02T16:03:56"
+   },
+   {
+    "id": 1,
+    "productId": 1,
+    "productName": "山东烟台红富士苹果 5kg 礼盒装",
+    "productImage": "/products/apple.jpg",
+    "orderNo": "FDEMO0007REVK",
+    "userNickname": "鲜***户",
+    "rating": 5,
+    "content": "苹果非常新鲜，又大又甜，包装也很好，物流很快，冷链配送很到位！",
+    "images": [
+     "/products/apple.jpg"
+    ],
+    "reply": null,
+    "createdAt": "2026-11-02T10:03:56"
+   }
+  ],
+  "total": 3,
+  "size": 10,
+  "current": 1,
+  "pages": 1
+ }
+}

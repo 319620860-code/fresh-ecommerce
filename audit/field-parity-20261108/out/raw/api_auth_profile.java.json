@@ -1,0 +1,13 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "role": "USER",
+  "phone": "13800000003",
+  "nickname": "鲜达用户",
+  "id": 3,
+  "avatar": null,
+  "email": "user@fresh.local",
+  "username": "user"
+ }
+}

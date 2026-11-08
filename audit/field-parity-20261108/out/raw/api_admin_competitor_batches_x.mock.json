@@ -1,0 +1,83 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "batch": {
+   "id": 5,
+   "batchKey": "20261108-SAMS-01",
+   "competitor": "SAMS",
+   "competitorName": "山姆",
+   "source": "API_PROBE",
+   "evidenceLevel": "L2",
+   "endpointCount": 8,
+   "capturedAt": "2026-11-08 12:08:00",
+   "capturedAtMs": 1794110880000,
+   "storeCount": 16,
+   "skuCount": 160,
+   "reportedTotal": 160,
+   "actualCount": 160,
+   "diff": 0,
+   "successCount": 160,
+   "emptySuccessCount": 0,
+   "status": "OK",
+   "statusReason": "上报与实采一致",
+   "note": "首批实测数据（覆盖城市补齐）"
+  },
+  "cityReconcile": [
+   {
+    "city": "成都",
+    "storeFormat": "SUPERMARKET",
+    "reportedTotal": 6,
+    "actualCount": 6
+   },
+   {
+    "city": "成都",
+    "storeFormat": "LIFE",
+    "reportedTotal": 6,
+    "actualCount": 6
+   },
+   {
+    "city": "成都",
+    "storeFormat": "ALL",
+    "reportedTotal": 12,
+    "actualCount": 12
+   },
+   {
+    "city": "北京",
+    "storeFormat": "SUPERMARKET",
+    "reportedTotal": 4,
+    "actualCount": 4
+   },
+   {
+    "city": "北京",
+    "storeFormat": "LIFE",
+    "reportedTotal": 8,
+    "actualCount": 8
+   },
+   {
+    "city": "北京",
+    "storeFormat": "ALL",
+    "reportedTotal": 12,
+    "actualCount": 12
+   },
+   {
+    "city": "上海",
+    "storeFormat": "SUPERMARKET",
+    "reportedTotal": 4,
+    "actualCount": 4
+   },
+   {
+    "city": "上海",
+    "storeFormat": "LIFE",
+    "reportedTotal": 6,
+    "actualCount": 6
+   },
+   {
+    "city": "上海",
+    "storeFormat": "ALL",
+    "reportedTotal": 10,
+    "actualCount": 10
+   }
+  ]
+ }
+}

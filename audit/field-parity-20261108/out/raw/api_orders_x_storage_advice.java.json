@@ -1,0 +1,24 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "orderNo": "FDEMO0009RISK",
+  "orderStatus": "PAID",
+  "itemCount": 1,
+  "eatFirst": "冷鲜鸡胸肉 500g",
+  "summary": "共 1 件商品：冷鲜鸡胸肉 500g 保质期最短（5 天），建议优先食用；冷冻类商品可 -18℃ 长期保存，食用前按序取用更不浪费。",
+  "items": [
+   {
+    "productId": 17,
+    "productName": "冷鲜鸡胸肉 500g",
+    "quantity": 1,
+    "categoryName": "肉禽蛋品",
+    "shelfLifeDays": 5,
+    "freshnessLevel": "FRESH",
+    "storageTip": "冷藏保存，大头朝上放置；避免与生肉混放",
+    "eatOrder": 1
+   }
+  ],
+  "generatedAt": "2026-11-08 12:48:12"
+ }
+}

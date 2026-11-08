@@ -1,0 +1,9 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "FRESH": 12,
+  "COLD": 24,
+  "FROZEN": 48
+ }
+}

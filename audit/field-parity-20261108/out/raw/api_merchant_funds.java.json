@@ -1,0 +1,15 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "merchantId": 1,
+  "shopName": "优选生鲜旗舰店",
+  "balance": "203.99",
+  "frozenBalance": "0.00",
+  "totalSettled": "223.99",
+  "totalCommission": "11.79",
+  "totalWithdrawn": "20.00",
+  "commissionRate": "0.05",
+  "withdrawAccount": null
+ }
+}

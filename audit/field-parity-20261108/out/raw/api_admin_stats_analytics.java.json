@@ -1,0 +1,276 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "productRank": [
+   {
+    "productId": 17,
+    "productName": "冷鲜鸡胸肉 500g",
+    "mainImage": "/products/chicken.jpg",
+    "categoryName": "肉禽蛋品",
+    "merchantName": "绿色冷鲜坊",
+    "soldQty": 15,
+    "salesAmount": "370.44"
+   },
+   {
+    "productId": 1,
+    "productName": "山东烟台红富士苹果 5kg 礼盒装",
+    "mainImage": "/products/apple.jpg",
+    "categoryName": "苹果梨",
+    "merchantName": "优选生鲜旗舰店",
+    "soldQty": 9,
+    "salesAmount": "342.98"
+   },
+   {
+    "productId": 16,
+    "productName": "山西运城富士苹果 3kg 新店特惠",
+    "mainImage": "/products/apple-fuji.jpg",
+    "categoryName": "苹果梨",
+    "merchantName": "山语鲜果新店",
+    "soldQty": 9,
+    "salesAmount": "221.49"
+   },
+   {
+    "productId": 5,
+    "productName": "新疆库尔勒香梨 5kg",
+    "mainImage": "/products/pear.jpg",
+    "categoryName": "苹果梨",
+    "merchantName": "优选生鲜旗舰店",
+    "soldQty": 7,
+    "salesAmount": "198.87"
+   },
+   {
+    "productId": 9,
+    "productName": "厄瓜多尔冻白虾 2kg（40/50规格）",
+    "mainImage": "/products/shrimp.jpg",
+    "categoryName": "虾蟹贝类",
+    "merchantName": "优选生鲜旗舰店",
+    "soldQty": 5,
+    "salesAmount": "667.20"
+   },
+   {
+    "productId": 2,
+    "productName": "泰国金枕榴莲 1个（约3-4斤）",
+    "mainImage": "/products/durian.jpg",
+    "categoryName": "热带水果",
+    "merchantName": "优选生鲜旗舰店",
+    "soldQty": 4,
+    "salesAmount": "339.60"
+   },
+   {
+    "productId": 3,
+    "productName": "丹东 99 草莓 2盒装",
+    "mainImage": "/products/strawberry.jpg",
+    "categoryName": "浆果类",
+    "merchantName": "优选生鲜旗舰店",
+    "soldQty": 4,
+    "salesAmount": "199.60"
+   },
+   {
+    "productId": 4,
+    "productName": "云南蓝莓 12盒（中大果）",
+    "mainImage": "/products/blueberry.jpg",
+    "categoryName": "浆果类",
+    "merchantName": "优选生鲜旗舰店",
+    "soldQty": 3,
+    "salesAmount": "171.76"
+   },
+   {
+    "productId": 7,
+    "productName": "散养土鸡蛋 30枚",
+    "mainImage": "/products/egg.jpg",
+    "categoryName": "禽蛋",
+    "merchantName": "优选生鲜旗舰店",
+    "soldQty": 2,
+    "salesAmount": "68.02"
+   },
+   {
+    "productId": 14,
+    "productName": "低温鲜牛奶 2提（12盒）",
+    "mainImage": "/products/milk.jpg",
+    "categoryName": "乳品烘焙",
+    "merchantName": "优选生鲜旗舰店",
+    "soldQty": 1,
+    "salesAmount": "59.90"
+   }
+  ],
+  "categorySales": [
+   {
+    "categoryId": 7,
+    "categoryName": "苹果梨",
+    "orderCount": 13,
+    "soldQty": 25,
+    "salesAmount": "763.34"
+   },
+   {
+    "categoryId": 13,
+    "categoryName": "虾蟹贝类",
+    "orderCount": 5,
+    "soldQty": 5,
+    "salesAmount": "667.20"
+   },
+   {
+    "categoryId": 8,
+    "categoryName": "浆果类",
+    "orderCount": 5,
+    "soldQty": 7,
+    "salesAmount": "371.36"
+   },
+   {
+    "categoryId": 2,
+    "categoryName": "肉禽蛋品",
+    "orderCount": 8,
+    "soldQty": 15,
+    "salesAmount": "370.44"
+   },
+   {
+    "categoryId": 9,
+    "categoryName": "热带水果",
+    "orderCount": 4,
+    "soldQty": 4,
+    "salesAmount": "339.60"
+   },
+   {
+    "categoryId": 12,
+    "categoryName": "禽蛋",
+    "orderCount": 1,
+    "soldQty": 2,
+    "salesAmount": "68.02"
+   },
+   {
+    "categoryId": 6,
+    "categoryName": "乳品烘焙",
+    "orderCount": 1,
+    "soldQty": 1,
+    "salesAmount": "59.90"
+   }
+  ],
+  "merchantRank": [
+   {
+    "merchantId": 1,
+    "shopName": "优选生鲜旗舰店",
+    "orderCount": 23,
+    "salesAmount": "2047.93",
+    "productCount": 17
+   },
+   {
+    "merchantId": 3,
+    "shopName": "绿色冷鲜坊",
+    "orderCount": 8,
+    "salesAmount": "370.44",
+    "productCount": 1
+   },
+   {
+    "merchantId": 2,
+    "shopName": "山语鲜果新店",
+    "orderCount": 4,
+    "salesAmount": "221.49",
+    "productCount": 2
+   }
+  ],
+  "userRank": [
+   {
+    "userId": 3,
+    "username": "user",
+    "nickname": "鲜达用户",
+    "orderCount": 31,
+    "totalAmount": "2249.98",
+    "avgAmount": "72.58"
+   },
+   {
+    "userId": 12,
+    "username": "user01",
+    "nickname": "鲜达演示一号",
+    "orderCount": 1,
+    "totalAmount": "79.90",
+    "avgAmount": "79.90"
+   },
+   {
+    "userId": 13,
+    "username": "user02",
+    "nickname": "鲜达演示二号",
+    "orderCount": 1,
+    "totalAmount": "79.90",
+    "avgAmount": "79.90"
+   }
+  ],
+  "dailyTrend": [
+   {
+    "statDate": "2026-11-02",
+    "orderCount": 0,
+    "salesAmount": 0
+   },
+   {
+    "statDate": "2026-11-03",
+    "orderCount": 1,
+    "salesAmount": "117.86"
+   },
+   {
+    "statDate": "2026-11-04",
+    "orderCount": 15,
+    "salesAmount": "1037.04"
+   },
+   {
+    "statDate": "2026-11-05",
+    "orderCount": 0,
+    "salesAmount": 0
+   },
+   {
+    "statDate": "2026-11-06",
+    "orderCount": 12,
+    "salesAmount": "907.74"
+   },
+   {
+    "statDate": "2026-11-07",
+    "orderCount": 6,
+    "salesAmount": "340.34"
+   },
+   {
+    "statDate": "2026-11-08",
+    "orderCount": 0,
+    "salesAmount": 0
+   }
+  ],
+  "reviewStat": [
+   {
+    "productId": 17,
+    "productName": "冷鲜鸡胸肉 500g",
+    "reviewCount": 2,
+    "avgRating": "5.0",
+    "goodCount": 2
+   },
+   {
+    "productId": 1,
+    "productName": "山东烟台红富士苹果 5kg 礼盒装",
+    "reviewCount": 1,
+    "avgRating": "5.0",
+    "goodCount": 1
+   },
+   {
+    "productId": 2,
+    "productName": "泰国金枕榴莲 1个（约3-4斤）",
+    "reviewCount": 1,
+    "avgRating": "5.0",
+    "goodCount": 1
+   },
+   {
+    "productId": 3,
+    "productName": "丹东 99 草莓 2盒装",
+    "reviewCount": 1,
+    "avgRating": "4.0",
+    "goodCount": 1
+   }
+  ],
+  "conversionFunnel": {
+   "windowDays": 30,
+   "viewUsers": 7,
+   "cartUsers": 7,
+   "orderUsers": 3,
+   "userCount": 11,
+   "viewToCartRate": "100.0",
+   "cartToOrderRate": "42.9",
+   "viewToOrderRate": "42.9",
+   "sampleNote": "近 30 天 · 样本 11 人（去重）；「下单」为提交订单口径（含未支付），比率样本 <5 人不展示"
+  }
+ }
+}

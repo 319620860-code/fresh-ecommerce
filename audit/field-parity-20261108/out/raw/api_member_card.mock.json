@@ -1,0 +1,19 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "memberNo": "69000000039",
+  "barcode": "69000000039",
+  "levelName": "银卡会员",
+  "discountRate": "0.95",
+  "pointsRate": "1.2",
+  "growth": 600,
+  "points": 810,
+  "memberSince": "2026-08-10",
+  "validUntil": "2027-08-10",
+  "paidMember": false,
+  "memberExpireAt": null,
+  "status": "ACTIVE",
+  "statusText": "会籍有效"
+ }
+}

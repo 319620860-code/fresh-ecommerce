@@ -1,0 +1,46 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "records": [
+   {
+    "id": 159,
+    "orderId": 159,
+    "orderNo": "FDEMO0009RISK",
+    "merchantId": 3,
+    "merchantName": "绿色冷鲜坊",
+    "merchantContactName": "李老板",
+    "merchantContactPhone": "13800000098",
+    "status": "PAID",
+    "statusText": "已支付",
+    "deliveryMode": "HALF_HOUR",
+    "deliveryModeText": "半小时达",
+    "expectedArrivalTime": "2026-11-07T23:31:27",
+    "promiseUnchanged": true,
+    "riderId": null,
+    "riderName": null,
+    "riderLoad": null,
+    "riderMaxLoad": null,
+    "onlineRiderCount": 1,
+    "freeRiderCount": 1,
+    "merchantAuditStatus": "APPROVED",
+    "merchantStatusText": "营业中",
+    "merchantBusinessHours": "00:00-23:59",
+    "capacityRiskReason": "NO_RIDER",
+    "capacityRiskReasonLabel": "无可派运力",
+    "capacityRiskText": "已承诺半小时达，当前无可派运力；请补派骑手或联系商家",
+    "capacityRiskAt": "2026-11-07T23:01:27",
+    "capacityRiskContactedAt": null,
+    "capacityRiskContactedAction": null,
+    "receiverName": "演**",
+    "receiverPhone": "138****0003",
+    "receiverAddress": "四川省成都市武侯区***",
+    "createdAt": "2026-11-07T23:01:27"
+   }
+  ],
+  "total": 1,
+  "size": 10,
+  "current": 1,
+  "pages": 1
+ }
+}

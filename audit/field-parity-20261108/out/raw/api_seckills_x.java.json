@@ -1,0 +1,27 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "id": 7,
+  "title": "早市秒杀 · 红富士苹果礼盒",
+  "productId": 1,
+  "productName": "山东烟台红富士苹果 5kg 礼盒装",
+  "productSubtitle": "脆甜多汁 · 霜降后采摘 · 果园直发",
+  "productImage": "/products/apple.jpg",
+  "originalPrice": "59.90",
+  "seckillPrice": "29.90",
+  "soldCount": 0,
+  "seckillStock": 100,
+  "progressPercent": 0,
+  "limitPerUser": 1,
+  "startTime": "2026-11-09T10:00:00",
+  "endTime": "2026-11-09T14:00:00",
+  "activityStatus": "UPCOMING",
+  "statusText": "即将开始",
+  "remainSeconds": 76307,
+  "freshnessLevel": "FRESH",
+  "coldChainRequired": 0,
+  "myKilledCount": 0,
+  "source": null
+ }
+}

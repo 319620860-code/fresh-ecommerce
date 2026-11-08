@@ -1,0 +1,44 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": [
+  {
+   "id": 2,
+   "invoiceNo": "FP202600000002",
+   "orderId": 1,
+   "orderNo": "F202610270947152LY5YY",
+   "userId": 3,
+   "merchantId": 1,
+   "type": "COMPANY",
+   "title": "成都鲜达餐饮有限公司",
+   "taxNo": "91510100MA6XXXXXX",
+   "content": "生鲜商品",
+   "amount": "104.82",
+   "status": "ISSUED",
+   "remark": "",
+   "applyTime": "2026-11-05 12:47:45",
+   "issueTime": "2026-11-07 12:47:45",
+   "cancelTime": null,
+   "createdAt": "2026-11-05 12:47:45"
+  },
+  {
+   "id": 1,
+   "invoiceNo": null,
+   "orderId": 32,
+   "orderNo": "FDEMO0004RFAP",
+   "userId": 3,
+   "merchantId": 1,
+   "type": "COMPANY",
+   "title": "成都鲜达餐饮有限公司",
+   "taxNo": "91510100MA6XXXXXX",
+   "content": "生鲜商品",
+   "amount": "29.7",
+   "status": "APPLIED",
+   "remark": "",
+   "applyTime": "2026-11-06 12:47:45",
+   "issueTime": null,
+   "cancelTime": null,
+   "createdAt": "2026-11-06 12:47:45"
+  }
+ ]
+}

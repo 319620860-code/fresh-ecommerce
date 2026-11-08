@@ -1,0 +1,19 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "todayOrderCount": 3,
+  "todaySales": "250.8",
+  "totalProducts": 14,
+  "onSaleProducts": 14,
+  "lowStockCount": 0,
+  "pendingShipOrders": 7,
+  "statusCounts": {
+   "COMPLETED": 26,
+   "PAID": 7,
+   "SHIPPED": 1,
+   "CREATED": 2,
+   "CANCELLED": 1
+  }
+ }
+}

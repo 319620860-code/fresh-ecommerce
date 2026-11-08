@@ -1,0 +1,76 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": [
+  {
+   "id": 19,
+   "type": "SUPPLIER",
+   "title": "供应商资质已过期",
+   "content": "供应商「彭州有机蔬菜基地」的资质已于 2026-10-27 到期，采购入库已被系统拦截；请尽快更新资质后恢复进货。",
+   "readFlag": 0,
+   "link": "/merchant/suppliers",
+   "bizNo": "SUPPLIER_QUAL:EXPIRED:2:2026-10-27",
+   "createdAt": "2026-11-08 12:47:46"
+  },
+  {
+   "id": 18,
+   "type": "SUPPLIER",
+   "title": "供应商资质即将到期",
+   "content": "供应商「海南果业合作社」的资质将于 2026-12-03 到期（剩余 25 天），请提前更新，避免影响采购入库。",
+   "readFlag": 0,
+   "link": "/merchant/suppliers",
+   "bizNo": "SUPPLIER_QUAL:EXPIRING:1:2026-12-03",
+   "createdAt": "2026-11-08 12:47:46"
+  },
+  {
+   "id": 4,
+   "type": "AFTER_SALE",
+   "title": "收到新的售后工单（商品变质）",
+   "content": "订单 FDEMO0001SHIP 的售后工单 AS20261108115745LQ7Y 待处理：丹东 99 草莓 2盒装 ×1，预估 ¥69.90，请在 48 小时内处理（超时系统将自动同意退款）。",
+   "readFlag": 0,
+   "link": "/merchant/orders?orderNo=FDEMO0001SHIP",
+   "bizNo": "AFTER_SALE_MERCHANT:AS20261108115745LQ7Y",
+   "createdAt": "2026-11-08 11:57:45"
+  },
+  {
+   "id": 2,
+   "type": "SLA_ALERT",
+   "title": "订单履约超时提醒",
+   "content": "订单 FDEMO0001SHIP 已超预计送达 135 分钟，请及时跟进配送",
+   "readFlag": 0,
+   "link": "/merchant/orders?orderNo=FDEMO0001SHIP",
+   "bizNo": "SLA_ALERT:29",
+   "createdAt": "2026-11-08 10:47:45"
+  },
+  {
+   "id": 10,
+   "type": "ORDER",
+   "title": "平台介入提醒",
+   "content": "订单 F20261104093708REVZ5D 用户申请平台介入（售后被拒）：已补充开箱照片与签收时间，菠菜到货当晚即发黄，商家仍拒绝售后，请平台核实。请配合平台核实，平台最长 24 小时内会作出处理。",
+   "readFlag": 0,
+   "link": "/merchant/orders?orderNo=F20261104093708REVZ5D",
+   "bizNo": "PLATFORM_TICKET_M:PT20261108064745SQB6:CREATE",
+   "createdAt": "2026-11-08 06:47:45"
+  },
+  {
+   "id": 12,
+   "type": "ORDER",
+   "title": "平台介入提醒",
+   "content": "订单 F20261106090733M22NDB 用户申请平台介入（其他问题）：榴莲开果后果肉夹生无法食用，商家认为是我放置过久，请平台判定责任。请配合平台核实，平台最长 24 小时内会作出处理。",
+   "readFlag": 0,
+   "link": "/merchant/orders?orderNo=F20261106090733M22NDB",
+   "bizNo": "PLATFORM_TICKET_M:PT20261106181233H9TK:CREATE",
+   "createdAt": "2026-11-06 18:12:33"
+  },
+  {
+   "id": 15,
+   "type": "ORDER",
+   "title": "平台介入提醒",
+   "content": "订单 F20261103105321RXKYJU 用户申请平台介入（其他问题）：香梨整箱缺重且有两处压伤，商家关闭工单后我仍不认可，请平台先行处理。请配合平台核实，平台最长 24 小时内会作出处理。",
+   "readFlag": 0,
+   "link": "/merchant/orders?orderNo=F20261103105321RXKYJU",
+   "bizNo": "PLATFORM_TICKET_M:PT20261104165821XULE:CREATE",
+   "createdAt": "2026-11-04 16:58:21"
+  }
+ ]
+}

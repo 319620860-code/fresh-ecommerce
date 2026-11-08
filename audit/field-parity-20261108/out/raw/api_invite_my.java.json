@@ -1,0 +1,12 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "code": "FD0003",
+  "invitedCount": 22,
+  "rewardedCount": 3,
+  "pointsEarned": 150,
+  "rewardPoints": 50,
+  "rewardText": "好友注册填写邀请码并完成首单收货后，双方各得 50 积分"
+ }
+}

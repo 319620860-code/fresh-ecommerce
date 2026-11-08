@@ -1,0 +1,41 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "todo": [
+   {
+    "orderNo": "F202611050919125PFATS",
+    "status": "PAID",
+    "payAmount": "56.81",
+    "deliveryMode": "STANDARD",
+    "deliveryType": "NORMAL",
+    "receiverName": "张三",
+    "receiverPhone": "13800000003",
+    "receiverAddress": "四川省成都市武侯区科华北路 66 号",
+    "expectedArrivalTime": "2026-11-05 12:59:12",
+    "etaMinutes": 40,
+    "deliveryDistanceKm": "3.5",
+    "createdAt": "2026-11-05 09:19:12",
+    "accepted": false
+   },
+   {
+    "orderNo": "F20261107093847KS5JJ4",
+    "status": "PAID",
+    "payAmount": "159.6",
+    "deliveryMode": "STANDARD",
+    "deliveryType": "COLD_CHAIN",
+    "receiverName": "张三",
+    "receiverPhone": "13800000003",
+    "receiverAddress": "四川省成都市武侯区科华北路 66 号",
+    "expectedArrivalTime": "2026-11-07 13:18:47",
+    "etaMinutes": 40,
+    "deliveryDistanceKm": "3.5",
+    "createdAt": "2026-11-07 09:38:47",
+    "accepted": false
+   }
+  ],
+  "doing": [],
+  "done": [],
+  "total": 2
+ }
+}

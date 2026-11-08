@@ -1,0 +1,16 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "days": 30,
+  "rows": [
+   {
+    "payAmount": "2032.14",
+    "orderCount": 23,
+    "trafficSource": "(direct)"
+   }
+  ],
+  "totalOrders": 23,
+  "totalAmount": "2032.14"
+ }
+}

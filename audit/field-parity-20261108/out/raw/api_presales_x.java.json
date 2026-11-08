@@ -1,0 +1,27 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "id": 1,
+  "title": "金枕榴莲整箱预售 · 产地直发",
+  "productId": 2,
+  "productName": "泰国金枕榴莲 1个（约3-4斤）",
+  "productSubtitle": "干苞黄肉 · 奶香浓郁 · 顺丰包邮",
+  "productImage": "/products/durian.jpg",
+  "originalPrice": "109.90",
+  "presalePrice": "79.90",
+  "soldCount": 2,
+  "presaleStock": 48,
+  "progressPercent": 4,
+  "limitPerUser": 2,
+  "startTime": "2026-11-07T10:00:00",
+  "endTime": "2026-11-10T10:00:00",
+  "deliveryTime": "2026-11-10T10:00:00",
+  "activityStatus": "ONGOING",
+  "statusText": "预售中",
+  "remainSeconds": 162707,
+  "freshnessLevel": "FRESH",
+  "coldChainRequired": 0,
+  "myReservedCount": 0
+ }
+}

@@ -1,0 +1,118 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "records": [
+   {
+    "id": 6,
+    "productId": 2,
+    "productName": "泰国金枕榴莲 1个（约3-4斤）",
+    "productImage": "/products/durian.jpg",
+    "orderNo": "F20261106090733M22NDB",
+    "userNickname": "匿名用户",
+    "rating": 5,
+    "content": "榴莲干包黄肉，甜度够，开箱就能吃",
+    "images": [],
+    "reply": null,
+    "createdAt": "2026-11-07 12:47:45"
+   },
+   {
+    "id": 8,
+    "productId": 5,
+    "productName": "新疆库尔勒香梨 5kg",
+    "productImage": "/products/pear.jpg",
+    "orderNo": "F20261031090939UC63Z4",
+    "userNickname": "鲜**户",
+    "rating": 2,
+    "content": "叶菜到手有点蔫，冰袋已经化了，不太新鲜",
+    "images": [],
+    "reply": "非常抱歉给您带来不好的体验，已反馈配送与品控核查，会安排客服跟进补偿。",
+    "createdAt": "2026-11-06 12:47:45"
+   },
+   {
+    "id": 7,
+    "productId": 13,
+    "productName": "有机西红柿 2kg",
+    "productImage": "/products/tomato.jpg",
+    "orderNo": "F20261029095130FDHLLR",
+    "userNickname": "鲜**户",
+    "rating": 3,
+    "content": "品质还行，但配送比承诺晚了快一个小时，体验一般",
+    "images": [],
+    "reply": null,
+    "createdAt": "2026-11-06 12:47:45"
+   },
+   {
+    "id": 5,
+    "productId": 7,
+    "productName": "散养土鸡蛋 30枚",
+    "productImage": "/products/egg.jpg",
+    "orderNo": "F202610270947152LY5YY",
+    "userNickname": "鲜**户",
+    "rating": 4,
+    "content": "土鸡蛋蛋黄很黄，快递无破损",
+    "images": [],
+    "reply": null,
+    "createdAt": "2026-11-05 12:47:45"
+   },
+   {
+    "id": 4,
+    "productId": 9,
+    "productName": "厄瓜多尔冻白虾 2kg（40/50规格）",
+    "productImage": "/products/shrimp.jpg",
+    "orderNo": "F20261102094452RSH6J7",
+    "userNickname": "鲜**户",
+    "rating": 5,
+    "content": "白虾个头大，解冻后几乎没有冰衣，好评",
+    "images": [],
+    "reply": null,
+    "createdAt": "2026-11-03 12:47:45"
+   },
+   {
+    "id": 3,
+    "productId": 3,
+    "productName": "丹东 99 草莓 2盒装",
+    "productImage": "/products/strawberry.jpg",
+    "orderNo": "F20261029095130FDHLLR",
+    "userNickname": "鲜**户",
+    "rating": 5,
+    "content": "丹东99草莓果然名不虚传，孩子很喜欢",
+    "images": [],
+    "reply": "感谢支持，会持续把控品质！",
+    "createdAt": "2026-11-01 12:47:45"
+   },
+   {
+    "id": 2,
+    "productId": 1,
+    "productName": "山东烟台红富士苹果 5kg 礼盒装",
+    "productImage": "/products/apple.jpg",
+    "orderNo": "F20260825105759AW3ZN2",
+    "userNickname": "鲜**户",
+    "rating": 4,
+    "content": "个头均匀，物流稍慢但新鲜度不错",
+    "images": [
+     "/products/apple.jpg"
+    ],
+    "reply": null,
+    "createdAt": "2026-10-30 12:47:45"
+   },
+   {
+    "id": 1,
+    "productId": 1,
+    "productName": "山东烟台红富士苹果 5kg 礼盒装",
+    "productImage": "/products/apple.jpg",
+    "orderNo": "F202610270947152LY5YY",
+    "userNickname": "鲜**户",
+    "rating": 5,
+    "content": "苹果很脆甜，礼盒包装也上档次，送人很有面子",
+    "images": [],
+    "reply": null,
+    "createdAt": "2026-10-28 12:47:45"
+   }
+  ],
+  "total": 8,
+  "size": 10,
+  "current": 1,
+  "pages": 1
+ }
+}

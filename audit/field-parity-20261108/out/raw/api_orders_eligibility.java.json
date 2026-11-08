@@ -1,0 +1,16 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "merchantId": 1,
+  "mode": "HALF_HOUR",
+  "modeText": "预计 30 分钟达",
+  "reasonCode": null,
+  "reasonText": null,
+  "distanceKm": "12.96",
+  "radiusKm": "30.00",
+  "orderable": true,
+  "message": "预计 30 分钟达",
+  "coldChainChecked": false
+ }
+}

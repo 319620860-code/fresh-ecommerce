@@ -1,0 +1,56 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "lossQty": 19,
+  "inQty": 100,
+  "lossRate": "11.88",
+  "onSaleCount": 14,
+  "stockoutRiskCount": 3,
+  "stockoutRiskRate": "21.43",
+  "expiringCount": 6,
+  "topLoss": [
+   {
+    "productId": 13,
+    "productName": "有机西红柿 2kg",
+    "productImage": "/products/tomato.jpg",
+    "lossQty": 5,
+    "inQty": 0,
+    "lossRate": 0
+   },
+   {
+    "productId": 3,
+    "productName": "丹东 99 草莓 2盒装",
+    "productImage": "/products/strawberry.jpg",
+    "lossQty": 4,
+    "inQty": 0,
+    "lossRate": 0
+   },
+   {
+    "productId": 7,
+    "productName": "散养土鸡蛋 30枚",
+    "productImage": "/products/egg.jpg",
+    "lossQty": 3,
+    "inQty": 0,
+    "lossRate": 0
+   },
+   {
+    "productId": 12,
+    "productName": "有机菠菜 300g",
+    "productImage": "/products/spinach.jpg",
+    "lossQty": 3,
+    "inQty": 0,
+    "lossRate": 0
+   },
+   {
+    "productId": 4,
+    "productName": "云南蓝莓 12盒（中大果）",
+    "productImage": "/products/blueberry.jpg",
+    "lossQty": 2,
+    "inQty": 0,
+    "lossRate": 0
+   }
+  ],
+  "conclusion": "库存结构偏向损耗侧，建议加强动销与折扣清仓"
+ }
+}

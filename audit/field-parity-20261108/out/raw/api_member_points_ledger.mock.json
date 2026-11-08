@@ -1,0 +1,66 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "records": [
+   {
+    "id": 7,
+    "changeType": "EARN",
+    "changeTypeText": "消费得积分",
+    "points": 500,
+    "balance": 810,
+    "remark": "卡密兑换到账",
+    "expireAt": "2027-11-08 12:47:45",
+    "expired": 0,
+    "createdAt": "2026-11-08 12:47:45"
+   },
+   {
+    "id": 2,
+    "changeType": "EARN",
+    "changeTypeText": "消费得积分",
+    "points": 10,
+    "balance": 310,
+    "remark": "惜食减碳奖励（2 件临期好物）",
+    "expireAt": "2027-11-08 12:47:45",
+    "expired": 0,
+    "createdAt": "2026-11-07 12:57:45"
+   },
+   {
+    "id": 5,
+    "changeType": "EARN",
+    "changeTypeText": "消费得积分",
+    "points": 50,
+    "balance": 300,
+    "remark": "邀请新用户奖励",
+    "expireAt": "2027-11-08 12:47:45",
+    "expired": 0,
+    "createdAt": "2026-11-06 12:47:45"
+   },
+   {
+    "id": 3,
+    "changeType": "EARN",
+    "changeTypeText": "消费得积分",
+    "points": 50,
+    "balance": 250,
+    "remark": "邀请新用户奖励",
+    "expireAt": "2027-11-08 12:47:45",
+    "expired": 0,
+    "createdAt": "2026-11-01 12:47:45"
+   },
+   {
+    "id": 1,
+    "changeType": "EARN",
+    "changeTypeText": "消费得积分",
+    "points": 200,
+    "balance": 200,
+    "remark": "演示数据：新人积分发放",
+    "expireAt": "2027-11-08 12:47:45",
+    "expired": 0,
+    "createdAt": "2026-10-09 12:47:45"
+   }
+  ],
+  "total": 5,
+  "page": 1,
+  "size": 10
+ }
+}

@@ -1,0 +1,139 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "totalAmount": 3578,
+  "pendingAmount": "264.16",
+  "pendingCount": 2,
+  "stockedCount": 3,
+  "cancelledCount": 0,
+  "supplierRank": [
+   {
+    "supplierName": "海南果业合作社",
+    "amount": 3578
+   }
+  ],
+  "trend": [
+   {
+    "date": "2026-10-10",
+    "amount": 0
+   },
+   {
+    "date": "2026-10-11",
+    "amount": 0
+   },
+   {
+    "date": "2026-10-12",
+    "amount": 0
+   },
+   {
+    "date": "2026-10-13",
+    "amount": 0
+   },
+   {
+    "date": "2026-10-14",
+    "amount": 0
+   },
+   {
+    "date": "2026-10-15",
+    "amount": 0
+   },
+   {
+    "date": "2026-10-16",
+    "amount": 0
+   },
+   {
+    "date": "2026-10-17",
+    "amount": 0
+   },
+   {
+    "date": "2026-10-18",
+    "amount": 0
+   },
+   {
+    "date": "2026-10-19",
+    "amount": 0
+   },
+   {
+    "date": "2026-10-20",
+    "amount": 0
+   },
+   {
+    "date": "2026-10-21",
+    "amount": 0
+   },
+   {
+    "date": "2026-10-22",
+    "amount": 0
+   },
+   {
+    "date": "2026-10-23",
+    "amount": 0
+   },
+   {
+    "date": "2026-10-24",
+    "amount": 0
+   },
+   {
+    "date": "2026-10-25",
+    "amount": 0
+   },
+   {
+    "date": "2026-10-26",
+    "amount": 0
+   },
+   {
+    "date": "2026-10-27",
+    "amount": 1050
+   },
+   {
+    "date": "2026-10-28",
+    "amount": 0
+   },
+   {
+    "date": "2026-10-29",
+    "amount": 0
+   },
+   {
+    "date": "2026-10-30",
+    "amount": 0
+   },
+   {
+    "date": "2026-10-31",
+    "amount": 0
+   },
+   {
+    "date": "2026-11-01",
+    "amount": 0
+   },
+   {
+    "date": "2026-11-02",
+    "amount": 0
+   },
+   {
+    "date": "2026-11-03",
+    "amount": 728
+   },
+   {
+    "date": "2026-11-04",
+    "amount": 0
+   },
+   {
+    "date": "2026-11-05",
+    "amount": 0
+   },
+   {
+    "date": "2026-11-06",
+    "amount": 0
+   },
+   {
+    "date": "2026-11-07",
+    "amount": 160
+   },
+   {
+    "date": "2026-11-08",
+    "amount": "104.16"
+   }
+  ]
+ }
+}

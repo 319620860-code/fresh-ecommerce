@@ -1,0 +1,166 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": [
+  {
+   "id": 900003,
+   "name": "CONC压测商品-秒杀日限",
+   "price": "10.00",
+   "status": 1,
+   "merchantId": 1,
+   "mainImage": "/products/apple.jpg"
+  },
+  {
+   "id": 900002,
+   "name": "CONC压测商品-下单取消",
+   "price": "10.00",
+   "status": 1,
+   "merchantId": 1,
+   "mainImage": "/products/apple.jpg"
+  },
+  {
+   "id": 900001,
+   "name": "CONC压测商品-秒杀末位",
+   "price": "10.00",
+   "status": 1,
+   "merchantId": 1,
+   "mainImage": "/products/apple.jpg"
+  },
+  {
+   "id": 17,
+   "name": "冷鲜鸡胸肉 500g",
+   "price": "25.90",
+   "status": 1,
+   "merchantId": 3,
+   "mainImage": "/products/chicken.jpg"
+  },
+  {
+   "id": 16,
+   "name": "山西运城富士苹果 3kg 新店特惠",
+   "price": "25.90",
+   "status": 1,
+   "merchantId": 2,
+   "mainImage": "/products/apple-fuji.jpg"
+  },
+  {
+   "id": 15,
+   "name": "智利车厘子 JJ 级 2kg 新店尝鲜",
+   "price": "139.00",
+   "status": 1,
+   "merchantId": 2,
+   "mainImage": "/products/cherry.jpg"
+  },
+  {
+   "id": 14,
+   "name": "低温鲜牛奶 2提（12盒）",
+   "price": "59.90",
+   "status": 1,
+   "merchantId": 1,
+   "mainImage": "/products/milk.jpg"
+  },
+  {
+   "id": 13,
+   "name": "有机西红柿 2kg",
+   "price": "19.90",
+   "status": 1,
+   "merchantId": 1,
+   "mainImage": "/products/tomato.jpg"
+  },
+  {
+   "id": 12,
+   "name": "有机菠菜 300g",
+   "price": "9.90",
+   "status": 1,
+   "merchantId": 1,
+   "mainImage": "/products/spinach.jpg"
+  },
+  {
+   "id": 11,
+   "name": "手工虾饺皇 1袋（24只）",
+   "price": "39.90",
+   "status": 1,
+   "merchantId": 1,
+   "mainImage": "/products/dumpling.jpg"
+  },
+  {
+   "id": 10,
+   "name": "阳澄湖大闸蟹 8只礼盒（公3.5母2.5）",
+   "price": "398.00",
+   "status": 1,
+   "merchantId": 1,
+   "mainImage": "/products/crab.jpg"
+  },
+  {
+   "id": 9,
+   "name": "厄瓜多尔冻白虾 2kg（40/50规格）",
+   "price": "139.00",
+   "status": 1,
+   "merchantId": 1,
+   "mainImage": "/products/shrimp.jpg"
+  },
+  {
+   "id": 8,
+   "name": "清远鸡 1只（约2.2斤）",
+   "price": "68.00",
+   "status": 1,
+   "merchantId": 1,
+   "mainImage": "/products/chicken.jpg"
+  },
+  {
+   "id": 7,
+   "name": "散养土鸡蛋 30枚",
+   "price": "35.80",
+   "status": 1,
+   "merchantId": 1,
+   "mainImage": "/products/egg.jpg"
+  },
+  {
+   "id": 6,
+   "name": "内蒙古草原羔羊腿 2kg",
+   "price": "168.00",
+   "status": 1,
+   "merchantId": 1,
+   "mainImage": "/products/lamb.jpg"
+  },
+  {
+   "id": 5,
+   "name": "新疆库尔勒香梨 5kg",
+   "price": "29.90",
+   "status": 1,
+   "merchantId": 1,
+   "mainImage": "/products/pear.jpg"
+  },
+  {
+   "id": 4,
+   "name": "云南蓝莓 12盒（中大果）",
+   "price": "79.90",
+   "status": 1,
+   "merchantId": 1,
+   "mainImage": "/products/blueberry.jpg"
+  },
+  {
+   "id": 3,
+   "name": "丹东 99 草莓 2盒装",
+   "price": "69.90",
+   "status": 1,
+   "merchantId": 1,
+   "mainImage": "/products/strawberry.jpg"
+  },
+  {
+   "id": 2,
+   "name": "泰国金枕榴莲 1个（约3-4斤）",
+   "price": "89.90",
+   "status": 1,
+   "merchantId": 1,
+   "mainImage": "/products/durian.jpg"
+  },
+  {
+   "id": 1,
+   "name": "山东烟台红富士苹果 5kg 礼盒装",
+   "price": "39.90",
+   "status": 1,
+   "merchantId": 1,
+   "mainImage": "/products/apple.jpg"
+  }
+ ]
+}

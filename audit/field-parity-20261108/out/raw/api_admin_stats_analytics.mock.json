@@ -1,0 +1,345 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "productRank": [
+   {
+    "productId": 6,
+    "productName": "内蒙古草原羔羊腿 2kg",
+    "mainImage": "/products/lamb.jpg",
+    "categoryName": "牛排羊肉",
+    "merchantName": "优选生鲜旗舰店",
+    "soldQty": 3,
+    "salesAmount": 504
+   },
+   {
+    "productId": 9,
+    "productName": "厄瓜多尔冻白虾 2kg（40/50规格）",
+    "mainImage": "/products/shrimp.jpg",
+    "categoryName": "虾蟹贝类",
+    "merchantName": "优选生鲜旗舰店",
+    "soldQty": 3,
+    "salesAmount": 417
+   },
+   {
+    "productId": 2,
+    "productName": "泰国金枕榴莲 1个（约3-4斤）",
+    "mainImage": "/products/durian.jpg",
+    "categoryName": "热带水果",
+    "merchantName": "优选生鲜旗舰店",
+    "soldQty": 4,
+    "salesAmount": "349.6"
+   },
+   {
+    "productId": 3,
+    "productName": "丹东 99 草莓 2盒装",
+    "mainImage": "/products/strawberry.jpg",
+    "categoryName": "浆果类",
+    "merchantName": "优选生鲜旗舰店",
+    "soldQty": 5,
+    "salesAmount": "349.5"
+   },
+   {
+    "productId": 7,
+    "productName": "散养土鸡蛋 30枚",
+    "mainImage": "/products/egg.jpg",
+    "categoryName": "禽蛋",
+    "merchantName": "优选生鲜旗舰店",
+    "soldQty": 7,
+    "salesAmount": "250.6"
+   },
+   {
+    "productId": 1,
+    "productName": "山东烟台红富士苹果 5kg 礼盒装",
+    "mainImage": "/products/apple.jpg",
+    "categoryName": "苹果梨",
+    "merchantName": "优选生鲜旗舰店",
+    "soldQty": 6,
+    "salesAmount": "239.4"
+   },
+   {
+    "productId": 4,
+    "productName": "云南蓝莓 12盒（中大果）",
+    "mainImage": "/products/blueberry.jpg",
+    "categoryName": "浆果类",
+    "merchantName": "优选生鲜旗舰店",
+    "soldQty": 3,
+    "salesAmount": "191.76"
+   },
+   {
+    "productId": 5,
+    "productName": "新疆库尔勒香梨 5kg",
+    "mainImage": "/products/pear.jpg",
+    "categoryName": "苹果梨",
+    "merchantName": "优选生鲜旗舰店",
+    "soldQty": 6,
+    "salesAmount": "179.4"
+   },
+   {
+    "productId": 14,
+    "productName": "低温鲜牛奶 2提（12盒）",
+    "mainImage": "/products/milk.jpg",
+    "categoryName": "乳品烘焙",
+    "merchantName": "优选生鲜旗舰店",
+    "soldQty": 2,
+    "salesAmount": "119.8"
+   },
+   {
+    "productId": 13,
+    "productName": "有机西红柿 2kg",
+    "mainImage": "/products/tomato.jpg",
+    "categoryName": "蔬菜豆制品",
+    "merchantName": "优选生鲜旗舰店",
+    "soldQty": 6,
+    "salesAmount": "112.4"
+   }
+  ],
+  "categorySales": [
+   {
+    "categoryId": 12,
+    "categoryName": "浆果类",
+    "orderCount": 6,
+    "soldQty": 8,
+    "salesAmount": "541.26"
+   },
+   {
+    "categoryId": 13,
+    "categoryName": "牛排羊肉",
+    "orderCount": 3,
+    "soldQty": 3,
+    "salesAmount": 504
+   },
+   {
+    "categoryId": 11,
+    "categoryName": "苹果梨",
+    "orderCount": 9,
+    "soldQty": 12,
+    "salesAmount": "418.8"
+   },
+   {
+    "categoryId": 14,
+    "categoryName": "虾蟹贝类",
+    "orderCount": 3,
+    "soldQty": 3,
+    "salesAmount": 417
+   },
+   {
+    "categoryId": 17,
+    "categoryName": "热带水果",
+    "orderCount": 4,
+    "soldQty": 4,
+    "salesAmount": "349.6"
+   },
+   {
+    "categoryId": 16,
+    "categoryName": "禽蛋",
+    "orderCount": 5,
+    "soldQty": 7,
+    "salesAmount": "250.6"
+   },
+   {
+    "categoryId": 5,
+    "categoryName": "蔬菜豆制品",
+    "orderCount": 8,
+    "soldQty": 12,
+    "salesAmount": "171.8"
+   },
+   {
+    "categoryId": 6,
+    "categoryName": "乳品烘焙",
+    "orderCount": 2,
+    "soldQty": 2,
+    "salesAmount": "119.8"
+   },
+   {
+    "categoryId": 4,
+    "categoryName": "冷冻面点",
+    "orderCount": 2,
+    "soldQty": 2,
+    "salesAmount": "79.8"
+   }
+  ],
+  "merchantRank": [
+   {
+    "merchantId": 1,
+    "shopName": "优选生鲜旗舰店",
+    "orderCount": 34,
+    "salesAmount": "2741.59",
+    "productCount": 14
+   }
+  ],
+  "userRank": [
+   {
+    "userId": 3,
+    "username": "user",
+    "nickname": "鲜达用户",
+    "orderCount": 13,
+    "totalAmount": "1241.29",
+    "avgAmount": "95.48"
+   },
+   {
+    "userId": 17,
+    "username": "member02",
+    "nickname": "会员刘女士",
+    "orderCount": 3,
+    "totalAmount": "378.57",
+    "avgAmount": "126.19"
+   },
+   {
+    "userId": 16,
+    "username": "member01",
+    "nickname": "会员陈先生",
+    "orderCount": 4,
+    "totalAmount": "298.01",
+    "avgAmount": "74.5"
+   },
+   {
+    "userId": 19,
+    "username": "member04",
+    "nickname": "会员周阿姨",
+    "orderCount": 3,
+    "totalAmount": "197.4",
+    "avgAmount": "65.8"
+   },
+   {
+    "userId": 20,
+    "username": "member05",
+    "nickname": "会员吴先生",
+    "orderCount": 2,
+    "totalAmount": "195.31",
+    "avgAmount": "97.66"
+   },
+   {
+    "userId": 7,
+    "username": "user03",
+    "nickname": "鲜达用户03",
+    "orderCount": 2,
+    "totalAmount": "168.9",
+    "avgAmount": "84.45"
+   },
+   {
+    "userId": 6,
+    "username": "user02",
+    "nickname": "鲜达用户02",
+    "orderCount": 2,
+    "totalAmount": "111.5",
+    "avgAmount": "55.75"
+   },
+   {
+    "userId": 18,
+    "username": "member03",
+    "nickname": "会员张同学",
+    "orderCount": 3,
+    "totalAmount": "90.81",
+    "avgAmount": "30.27"
+   },
+   {
+    "userId": 5,
+    "username": "user01",
+    "nickname": "鲜达用户01",
+    "orderCount": 2,
+    "totalAmount": "59.8",
+    "avgAmount": "29.9"
+   }
+  ],
+  "dailyTrend": [
+   {
+    "statDate": "2026-11-02",
+    "orderCount": 1,
+    "salesAmount": "169.95"
+   },
+   {
+    "statDate": "2026-11-03",
+    "orderCount": 1,
+    "salesAmount": "28.4"
+   },
+   {
+    "statDate": "2026-11-04",
+    "orderCount": 1,
+    "salesAmount": "70.71"
+   },
+   {
+    "statDate": "2026-11-05",
+    "orderCount": 2,
+    "salesAmount": "86.51"
+   },
+   {
+    "statDate": "2026-11-06",
+    "orderCount": 1,
+    "salesAmount": "153.43"
+   },
+   {
+    "statDate": "2026-11-07",
+    "orderCount": 3,
+    "salesAmount": "357.36"
+   },
+   {
+    "statDate": "2026-11-08",
+    "orderCount": 3,
+    "salesAmount": "250.8"
+   }
+  ],
+  "reviewStat": [
+   {
+    "productId": 1,
+    "productName": "山东烟台红富士苹果 5kg 礼盒装",
+    "reviewCount": 2,
+    "avgRating": "4.5",
+    "goodCount": 2
+   },
+   {
+    "productId": 3,
+    "productName": "丹东 99 草莓 2盒装",
+    "reviewCount": 1,
+    "avgRating": 5,
+    "goodCount": 1
+   },
+   {
+    "productId": 9,
+    "productName": "厄瓜多尔冻白虾 2kg（40/50规格）",
+    "reviewCount": 1,
+    "avgRating": 5,
+    "goodCount": 1
+   },
+   {
+    "productId": 7,
+    "productName": "散养土鸡蛋 30枚",
+    "reviewCount": 1,
+    "avgRating": 4,
+    "goodCount": 1
+   },
+   {
+    "productId": 2,
+    "productName": "泰国金枕榴莲 1个（约3-4斤）",
+    "reviewCount": 1,
+    "avgRating": 5,
+    "goodCount": 1
+   },
+   {
+    "productId": 13,
+    "productName": "有机西红柿 2kg",
+    "reviewCount": 1,
+    "avgRating": 3,
+    "goodCount": 0
+   },
+   {
+    "productId": 5,
+    "productName": "新疆库尔勒香梨 5kg",
+    "reviewCount": 1,
+    "avgRating": 2,
+    "goodCount": 0
+   }
+  ],
+  "conversionFunnel": {
+   "windowDays": 30,
+   "viewUsers": 12,
+   "cartUsers": 10,
+   "orderUsers": 8,
+   "userCount": 12,
+   "viewToCartRate": "83.33",
+   "cartToOrderRate": 80,
+   "viewToOrderRate": "66.67",
+   "sampleNote": "近 30 天 · 样本 12 人（去重）；「下单」为提交订单口径（含未支付），比率样本 <5 人不展示"
+  }
+ }
+}

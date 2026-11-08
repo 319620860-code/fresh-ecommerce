@@ -1,0 +1,62 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "windowDays": 30,
+  "orderCount": 25,
+  "gmv": "2203.74",
+  "deliveryCost": "100.00",
+  "coldChainCost": "33.00",
+  "packagingCost": "37.50",
+  "compensationCost": "0.00",
+  "totalCost": "170.50",
+  "avgCost": "6.82",
+  "costRatio": "7.7",
+  "coldChainOrders": 11,
+  "compensationOrders": 0,
+  "trend": [
+   {
+    "date": "2026-11-02",
+    "orderCount": 1,
+    "totalCost": "5.50",
+    "avgCost": "5.50"
+   },
+   {
+    "date": "2026-11-03",
+    "orderCount": 2,
+    "totalCost": "14.00",
+    "avgCost": "7.00"
+   },
+   {
+    "date": "2026-11-04",
+    "orderCount": 8,
+    "totalCost": "50.00",
+    "avgCost": "6.25"
+   },
+   {
+    "date": "2026-11-05",
+    "orderCount": 0,
+    "totalCost": "0.00",
+    "avgCost": 0
+   },
+   {
+    "date": "2026-11-06",
+    "orderCount": 9,
+    "totalCost": "61.50",
+    "avgCost": "6.83"
+   },
+   {
+    "date": "2026-11-07",
+    "orderCount": 4,
+    "totalCost": "31.00",
+    "avgCost": "7.75"
+   },
+   {
+    "date": "2026-11-08",
+    "orderCount": 0,
+    "totalCost": "0.00",
+    "avgCost": 0
+   }
+  ]
+ }
+}

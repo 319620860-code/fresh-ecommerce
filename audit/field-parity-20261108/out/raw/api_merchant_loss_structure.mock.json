@@ -1,0 +1,94 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "windowDays": 30,
+  "totalQty": 19,
+  "totalValue": "493.44",
+  "rows": [
+   {
+    "code": "INCOMING_QUALITY",
+    "label": "来货质量",
+    "action": "退货并计入供应商评分，要求到货提供采收时间与预冷记录",
+    "qty": 5,
+    "value": "61.7",
+    "share": "26.3"
+   },
+   {
+    "code": "SLOW_SHELF",
+    "label": "陈列滞销",
+    "action": "调整陈列动线并提前进入临期折扣清仓",
+    "qty": 4,
+    "value": "173.36",
+    "share": "21.1"
+   },
+   {
+    "code": "CUSTOMER",
+    "label": "顾客损耗",
+    "action": "加强拣货与包装防护，复核客诉定责",
+    "qty": 3,
+    "value": "66.6",
+    "share": "15.8"
+   },
+   {
+    "code": "UNRECORDED",
+    "label": "未标注原因",
+    "action": "补录原因后才能定位该改哪一环",
+    "qty": 3,
+    "value": "18.42",
+    "share": "15.8"
+   },
+   {
+    "code": "STORAGE",
+    "label": "仓储问题",
+    "action": "检查冷柜温度与堆码，必要时走温控异常上报通道",
+    "qty": 2,
+    "value": "74.28",
+    "share": "10.5"
+   },
+   {
+    "code": "OVER_ORDER",
+    "label": "订货过量",
+    "action": "下调该 SKU 安全库存与补货量，复核补货建议",
+    "qty": 2,
+    "value": "99.08",
+    "share": "10.5"
+   }
+  ],
+  "topProducts": [
+   {
+    "productId": 13,
+    "qty": 5,
+    "value": "61.7",
+    "productName": "有机西红柿 2kg"
+   },
+   {
+    "productId": 3,
+    "qty": 4,
+    "value": "173.36",
+    "productName": "丹东 99 草莓 2盒装"
+   },
+   {
+    "productId": 12,
+    "qty": 3,
+    "value": "18.42",
+    "productName": "有机菠菜 300g"
+   },
+   {
+    "productId": 7,
+    "qty": 3,
+    "value": "66.6",
+    "productName": "散养土鸡蛋 30枚"
+   },
+   {
+    "productId": 14,
+    "qty": 2,
+    "value": "74.28",
+    "productName": "低温鲜牛奶 2提（12盒）"
+   }
+  ],
+  "dominantCode": "INCOMING_QUALITY",
+  "dominantShare": "26.3",
+  "action": "退货并计入供应商评分，要求到货提供采收时间与预冷记录"
+ }
+}

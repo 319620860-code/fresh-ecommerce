@@ -1,0 +1,44 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": [
+  {
+   "id": 1,
+   "ticketNo": "PT20261108064745SQB6",
+   "orderNo": "F20261104093708REVZ5D",
+   "type": "AFTERSALE_REJECTED",
+   "typeText": "售后被拒",
+   "status": "PENDING",
+   "statusText": "待平台处理",
+   "sourceText": "用户申请",
+   "reason": "已补充开箱照片与签收时间，菠菜到货当晚即发黄，商家仍拒绝售后，请平台核实",
+   "refundAmount": "9.9",
+   "refundNo": null,
+   "handleRemark": null,
+   "delayMinutes": 25,
+   "slaDeadline": "2026-11-09 06:47:45",
+   "createdAt": "2026-11-08 06:47:45",
+   "handledAt": null,
+   "active": true
+  },
+  {
+   "id": 2,
+   "ticketNo": "PT20261106181233H9TK",
+   "orderNo": "F20261106090733M22NDB",
+   "type": "OTHER",
+   "typeText": "其他问题",
+   "status": "REJECTED",
+   "statusText": "平台驳回",
+   "sourceText": "用户申请",
+   "reason": "榴莲开果后果肉夹生无法食用，商家认为是我放置过久，请平台判定责任",
+   "refundAmount": 0,
+   "refundNo": null,
+   "handleRemark": "经核实签收后放置超过 24 小时才申请，无法认定损耗发生在配送环节，不予支持退款",
+   "delayMinutes": 25,
+   "slaDeadline": "2026-11-07 18:12:33",
+   "createdAt": "2026-11-06 18:12:33",
+   "handledAt": "2026-11-07 00:12:33",
+   "active": false
+  }
+ ]
+}

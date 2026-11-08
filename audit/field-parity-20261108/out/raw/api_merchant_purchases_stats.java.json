@@ -1,0 +1,30 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "totalAmount": "0.00",
+  "pendingAmount": "597.00",
+  "cancelledAmount": "0.00",
+  "pendingCount": 4,
+  "stockedCount": 0,
+  "cancelledCount": 0,
+  "supplierRank": [
+   {
+    "supplierId": null,
+    "supplierName": "产地直发供应商（待补选）",
+    "amount": "597.00",
+    "count": 4
+   }
+  ],
+  "trend": [
+   {
+    "date": "2026-11-06",
+    "amount": "0.00"
+   },
+   {
+    "date": "2026-11-08",
+    "amount": "597.00"
+   }
+  ]
+ }
+}

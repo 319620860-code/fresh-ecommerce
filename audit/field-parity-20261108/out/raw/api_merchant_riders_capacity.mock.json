@@ -1,0 +1,86 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "total": 5,
+  "idle": 4,
+  "busy": 1,
+  "inFlightOrders": 4,
+  "totalCapacity": 15,
+  "freeCapacity": 11,
+  "degradeReason": null,
+  "note": "运力口径：在线骑手按并单容量承载（每人上限见「在途/上限」），下单即占用，完成收货/取消/全额退款后释放；派单依次要求在线、有余量、收货地址在服务半径内、赶得上承诺时间，命中者里就近取一人。当前总容量 15，剩余 11。",
+  "riders": [
+   {
+    "id": 1,
+    "name": "骑手小鲜",
+    "phone": "13910000001",
+    "status": "DISPATCHED",
+    "activeOrders": 3,
+    "maxLoad": 3,
+    "headroom": 0,
+    "serviceRadiusKm": 3,
+    "userId": 11,
+    "latitude": "30.6",
+    "longitude": "103.98",
+    "latestOrderNo": "FDEMO0002CREA"
+   },
+   {
+    "id": 2,
+    "name": "骑手阿冷",
+    "phone": "13910000002",
+    "status": "IDLE",
+    "activeOrders": 0,
+    "maxLoad": 3,
+    "headroom": 3,
+    "serviceRadiusKm": 3,
+    "userId": 12,
+    "latitude": "30.62",
+    "longitude": "104.02",
+    "latestOrderNo": null
+   },
+   {
+    "id": 3,
+    "name": "骑手老周",
+    "phone": "13910000003",
+    "status": "IDLE",
+    "activeOrders": 0,
+    "maxLoad": 3,
+    "headroom": 3,
+    "serviceRadiusKm": 3,
+    "userId": 13,
+    "latitude": "30.57",
+    "longitude": "103.93",
+    "latestOrderNo": null
+   },
+   {
+    "id": 4,
+    "name": "骑手阿速",
+    "phone": "13910000004",
+    "status": "IDLE",
+    "activeOrders": 0,
+    "maxLoad": 4,
+    "headroom": 4,
+    "serviceRadiusKm": 5,
+    "userId": 14,
+    "latitude": "30.6586",
+    "longitude": "104.065",
+    "latestOrderNo": null
+   },
+   {
+    "id": 5,
+    "name": "骑手小满",
+    "phone": "13910000005",
+    "status": "IDLE",
+    "activeOrders": 1,
+    "maxLoad": 2,
+    "headroom": 1,
+    "serviceRadiusKm": "2.5",
+    "userId": 15,
+    "latitude": "30.55",
+    "longitude": 104,
+    "latestOrderNo": "FDEMO0001SHIP"
+   }
+  ]
+ }
+}

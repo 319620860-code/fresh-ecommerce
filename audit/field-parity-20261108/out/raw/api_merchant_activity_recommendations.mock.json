@@ -1,0 +1,341 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "generatedAt": "2026-11-08 12:48:10",
+  "config": {
+   "seckillWindowHours": 2,
+   "presaleWindowDays": 3,
+   "presaleDeliveryLeadDays": 3,
+   "minRate": "0.5",
+   "stockSafetyFactor": 4,
+   "dataAsOf": "2026-11-08",
+   "forecastModel": "加权移动平均"
+  },
+  "seckill": [
+   {
+    "productId": 12,
+    "productName": "有机菠菜 300g",
+    "productImage": "/products/spinach.jpg",
+    "categoryId": 5,
+    "freshnessLevel": "FRESH",
+    "suggestTitle": "有机菠菜 300g · 秒杀清仓",
+    "suggestSeckillPrice": "6.44",
+    "suggestRate": "0.65",
+    "suggestStock": 80,
+    "limitPerUser": 2,
+    "startTime": "2026-11-08 18:00:00",
+    "endTime": "2026-11-08 20:00:00",
+    "inputs": {
+     "stock": 80,
+     "alertThreshold": 10,
+     "avgDaily": "29.43",
+     "daysToStockout": "2.72",
+     "daysToExpiry": 2,
+     "forecastDemand": 199,
+     "price": "9.9"
+    },
+    "reasons": [
+     "临期7天内",
+     "动销偏慢"
+    ],
+    "urgency": "HIGH",
+    "score": 81
+   },
+   {
+    "productId": 3,
+    "productName": "丹东 99 草莓 2盒装",
+    "productImage": "/products/strawberry.jpg",
+    "categoryId": 12,
+    "freshnessLevel": "FRESH",
+    "suggestTitle": "丹东 99 草莓 2盒装 · 秒杀清仓",
+    "suggestSeckillPrice": "52.43",
+    "suggestRate": "0.75",
+    "suggestStock": 80,
+    "limitPerUser": 2,
+    "startTime": "2026-11-08 18:00:00",
+    "endTime": "2026-11-08 20:00:00",
+    "inputs": {
+     "stock": 80,
+     "alertThreshold": 10,
+     "avgDaily": "23.79",
+     "daysToStockout": "3.36",
+     "daysToExpiry": 4,
+     "forecastDemand": 184,
+     "price": "69.9"
+    },
+    "reasons": [
+     "临期7天内",
+     "动销偏慢"
+    ],
+    "urgency": "MEDIUM",
+    "score": 78
+   },
+   {
+    "productId": 4,
+    "productName": "云南蓝莓 12盒（中大果）",
+    "productImage": "/products/blueberry.jpg",
+    "categoryId": 12,
+    "freshnessLevel": "FRESH",
+    "suggestTitle": "云南蓝莓 12盒（中大果） · 秒杀清仓",
+    "suggestSeckillPrice": "59.93",
+    "suggestRate": "0.75",
+    "suggestStock": 40,
+    "limitPerUser": 2,
+    "startTime": "2026-11-08 18:00:00",
+    "endTime": "2026-11-08 20:00:00",
+    "inputs": {
+     "stock": 40,
+     "alertThreshold": 10,
+     "avgDaily": "5.86",
+     "daysToStockout": "6.83",
+     "daysToExpiry": 4,
+     "forecastDemand": 43,
+     "price": "79.9"
+    },
+    "reasons": [
+     "临期7天内",
+     "动销偏慢"
+    ],
+    "urgency": "MEDIUM",
+    "score": 78
+   },
+   {
+    "productId": 2,
+    "productName": "泰国金枕榴莲 1个（约3-4斤）",
+    "productImage": "/products/durian.jpg",
+    "categoryId": 17,
+    "freshnessLevel": "FRESH",
+    "suggestTitle": "泰国金枕榴莲 1个（约3-4斤） · 秒杀清仓",
+    "suggestSeckillPrice": "76.42",
+    "suggestRate": "0.85",
+    "suggestStock": 56,
+    "limitPerUser": 2,
+    "startTime": "2026-11-08 18:00:00",
+    "endTime": "2026-11-08 20:00:00",
+    "inputs": {
+     "stock": 56,
+     "alertThreshold": 20,
+     "avgDaily": "7.86",
+     "daysToStockout": "7.12",
+     "daysToExpiry": 6,
+     "forecastDemand": 59,
+     "price": "89.9"
+    },
+    "reasons": [
+     "临期7天内",
+     "动销偏慢"
+    ],
+    "urgency": "LOW",
+    "score": 75
+   },
+   {
+    "productId": 8,
+    "productName": "清远鸡 1只（约2.2斤）",
+    "productImage": "/products/chicken.jpg",
+    "categoryId": 15,
+    "freshnessLevel": "COLD",
+    "suggestTitle": "清远鸡 1只（约2.2斤） · 秒杀清仓",
+    "suggestSeckillPrice": "57.8",
+    "suggestRate": "0.85",
+    "suggestStock": 60,
+    "limitPerUser": 2,
+    "startTime": "2026-11-08 18:00:00",
+    "endTime": "2026-11-08 20:00:00",
+    "inputs": {
+     "stock": 60,
+     "alertThreshold": 10,
+     "avgDaily": "13.21",
+     "daysToStockout": "4.54",
+     "daysToExpiry": 6,
+     "forecastDemand": 90,
+     "price": 68
+    },
+    "reasons": [
+     "临期7天内",
+     "动销偏慢"
+    ],
+    "urgency": "LOW",
+    "score": 75
+   },
+   {
+    "productId": 10,
+    "productName": "阳澄湖大闸蟹 8只礼盒（公3.5母2.5）",
+    "productImage": "/products/crab.jpg",
+    "categoryId": 14,
+    "freshnessLevel": "COLD",
+    "suggestTitle": "阳澄湖大闸蟹 8只礼盒（公3.5母2.5） · 秒杀清仓",
+    "suggestSeckillPrice": "338.3",
+    "suggestRate": "0.85",
+    "suggestStock": 20,
+    "limitPerUser": 2,
+    "startTime": "2026-11-08 18:00:00",
+    "endTime": "2026-11-08 20:00:00",
+    "inputs": {
+     "stock": 20,
+     "alertThreshold": 10,
+     "avgDaily": "2.71",
+     "daysToStockout": "7.38",
+     "daysToExpiry": 6,
+     "forecastDemand": 17,
+     "price": 398
+    },
+    "reasons": [
+     "临期7天内",
+     "动销偏慢"
+    ],
+    "urgency": "LOW",
+    "score": 75
+   },
+   {
+    "productId": 6,
+    "productName": "内蒙古草原羔羊腿 2kg",
+    "productImage": "/products/lamb.jpg",
+    "categoryId": 13,
+    "freshnessLevel": "FROZEN",
+    "suggestTitle": "内蒙古草原羔羊腿 2kg · 秒杀清仓",
+    "suggestSeckillPrice": 168,
+    "suggestRate": 1,
+    "suggestStock": 30,
+    "limitPerUser": 2,
+    "startTime": "2026-11-08 18:00:00",
+    "endTime": "2026-11-08 20:00:00",
+    "inputs": {
+     "stock": 30,
+     "alertThreshold": 10,
+     "avgDaily": "2.86",
+     "daysToStockout": "10.49",
+     "daysToExpiry": 364,
+     "forecastDemand": 20,
+     "price": 168
+    },
+    "reasons": [
+     "动销偏慢"
+    ],
+    "urgency": "LOW",
+    "score": 70
+   }
+  ],
+  "presale": [],
+  "skipped": [
+   {
+    "productId": 1,
+    "productName": "山东烟台红富士苹果 5kg 礼盒装",
+    "reason": "库存紧俏，维持原价"
+   },
+   {
+    "productId": 5,
+    "productName": "新疆库尔勒香梨 5kg",
+    "reason": "库存紧俏，维持原价"
+   },
+   {
+    "productId": 7,
+    "productName": "散养土鸡蛋 30枚",
+    "reason": "库存紧俏，维持原价"
+   },
+   {
+    "productId": 9,
+    "productName": "厄瓜多尔冻白虾 2kg（40/50规格）",
+    "reason": "库存紧俏，维持原价"
+   },
+   {
+    "productId": 11,
+    "productName": "手工虾饺皇 1袋（24只）",
+    "reason": "暂无适配活动"
+   },
+   {
+    "productId": 13,
+    "productName": "有机西红柿 2kg",
+    "reason": "库存紧俏，维持原价"
+   },
+   {
+    "productId": 14,
+    "productName": "低温鲜牛奶 2提（12盒）",
+    "reason": "库存紧俏，维持原价"
+   }
+  ],
+  "blindBox": [
+   {
+    "key": "BLINDBOX-1",
+    "suggestTitle": "惜食盲盒 · 临期清仓（5 件）",
+    "items": [
+     {
+      "productId": 12,
+      "productName": "有机菠菜 300g",
+      "productImage": "/products/spinach.jpg",
+      "price": "9.9",
+      "quantity": 1
+     },
+     {
+      "productId": 4,
+      "productName": "云南蓝莓 12盒（中大果）",
+      "productImage": "/products/blueberry.jpg",
+      "price": "79.9",
+      "quantity": 1
+     },
+     {
+      "productId": 3,
+      "productName": "丹东 99 草莓 2盒装",
+      "productImage": "/products/strawberry.jpg",
+      "price": "69.9",
+      "quantity": 1
+     },
+     {
+      "productId": 10,
+      "productName": "阳澄湖大闸蟹 8只礼盒（公3.5母2.5）",
+      "productImage": "/products/crab.jpg",
+      "price": 398,
+      "quantity": 1
+     },
+     {
+      "productId": 2,
+      "productName": "泰国金枕榴莲 1个（约3-4斤）",
+      "productImage": "/products/durian.jpg",
+      "price": "89.9",
+      "quantity": 1
+     }
+    ],
+    "itemCount": 5,
+    "originalTotal": "647.6",
+    "suggestPrice": "323.8",
+    "savePercent": 50,
+    "suggestStock": 20,
+    "coverImage": "/products/spinach.jpg",
+    "reasons": [
+     "临期 / 积压商品打包清仓",
+     "减少单品损耗，提升毛利",
+     "盲盒形式增强下单转化"
+    ],
+    "urgency": "HIGH",
+    "score": 95
+   }
+  ],
+  "solarTerm": [
+   {
+    "termName": "立冬",
+    "nextName": "小雪",
+    "season": "WINTER",
+    "seasonLabel": "冬",
+    "theme": "入冬温补",
+    "tip": "立冬补冬，温补食材起量",
+    "suggestTitle": "立冬·入冬温补",
+    "matchedProducts": [
+     {
+      "productId": 6,
+      "productName": "内蒙古草原羔羊腿 2kg",
+      "productImage": "/products/lamb.jpg",
+      "price": 168
+     }
+    ],
+    "matchedCount": 1,
+    "reasons": [
+     "当前节气：立冬（冬季，下一个 小雪）",
+     "立冬补冬，温补食材起量",
+     "匹配到 1 款当季时令商品，建议做节气体验装 / 主题秒杀"
+    ],
+    "urgency": "LOW",
+    "score": 80
+   }
+  ]
+ }
+}

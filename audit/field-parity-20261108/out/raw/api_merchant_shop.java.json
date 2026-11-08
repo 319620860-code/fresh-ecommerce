@@ -1,0 +1,26 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "shopName": "优选生鲜旗舰店",
+  "description": "产地直供，全程冷链，当日采当日发。",
+  "logo": "🏪",
+  "contactName": "王店长",
+  "contactPhone": "13800000002",
+  "address": "四川省成都市双流区航空港南路 88 号",
+  "latitude": "30.578900",
+  "longitude": "103.947600",
+  "deliveryRadiusKm": "30.00",
+  "halfHourEnabled": true,
+  "businessStart": "00:00:00",
+  "businessEnd": "23:59:59",
+  "storeFormat": null,
+  "offlineStart": null,
+  "offlineEnd": null,
+  "coordStatus": "OK",
+  "dataCheckedAt": "2026-11-08T12:48:09",
+  "coldChainCertified": true,
+  "auditStatus": "APPROVED",
+  "auditRemark": null
+ }
+}

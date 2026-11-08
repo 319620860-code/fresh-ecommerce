@@ -1,0 +1,3 @@
+{
+ "_raw": "<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>支付结果 - 鲜达生鲜</title><style>body{margin:0;background:#f4f8f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#1f2d24}.box{max-width:480px;margin:18vh auto;background:#fff;border-radius:16px;padding:36px 28px;text-align:center;box-shadow:0 10px 30px rgba(13,128,54,.08)}h1{font-size:22px;margin:0 0 12px}p{color:#5b6b60;line-height:1.7}a{display:inline-block;margin-top:18px;padding:10px 22px;border-radius:20px;background:#0d8036;color:#fff;text-decoration:none}</style></head><body><div class=\"box\"><h1>支付结果</h1><p>缺少支付参数</p><a href=\"/orders\">查看订单</a></div></body></html>"
+}

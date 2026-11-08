@@ -1,0 +1,12 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "covered": false,
+  "zoneName": "",
+  "reason": "请先选择城市",
+  "city": "",
+  "district": "",
+  "legacy": false
+ }
+}

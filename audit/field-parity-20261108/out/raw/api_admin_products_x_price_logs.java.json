@@ -1,0 +1,54 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": [
+  {
+   "id": 6,
+   "productId": 7,
+   "oldPrice": "35.80",
+   "newPrice": "29.00",
+   "oldOriginalPrice": null,
+   "newOriginalPrice": null,
+   "source": "DYNAMIC_PRICING",
+   "sourceLabel": "智能定价",
+   "refId": 1,
+   "operatorId": null,
+   "operatorName": null,
+   "warningCode": "MARGIN_BELOW_FLOOR",
+   "warningMessage": "MARGIN_BELOW_FLOOR：新售价 29.00 低于成本价 26.85 × (1 + 15%) = 30.88，毛利不足，请确认后再保存",
+   "createdAt": "2026-11-06T10:00:00"
+  },
+  {
+   "id": 4,
+   "productId": 7,
+   "oldPrice": "29.00",
+   "newPrice": "35.80",
+   "oldOriginalPrice": null,
+   "newOriginalPrice": null,
+   "source": "MANUAL",
+   "sourceLabel": "手动改价",
+   "refId": null,
+   "operatorId": 2,
+   "operatorName": "优选生鲜旗舰店",
+   "warningCode": null,
+   "warningMessage": null,
+   "createdAt": "2026-11-06T09:00:00"
+  },
+  {
+   "id": 3,
+   "productId": 7,
+   "oldPrice": "35.80",
+   "newPrice": "29.00",
+   "oldOriginalPrice": null,
+   "newOriginalPrice": null,
+   "source": "MANUAL",
+   "sourceLabel": "手动改价",
+   "refId": null,
+   "operatorId": 2,
+   "operatorName": "优选生鲜旗舰店",
+   "warningCode": "MARGIN_BELOW_FLOOR",
+   "warningMessage": "MARGIN_BELOW_FLOOR：新售价 29.00 低于成本价 26.85 × (1 + 15%) = 30.88，毛利不足，请确认后再保存",
+   "createdAt": "2026-11-05T15:00:00"
+  }
+ ]
+}

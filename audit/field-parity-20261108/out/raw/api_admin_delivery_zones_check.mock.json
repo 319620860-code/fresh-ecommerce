@@ -1,0 +1,15 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "covered": true,
+  "zoneName": "成都市主城区（五城区+高新）",
+  "reason": "该区域支持冷链配送",
+  "city": "成都",
+  "district": "武侯区",
+  "legacy": false,
+  "matches": [
+   "成都市主城区（五城区+高新）"
+  ]
+ }
+}

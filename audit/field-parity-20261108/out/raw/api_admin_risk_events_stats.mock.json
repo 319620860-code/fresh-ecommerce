@@ -1,0 +1,82 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "total": 15,
+  "passCount": 5,
+  "rejectCount": 5,
+  "reviewCount": 5,
+  "pendingReviewCount": 5,
+  "reviewedCount": 0,
+  "byScene": [
+   {
+    "key": "SECKILL",
+    "count": 6
+   },
+   {
+    "key": "COUPON_CLAIM",
+    "count": 4
+   },
+   {
+    "key": "LOGIN",
+    "count": 3
+   },
+   {
+    "key": "REGISTER",
+    "count": 2
+   }
+  ],
+  "byRule": [
+   {
+    "key": "SECKILL_RATE_LIMIT",
+    "count": 2
+   },
+   {
+    "key": "SECKILL_STOCK_RACE",
+    "count": 2
+   },
+   {
+    "key": "SECKILL_MULTI_ACCOUNT",
+    "count": 2
+   },
+   {
+    "key": "COUPON_MULTI_ACCOUNT",
+    "count": 2
+   },
+   {
+    "key": "COUPON_CLAIM_OK",
+    "count": 2
+   },
+   {
+    "key": "LOGIN_FAILED_BURST",
+    "count": 2
+   },
+   {
+    "key": "LOGIN_DEVICE_CHANGE",
+    "count": 1
+   },
+   {
+    "key": "REGISTER_IP_CLUSTER",
+    "count": 1
+   },
+   {
+    "key": "REGISTER_SMS_ABUSE",
+    "count": 1
+   }
+  ],
+  "byDecision": [
+   {
+    "key": "REJECT",
+    "count": 5
+   },
+   {
+    "key": "PASS",
+    "count": 5
+   },
+   {
+    "key": "REVIEW",
+    "count": 5
+   }
+  ]
+ }
+}

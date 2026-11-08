@@ -1,0 +1,27 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "id": 9,
+  "title": "早市秒杀 · 手工虾饺皇24只",
+  "productId": 11,
+  "productName": "手工虾饺皇 1袋（24只）",
+  "productSubtitle": "水晶皮 · 整虾入馅",
+  "productImage": "/products/dumpling.jpg",
+  "originalPrice": "49.9",
+  "seckillPrice": "29.9",
+  "soldCount": 0,
+  "seckillStock": 100,
+  "progressPercent": 0,
+  "limitPerUser": 1,
+  "startTime": "2026-11-09 10:00:00",
+  "endTime": "2026-11-09 14:00:00",
+  "activityStatus": "UPCOMING",
+  "statusText": "即将开始",
+  "remainSeconds": 76307,
+  "freshnessLevel": "FROZEN",
+  "coldChainRequired": 1,
+  "source": null,
+  "myKilledCount": 0
+ }
+}

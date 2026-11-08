@@ -1,0 +1,44 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "total": 9,
+  "open": 1,
+  "blockOpen": 0,
+  "warnOpen": 1,
+  "handled": 7,
+  "ignored": 1,
+  "domains": [
+   {
+    "domain": "STORE",
+    "total": 2,
+    "open": 1
+   },
+   {
+    "domain": "PRODUCT",
+    "total": 2,
+    "open": 0
+   },
+   {
+    "domain": "ORDER",
+    "total": 2,
+    "open": 0
+   },
+   {
+    "domain": "PRICE",
+    "total": 1,
+    "open": 0
+   },
+   {
+    "domain": "STOCK",
+    "total": 1,
+    "open": 0
+   },
+   {
+    "domain": "DELIVERY",
+    "total": 1,
+    "open": 0
+   }
+  ]
+ }
+}

@@ -1,0 +1,27 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "id": 4,
+  "title": "清远鸡预售 · 现宰直发1只",
+  "productId": 8,
+  "productName": "清远鸡 1只（约2.2斤）",
+  "productSubtitle": "现宰直发 · 冰鲜到家",
+  "productImage": "/products/chicken.jpg",
+  "originalPrice": 78,
+  "presalePrice": "49.9",
+  "soldCount": 0,
+  "presaleStock": 30,
+  "progressPercent": 0,
+  "limitPerUser": 2,
+  "startTime": "2026-11-10 10:00:00",
+  "endTime": "2026-11-15 10:00:00",
+  "deliveryTime": "2026-11-16 10:00:00",
+  "activityStatus": "UPCOMING",
+  "statusText": "即将开始",
+  "remainSeconds": 162707,
+  "freshnessLevel": "COLD",
+  "coldChainRequired": 1,
+  "myReservedCount": 0
+ }
+}

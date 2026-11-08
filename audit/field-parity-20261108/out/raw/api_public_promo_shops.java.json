@@ -1,0 +1,42 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": [
+  {
+   "id": 1,
+   "shopName": "优选生鲜旗舰店",
+   "logo": "🏪",
+   "description": "产地直供，全程冷链，当日采当日发。",
+   "storeFormat": null,
+   "onlineHoursText": "00:00–23:59",
+   "offlineHoursText": "以门店公告为准",
+   "offlineOpen": "UNKNOWN",
+   "hasPromo": true,
+   "personalized": true
+  },
+  {
+   "id": 2,
+   "shopName": "山语鲜果新店",
+   "logo": "🌱",
+   "description": "新入驻鲜达 · 产地直采当季鲜果，新店开业全场尝鲜价。",
+   "storeFormat": null,
+   "onlineHoursText": "08:00–20:00",
+   "offlineHoursText": "以门店公告为准",
+   "offlineOpen": "UNKNOWN",
+   "hasPromo": true,
+   "personalized": true
+  },
+  {
+   "id": 3,
+   "shopName": "绿色冷鲜坊",
+   "logo": null,
+   "description": "演示用第二商家：冷鲜类目小店（答辩演示夹具）",
+   "storeFormat": null,
+   "onlineHoursText": "00:00–23:59",
+   "offlineHoursText": "以门店公告为准",
+   "offlineOpen": "UNKNOWN",
+   "hasPromo": true,
+   "personalized": true
+  }
+ ]
+}

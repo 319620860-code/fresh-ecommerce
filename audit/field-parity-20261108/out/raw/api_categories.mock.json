@@ -1,0 +1,107 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": [
+  {
+   "id": 1,
+   "name": "时令水果",
+   "icon": "🍎",
+   "sort": 1,
+   "children": [
+    {
+     "id": 11,
+     "name": "苹果梨",
+     "icon": "🍐",
+     "sort": 7,
+     "children": null
+    },
+    {
+     "id": 12,
+     "name": "浆果类",
+     "icon": "🫐",
+     "sort": 8,
+     "children": null
+    },
+    {
+     "id": 17,
+     "name": "热带水果",
+     "icon": "🥭",
+     "sort": 9,
+     "children": null
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "name": "肉禽蛋品",
+   "icon": "🥩",
+   "sort": 2,
+   "children": [
+    {
+     "id": 13,
+     "name": "牛排羊肉",
+     "icon": "🥩",
+     "sort": 10,
+     "children": null
+    },
+    {
+     "id": 15,
+     "name": "禽类",
+     "icon": "🐔",
+     "sort": 11,
+     "children": null
+    },
+    {
+     "id": 16,
+     "name": "禽蛋",
+     "icon": "🥚",
+     "sort": 12,
+     "children": null
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "name": "海鲜水产",
+   "icon": "🦐",
+   "sort": 3,
+   "children": [
+    {
+     "id": 14,
+     "name": "虾蟹贝类",
+     "icon": "🦐",
+     "sort": 13,
+     "children": null
+    },
+    {
+     "id": 18,
+     "name": "鱼类",
+     "icon": "🐟",
+     "sort": 14,
+     "children": null
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "name": "冷冻面点",
+   "icon": "🥟",
+   "sort": 4,
+   "children": []
+  },
+  {
+   "id": 5,
+   "name": "蔬菜豆制品",
+   "icon": "🥬",
+   "sort": 5,
+   "children": []
+  },
+  {
+   "id": 6,
+   "name": "乳品烘焙",
+   "icon": "🥛",
+   "sort": 6,
+   "children": []
+  }
+ ]
+}

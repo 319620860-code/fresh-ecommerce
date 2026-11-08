@@ -1,0 +1,24 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "totals": {
+   "orders": 1,
+   "itemsCount": 2,
+   "weightKg": "2.88",
+   "co2Kg": "7.2",
+   "points": 10
+  },
+  "records": [
+   {
+    "orderNo": "FDEMO0008GREEN",
+    "itemsCount": 2,
+    "weightKg": "2.88",
+    "co2Kg": "7.2",
+    "points": 10,
+    "createdAt": "2026-11-07 12:57:45"
+   }
+  ],
+  "caliber": "临期成交 = 支付时成交价命中生效临期折扣；减碳按 2.5 kgCO₂e/kg 估算，绿积分 5 分/件（演示口径）"
+ }
+}

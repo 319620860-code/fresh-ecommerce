@@ -1,0 +1,14 @@
+{
+ "code": 200,
+ "message": "success",
+ "data": {
+  "address": "成都市武侯区",
+  "formattedAddress": "四川省成都市武侯区",
+  "latitude": null,
+  "longitude": null,
+  "province": "四川省",
+  "city": "成都市",
+  "district": "武侯区",
+  "source": "amap"
+ }
+}
