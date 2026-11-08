@@ -1,0 +1,28 @@
+[
+  {
+    "scenario": "deep_pagination",
+    "concurrency": 10,
+    "requests": 10,
+    "success": 10,
+    "failure": 0,
+    "success_rate": 1.0,
+    "p50_ms": 4467.3,
+    "p95_ms": 4520.2,
+    "max_ms": 4520.2,
+    "ge30s": 0,
+    "fail_reasons": {},
+    "checks": {
+      "rows": 300000,
+      "latency_by_page": {
+        "page1_size10": 89.9,
+        "page15000_size10": 490.1,
+        "page30000_size10": 1021.4,
+        "page1_size100": 93.5,
+        "page3000_size100": 1246.7
+      },
+      "wall_s": 4.53
+    },
+    "notes": [],
+    "wall_total_s": 8.3
+  }
+]

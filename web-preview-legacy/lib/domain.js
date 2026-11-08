@@ -2,6 +2,8 @@
 /** 领域共享逻辑：VO 构建、促销引擎、运费/温区、订单状态机文案 */
 const db = require('./store');
 const U = require('./util');
+// 券不可用时与后端一致走业务错误，不能静默丢弃
+const { biz } = require('./core');
 
 const STATUS_TEXT = {
   CREATED: '待支付', PAID: '已支付', SHIPPED: '已发货', DELIVERED: '已收货',
@@ -270,22 +272,30 @@ function computePromotion(user, lines, couponIds, usePoints) {
   productTotal = U.round2(productTotal);
   const memberDiscount = U.round2(rawTotal - productTotal);
 
-  // 优惠券：满减与折扣各取同类最优，可叠加，封顶商品总额
+  // 优惠券：满减与折扣各取同类最优，可叠加，封顶商品总额。
+  // P1-4 口径统一：勾选的券严格校验，不可用就拒绝下单并说明原因（与 Java PromotionServiceImpl 同口径）。
   let couponDiscount = 0;
   const usedCoupons = [];
   if (couponIds && couponIds.length) {
     const now = Date.now();
-    const mine = db.state.userCoupons.filter((uc) => uc.userId === user.id && uc.status === 'UNUSED' && couponIds.includes(uc.id));
+    const requested = [...new Set(couponIds.map(Number))];
     let bestFull = null;
     let bestDisc = null;
-    for (const uc of mine) {
+    for (const cid of requested) {
+      const uc = db.state.userCoupons.find((x) => x.id === cid && x.userId === user.id);
+      if (!uc) throw biz('优惠券不存在');
+      if (uc.status !== 'UNUSED') throw biz('优惠券已使用');
+      if (uc.expireAt && new Date(uc.expireAt.replace(' ', 'T') + '+08:00').getTime() <= now) {
+        throw biz('优惠券已过期');
+      }
       const t = db.state.couponTemplates.find((x) => x.id === uc.templateId);
-      if (!t || t.status !== 1) continue;
-      if (new Date(uc.expireAt.replace(' ', 'T') + '+08:00').getTime() <= now) continue;
+      if (!t || t.status !== 1) throw biz('优惠券已失效');
       // R-05 对齐后端：门槛按适用商品小计判断（ALL 券二者相等，行为不变）
       const scopeTotal = scopeSubtotal(t, lines, perItemPrice);
-      if (scopeTotal <= 0) continue;            // 无适用商品则不可用
-      if (t.threshold > scopeTotal) continue;
+      if (scopeTotal <= 0) throw biz('此券不适用于当前商品');
+      if (t.threshold > scopeTotal) {
+        throw biz(`适用商品未满 ¥${t.threshold}，不可用此券`);
+      }
       if (t.type === 'FULL_REDUCTION') {
         if (!bestFull || t.amount > bestFull.t.amount) bestFull = { uc, t };
       } else if (t.type === 'DISCOUNT') {

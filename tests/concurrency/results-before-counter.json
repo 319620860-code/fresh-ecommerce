@@ -1,0 +1,26 @@
+[
+  {
+    "scenario": "coupon_concurrent_total1",
+    "concurrency": 30,
+    "requests": 30,
+    "success": 1,
+    "failure": 29,
+    "success_rate": 0.0333,
+    "p50_ms": 96.8,
+    "p95_ms": 115.2,
+    "max_ms": 116.9,
+    "ge30s": 0,
+    "fail_reasons": {
+      "500:优惠券已被抢光": 29
+    },
+    "checks": {
+      "claimed_count": 1,
+      "user_coupon_rows": 1,
+      "other_T1_claimed": 1,
+      "other_T2_claimed": 1,
+      "wall_s": 0.13
+    },
+    "notes": [],
+    "wall_total_s": 3.56
+  }
+]

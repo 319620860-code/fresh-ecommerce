@@ -1,0 +1,176 @@
+[
+  {
+    "scenario": "seckill_last_stock",
+    "concurrency": 30,
+    "requests": 30,
+    "success": 1,
+    "failure": 29,
+    "success_rate": 0.0333,
+    "p50_ms": 877.7,
+    "p95_ms": 934.0,
+    "max_ms": 940.5,
+    "ge30s": 0,
+    "fail_reasons": {
+      "500:已抢光，下次手速要快": 29
+    },
+    "checks": {
+      "activity_stock": 0,
+      "product_stock": 99,
+      "seckill_order_rows": 1,
+      "created_orders": 1,
+      "pass_events": 2,
+      "soldout_events": 29,
+      "wall_s": 0.95
+    },
+    "notes": [],
+    "wall_total_s": 4.36
+  },
+  {
+    "scenario": "coupon_concurrent_total1",
+    "concurrency": 30,
+    "requests": 30,
+    "success": 1,
+    "failure": 29,
+    "success_rate": 0.0333,
+    "p50_ms": 108.5,
+    "p95_ms": 123.6,
+    "max_ms": 125.3,
+    "ge30s": 0,
+    "fail_reasons": {
+      "500:优惠券已被抢光": 29
+    },
+    "checks": {
+      "claimed_count": 1,
+      "user_coupon_rows": 1,
+      "other_T1_claimed": 0,
+      "other_T2_claimed": 0,
+      "wall_s": 0.14
+    },
+    "notes": [],
+    "wall_total_s": 3.21
+  },
+  {
+    "scenario": "coupon_device_limit_reject",
+    "concurrency": 30,
+    "requests": 30,
+    "success": 0,
+    "failure": 30,
+    "success_rate": 0.0,
+    "p50_ms": 184.8,
+    "p95_ms": 205.8,
+    "max_ms": 206.2,
+    "ge30s": 0,
+    "fail_reasons": {
+      "500:该设备今日领券次数已达上限": 30
+    },
+    "checks": {
+      "claimed_count": 0,
+      "claimant_coupon_rows": 0,
+      "reject_events": 30,
+      "wall_s": 0.22
+    },
+    "notes": [],
+    "wall_total_s": 0.23
+  },
+  {
+    "scenario": "seckill_daily_limit_reject",
+    "concurrency": 10,
+    "requests": 10,
+    "success": 0,
+    "failure": 10,
+    "success_rate": 0.0,
+    "p50_ms": 49.7,
+    "p95_ms": 64.6,
+    "max_ms": 64.6,
+    "ge30s": 0,
+    "fail_reasons": {
+      "500:今日秒杀参与次数已达上限，请明天再来": 10
+    },
+    "checks": {
+      "seckill_stock": 1000,
+      "user_reject_events": 10,
+      "wall_s": 0.07
+    },
+    "notes": [],
+    "wall_total_s": 0.18
+  },
+  {
+    "scenario": "payment_duplicate_pending",
+    "concurrency": 20,
+    "requests": 20,
+    "success": 11,
+    "failure": 9,
+    "success_rate": 0.55,
+    "p50_ms": 66.7,
+    "p95_ms": 74.1,
+    "max_ms": 74.1,
+    "ge30s": 0,
+    "fail_reasons": {
+      "500:请勿重复提交，请刷新后重试": 9
+    },
+    "checks": {
+      "pending_rows": 1,
+      "payment_rows": 1,
+      "duplicate_events": 0,
+      "wall_s": 0.08
+    },
+    "notes": [],
+    "wall_total_s": 0.33
+  },
+  {
+    "scenario": "order_cancel_race",
+    "concurrency": 50,
+    "requests": 50,
+    "success": 10,
+    "failure": 40,
+    "success_rate": 0.2,
+    "p50_ms": 293.1,
+    "p95_ms": 399.6,
+    "max_ms": 403.1,
+    "ge30s": 0,
+    "fail_reasons": {
+      "500:订单状态已变更，请刷新后重试": 30,
+      "500:仅待支付或已支付未发货订单可取消，已发货订单请申请退款": 10
+    },
+    "checks": {
+      "created_ok": 10,
+      "orders": 10,
+      "cancelled_orders": 10,
+      "reserve_logs": 10,
+      "cancel_logs": 10,
+      "stock_p2": 497,
+      "net_qty": 0.0,
+      "max_cancel_logs_per_order": 1
+    },
+    "notes": [
+      "每单购买 3 件，并发 5 次取消；成功取消恰 1 次、回补流水恰 1 条、净变动 0"
+    ],
+    "wall_total_s": 2.14
+  },
+  {
+    "scenario": "deep_pagination",
+    "concurrency": 10,
+    "requests": 10,
+    "success": 10,
+    "failure": 0,
+    "success_rate": 1.0,
+    "p50_ms": 3533.4,
+    "p95_ms": 3646.6,
+    "max_ms": 3646.6,
+    "ge30s": 0,
+    "fail_reasons": {},
+    "checks": {
+      "rows": 300000,
+      "latency_by_page": {
+        "page1_size10": 218.3,
+        "page15000_size10": 587.1,
+        "page30000_size10": 1127.2,
+        "page1_size100": 122.9,
+        "page3000_size100": 1096.8
+      },
+      "wall_s": 3.65
+    },
+    "notes": [],
+    "wall_total_s": 21.81
+  }
+]
