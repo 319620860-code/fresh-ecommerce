@@ -29,6 +29,16 @@ export function auditMerchant(id, action, remark) {
   return request.put(`/admin/merchants/${id}/audit`, null, { params: { action, remark } })
 }
 
+/** 门店主数据质量校验（审核弹窗前预检；经纬度互换会在这里自动纠正） */
+export function adminMerchantQuality(id) {
+  return request.get(`/admin/merchants/${id}/quality`)
+}
+
+/** 手动触发门店主数据巡检 */
+export function scanStoreDataQuality() {
+  return request.post('/admin/store-data-quality/scan')
+}
+
 /** 平台运营数据分析（多表关联查询：销量排行/分类占比/商家排行/用户排行/趋势/评价统计） */
 export function adminAnalytics() {
   return request.get('/admin/stats/analytics')
@@ -71,9 +81,9 @@ export function cancelInvoice(id, reason) {
   return request.post(`/admin/invoices/${id}/cancel`, { reason })
 }
 
-/** 配送区域列表（后台） */
-export function adminZoneList() {
-  return request.get('/admin/delivery-zones')
+/** 配送区域列表（后台）：可按城市筛选；source=STRUCTURED/LEGACY 区分结构化与待迁移文本行 */
+export function adminZoneList(params) {
+  return request.get('/admin/delivery-zones', { params })
 }
 
 /** 新增配送区域 */
@@ -96,6 +106,11 @@ export function adminZoneCheck(city, district) {
   return request.get('/admin/delivery-zones/check', { params: { city, district } })
 }
 
+/** 批量导入配送区域（结构化区县） */
+export function adminZoneBatchImport(data) {
+  return request.post('/admin/delivery-zones/batch', data)
+}
+
 /** 优惠券模板列表（平台级会员定向发券） */
 export function adminCouponList() {
   return request.get('/admin/coupons')
@@ -109,6 +124,11 @@ export function adminCouponCreate(data) {
 /** 复购率对比（会员 vs 普通用户，近 windowDays 天人均月均复购） */
 export function adminRepurchaseCompare(windowDays = 90) {
   return request.get('/admin/stats/repurchase-compare', { params: { windowDays } })
+}
+
+/** 全平台履约 SLA（近 30 天）：准时率、超时单量等；config 可传 { silent: true } */
+export function adminFulfillmentSla(config = {}) {
+  return request.get('/admin/fulfillment/sla', config)
 }
 
 /** 平台介入工单列表（status=ACTIVE 取处理中） */
@@ -191,4 +211,158 @@ export function adminScanOrderTimeout() {
  */
 export function adminScanPaymentReconcile() {
   return request.post('/admin/payment-reconcile/scan')
+}
+
+// ==================== 竞品快照（P0-4） ====================
+
+/** 竞品采集批次列表（含 diff / status / 空成功计数）；competitor 可选 */
+export function adminCompetitorBatches(competitor) {
+  return request.get('/admin/competitor/batches', { params: competitor ? { competitor } : {} })
+}
+
+/** 批次详情：批次头 + 城市×业态对账行 */
+export function adminCompetitorBatchDetail(id) {
+  return request.get(`/admin/competitor/batches/${id}`)
+}
+
+/** 幂等导入 2026-11-07 首批实测数据（已存在则原样返回） */
+export function adminCompetitorSeed() {
+  return request.post('/admin/competitor/batches/seed')
+}
+
+/** 门店快照分页（默认最新批次） */
+export function adminCompetitorStores(params) {
+  return request.get('/admin/competitor/stores', { params })
+}
+
+/** SKU 样本分页（默认最新批次） */
+export function adminCompetitorSkus(params) {
+  return request.get('/admin/competitor/skus', { params })
+}
+
+// ==================== 风控事件（P1-D3） ====================
+
+/** 风控事件分页（scene / subjectType / subjectId / ruleCode / decision / days） */
+export function adminRiskEvents(params) {
+  return request.get('/admin/risk-events', { params })
+}
+
+/** 风控统计（days / scene）：总量、决策分布与按场景/规则分组；config 可传 { silent: true } */
+export function adminRiskEventStats(params, config = {}) {
+  return request.get('/admin/risk-events/stats', { ...config, params })
+}
+
+/** 标记风控事件已复核（仅 REVIEW 事件，写复核结论与复核人） */
+export function adminRiskEventReview(id, conclusion) {
+  return request.post(`/admin/risk-events/${id}/review`, { conclusion })
+}
+
+/** 高权限明文查看（仅 ADMIN）：scene=RISK_EVENT|ORDER；每次调用写审计日志 */
+export function adminUnmask(payload) {
+  return request.post('/admin/privacy/unmask', payload)
+}
+
+/** 明文查看审计日志分页 */
+export function adminPrivacyAuditLogs(params) {
+  return request.get('/admin/privacy/audit-logs', { params })
+}
+
+// ==================== 价格变更记录（管理端入口） ====================
+
+/** 管理端商品搜索（价格记录页选品，含下架商品） */
+export function adminProductSearch(params) {
+  return request.get('/admin/products', { params })
+}
+
+/** 平台商品分页（管理端商品管理）：keyword / merchantId / categoryId / status / sort */
+export function adminProductPage(params) {
+  return request.get('/admin/products/page', { params })
+}
+
+/** 平台上下架：status 1-上架 0-下架，返回 { id, status, inTransitOrders } */
+export function setAdminProductStatus(id, status) {
+  return request.put(`/admin/products/${id}/status`, { status })
+}
+
+// ==================== 管理端订单管理 ====================
+
+/** 全平台订单分页：status / orderNo / merchantId / startTime / endTime / page / size（默认创建时间倒序） */
+export function adminOrderPage(params) {
+  return request.get('/admin/orders', { params })
+}
+
+/** 订单详情：默认脱敏，附商品行与售后记录 */
+export function adminOrderDetail(orderNo) {
+  return request.get(`/admin/orders/${orderNo}`)
+}
+
+/** 查看收货人明文：reason 至少 2 字，每次调用写 ops_audit_log */
+export function adminRevealOrderReceiver(orderNo, reason) {
+  return request.post(`/admin/orders/${orderNo}/reveal-receiver`, { reason })
+}
+
+// ==================== 管理端库存总览 ====================
+
+/** 商品级库存聚合：keyword / merchantId / lowOnly / page / size */
+export function adminInventoryPage(params) {
+  return request.get('/admin/inventory', { params })
+}
+
+/** 库存详情：批次明细（全状态）+ 库存流水（倒序分页） */
+export function adminInventoryDetail(productId, params) {
+  return request.get(`/admin/inventory/${productId}`, { params })
+}
+
+/** 平台操作审计日志分页（可选 scene 过滤） */
+export function adminOpsAuditLogs(params) {
+  return request.get('/admin/ops-audit-logs', { params })
+}
+
+/** 管理端：任意商品的改价历史（含毛利告警码回算） */
+export function adminPriceLogs(productId, limit = 50) {
+  return request.get(`/admin/products/${productId}/price-logs`, { params: { limit } })
+}
+
+/** 价格护栏告警汇总（平台总览卡片与侧栏徽标共用）：{ total, byCode:[{code,count}] } */
+export function adminPriceWarnings(config = {}) {
+  return request.get('/admin/price-logs/warnings', config)
+}
+
+// ==================== 数据质量事件（P1-D2） ====================
+
+/** 数据质量事件分页（domain / ruleCode / severity / status / keyword） */
+export function adminDataQualityEvents(params) {
+  return request.get('/admin/data-quality/events', { params })
+}
+
+/** 数据质量统计：总量、待处理量（含 BLOCK/WARN 待处理）与按领域分布；config 可传 { silent: true } */
+export function adminDataQualityStats(config = {}) {
+  return request.get('/admin/data-quality/stats', config)
+}
+
+/** 处理数据质量事件：action=HANDLE（已处理）| IGNORE（忽略/误报），remark 为处置说明 */
+export function adminDataQualityHandle(id, action = 'HANDLE', remark = '') {
+  return request.post(`/admin/data-quality/events/${id}/handle`, { action, remark })
+}
+
+/** 立即重跑数据质量采集（门店 / 价格 / 秒杀库存），返回各来源新增条数 */
+export function adminDataQualityScan(config = {}) {
+  return request.post('/admin/data-quality/scan', null, config)
+}
+
+// ==================== 秒杀对账日报（P2） ====================
+
+/** 实时计算当前对账报告（不写事件）；config 可传 { silent: true } */
+export function adminSeckillReconcilePreview(config = {}) {
+  return request.get('/admin/seckill-reconcile/preview', config)
+}
+
+/** 历史对账日报（days: 1~90；activityId 可选） */
+export function adminSeckillReconcileHistory(params) {
+  return request.get('/admin/seckill-reconcile/history', { params })
+}
+
+/** 手工执行一次对账（与每日 02:10 任务同一实现，同日同活动幂等） */
+export function adminSeckillReconcileRun() {
+  return request.post('/admin/seckill-reconcile/run')
 }

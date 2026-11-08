@@ -5,6 +5,15 @@ const TOKEN_KEY = 'fresh_token'
 const USER_KEY = 'fresh_user'
 
 /**
+ * 清除与 token 同步的鉴权 Cookie（request.js 会为静态资源访问写入 `fresh_token`）。
+ * 登出/401 时不清会把已吊销的令牌继续带给 /evidence/** 等静态请求。
+ */
+function clearTokenCookie() {
+  if (typeof document === 'undefined') return
+  document.cookie = 'fresh_token=; Path=/; Max-Age=0; SameSite=Lax'
+}
+
+/**
  * 读取持久化用户信息：localStorage 可能被手工改坏或被旧版本写入非法 JSON，
  * 解析失败按未登录处理并清掉脏值，避免整个应用在初始化阶段白屏。
  */
@@ -86,6 +95,7 @@ export const useUserStore = defineStore('user', {
       this.userInfo = null
       localStorage.removeItem(TOKEN_KEY)
       localStorage.removeItem(USER_KEY)
+      clearTokenCookie()
     }
   }
 })

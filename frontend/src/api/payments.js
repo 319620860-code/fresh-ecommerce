@@ -1,13 +1,13 @@
 import request from './request'
 
-/** 创建支付单（返回模拟二维码 codeUrl） */
-export function paymentCreate(orderId, channel) {
-  return request.post('/payments/create', { orderId, channel })
+/** 创建支付单（返回模拟二维码 codeUrl）；config 可选，用于重试时关闭统一 toast */
+export function paymentCreate(orderId, channel, config) {
+  return request.post('/payments/create', { orderId, channel }, config)
 }
 
-/** 创建组支付单（跨店合单：out_trade_no = 组号，一笔支付覆盖整组） */
-export function paymentCreateGroup(groupNo, channel) {
-  return request.post('/payments/group/create', { groupNo, channel })
+/** 创建组支付单（跨店合单：out_trade_no = 组号，一笔支付覆盖整组）；config 同上 */
+export function paymentCreateGroup(groupNo, channel, config) {
+  return request.post('/payments/group/create', { groupNo, channel }, config)
 }
 
 /** 模拟支付成功确认 */

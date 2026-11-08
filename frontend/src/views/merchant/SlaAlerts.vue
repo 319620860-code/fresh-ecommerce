@@ -3,8 +3,8 @@
     <el-row :gutter="16" class="kpi-row">
       <el-col :span="6">
         <el-card shadow="never" class="kpi-card">
-          <div class="kpi-num" :class="slaOverview.onTimeRate >= 90 ? 'good' : 'warn'">
-            {{ slaOverview.onTimeRate }}%
+          <div class="kpi-num" :class="slaOverview.onTimeRate == null ? '' : slaOverview.onTimeRate >= 90 ? 'good' : 'warn'">
+            {{ slaOverview.onTimeRate == null ? '—' : slaOverview.onTimeRate + '%' }}
           </div>
           <div class="kpi-label">近 {{ slaOverview.windowDays }} 天按时率</div>
         </el-card>
@@ -23,13 +23,25 @@
       </el-col>
       <el-col :span="6">
         <el-card shadow="never" class="kpi-card">
-          <div class="kpi-num" :class="slaOverview.coldChainOnTimeRate >= 90 ? 'good' : 'warn'">
-            {{ slaOverview.coldChainOnTimeRate }}%
+          <div
+            class="kpi-num"
+            :class="slaOverview.coldChainOnTimeRate == null ? '' : slaOverview.coldChainOnTimeRate >= 90 ? 'good' : 'warn'"
+          >
+            {{ slaOverview.coldChainOnTimeRate == null ? '—' : slaOverview.coldChainOnTimeRate + '%' }}
           </div>
           <div class="kpi-label">冷链按时率（{{ slaOverview.coldChainOrders }} 单）</div>
         </el-card>
       </el-col>
     </el-row>
+
+    <el-alert
+      v-if="slaOverview.onTimeRate == null"
+      type="info"
+      :closable="false"
+      show-icon
+      style="margin-bottom: 12px"
+      title="近 30 天暂无已送达订单样本：按时率与冷链按时率按「—」展示，不按满分计"
+    />
 
     <!-- 4c 单均履约成本核算：配送/冷链/包装成本模型 + SLA 真实赔付 -->
     <el-card v-if="costData" shadow="never" class="cost-card">
@@ -163,11 +175,11 @@ const loading = ref(false)
 const statusFilter = ref('PENDING')
 const slaOverview = reactive({
   windowDays: 30,
-  onTimeRate: 0,
+  onTimeRate: null,
   lateOrders: 0,
   atRiskOrders: 0,
   coldChainOrders: 0,
-  coldChainOnTimeRate: 0
+  coldChainOnTimeRate: null
 })
 
 // 4c 单均履约成本核算

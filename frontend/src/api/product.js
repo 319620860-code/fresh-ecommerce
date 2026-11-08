@@ -1,11 +1,11 @@
 import request from './request'
 
-/* P1-8 缓存扩面：首页聚合（热销/推荐）与搜索结果加短 TTL 会话缓存。
-   生鲜价格与库存变化快，TTL 取 30~60s；加 in-flight 去重，避免同 tick 并行请求打穿。
-   商家改价/上架后的可见延迟上限即为对应 TTL（商品列表 30s、热销/推荐 60s）。 */
+/* 缓存一致性：列表/热销/推荐不再做跨请求 TTL 缓存，只保留 in-flight 去重。
+   生鲜改价、上下架、活动开始/结束都可能发生在他端，浏览器无法收到推送；
+   任何 TTL 都会让「改了价前台还是老价」。保留 INFLIGHT 仅合并同一 tick 的并发请求。 */
 const CACHE = new Map()
 const INFLIGHT = new Map()
-const TTL = { list: 30 * 1000, hot: 60 * 1000, recommend: 60 * 1000 }
+const TTL = { list: 0, hot: 0, recommend: 0 }
 
 function cached(key, ttl, fn) {
   const now = Date.now()
@@ -14,7 +14,7 @@ function cached(key, ttl, fn) {
   if (INFLIGHT.has(key)) return INFLIGHT.get(key)
   const p = fn()
     .then((res) => {
-      if (res && res.code === 200) CACHE.set(key, { at: Date.now(), res })
+      if (res && res.code === 200 && ttl > 0) CACHE.set(key, { at: Date.now(), res })
       return res
     })
     .finally(() => INFLIGHT.delete(key))
@@ -36,9 +36,16 @@ export function productList(params = {}) {
   return cached(key, TTL.list, () => request.get('/products', { params }))
 }
 
-/** 商品详情（不缓存：库存/价格实时性优先） */
-export function productDetail(id) {
-  return request.get(`/products/${id}`)
+/**
+ * 商品详情（不缓存：库存/价格实时性优先）
+ * @param {Number|String} id 商品 ID
+ * @param {Number} [specId] 指定规格：失效/不属于该商品时后端返回 code=409，不回落基础价
+ */
+export function productDetail(id, specId, config = {}) {
+  return request.get(`/products/${id}`, {
+    ...config,
+    params: specId ? { specId } : undefined
+  })
 }
 
 /** 扫码购：按条码取商品概要（公开） */

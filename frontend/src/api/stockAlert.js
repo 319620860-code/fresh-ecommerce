@@ -1,13 +1,13 @@
 import request from './request'
 
-/** 库存预警分页（status: PENDING/HANDLED/IGNORED，可空） */
-export function stockAlertPage(params) {
-  return request.get('/stock-alerts', { params })
+/** 库存预警分页（status: PENDING/HANDLED/IGNORED，可空）；config 可传 { silent: true } */
+export function stockAlertPage(params, config = {}) {
+  return request.get('/stock-alerts', { ...config, params })
 }
 
-/** 处理库存预警 */
-export function handleStockAlert(id) {
-  return request.post(`/stock-alerts/${id}/handle`)
+/** 处置库存预警（action: RESTOCK/ADJUST_THRESHOLD/OFF_SHELF/EXPIRING_PROMO） */
+export function handleStockAlert(id, payload) {
+  return request.post(`/stock-alerts/${id}/handle`, payload || {})
 }
 
 /** 补货建议（双约束均衡：防缺货 vs 防损耗，冲突时返回折扣清仓建议） */

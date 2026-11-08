@@ -25,11 +25,13 @@
           <template #default="{ row }">¥{{ money(row.amount) }}</template>
         </el-table-column>
         <el-table-column label="发票号码" width="190">
-          <template #default="{ row }">{{ row.invoiceNo || '待开票' }}</template>
+          <template #default="{ row }">{{
+            row.invoiceNo || (row.status === 'CANCELLED' ? '—' : '待开票')
+          }}</template>
         </el-table-column>
         <el-table-column label="状态" width="100">
           <template #default="{ row }">
-            <el-tag :type="tagType(row.status)" size="small">{{ statusText(row.status) }}</el-tag>
+            <el-tag :type="tagType(row.status)" size="small">{{ statusText(row) }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column label="申请时间" width="170">
@@ -83,8 +85,10 @@ function shortTime(t) {
   return t ? String(t).replace('T', ' ').substring(0, 19) : ''
 }
 
-function statusText(s) {
-  return { APPLIED: '待开票', ISSUED: '已开票', CANCELLED: '已红冲' }[s] || s
+function statusText(row) {
+  // 未生成发票号就作废的，是「申请被驳回」；已开票后作废才是红冲
+  if (row.status === 'CANCELLED') return row.invoiceNo ? '已红冲' : '已驳回'
+  return { APPLIED: '待开票', ISSUED: '已开票' }[row.status] || row.status
 }
 
 function tagType(s) {

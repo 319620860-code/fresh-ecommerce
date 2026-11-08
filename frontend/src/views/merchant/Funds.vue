@@ -30,10 +30,20 @@
     <el-card shadow="never">
       <div class="head">
         <span class="hint"
-          >订单确认收货后自动结算：(实付 − 已退款) × (1 − {{ rateText }}) 计入可提现余额；已结算订单退款按同比例冲回</span
+          >订单确认收货后自动结算：(实付 − 已退款 − 平台赔付) × (1 − {{ rateText }}) 计入可提现余额；已结算订单退款按同比例冲回。
+          平台佣金按结算净额计提；履约费当前由平台承担（费率 0，不单独扣款），后续如开征会在账单中单列科目。</span
         >
         <el-button type="primary" @click="openWithdraw">申请提现</el-button>
       </div>
+
+      <el-alert
+        v-if="loadErrorText"
+        class="load-error"
+        :title="loadErrorText"
+        type="error"
+        :closable="false"
+        show-icon
+      />
 
       <el-alert
         class="account-bar"
@@ -53,7 +63,7 @@
 
       <el-tabs v-model="tab">
         <el-tab-pane label="结算流水" name="settle">
-          <el-table :data="settlements" v-loading="loading" border stripe max-height="460">
+          <el-table :data="settlements" v-loading="loading" border stripe max-height="460" :empty-text="settleFailed ? '结算流水加载失败，请重试' : '暂无结算流水：所选时间内没有成交结算，可放宽日期范围'">
             <el-table-column prop="orderNo" label="订单号" width="220" />
             <el-table-column label="类型" width="110">
               <template #default="{ row }">
@@ -83,7 +93,7 @@
         </el-tab-pane>
 
         <el-tab-pane label="提现记录" name="withdraw">
-          <el-table :data="withdrawals" border stripe max-height="460">
+          <el-table :data="withdrawals" border stripe max-height="460" :empty-text="withdrawFailed ? '提现记录加载失败，请重试' : '暂无提现记录：可点「申请提现」提交首笔申请'">
             <el-table-column prop="withdrawalNo" label="提现单号" width="220" />
             <el-table-column label="金额" width="120" align="right">
               <template #default="{ row }">¥{{ money(row.amount) }}</template>
@@ -182,11 +192,15 @@ import {
   merchantWithdraw,
   setWithdrawAccount
 } from '@/api/merchant'
+import { WITHDRAW_STATUS, label } from '@/utils/labels'
 
 const funds = ref({ balance: 0, frozenBalance: 0, totalSettled: 0, totalCommission: 0 })
 const settlements = ref([])
 const withdrawals = ref([])
 const loading = ref(false)
+const fundsFailed = ref(false)
+const settleFailed = ref(false)
+const withdrawFailed = ref(false)
 const tab = ref('settle')
 
 const accountVisible = ref(false)
@@ -216,11 +230,14 @@ function shortTime(t) {
 }
 
 function wdStatusText(s) {
-  return { APPLIED: '审核中', PAID: '已打款', REJECTED: '已驳回' }[s] || s
+  return label(WITHDRAW_STATUS, s)
 }
 
 function wdTagType(s) {
-  return { APPLIED: 'warning', PAID: 'success', REJECTED: 'danger' }[s] || 'info'
+  return {
+    APPLIED: 'warning', PROCESSING: 'warning', PAID: 'success',
+    FAILED: 'danger', REJECTED: 'danger'
+  }[s] || 'info'
 }
 
 async function load() {
@@ -232,16 +249,28 @@ async function load() {
       merchantSettlements(100),
       merchantWithdrawals()
     ])
+    fundsFailed.value = f.status === 'rejected'
+    settleFailed.value = s.status === 'rejected'
+    withdrawFailed.value = w.status === 'rejected'
     if (f.status === 'fulfilled') funds.value = f.value.data || funds.value
     settlements.value = s.status === 'fulfilled' ? s.value.data || [] : []
     withdrawals.value = w.status === 'fulfilled' ? w.value.data || [] : []
-    if ([f, s, w].some((r) => r.status === 'rejected')) {
+    if (fundsFailed.value || settleFailed.value || withdrawFailed.value) {
       console.warn('[merchant/Funds] 部分资金数据加载失败', f, s, w)
     }
   } finally {
     loading.value = false
   }
 }
+
+/** 失败与空数据必须区分：接口挂了不能显示成「暂无流水」，否则商家会误判没有结算/提现记录 */
+const loadErrorText = computed(() => {
+  const parts = []
+  if (fundsFailed.value) parts.push('余额汇总')
+  if (settleFailed.value) parts.push('结算流水')
+  if (withdrawFailed.value) parts.push('提现记录')
+  return parts.length ? `${parts.join('、')}加载失败，请检查网络后重试` : ''
+})
 
 function openWithdraw() {
   withdrawAmount.value = Math.max(0.01, Number(funds.value.balance || 0))
@@ -314,6 +343,7 @@ onMounted(load)
   flex-direction: column;
   gap: 14px;
 }
+.load-error { margin-bottom: 12px; }
 
 .stat-row {
   row-gap: 14px;

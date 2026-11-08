@@ -30,7 +30,7 @@
         </div>
       </div>
 
-      <el-table :data="audit.issues" v-loading="loading" border stripe>
+      <el-table :data="audit.issues" v-loading="loading" border stripe empty-text="暂无待审图片：可切换状态筛选，或稍后刷新重试">
         <el-table-column label="商品" min-width="240">
           <template #default="{ row }">
             <div class="prod">
@@ -75,6 +75,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { adminImageAudit, adminImageAuditNotify } from '@/api/admin'
+import { humanError } from '@/utils/error'
 import LazyImg from '@/components/LazyImg.vue'
 
 const audit = reactive({ total: 0, passed: 0, failed: 0, passRate: 100, issues: [] })
@@ -95,6 +96,7 @@ async function load() {
   } catch (e) {
     console.warn('[admin/ImageAudit] 巡检加载失败', e)
     audit.issues = []
+    ElMessage.error(humanError(e, '图片巡检加载失败，请稍后重试'))
   } finally {
     loading.value = false
   }

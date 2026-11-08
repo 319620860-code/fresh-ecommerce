@@ -29,6 +29,14 @@
           </div>
         </div>
 
+        <el-alert
+          v-if="reportError"
+          class="dr-report-error"
+          :title="reportError"
+          type="error"
+          :closable="false"
+          show-icon
+        />
         <div class="dr-actions">
           <el-button type="primary" size="large" :disabled="terminal" :loading="busy" @click="report('NODE')">
             推进下一节点
@@ -51,6 +59,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { deliveryReportInfo, deliveryReportPush } from '@/api/delivery'
+import { ORDER_STATUS, label } from '@/utils/labels'
 
 const route = useRoute()
 const orderNo = String(route.query.orderNo || '')
@@ -60,12 +69,11 @@ const info = ref({ flow: [], done: [] })
 const loading = ref(true)
 const busy = ref(false)
 const error = ref('')
+const reportError = ref('')
 const lastResult = ref('')
 
-const STATUS_TEXT = {
-  CREATED: '待支付', PAID: '已支付待发货', SHIPPED: '配送中', DELIVERED: '已送达', COMPLETED: '已完成', CANCELLED: '已取消'
-}
-const statusText = computed(() => STATUS_TEXT[info.value.status] || info.value.status || '—')
+// 状态文案统一走全站字典，避免同一订单状态在订单页显示「已发货」、上报页显示「配送中」
+const statusText = computed(() => label(ORDER_STATUS, info.value.status))
 const terminal = computed(() => ['DELIVERED', 'COMPLETED', 'CANCELLED'].includes(info.value.status))
 
 async function load() {
@@ -87,12 +95,14 @@ async function load() {
 
 async function report(event) {
   busy.value = true
+  reportError.value = ''
   try {
     const res = await deliveryReportPush(orderNo, { token, event })
     lastResult.value = `${res.data?.node || '已记录'}（${res.data?.terminal ? '已结单' : '继续配送'}）`
     await load()
   } catch (e) {
-    error.value = e.message || '上报失败'
+    // 上报失败只影响本次操作，不能把整页替换成「令牌无效」——令牌本身仍然有效，页面需保留订单信息
+    reportError.value = e.message || '上报失败，请重试'
   } finally {
     busy.value = false
   }
@@ -134,6 +144,7 @@ onMounted(load)
 .dr-node .dot { width: 8px; height: 8px; border-radius: 50%; background: #dcdfe6; display: inline-block; }
 .dr-node.done { color: #0b6b2c; font-weight: 600; }
 .dr-node.done .dot { background: #0b6b2c; }
+.dr-report-error { margin-bottom: 12px; }
 .dr-actions { display: flex; gap: 10px; }
 .dr-actions :deep(.el-button) { flex: 1; }
 .dr-tip { font-size: 12px; color: #909399; line-height: 1.7; margin: 12px 0 0; }

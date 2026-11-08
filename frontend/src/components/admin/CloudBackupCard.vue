@@ -70,6 +70,7 @@ import { ref, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { cloud } from '@/config/cloud'
 import request from '@/api/request'
+import { humanError } from '@/utils/error'
 
 const session = ref(null)
 const snapshots = ref([])
@@ -159,7 +160,7 @@ async function backupNow() {
       backendUnsupported.value = true
       ElMessage.warning('当前后端未提供整库快照接口，请用 sql/ 目录的导出与重建脚本备份')
     } else {
-      ElMessage.error(e?.message || '备份失败，请稍后重试')
+      ElMessage.error(humanError(e, '备份失败，请稍后重试'))
     }
   } finally {
     backing.value = false
@@ -194,7 +195,7 @@ async function restore(row) {
       backendUnsupported.value = true
       ElMessage.warning('当前后端未提供整库导入接口，无法覆盖式恢复')
     } else {
-      ElMessage.error(e?.message || '恢复失败，请稍后重试')
+      ElMessage.error(humanError(e, '恢复失败，请稍后重试'))
     }
   } finally {
     restoringId.value = null
@@ -219,7 +220,7 @@ async function removeSnapshot(row) {
     ElMessage.success('已删除')
     await refreshList()
   } catch (e) {
-    ElMessage.error(e?.message || '删除失败')
+    ElMessage.error(humanError(e, '删除失败，请稍后重试'))
   } finally {
     deletingId.value = null
   }

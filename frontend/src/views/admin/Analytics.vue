@@ -82,7 +82,14 @@
           <!-- 商品销量排行（五表关联）：吃掉剩余高度，表内滚动 -->
           <el-card shadow="never" class="an-grow-card" header="商品销量排行 TOP10">
             <div class="table-grow">
-              <el-table :data="data.productRank" size="small" border stripe max-height="100%">
+              <el-table
+                :data="data.productRank"
+                size="small"
+                border
+                stripe
+                max-height="100%"
+                empty-text="所选范围内没有商品成交：可放宽日期范围或清空店铺 / 分类筛选后重试"
+              >
                 <el-table-column type="index" label="#" width="55" align="center" />
                 <el-table-column label="商品" min-width="220">
                   <template #default="{ row }">
@@ -113,7 +120,14 @@
             <!-- 商家经营排行 -->
             <el-col :span="12">
               <el-card shadow="never" header="商家经营排行（merchant LEFT JOIN order + 子查询）">
-                <el-table :data="data.merchantRank" size="small" border stripe max-height="220">
+                <el-table
+                  :data="data.merchantRank"
+                  size="small"
+                  border
+                  stripe
+                  max-height="220"
+                  empty-text="所选范围内没有店铺成交：可放宽日期范围后重试"
+                >
                   <el-table-column type="index" label="#" width="50" align="center" />
                   <el-table-column prop="shopName" label="店铺" min-width="140" />
                   <el-table-column prop="orderCount" label="订单" width="80" align="center" />
@@ -129,7 +143,14 @@
             <!-- 用户消费排行 -->
             <el-col :span="12">
               <el-card shadow="never" header="用户消费排行">
-                <el-table :data="data.userRank" size="small" border stripe max-height="220">
+                <el-table
+                  :data="data.userRank"
+                  size="small"
+                  border
+                  stripe
+                  max-height="220"
+                  empty-text="所选范围内没有用户成交：可放宽日期范围后重试"
+                >
                   <el-table-column type="index" label="#" width="50" align="center" />
                   <el-table-column label="用户" min-width="140">
                     <template #default="{ row }">
@@ -157,7 +178,14 @@
             header="商品口碑榜（product LEFT JOIN review · CASE WHEN 统计好评）"
           >
             <div class="table-grow">
-              <el-table :data="data.reviewStat" size="small" border stripe max-height="100%">
+              <el-table
+                :data="data.reviewStat"
+                size="small"
+                border
+                stripe
+                max-height="100%"
+                empty-text="所选范围内没有评价数据：可放宽日期范围后重试"
+              >
                 <el-table-column type="index" label="#" width="55" align="center" />
                 <el-table-column prop="productName" label="商品" min-width="240" />
                 <el-table-column prop="reviewCount" label="评价数" width="100" align="center" />
@@ -193,7 +221,14 @@
 
           <el-card shadow="never" class="an-grow-card" header="按推荐位归因（点击后 7 天内支付且订单含该商品）">
             <div class="table-grow">
-              <el-table :data="funnel.sources" size="small" border stripe max-height="100%">
+              <el-table
+                :data="funnel.sources"
+                size="small"
+                border
+                stripe
+                max-height="100%"
+                empty-text="所选范围内没有来源数据：可放宽日期范围或清空渠道筛选后重试"
+              >
                 <el-table-column prop="source" label="推荐位" min-width="160">
                   <template #default="{ row }">{{ sourceName(row.source) }}</template>
                 </el-table-column>

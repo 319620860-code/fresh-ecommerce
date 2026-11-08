@@ -1,6 +1,6 @@
 <template>
   <div class="merchant-stock-logs">
-    <!-- 库存健康度：把「损耗率」与「缺货风险」两个方向的失衡放在一起量化 -->
+    <!-- 库存健康度：把「损耗件数占比」与「缺货风险」两个方向的失衡放在一起量化（金额口径的损耗率见工作台） -->
     <el-card shadow="never" class="health-card">
       <template #header>
         <div class="health-header">
@@ -11,7 +11,7 @@
       <el-row :gutter="16">
         <el-col :span="6">
           <div class="metric">
-            <div class="metric-label">损耗率（损耗 ÷ 入库总量）</div>
+            <div class="metric-label">损耗件数占比（损耗件数 ÷ 入库件数）</div>
             <div class="metric-value" :class="{ warn: health.lossRate >= 8 }">
               {{ health.lossRate != null ? health.lossRate : 0 }}%
             </div>
@@ -139,7 +139,7 @@
       </el-card>
 
       <div class="table-grow">
-        <el-table :data="rows" v-loading="loading" border stripe max-height="100%">
+        <el-table :data="rows" v-loading="loading" border stripe max-height="100%" empty-text="所选条件下没有库存流水：可放宽日期范围或清空类型 / 商品筛选">
         <el-table-column label="时间" min-width="170">
           <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
         </el-table-column>

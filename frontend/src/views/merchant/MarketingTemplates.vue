@@ -142,6 +142,7 @@ import { merchantProducts } from '@/api/merchant'
 import { isImageRef } from '@/utils/productImage'
 import { loadImage } from '@/utils/imageProcess'
 import { QR_DARK, QR_LIGHT } from '@/utils/brandPalette'
+import { humanError } from '@/utils/error'
 import {
   TEMPLATES,
   TEMPLATE_GROUPS,
@@ -351,7 +352,7 @@ async function download() {
     URL.revokeObjectURL(url)
     ElMessage.success('海报已下载')
   } catch (e) {
-    ElMessage.error(e.message || '下载失败')
+    ElMessage.error(humanError(e, '下载失败，请稍后重试'))
   } finally {
     downloading.value = false
   }

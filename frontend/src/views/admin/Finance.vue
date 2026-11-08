@@ -7,7 +7,7 @@
             <span class="hint"
               >商家申请提现时金额即冻结；通过则打款扣减冻结额，驳回则解冻退回可提现余额</span
             >
-            <el-radio-group v-model="withdrawStatus" size="small" @change="loadWithdrawals">
+            <el-radio-group v-model="withdrawStatus" size="small" @change="loadWithdrawals(true)">
               <el-radio-button value="">全部</el-radio-button>
               <el-radio-button value="APPLIED">待审核</el-radio-button>
               <el-radio-button value="PROCESSING">转账中</el-radio-button>
@@ -17,7 +17,24 @@
             </el-radio-group>
           </div>
 
-          <el-table :data="withdrawals" v-loading="withdrawLoading" border stripe max-height="520">
+          <el-alert
+            v-if="withdrawError"
+            type="error"
+            :closable="false"
+            show-icon
+            :title="withdrawError"
+            class="result-alert"
+          />
+
+          <el-table
+            ref="withdrawalsRef"
+            :data="withdrawals"
+            v-loading="withdrawLoading"
+            border
+            stripe
+            max-height="520"
+            empty-text="暂无符合条件的提现申请"
+          >
             <el-table-column prop="withdrawalNo" label="提现单号" width="230" />
             <el-table-column label="商家 ID" width="80">
               <template #default="{ row }">{{ row.merchantId }}</template>
@@ -78,7 +95,7 @@
             <span class="hint"
               >用户申请后可开具电子发票；订单发生退款时原票自动红冲，红冲后可重新申请</span
             >
-            <el-radio-group v-model="invoiceStatus" size="small" @change="loadInvoices">
+            <el-radio-group v-model="invoiceStatus" size="small" @change="loadInvoices(true)">
               <el-radio-button value="">全部</el-radio-button>
               <el-radio-button value="APPLIED">待开票</el-radio-button>
               <el-radio-button value="ISSUED">已开票</el-radio-button>
@@ -86,7 +103,24 @@
             </el-radio-group>
           </div>
 
-          <el-table :data="invoices" v-loading="invoiceLoading" border stripe max-height="520">
+          <el-alert
+            v-if="invoiceError"
+            type="error"
+            :closable="false"
+            show-icon
+            :title="invoiceError"
+            class="result-alert"
+          />
+
+          <el-table
+            ref="invoicesRef"
+            :data="invoices"
+            v-loading="invoiceLoading"
+            border
+            stripe
+            max-height="520"
+            empty-text="暂无符合条件的发票"
+          >
             <el-table-column prop="orderNo" label="订单号" width="200" />
             <el-table-column label="类型" width="80">
               <template #default="{ row }">{{ row.type === 'COMPANY' ? '企业' : '个人' }}</template>
@@ -135,6 +169,8 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { scrollToResult } from '@/utils/scrollToResult'
+import { humanError } from '@/utils/error'
 import {
   adminWithdrawals,
   adminWithdrawMode,
@@ -153,10 +189,14 @@ const transferOnline = ref(false)
 const withdrawals = ref([])
 const withdrawStatus = ref('APPLIED')
 const withdrawLoading = ref(false)
+const withdrawalsRef = ref(null)
+const withdrawError = ref('')
 
 const invoices = ref([])
 const invoiceStatus = ref('APPLIED')
 const invoiceLoading = ref(false)
+const invoicesRef = ref(null)
+const invoiceError = ref('')
 
 function money(v) {
   return Number(v || 0).toFixed(2)
@@ -194,35 +234,41 @@ function invTagType(s) {
   return { APPLIED: 'warning', ISSUED: 'success', CANCELLED: 'info' }[s] || 'info'
 }
 
-async function loadWithdrawals() {
+async function loadWithdrawals(shouldScroll = false) {
   withdrawLoading.value = true
+  withdrawError.value = ''
   try {
     const res = await adminWithdrawals(withdrawStatus.value || undefined)
     withdrawals.value = res.data || []
   } catch (e) {
-    console.warn('[admin/Finance] 提现申请加载失败', e)
+    withdrawError.value = humanError(e, '提现列表加载失败，请稍后重试')
     withdrawals.value = []
   } finally {
     withdrawLoading.value = false
   }
+  // 仅用户主动筛选/查询时滚动到提现表
+  if (shouldScroll) await scrollToResult(withdrawalsRef)
 }
 
-async function loadInvoices() {
+async function loadInvoices(shouldScroll = false) {
   invoiceLoading.value = true
+  invoiceError.value = ''
   try {
     const res = await adminInvoices(invoiceStatus.value || undefined)
     invoices.value = res.data || []
   } catch (e) {
-    console.warn('[admin/Finance] 发票列表加载失败', e)
+    invoiceError.value = humanError(e, '发票列表加载失败，请稍后重试')
     invoices.value = []
   } finally {
     invoiceLoading.value = false
   }
+  // 仅用户主动筛选/查询时滚动到发票表
+  if (shouldScroll) await scrollToResult(invoicesRef)
 }
 
 function onTabChange(name) {
-  if (name === 'withdraw') loadWithdrawals()
-  else loadInvoices()
+  if (name === 'withdraw') loadWithdrawals(true)
+  else loadInvoices(true)
 }
 
 async function onAudit(row, approve) {
@@ -307,9 +353,11 @@ async function onQueryTransfer(row) {
     else if (latest.status === 'FAILED') ElMessage.error('查询结果：转账失败，冻结额已退回商家余额')
     else ElMessage.info('渠道仍在受理中，请稍后再查')
   } catch (e) {
-    ElMessage.error((e && e.message) || '查询失败，请稍后重试')
+    ElMessage.error(humanError(e, '查询失败，请稍后重试'))
   }
   await loadWithdrawals()
+  // 查询转账结果后把最新提现状态带回视口
+  await scrollToResult(withdrawalsRef)
 }
 
 async function onIssue(row) {
@@ -359,6 +407,10 @@ onMounted(() => {
 .hint {
   color: var(--text-4);
   font-size: 12px;
+}
+
+.result-alert {
+  margin-bottom: 10px;
 }
 
 .done {

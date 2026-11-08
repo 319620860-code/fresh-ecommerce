@@ -25,7 +25,15 @@
       />
 
       <div v-loading="loading" class="order-list-shell" element-loading-text="正在加载订单…">
-        <el-empty v-if="!loading && !list.length" description="暂无相关订单">
+        <div v-if="errorText && !loading" class="load-error" role="alert">
+          <div class="le-main">
+            <div class="le-title">{{ loadErrorTitle }}</div>
+            <div class="le-desc">{{ errorText }}</div>
+          </div>
+          <el-button type="primary" plain @click="load">重试</el-button>
+        </div>
+
+        <el-empty v-if="!loading && !list.length && !errorText" description="暂无相关订单">
           <el-button type="primary" @click="$router.push('/products')">去逛逛</el-button>
         </el-empty>
 
@@ -191,6 +199,7 @@ import { orderList, orderCancel, orderReceive, orderRefundApply, orderGroupCance
 import PaymentDialog from '@/components/PaymentDialog.vue'
 import LazyImg from '@/components/LazyImg.vue'
 import { formatTime } from '@/utils/formatTime'
+import { humanError, errorKind } from '@/utils/error'
 
 const router = useRouter()
 const route = useRoute()
@@ -199,6 +208,17 @@ const userStore = useUserStore()
 const activeStatus = ref('')
 const list = ref([])
 const loading = ref(false)
+const errorText = ref('')
+const loadErrorKind = ref('')
+const ORDER_ERROR_TITLE = {
+  offline: '网络已断开',
+  timeout: '请求超时',
+  server: '服务暂时不可用',
+  network: '网络异常',
+  unauthorized: '登录已过期',
+  forbidden: '没有访问权限'
+}
+const loadErrorTitle = computed(() => ORDER_ERROR_TITLE[loadErrorKind.value] || '订单加载失败')
 const page = ref(1)
 // 每页 4 张订单卡：一屏放得下（约 4×190px + 页头），无需下拉即可看全并翻页
 const size = ref(4)
@@ -240,6 +260,8 @@ const displayItems = computed(() => {
 async function load() {
   if (!userStore.isLoggedIn) return
   loading.value = true
+  errorText.value = ''
+  loadErrorKind.value = ''
   try {
     const res = await orderList({
       status: activeStatus.value || undefined,
@@ -249,7 +271,10 @@ async function load() {
     list.value = res.data?.records || []
     total.value = Number(res.data?.total || 0)
   } catch (e) {
+    // 请求失败不能再落到「暂无相关订单」，否则用户会误以为真的没有订单
     console.warn('[OrderList] 订单加载失败', e)
+    loadErrorKind.value = errorKind(e)
+    errorText.value = humanError(e, '订单加载失败，请稍后重试')
     list.value = []
     total.value = 0
   } finally {
@@ -474,6 +499,34 @@ watch(
 /* 首屏/切页签加载时列表为空，容器高度为 0 会让 v-loading 遮罩不可见 */
 .order-list-shell {
   min-height: 280px;
+}
+
+/* 请求失败：与「暂无相关订单」空态区分，并提供重试 */
+.load-error {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 12px;
+  padding: 14px 18px;
+  border: 1px solid #f3d6c6;
+  border-radius: 10px;
+  background: #fdf6f0;
+}
+.le-main {
+  flex: 1;
+  min-width: 0;
+}
+.le-title {
+  margin-bottom: 4px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #b45309;
+}
+.le-desc {
+  font-size: 13px;
+  line-height: 1.6;
+  color: #7c5b42;
+  word-break: break-all;
 }
 
 .order-card:hover {

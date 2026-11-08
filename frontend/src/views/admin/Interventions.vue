@@ -4,7 +4,7 @@
       <el-tabs v-model="tab" @tab-change="onTabChange">
         <el-tab-pane label="用户介入工单" name="tickets">
           <div class="toolbar">
-            <el-radio-group v-model="ticketStatus" @change="loadTickets">
+            <el-radio-group v-model="ticketStatus" @change="loadTickets(true)">
               <el-radio-button value="ACTIVE">处理中</el-radio-button>
               <el-radio-button value="RESOLVED_REFUND">已退款</el-radio-button>
               <el-radio-button value="REJECTED">已驳回</el-radio-button>
@@ -12,11 +12,27 @@
             </el-radio-group>
             <div class="toolbar-right">
               <span class="hint">平台 24 小时处理时限；逾期未处理的工单会标红</span>
-              <el-button @click="loadTickets">刷新</el-button>
+              <el-button @click="loadTickets(true)">刷新</el-button>
             </div>
           </div>
 
-          <el-table :data="tickets" v-loading="ticketLoading" border stripe>
+          <el-alert
+            v-if="ticketError"
+            type="error"
+            :closable="false"
+            show-icon
+            :title="ticketError"
+            class="result-alert"
+          />
+
+          <el-table
+            ref="ticketsRef"
+            :data="tickets"
+            v-loading="ticketLoading"
+            border
+            stripe
+            empty-text="暂无介入工单"
+          >
             <el-table-column label="工单" min-width="160">
               <template #default="{ row }">
                 <div class="cell-strong">{{ row.ticketNo }}</div>
@@ -41,6 +57,15 @@
               <template #default="{ row }">
                 <div>{{ row.userName || '--' }} <span class="cell-sub">{{ row.userPhone }}</span></div>
                 <div class="cell-sub">{{ row.merchantName }}</div>
+              </template>
+            </el-table-column>
+            <el-table-column label="收货人 / 电话" width="170">
+              <template #default="{ row }">
+                <div>
+                  {{ row.receiverName || '--' }}
+                  <el-button link type="primary" size="small" @click="openUnmask(row)">明文</el-button>
+                </div>
+                <div class="cell-sub">{{ row.receiverPhone || '--' }}</div>
               </template>
             </el-table-column>
             <el-table-column label="平台核算" width="100" align="right">
@@ -75,12 +100,11 @@
               </template>
             </el-table-column>
           </el-table>
-          <el-empty v-if="!ticketLoading && !tickets.length" description="暂无介入工单" />
         </el-tab-pane>
 
         <el-tab-pane label="SLA 履约告警" name="sla">
           <div class="toolbar">
-            <el-radio-group v-model="slaStatus" @change="loadSla">
+            <el-radio-group v-model="slaStatus" @change="loadSla(true)">
               <el-radio-button value="PENDING">待处理</el-radio-button>
               <el-radio-button value="URGED">已责令</el-radio-button>
               <el-radio-button value="HANDLED">已处理</el-radio-button>
@@ -89,10 +113,25 @@
             <div class="toolbar-right">
               <span class="hint">定时任务每 5 分钟扫描一次在途超时订单；处理须选择处理方式并留痕说明</span>
               <el-button :loading="slaScanning" @click="runSlaScan">立即扫描</el-button>
-              <el-button @click="loadSla">刷新</el-button>
+              <el-button @click="loadSla(true)">刷新</el-button>
             </div>
           </div>
-          <el-table :data="slaAlerts" v-loading="slaLoading" border stripe>
+          <el-alert
+            v-if="slaError"
+            type="error"
+            :closable="false"
+            show-icon
+            :title="slaError"
+            class="result-alert"
+          />
+          <el-table
+            ref="slaRef"
+            :data="slaAlerts"
+            v-loading="slaLoading"
+            border
+            stripe
+            empty-text="暂无 SLA 告警"
+          >
             <el-table-column prop="orderNo" label="订单号" min-width="180" />
             <el-table-column label="订单状态" width="100">
               <template #default="{ row }">{{ row.orderStatusText || '--' }}</template>
@@ -142,7 +181,6 @@
               </template>
             </el-table-column>
           </el-table>
-          <el-empty v-if="!slaLoading && !slaAlerts.length" description="暂无 SLA 告警" />
         </el-tab-pane>
       </el-tabs>
     </el-card>
@@ -290,6 +328,27 @@
         <el-button type="primary" :loading="slaSubmitting" @click="submitSlaHandle">确认处理</el-button>
       </template>
     </el-dialog>
+
+    <!-- 查看明文（高权限，写审计日志） -->
+    <el-dialog v-model="unmaskVisible" title="收货人明文" width="600px" append-to-body>
+      <template v-if="unmaskData">
+        <el-descriptions :column="1" border size="small" class="handle-desc">
+          <el-descriptions-item label="订单号">{{ unmaskData.orderNo }}</el-descriptions-item>
+          <el-descriptions-item label="收货人">{{ unmaskData.receiverName || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="联系电话">{{ unmaskData.receiverPhone || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="完整地址">{{ unmaskData.receiverAddress || '—' }}</el-descriptions-item>
+        </el-descriptions>
+        <el-alert type="warning" :closable="false" show-icon>
+          <template #title>
+            本次查看已记录审计：操作人 {{ unmaskData.operatorName || '—' }} / 时间
+            {{ formatTime(unmaskData.createdAt) }} / 编号 {{ unmaskData.auditId }}
+          </template>
+        </el-alert>
+      </template>
+      <template #footer>
+        <el-button type="primary" @click="unmaskVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -301,17 +360,24 @@ import {
   adminPlatformHandle,
   adminSlaAlerts,
   adminHandleSlaAlert,
-  adminRunSlaScan
+  adminRunSlaScan,
+  adminUnmask
 } from '@/api/admin'
 import { formatTime } from '@/utils/formatTime'
+import { scrollToResult } from '@/utils/scrollToResult'
+import { humanError } from '@/utils/error'
 
 const tab = ref('tickets')
 const ticketStatus = ref('ACTIVE')
 const tickets = ref([])
 const ticketLoading = ref(false)
+const ticketsRef = ref(null)
+const ticketError = ref('')
 const slaStatus = ref('PENDING')
 const slaAlerts = ref([])
 const slaLoading = ref(false)
+const slaRef = ref(null)
+const slaError = ref('')
 const slaScanning = ref(false)
 
 const handleVisible = ref(false)
@@ -338,30 +404,38 @@ function statusType(s) {
   )
 }
 
-async function loadTickets() {
+async function loadTickets(shouldScroll = false) {
   ticketLoading.value = true
+  ticketError.value = ''
   try {
     const res = await adminPlatformTickets(
       ticketStatus.value ? { status: ticketStatus.value } : {}
     )
     tickets.value = res.data || []
   } catch (e) {
+    ticketError.value = humanError(e, '平台工单加载失败，请稍后重试')
     tickets.value = []
   } finally {
     ticketLoading.value = false
   }
+  // 仅用户主动筛选/刷新时滚动到工单表
+  if (shouldScroll) await scrollToResult(ticketsRef)
 }
 
-async function loadSla() {
+async function loadSla(shouldScroll = false) {
   slaLoading.value = true
+  slaError.value = ''
   try {
     const res = await adminSlaAlerts(slaStatus.value ? { status: slaStatus.value } : {})
     slaAlerts.value = res.data || []
   } catch (e) {
+    slaError.value = humanError(e, '履约告警加载失败，请稍后重试')
     slaAlerts.value = []
   } finally {
     slaLoading.value = false
   }
+  // 仅用户主动筛选/刷新时滚动到 SLA 告警表
+  if (shouldScroll) await scrollToResult(slaRef)
 }
 
 async function runSlaScan() {
@@ -370,16 +444,18 @@ async function runSlaScan() {
     const res = await adminRunSlaScan()
     ElMessage.success(`本轮新增 ${Number(res.data) || 0} 条 SLA 告警`)
     await loadSla()
+    // 扫描完成后把最新告警表带入视口
+    await scrollToResult(slaRef)
   } catch (e) {
-    console.warn('[admin/Interventions] SLA 扫描失败', e)
+    slaError.value = humanError(e, '告警扫描失败，请稍后重试')
   } finally {
     slaScanning.value = false
   }
 }
 
 function onTabChange(name) {
-  if (name === 'tickets') loadTickets()
-  else loadSla()
+  if (name === 'tickets') loadTickets(true)
+  else loadSla(true)
 }
 
 /* ---------- SLA 告警闭环处理 ---------- */
@@ -488,6 +564,47 @@ async function submitHandle() {
   }
 }
 
+/* ---------- 查看明文（仅 ADMIN，写审计日志） ---------- */
+const unmaskVisible = ref(false)
+const unmaskData = ref(null)
+
+async function openUnmask(row) {
+  if (!row.orderNo) {
+    ElMessage.warning('该工单缺少订单号，暂无法查看明文')
+    return
+  }
+  let reason = ''
+  try {
+    const { value } = await ElMessageBox.prompt(
+      `查看工单 ${row.ticketNo} 关联订单 ${row.orderNo} 的收货人明文信息。请填写查看原因（必填，最多 100 字），本次查看将写入审计日志。`,
+      '查看明文',
+      {
+        confirmButtonText: '确认查看',
+        cancelButtonText: '取消',
+        inputType: 'textarea',
+        inputValue: '排查风控告警',
+        inputPlaceholder: '如：核实平台介入工单收货信息',
+        inputValidator: (v) => {
+          const s = String(v || '').trim()
+          if (!s) return '请填写查看原因'
+          if (s.length > 100) return '查看原因最多 100 字'
+          return true
+        }
+      }
+    )
+    reason = String(value).trim()
+  } catch (e) {
+    return
+  }
+  try {
+    const res = await adminUnmask({ scene: 'ORDER', id: row.orderNo, reason })
+    unmaskData.value = res.data || null
+    unmaskVisible.value = true
+  } catch (e) {
+    ElMessage.error(humanError(e, '查看明文失败，请稍后重试'))
+  }
+}
+
 onMounted(loadTickets)
 </script>
 
@@ -508,6 +625,9 @@ onMounted(loadTickets)
 .hint {
   font-size: 12px;
   color: var(--text-3, #909399);
+}
+.result-alert {
+  margin-bottom: 10px;
 }
 .cell-strong {
   font-weight: 600;

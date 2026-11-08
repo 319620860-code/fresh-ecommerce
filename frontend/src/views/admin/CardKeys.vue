@@ -8,7 +8,7 @@
     </header>
 
     <el-card shadow="never" v-loading="loading">
-      <el-table :data="batches" size="default">
+      <el-table :data="batches" size="default" empty-text="还没有卡密批次：点右上角「生成批次」创建第一批卡密">
         <el-table-column prop="batchNo" label="批次号" min-width="150" show-overflow-tooltip />
         <el-table-column prop="name" label="批次名称" min-width="150" show-overflow-tooltip />
         <el-table-column label="权益" min-width="150">
@@ -73,7 +73,7 @@
           <el-button size="default" @click="loadCodes">刷新</el-button>
         </div>
       </div>
-      <el-table :data="codes" size="default">
+      <el-table :data="codes" size="default" empty-text="该批次暂无卡密：切换批次，或先在上方生成卡密批次">
         <el-table-column label="卡密" min-width="200">
           <template #default="{ row }"><span class="code-text">{{ row.code }}</span></template>
         </el-table-column>
