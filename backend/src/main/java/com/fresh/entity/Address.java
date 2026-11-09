@@ -50,6 +50,9 @@ public class Address {
     /** 收货地址经度 */
     private java.math.BigDecimal longitude;
 
+    /** 是否无法定位·申请人工可配送豁免：1-是 0-否（硬卡定位要求时的兜底通道） */
+    private Integer unlocatable;
+
     private LocalDateTime createdAt;
 
     private LocalDateTime updatedAt;

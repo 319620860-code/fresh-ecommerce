@@ -158,10 +158,11 @@ public class PresaleServiceImpl implements PresaleService {
             throw new BizException("预售活动不存在或已停用");
         }
         LocalDateTime now = LocalDateTime.now();
-        if (now.isBefore(activity.getStartTime())) {
-            throw new BizException("预售尚未开始，请稍候");
-        }
-        if (now.isAfter(activity.getEndTime())) {
+        // 产地预售 = 开售前锁价预约：UPCOMING 阶段也允许预约，只有活动结束才拒绝。
+        // 秒杀仍严格限定 ONGOING（见 SeckillServiceImpl.kill），两种活动开售口径不同；
+        // 结束判定用半开区间 [start, end)，与秒杀及镜像 activityWindow 的 now >= end 同口径。
+        // 与镜像 routes/activity.js 的 POST /api/presales/:id/reserve 完全同口径。
+        if (!now.isBefore(activity.getEndTime())) {
             throw new BizException("预售已结束");
         }
         Product product = productMapper.selectById(activity.getProductId());

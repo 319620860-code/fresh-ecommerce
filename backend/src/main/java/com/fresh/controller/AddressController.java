@@ -30,11 +30,13 @@ public class AddressController {
     @Autowired
     private ColdChainZoneService coldChainZoneService;
 
-    /** 冷链覆盖判定（只读）：前端据此显示是否在冷链配送范围内，不再让用户自己勾 */
+    /** 冷链覆盖判定（只读）：前端据此显示是否在冷链配送范围内，不再让用户自己勾；
+     *  省与市矛盾时直接判不覆盖（与镜像 GET /api/addresses/cold-chain 同口径） */
     @GetMapping("/cold-chain")
-    public Result<ColdChainZoneService.Coverage> coldChain(@RequestParam(required = false) String city,
+    public Result<ColdChainZoneService.Coverage> coldChain(@RequestParam(required = false) String province,
+                                                      @RequestParam(required = false) String city,
                                                       @RequestParam(required = false) String district) {
-        return Result.success(coldChainZoneService.evaluate(city, district));
+        return Result.success(coldChainZoneService.evaluate(province, city, district));
     }
 
     /** 我的地址列表 */
@@ -56,6 +58,7 @@ public class AddressController {
         address.setIsDefault(form.getIsDefault());
         address.setLatitude(form.getLatitude());
         address.setLongitude(form.getLongitude());
+        address.setUnlocatable(form.getUnlocatable() != null ? form.getUnlocatable() : 0);
         // 冷链覆盖由 service 按城市+区县判定，忽略 form.inColdZone
         return Result.success(addressService.add(currentUserId(), address));
     }
@@ -73,6 +76,7 @@ public class AddressController {
         address.setIsDefault(form.getIsDefault());
         address.setLatitude(form.getLatitude());
         address.setLongitude(form.getLongitude());
+        address.setUnlocatable(form.getUnlocatable() != null ? form.getUnlocatable() : 0);
         addressService.update(currentUserId(), id, address);
         return Result.success();
     }
@@ -131,5 +135,8 @@ public class AddressController {
         @DecimalMin(value = "-180", message = "经度取值应在 -180 ~ 180")
         @DecimalMax(value = "180", message = "经度取值应在 -180 ~ 180")
         private BigDecimal longitude;
+
+        /** 是否无法定位·申请人工可配送豁免：1-是 0-否。勾选后允许在缺少坐标时保存，交由人工确认配送范围 */
+        private Integer unlocatable;
     }
 }
