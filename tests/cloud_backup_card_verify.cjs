@@ -1,5 +1,5 @@
-/* 一次性验收：平台后台「运维操作」下面的云端备份卡是否真的渲染出来，
-   并顺带对首页/活动页（另一会话在改的页面）做 JS 错误与 404 冒烟。 */
+/* 验收：平台后台「运维操作」下面的云端备份卡已按要求移除（不应再渲染），
+   并顺带对首页/活动页做 JS 错误与 404 冒烟。 */
 const { chromium } = require('playwright-core')
 const BASE = process.env.BASE || 'http://127.0.0.1:3305'
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
@@ -28,9 +28,12 @@ async function login(page, u, p) {
   await page.waitForTimeout(2000)
   const card = page.locator('.cloud-backup-card')
   const cardCount = await card.count()
-  const header = cardCount ? (await card.first().innerText()).slice(0, 40).replace(/\s+/g, ' ') : ''
   const opsVisible = await page.locator('text=运维操作').count()
-  console.log(`${cardCount === 1 && /云端备份与恢复/.test(header) ? 'PASS' : 'FAIL'} | 备份卡已挂载在运维操作下方 | 卡片数=${cardCount} 运维卡=${opsVisible} 卡内文="${header}"`)
+  console.log(`${cardCount === 0 ? 'PASS' : 'FAIL'} | 云端备份卡已从运维操作下方移除 | 卡片数=${cardCount} 运维卡=${opsVisible}`)
+  const todoItems = await page.locator('.todo-item').count()
+  const todoArrows = await page.locator('.todo-item .todo-arrow').count()
+  const disabledItem = await page.locator('.todo-item.disabled').count()
+  console.log(`${todoArrows === todoItems && disabledItem === 0 ? 'PASS' : 'FAIL'} | 待办卡片均可点且带跳转箭头 | 卡片=${todoItems} 箭头=${todoArrows} 禁用=${disabledItem}`)
   await page.screenshot({ path: 'docs/test-report/shots/verify-cloud-backup-card.png', fullPage: false })
 
   for (const [name, path] of [['首页', '/home'], ['限时促销', '/promotion']]) {
@@ -43,5 +46,5 @@ async function login(page, u, p) {
   for (const e of errs.slice(0, 4)) console.log('   ' + e.slice(0, 140))
   for (const e of badNf.slice(0, 6)) console.log('   ' + e.slice(0, 140))
   await browser.close()
-  process.exit(errs.length === 0 && badNf.length === 0 && cardCount === 1 ? 0 : 1)
+  process.exit(errs.length === 0 && badNf.length === 0 && cardCount === 0 && todoArrows === todoItems && disabledItem === 0 ? 0 : 1)
 })().catch((e) => { console.error('脚本异常：', e.message); process.exit(2) })

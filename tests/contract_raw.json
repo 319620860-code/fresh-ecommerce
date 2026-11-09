@@ -1,12 +1,12 @@
 {
  "counts": {
-  "frontendCalls": 176,
-  "backendEndpoints": 194,
-  "mockRoutes": 197,
-  "feOnly": 0,
-  "beOnly": 18,
-  "mockOnly": 3,
-  "mockMissing": 0
+  "frontendCalls": 289,
+  "backendEndpoints": 322,
+  "mockRoutes": 314,
+  "feOnly": 1,
+  "beOnly": 31,
+  "mockOnly": 6,
+  "mockMissing": 11
  },
  "frontendCalls": [
   {
@@ -46,6 +46,12 @@
    "path": "/delivery-zones"
   },
   {
+   "file": "api/address.js",
+   "line": 35,
+   "method": "GET",
+   "path": "/addresses/cold-chain"
+  },
+  {
    "file": "api/admin.js",
    "line": 5,
    "method": "GET",
@@ -73,139 +79,397 @@
    "file": "api/admin.js",
    "line": 25,
    "method": "PUT",
+   "path": "/admin/merchants/{param}/cold-chain"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 29,
+   "method": "PUT",
    "path": "/admin/merchants/{param}/audit"
   },
   {
    "file": "api/admin.js",
-   "line": 30,
+   "line": 34,
    "method": "GET",
-   "path": "/admin/stats/analytics"
+   "path": "/admin/merchants/{param}/quality"
   },
   {
    "file": "api/admin.js",
-   "line": 36,
-   "method": "GET",
-   "path": "/admin/withdrawals"
-  },
-  {
-   "file": "api/admin.js",
-   "line": 40,
+   "line": 39,
    "method": "POST",
-   "path": "/admin/withdrawals/{param}/audit"
+   "path": "/admin/store-data-quality/scan"
   },
   {
    "file": "api/admin.js",
    "line": 44,
    "method": "GET",
+   "path": "/admin/stats/analytics"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 50,
+   "method": "GET",
+   "path": "/admin/withdrawals"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 55,
+   "method": "GET",
+   "path": "/admin/withdraw-mode"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 59,
+   "method": "POST",
+   "path": "/admin/withdrawals/{param}/audit"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 69,
+   "method": "GET",
+   "path": "/admin/withdrawals/{param}/transfer-status"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 73,
+   "method": "GET",
    "path": "/admin/invoices"
-  },
-  {
-   "file": "api/admin.js",
-   "line": 48,
-   "method": "POST",
-   "path": "/admin/invoices/{param}/issue"
-  },
-  {
-   "file": "api/admin.js",
-   "line": 52,
-   "method": "POST",
-   "path": "/admin/invoices/{param}/cancel"
-  },
-  {
-   "file": "api/admin.js",
-   "line": 57,
-   "method": "GET",
-   "path": "/admin/coupons"
-  },
-  {
-   "file": "api/admin.js",
-   "line": 62,
-   "method": "POST",
-   "path": "/admin/coupons"
-  },
-  {
-   "file": "api/admin.js",
-   "line": 67,
-   "method": "GET",
-   "path": "/admin/stats/repurchase-compare"
-  },
-  {
-   "file": "api/admin.js",
-   "line": 72,
-   "method": "GET",
-   "path": "/admin/platform-tickets"
   },
   {
    "file": "api/admin.js",
    "line": 77,
    "method": "POST",
+   "path": "/admin/invoices/{param}/issue"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 81,
+   "method": "POST",
+   "path": "/admin/invoices/{param}/cancel"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 86,
+   "method": "GET",
+   "path": "/admin/delivery-zones"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 91,
+   "method": "POST",
+   "path": "/admin/delivery-zones"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 96,
+   "method": "PUT",
+   "path": "/admin/delivery-zones/{param}"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 101,
+   "method": "DELETE",
+   "path": "/admin/delivery-zones/{param}"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 106,
+   "method": "GET",
+   "path": "/admin/delivery-zones/check"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 111,
+   "method": "POST",
+   "path": "/admin/delivery-zones/batch"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 116,
+   "method": "GET",
+   "path": "/admin/coupons"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 121,
+   "method": "POST",
+   "path": "/admin/coupons"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 126,
+   "method": "GET",
+   "path": "/admin/stats/repurchase-compare"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 131,
+   "method": "GET",
+   "path": "/admin/fulfillment/sla"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 136,
+   "method": "GET",
+   "path": "/admin/platform-tickets"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 141,
+   "method": "POST",
    "path": "/admin/platform-tickets/{param}/handle"
   },
   {
    "file": "api/admin.js",
-   "line": 82,
+   "line": 146,
    "method": "GET",
    "path": "/admin/sla-alerts"
   },
   {
    "file": "api/admin.js",
-   "line": 87,
+   "line": 151,
    "method": "GET",
    "path": "/admin/images/audit"
   },
   {
    "file": "api/admin.js",
-   "line": 92,
+   "line": 156,
    "method": "POST",
    "path": "/admin/images/audit/notify"
   },
   {
    "file": "api/admin.js",
-   "line": 97,
+   "line": 165,
    "method": "PUT",
    "path": "/admin/sla-alerts/{param}/handle"
   },
   {
    "file": "api/admin.js",
-   "line": 102,
+   "line": 170,
    "method": "GET",
    "path": "/admin/stats/conversion-funnel"
   },
   {
    "file": "api/admin.js",
-   "line": 107,
+   "line": 175,
    "method": "POST",
    "path": "/admin/tasks/repurchase-reminder"
   },
   {
    "file": "api/admin.js",
-   "line": 112,
+   "line": 180,
    "method": "GET",
    "path": "/admin/fulfillment/promised-config"
   },
   {
    "file": "api/admin.js",
-   "line": 117,
+   "line": 185,
    "method": "POST",
    "path": "/admin/expiry-writeoff/scan"
   },
   {
    "file": "api/admin.js",
-   "line": 122,
+   "line": 190,
    "method": "POST",
    "path": "/admin/cold-chain/sample"
   },
   {
    "file": "api/admin.js",
-   "line": 127,
+   "line": 195,
    "method": "POST",
    "path": "/admin/sla/scan"
   },
   {
    "file": "api/admin.js",
-   "line": 132,
+   "line": 200,
+   "method": "POST",
+   "path": "/admin/stock-scan/run"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 205,
    "method": "POST",
    "path": "/admin/order-timeout/scan"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 213,
+   "method": "POST",
+   "path": "/admin/payment-reconcile/scan"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 220,
+   "method": "GET",
+   "path": "/admin/competitor/batches"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 225,
+   "method": "GET",
+   "path": "/admin/competitor/batches/{param}"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 230,
+   "method": "POST",
+   "path": "/admin/competitor/batches/seed"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 235,
+   "method": "GET",
+   "path": "/admin/competitor/stores"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 240,
+   "method": "GET",
+   "path": "/admin/competitor/skus"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 247,
+   "method": "GET",
+   "path": "/admin/risk-events"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 252,
+   "method": "GET",
+   "path": "/admin/risk-events/stats"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 257,
+   "method": "POST",
+   "path": "/admin/risk-events/{param}/review"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 262,
+   "method": "POST",
+   "path": "/admin/privacy/unmask"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 267,
+   "method": "GET",
+   "path": "/admin/privacy/audit-logs"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 274,
+   "method": "GET",
+   "path": "/admin/products"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 279,
+   "method": "GET",
+   "path": "/admin/products/page"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 284,
+   "method": "PUT",
+   "path": "/admin/products/{param}/status"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 291,
+   "method": "GET",
+   "path": "/admin/orders"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 296,
+   "method": "GET",
+   "path": "/admin/orders/{param}"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 301,
+   "method": "POST",
+   "path": "/admin/orders/{param}/reveal-receiver"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 308,
+   "method": "GET",
+   "path": "/admin/inventory"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 313,
+   "method": "GET",
+   "path": "/admin/inventory/{param}"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 318,
+   "method": "GET",
+   "path": "/admin/ops-audit-logs"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 323,
+   "method": "GET",
+   "path": "/admin/products/{param}/price-logs"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 328,
+   "method": "GET",
+   "path": "/admin/price-logs/warnings"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 335,
+   "method": "GET",
+   "path": "/admin/data-quality/events"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 340,
+   "method": "GET",
+   "path": "/admin/data-quality/stats"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 345,
+   "method": "POST",
+   "path": "/admin/data-quality/events/{param}/handle"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 350,
+   "method": "POST",
+   "path": "/admin/data-quality/scan"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 357,
+   "method": "GET",
+   "path": "/admin/seckill-reconcile/preview"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 362,
+   "method": "GET",
+   "path": "/admin/seckill-reconcile/history"
+  },
+  {
+   "file": "api/admin.js",
+   "line": 367,
+   "method": "POST",
+   "path": "/admin/seckill-reconcile/run"
+  },
+  {
+   "file": "api/ai.js",
+   "line": 9,
+   "method": "POST",
+   "path": "/ai/ask"
   },
   {
    "file": "api/auth.js",
@@ -234,62 +498,206 @@
   {
    "file": "api/auth.js",
    "line": 25,
+   "method": "GET",
+   "path": "/auth/sms/config"
+  },
+  {
+   "file": "api/auth.js",
+   "line": 30,
    "method": "POST",
    "path": "/auth/sms/send"
   },
   {
    "file": "api/auth.js",
-   "line": 30,
+   "line": 35,
    "method": "GET",
    "path": "/auth/captcha"
   },
   {
    "file": "api/auth.js",
-   "line": 35,
+   "line": 40,
    "method": "POST",
    "path": "/auth/sms/login"
   },
   {
    "file": "api/auth.js",
-   "line": 40,
+   "line": 45,
    "method": "POST",
    "path": "/auth/sms/login/confirm"
   },
   {
    "file": "api/auth.js",
-   "line": 45,
+   "line": 50,
    "method": "POST",
    "path": "/auth/sms/reset"
   },
   {
    "file": "api/auth.js",
-   "line": 50,
+   "line": 55,
    "method": "POST",
    "path": "/auth/sms/reset/confirm"
   },
   {
    "file": "api/auth.js",
-   "line": 55,
+   "line": 60,
    "method": "POST",
    "path": "/auth/sms/change"
   },
   {
    "file": "api/auth.js",
-   "line": 60,
+   "line": 65,
    "method": "POST",
    "path": "/auth/phone/bind"
   },
   {
    "file": "api/auth.js",
-   "line": 65,
+   "line": 70,
+   "method": "GET",
+   "path": "/auth/email/config"
+  },
+  {
+   "file": "api/auth.js",
+   "line": 75,
+   "method": "POST",
+   "path": "/auth/email/send"
+  },
+  {
+   "file": "api/auth.js",
+   "line": 80,
+   "method": "POST",
+   "path": "/auth/email/login"
+  },
+  {
+   "file": "api/auth.js",
+   "line": 85,
+   "method": "POST",
+   "path": "/auth/email/bind"
+  },
+  {
+   "file": "api/auth.js",
+   "line": 90,
    "method": "POST",
    "path": "/auth/deactivate"
   },
   {
    "file": "api/behavior.js",
-   "line": 8,
+   "line": 10,
    "method": "POST",
    "path": "/behaviors"
+  },
+  {
+   "file": "api/blindBox.js",
+   "line": 5,
+   "method": "GET",
+   "path": "/blind-boxes"
+  },
+  {
+   "file": "api/blindBox.js",
+   "line": 10,
+   "method": "GET",
+   "path": "/blind-boxes/{param}"
+  },
+  {
+   "file": "api/blindBox.js",
+   "line": 15,
+   "method": "POST",
+   "path": "/blind-boxes/{param}/order"
+  },
+  {
+   "file": "api/blindBox.js",
+   "line": 20,
+   "method": "GET",
+   "path": "/merchant/blind-boxes"
+  },
+  {
+   "file": "api/blindBox.js",
+   "line": 25,
+   "method": "POST",
+   "path": "/merchant/blind-boxes"
+  },
+  {
+   "file": "api/blindBox.js",
+   "line": 30,
+   "method": "PUT",
+   "path": "/merchant/blind-boxes/{param}/status"
+  },
+  {
+   "file": "api/capacityRisk.js",
+   "line": 5,
+   "method": "GET",
+   "path": "/admin/delivery-capacity/risks"
+  },
+  {
+   "file": "api/capacityRisk.js",
+   "line": 10,
+   "method": "POST",
+   "path": "/admin/delivery-capacity/refresh"
+  },
+  {
+   "file": "api/capacityRisk.js",
+   "line": 15,
+   "method": "GET",
+   "path": "/admin/delivery-capacity/riders"
+  },
+  {
+   "file": "api/capacityRisk.js",
+   "line": 20,
+   "method": "POST",
+   "path": "/admin/delivery-capacity/risks/{param}/assign-rider"
+  },
+  {
+   "file": "api/capacityRisk.js",
+   "line": 25,
+   "method": "POST",
+   "path": "/admin/delivery-capacity/risks/{param}/contact-merchant"
+  },
+  {
+   "file": "api/capacityRisk.js",
+   "line": 30,
+   "method": "POST",
+   "path": "/admin/delivery-capacity/risks/{param}/handle"
+  },
+  {
+   "file": "api/cardkey.js",
+   "line": 5,
+   "method": "POST",
+   "path": "/card-keys/redeem"
+  },
+  {
+   "file": "api/cardkey.js",
+   "line": 10,
+   "method": "GET",
+   "path": "/card-keys/records"
+  },
+  {
+   "file": "api/cardkey.js",
+   "line": 15,
+   "method": "GET",
+   "path": "/admin/card-keys/batches"
+  },
+  {
+   "file": "api/cardkey.js",
+   "line": 20,
+   "method": "POST",
+   "path": "/admin/card-keys/batches"
+  },
+  {
+   "file": "api/cardkey.js",
+   "line": 25,
+   "method": "POST",
+   "path": "/admin/card-keys/batches/{param}/revoke"
+  },
+  {
+   "file": "api/cardkey.js",
+   "line": 30,
+   "method": "GET",
+   "path": "/admin/card-keys/codes"
+  },
+  {
+   "file": "api/cardkey.js",
+   "line": 35,
+   "method": "POST",
+   "path": "/admin/card-keys/codes/{param}/revoke"
   },
   {
    "file": "api/cart.js",
@@ -334,6 +742,12 @@
    "path": "/cold-chain/simulate-breach"
   },
   {
+   "file": "api/config.js",
+   "line": 5,
+   "method": "GET",
+   "path": "/config/amap"
+  },
+  {
    "file": "api/coupon.js",
    "line": 5,
    "method": "GET",
@@ -352,6 +766,24 @@
    "path": "/coupons/my"
   },
   {
+   "file": "api/delivery.js",
+   "line": 5,
+   "method": "GET",
+   "path": "/delivery/{param}/report-info"
+  },
+  {
+   "file": "api/delivery.js",
+   "line": 10,
+   "method": "POST",
+   "path": "/delivery/{param}/report"
+  },
+  {
+   "file": "api/delivery.js",
+   "line": 15,
+   "method": "GET",
+   "path": "/merchant/orders/{param}/report-link"
+  },
+  {
    "file": "api/dynamicPricing.js",
    "line": 5,
    "method": "GET",
@@ -368,6 +800,18 @@
    "line": 15,
    "method": "POST",
    "path": "/merchant/pricing/revert"
+  },
+  {
+   "file": "api/geo.js",
+   "line": 5,
+   "method": "GET",
+   "path": "/geo/geocode"
+  },
+  {
+   "file": "api/green.js",
+   "line": 5,
+   "method": "GET",
+   "path": "/member/green"
   },
   {
    "file": "api/growth.js",
@@ -394,6 +838,12 @@
    "path": "/admin/stats/recommend-funnel"
   },
   {
+   "file": "api/invite.js",
+   "line": 5,
+   "method": "GET",
+   "path": "/invite/my"
+  },
+  {
    "file": "api/invoice.js",
    "line": 5,
    "method": "POST",
@@ -416,6 +866,30 @@
    "line": 5,
    "method": "GET",
    "path": "/member/info"
+  },
+  {
+   "file": "api/member.js",
+   "line": 10,
+   "method": "GET",
+   "path": "/member/points/ledger"
+  },
+  {
+   "file": "api/member.js",
+   "line": 15,
+   "method": "GET",
+   "path": "/member/checkin"
+  },
+  {
+   "file": "api/member.js",
+   "line": 20,
+   "method": "POST",
+   "path": "/member/checkin"
+  },
+  {
+   "file": "api/member.js",
+   "line": 25,
+   "method": "GET",
+   "path": "/member/card"
   },
   {
    "file": "api/merchant.js",
@@ -487,295 +961,373 @@
    "file": "api/merchant.js",
    "line": 60,
    "method": "GET",
-   "path": "/merchant/products"
+   "path": "/merchant/traffic-sources"
   },
   {
    "file": "api/merchant.js",
    "line": 65,
-   "method": "POST",
+   "method": "GET",
    "path": "/merchant/products"
   },
   {
    "file": "api/merchant.js",
    "line": 70,
-   "method": "PUT",
-   "path": "/merchant/products/{param}"
+   "method": "POST",
+   "path": "/merchant/products"
   },
   {
    "file": "api/merchant.js",
    "line": 75,
    "method": "PUT",
-   "path": "/merchant/products/{param}/status"
+   "path": "/merchant/products/{param}"
   },
   {
    "file": "api/merchant.js",
    "line": 80,
+   "method": "PUT",
+   "path": "/merchant/products/{param}/status"
+  },
+  {
+   "file": "api/merchant.js",
+   "line": 85,
    "method": "DELETE",
    "path": "/merchant/products/{param}"
   },
   {
    "file": "api/merchant.js",
-   "line": 85,
+   "line": 90,
+   "method": "GET",
+   "path": "/merchant/products/{param}/specs"
+  },
+  {
+   "file": "api/merchant.js",
+   "line": 95,
+   "method": "POST",
+   "path": "/merchant/products/{param}/specs"
+  },
+  {
+   "file": "api/merchant.js",
+   "line": 100,
+   "method": "PUT",
+   "path": "/merchant/specs/{param}"
+  },
+  {
+   "file": "api/merchant.js",
+   "line": 105,
+   "method": "DELETE",
+   "path": "/merchant/specs/{param}"
+  },
+  {
+   "file": "api/merchant.js",
+   "line": 110,
    "method": "GET",
    "path": "/merchant/stock-logs"
   },
   {
    "file": "api/merchant.js",
-   "line": 90,
+   "line": 115,
    "method": "POST",
    "path": "/merchant/stock-logs/loss"
   },
   {
    "file": "api/merchant.js",
-   "line": 95,
+   "line": 120,
+   "method": "GET",
+   "path": "/merchant/loss/structure"
+  },
+  {
+   "file": "api/merchant.js",
+   "line": 125,
    "method": "GET",
    "path": "/merchant/stock-logs/health"
   },
   {
    "file": "api/merchant.js",
-   "line": 100,
+   "line": 130,
    "method": "GET",
    "path": "/merchant/orders"
   },
   {
    "file": "api/merchant.js",
-   "line": 105,
+   "line": 138,
+   "method": "GET",
+   "path": "/merchant/orders/export"
+  },
+  {
+   "file": "api/merchant.js",
+   "line": 148,
    "method": "GET",
    "path": "/merchant/orders/{param}"
   },
   {
    "file": "api/merchant.js",
-   "line": 110,
+   "line": 153,
    "method": "POST",
    "path": "/merchant/orders/{param}/refund/audit"
   },
   {
    "file": "api/merchant.js",
-   "line": 120,
+   "line": 163,
    "method": "POST",
    "path": "/merchant/orders/{param}/cancel"
   },
   {
    "file": "api/merchant.js",
-   "line": 125,
+   "line": 168,
+   "method": "POST",
+   "path": "/merchant/orders/{param}/redispatch"
+  },
+  {
+   "file": "api/merchant.js",
+   "line": 173,
+   "method": "POST",
+   "path": "/merchant/orders/{param}/fallback-platform"
+  },
+  {
+   "file": "api/merchant.js",
+   "line": 178,
    "method": "POST",
    "path": "/merchant/order-items/{param}/weight"
   },
   {
    "file": "api/merchant.js",
-   "line": 130,
+   "line": 183,
    "method": "POST",
    "path": "/merchant/aftersale/{param}/handle"
   },
   {
    "file": "api/merchant.js",
-   "line": 135,
+   "line": 188,
    "method": "POST",
    "path": "/orders/{param}/ship"
   },
   {
    "file": "api/merchant.js",
-   "line": 140,
+   "line": 193,
    "method": "POST",
    "path": "/orders/{param}/simulate-delivery"
   },
   {
    "file": "api/merchant.js",
-   "line": 145,
+   "line": 198,
    "method": "POST",
    "path": "/orders/{param}/picking"
   },
   {
    "file": "api/merchant.js",
-   "line": 149,
+   "line": 202,
    "method": "POST",
    "path": "/orders/{param}/picking-done"
   },
   {
    "file": "api/merchant.js",
-   "line": 154,
+   "line": 207,
+   "method": "GET",
+   "path": "/merchant/shop"
+  },
+  {
+   "file": "api/merchant.js",
+   "line": 212,
+   "method": "PUT",
+   "path": "/merchant/shop"
+  },
+  {
+   "file": "api/merchant.js",
+   "line": 217,
    "method": "GET",
    "path": "/merchant/delivery-settings"
   },
   {
    "file": "api/merchant.js",
-   "line": 159,
+   "line": 222,
    "method": "PUT",
    "path": "/merchant/delivery-settings"
   },
   {
    "file": "api/merchant.js",
-   "line": 164,
+   "line": 227,
    "method": "GET",
    "path": "/merchant/riders/capacity"
   },
   {
    "file": "api/merchant.js",
-   "line": 169,
+   "line": 232,
    "method": "GET",
    "path": "/merchant/reviews"
   },
   {
    "file": "api/merchant.js",
-   "line": 174,
+   "line": 237,
    "method": "POST",
    "path": "/merchant/reviews/{param}/reply"
   },
   {
    "file": "api/merchant.js",
-   "line": 179,
+   "line": 242,
    "method": "GET",
    "path": "/merchant/purchases"
   },
   {
    "file": "api/merchant.js",
-   "line": 184,
+   "line": 247,
    "method": "POST",
    "path": "/merchant/purchases"
   },
   {
    "file": "api/merchant.js",
-   "line": 189,
+   "line": 252,
    "method": "POST",
    "path": "/merchant/purchases/{param}/receive"
   },
   {
    "file": "api/merchant.js",
-   "line": 194,
+   "line": 257,
    "method": "POST",
    "path": "/merchant/purchases/{param}/cancel"
   },
   {
    "file": "api/merchant.js",
-   "line": 199,
+   "line": 262,
    "method": "PUT",
    "path": "/merchant/purchases/{param}"
   },
   {
    "file": "api/merchant.js",
-   "line": 204,
+   "line": 267,
    "method": "POST",
    "path": "/merchant/purchases/{param}/return"
   },
   {
    "file": "api/merchant.js",
-   "line": 209,
+   "line": 272,
    "method": "GET",
    "path": "/merchant/purchases/stats"
   },
   {
    "file": "api/merchant.js",
-   "line": 214,
+   "line": 277,
    "method": "GET",
    "path": "/merchant/purchases/batches"
   },
   {
    "file": "api/merchant.js",
-   "line": 219,
+   "line": 282,
    "method": "POST",
    "path": "/merchant/purchases/batch"
   },
   {
    "file": "api/merchant.js",
-   "line": 224,
+   "line": 287,
    "method": "GET",
    "path": "/merchant/suppliers/page"
   },
   {
    "file": "api/merchant.js",
-   "line": 229,
+   "line": 292,
    "method": "GET",
    "path": "/merchant/suppliers"
   },
   {
    "file": "api/merchant.js",
-   "line": 234,
+   "line": 297,
    "method": "POST",
    "path": "/merchant/suppliers"
   },
   {
    "file": "api/merchant.js",
-   "line": 239,
+   "line": 302,
    "method": "PUT",
    "path": "/merchant/suppliers/{param}"
   },
   {
    "file": "api/merchant.js",
-   "line": 244,
+   "line": 307,
    "method": "DELETE",
    "path": "/merchant/suppliers/{param}"
   },
   {
    "file": "api/merchant.js",
-   "line": 251,
+   "line": 314,
    "method": "GET",
    "path": "/merchant/funds"
   },
   {
    "file": "api/merchant.js",
-   "line": 256,
+   "line": 319,
    "method": "GET",
    "path": "/merchant/funds/settlements"
   },
   {
    "file": "api/merchant.js",
-   "line": 261,
+   "line": 324,
    "method": "GET",
    "path": "/merchant/funds/withdrawals"
   },
   {
    "file": "api/merchant.js",
-   "line": 266,
+   "line": 329,
    "method": "POST",
    "path": "/merchant/funds/withdraw"
   },
   {
    "file": "api/merchant.js",
-   "line": 273,
+   "line": 334,
+   "method": "PUT",
+   "path": "/merchant/funds/withdraw-account"
+  },
+  {
+   "file": "api/merchant.js",
+   "line": 341,
    "method": "GET",
    "path": "/merchant/promo-settings"
   },
   {
    "file": "api/merchant.js",
-   "line": 278,
+   "line": 346,
    "method": "PUT",
    "path": "/merchant/promo-settings"
   },
   {
    "file": "api/merchant.js",
-   "line": 285,
+   "line": 353,
    "method": "POST",
    "path": "/merchant/promo-settings/qr"
   },
   {
    "file": "api/merchant.js",
-   "line": 294,
+   "line": 362,
    "method": "DELETE",
    "path": "/merchant/promo-settings/qr"
   },
   {
    "file": "api/merchant.js",
-   "line": 301,
+   "line": 369,
    "method": "POST",
    "path": "/merchant/promo-settings/img"
   },
   {
    "file": "api/merchant.js",
-   "line": 310,
+   "line": 378,
    "method": "DELETE",
    "path": "/merchant/promo-settings/img"
   },
   {
    "file": "api/merchant.js",
-   "line": 315,
+   "line": 383,
    "method": "PUT",
    "path": "/merchant/products/{param}/fulfillment-mode"
   },
   {
    "file": "api/merchant.js",
-   "line": 320,
+   "line": 388,
    "method": "GET",
    "path": "/merchant/fulfillment/dropship-orders"
+  },
+  {
+   "file": "api/merchant.js",
+   "line": 393,
+   "method": "GET",
+   "path": "/merchant/loss-advisor/brief"
   },
   {
    "file": "api/merchantActivity.js",
@@ -851,45 +1403,81 @@
   },
   {
    "file": "api/order.js",
-   "line": 20,
+   "line": 21,
+   "method": "GET",
+   "path": "/orders/group/{param}"
+  },
+  {
+   "file": "api/order.js",
+   "line": 26,
+   "method": "GET",
+   "path": "/orders/{param}/storage-advice"
+  },
+  {
+   "file": "api/order.js",
+   "line": 31,
+   "method": "POST",
+   "path": "/orders/{param}/storage-reminder"
+  },
+  {
+   "file": "api/order.js",
+   "line": 36,
+   "method": "GET",
+   "path": "/orders/{param}/refund/progress"
+  },
+  {
+   "file": "api/order.js",
+   "line": 41,
    "method": "GET",
    "path": "/orders/{param}/dispatch-map"
   },
   {
    "file": "api/order.js",
-   "line": 25,
+   "line": 46,
    "method": "POST",
    "path": "/orders/{param}/cancel"
   },
   {
    "file": "api/order.js",
-   "line": 30,
+   "line": 51,
+   "method": "POST",
+   "path": "/orders/group/{param}/cancel"
+  },
+  {
+   "file": "api/order.js",
+   "line": 56,
    "method": "POST",
    "path": "/orders/{param}/receive"
   },
   {
    "file": "api/order.js",
-   "line": 40,
+   "line": 66,
    "method": "POST",
    "path": "/orders/{param}/refund/apply"
   },
   {
    "file": "api/order.js",
-   "line": 45,
+   "line": 71,
    "method": "GET",
    "path": "/orders/{param}/traces"
   },
   {
    "file": "api/order.js",
-   "line": 51,
+   "line": 77,
    "method": "GET",
    "path": "/orders/{param}/cold-chain"
   },
   {
    "file": "api/order.js",
-   "line": 56,
+   "line": 82,
    "method": "GET",
    "path": "/config/freight"
+  },
+  {
+   "file": "api/order.js",
+   "line": 90,
+   "method": "GET",
+   "path": "/orders/eligibility"
   },
   {
    "file": "api/payments.js",
@@ -901,13 +1489,31 @@
    "file": "api/payments.js",
    "line": 10,
    "method": "POST",
-   "path": "/payments/{param}/confirm"
+   "path": "/payments/group/create"
   },
   {
    "file": "api/payments.js",
    "line": 15,
+   "method": "POST",
+   "path": "/payments/{param}/confirm"
+  },
+  {
+   "file": "api/payments.js",
+   "line": 20,
    "method": "GET",
    "path": "/payments/{param}"
+  },
+  {
+   "file": "api/payments.js",
+   "line": 25,
+   "method": "GET",
+   "path": "/payments/channels"
+  },
+  {
+   "file": "api/payments.js",
+   "line": 30,
+   "method": "POST",
+   "path": "/payments/preference"
   },
   {
    "file": "api/platform.js",
@@ -947,37 +1553,49 @@
   },
   {
    "file": "api/product.js",
-   "line": 41,
+   "line": 45,
    "method": "GET",
    "path": "/products/{param}"
   },
   {
    "file": "api/product.js",
-   "line": 46,
+   "line": 53,
+   "method": "GET",
+   "path": "/products/scan"
+  },
+  {
+   "file": "api/product.js",
+   "line": 58,
+   "method": "GET",
+   "path": "/products/compare"
+  },
+  {
+   "file": "api/product.js",
+   "line": 63,
    "method": "GET",
    "path": "/products/hot"
   },
   {
    "file": "api/product.js",
-   "line": 55,
+   "line": 72,
    "method": "GET",
    "path": "/products/recommend"
   },
   {
    "file": "api/product.js",
-   "line": 64,
+   "line": 81,
    "method": "GET",
    "path": "/products/search-suggest"
   },
   {
    "file": "api/product.js",
-   "line": 72,
+   "line": 89,
    "method": "GET",
    "path": "/products/{param}/cold-chain"
   },
   {
    "file": "api/product.js",
-   "line": 77,
+   "line": 94,
    "method": "POST",
    "path": "/products/{param}/arrival-reminder"
   },
@@ -988,10 +1606,22 @@
    "path": "/public/promo-shops"
   },
   {
+   "file": "api/promo.js",
+   "line": 12,
+   "method": "GET",
+   "path": "/public/shops/{param}/hours"
+  },
+  {
    "file": "api/promotion.js",
    "line": 8,
    "method": "POST",
    "path": "/promotions/calculate"
+  },
+  {
+   "file": "api/recipe.js",
+   "line": 5,
+   "method": "GET",
+   "path": "/recipes/recommend"
   },
   {
    "file": "api/review.js",
@@ -1012,6 +1642,48 @@
    "path": "/reviews/order-item/{param}"
   },
   {
+   "file": "api/rider.js",
+   "line": 5,
+   "method": "GET",
+   "path": "/rider/profile"
+  },
+  {
+   "file": "api/rider.js",
+   "line": 10,
+   "method": "POST",
+   "path": "/rider/status"
+  },
+  {
+   "file": "api/rider.js",
+   "line": 15,
+   "method": "GET",
+   "path": "/rider/orders"
+  },
+  {
+   "file": "api/rider.js",
+   "line": 20,
+   "method": "POST",
+   "path": "/rider/orders/{param}/accept"
+  },
+  {
+   "file": "api/rider.js",
+   "line": 25,
+   "method": "POST",
+   "path": "/rider/orders/{param}/pickup"
+  },
+  {
+   "file": "api/rider.js",
+   "line": 30,
+   "method": "POST",
+   "path": "/rider/orders/{param}/deliver"
+  },
+  {
+   "file": "api/rider.js",
+   "line": 35,
+   "method": "POST",
+   "path": "/rider/location"
+  },
+  {
    "file": "api/salesForecast.js",
    "line": 5,
    "method": "GET",
@@ -1027,11 +1699,17 @@
    "file": "api/seckill.js",
    "line": 10,
    "method": "GET",
+   "path": "/seckills/solar-term"
+  },
+  {
+   "file": "api/seckill.js",
+   "line": 15,
+   "method": "GET",
    "path": "/seckills/{param}"
   },
   {
    "file": "api/seckill.js",
-   "line": 16,
+   "line": 21,
    "method": "POST",
    "path": "/seckills/{param}/kill"
   },
@@ -1111,269 +1789,584 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AddressController.java",
-   "line": 30,
+   "line": 34,
+   "method": "GET",
+   "path": "/api/addresses/cold-chain",
+   "handler": "list"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AddressController.java",
+   "line": 41,
    "method": "GET",
    "path": "/api/addresses",
    "handler": "list"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AddressController.java",
-   "line": 36,
+   "line": 47,
    "method": "POST",
    "path": "/api/addresses",
    "handler": "add"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AddressController.java",
-   "line": 53,
+   "line": 64,
    "method": "PUT",
    "path": "/api/addresses/{param}",
    "handler": "update"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AddressController.java",
-   "line": 71,
+   "line": 81,
    "method": "DELETE",
    "path": "/api/addresses/{param}",
    "handler": "remove"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AddressController.java",
-   "line": 78,
+   "line": 88,
    "method": "PUT",
    "path": "/api/addresses/{param}/default",
    "handler": "setDefault"
   },
   {
+   "file": "backend/src/main/java/com/fresh/controller/AdminCardKeyController.java",
+   "line": 35,
+   "method": "POST",
+   "path": "/api/admin/card-keys/batches",
+   "handler": "createBatch"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminCardKeyController.java",
+   "line": 45,
+   "method": "GET",
+   "path": "/api/admin/card-keys/batches",
+   "handler": "batches"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminCardKeyController.java",
+   "line": 53,
+   "method": "POST",
+   "path": "/api/admin/card-keys/batches/{param}/revoke",
+   "handler": "codes"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminCardKeyController.java",
+   "line": 61,
+   "method": "GET",
+   "path": "/api/admin/card-keys/codes",
+   "handler": "codes"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminCardKeyController.java",
+   "line": 70,
+   "method": "POST",
+   "path": "/api/admin/card-keys/codes/{param}/revoke",
+   "handler": "revokeCode"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminCompetitorController.java",
+   "line": 44,
+   "method": "GET",
+   "path": "/api/admin/competitor/batches",
+   "handler": "batches"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminCompetitorController.java",
+   "line": 49,
+   "method": "GET",
+   "path": "/api/admin/competitor/batches/{param}",
+   "handler": "batchDetail"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminCompetitorController.java",
+   "line": 54,
+   "method": "POST",
+   "path": "/api/admin/competitor/batches",
+   "handler": "importBatch"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminCompetitorController.java",
+   "line": 59,
+   "method": "POST",
+   "path": "/api/admin/competitor/batches/seed",
+   "handler": "importSeed"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminCompetitorController.java",
+   "line": 64,
+   "method": "GET",
+   "path": "/api/admin/competitor/stores",
+   "handler": "stores"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminCompetitorController.java",
+   "line": 75,
+   "method": "GET",
+   "path": "/api/admin/competitor/skus",
+   "handler": "skus"
+  },
+  {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 66,
+   "line": 95,
    "method": "GET",
    "path": "/api/admin/stats/repurchase-compare",
    "handler": "?"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 72,
+   "line": 101,
    "method": "GET",
    "path": "/api/admin/stats/conversion-funnel",
    "handler": "?"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 78,
+   "line": 107,
    "method": "GET",
    "path": "/api/admin/stats/recommend-funnel",
    "handler": "runRepurchaseReminder"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 84,
+   "line": 113,
    "method": "POST",
    "path": "/api/admin/tasks/repurchase-reminder",
    "handler": "runRepurchaseReminder"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 90,
+   "line": 119,
    "method": "POST",
    "path": "/api/admin/sla/scan",
    "handler": "slaScan"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 96,
+   "line": 128,
+   "method": "POST",
+   "path": "/api/admin/stock-scan/run",
+   "handler": "?"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
+   "line": 139,
    "method": "GET",
    "path": "/api/admin/fulfillment/promised-config",
    "handler": "?"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 102,
+   "line": 145,
    "method": "GET",
    "path": "/api/admin/coupons",
    "handler": "createCoupon"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 108,
+   "line": 151,
    "method": "POST",
    "path": "/api/admin/coupons",
    "handler": "createCoupon"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 139,
+   "line": 158,
+   "method": "PUT",
+   "path": "/api/admin/coupons/{param}",
+   "handler": "updateCoupon"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
+   "line": 166,
+   "method": "POST",
+   "path": "/api/admin/coupons/{param}/status",
+   "handler": "updateCouponStatus"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
+   "line": 174,
+   "method": "DELETE",
+   "path": "/api/admin/coupons/{param}",
+   "handler": "deleteCoupon"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
+   "line": 180,
+   "method": "GET",
+   "path": "/api/admin/coupons/{param}/stats",
+   "handler": "couponStats"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
+   "line": 186,
+   "method": "POST",
+   "path": "/api/admin/coupons/{param}/grant",
+   "handler": "grantCoupon"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
+   "line": 217,
    "method": "GET",
    "path": "/api/admin/overview",
    "handler": "overview"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 145,
+   "line": 223,
    "method": "GET",
    "path": "/api/admin/fulfillment/sla",
    "handler": "fulfillmentSla"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 151,
+   "line": 229,
    "method": "GET",
    "path": "/api/admin/images/audit",
    "handler": "imageAudit"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 157,
+   "line": 235,
    "method": "POST",
    "path": "/api/admin/images/audit/notify",
    "handler": "scanSlaAlerts"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 164,
+   "line": 242,
    "method": "POST",
    "path": "/api/admin/sla-alerts/scan",
    "handler": "scanSlaAlerts"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 173,
+   "line": 251,
    "method": "POST",
    "path": "/api/admin/supplier-qualification/scan",
    "handler": "scanSupplierQualification"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 182,
+   "line": 260,
    "method": "POST",
    "path": "/api/admin/refund-audit/scan",
    "handler": "scanAutoReceive"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 191,
+   "line": 269,
    "method": "POST",
    "path": "/api/admin/auto-receive/scan",
    "handler": "scanAutoReceive"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 202,
+   "line": 280,
    "method": "POST",
    "path": "/api/admin/points/expire-scan",
    "handler": "scanPointsExpire"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 213,
+   "line": 291,
    "method": "POST",
    "path": "/api/admin/member-level/review",
    "handler": "reviewMemberLevel"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 224,
+   "line": 302,
    "method": "POST",
    "path": "/api/admin/expiry-writeoff/scan",
    "handler": "scanExpiryWriteOff"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 236,
+   "line": 314,
    "method": "POST",
    "path": "/api/admin/cold-chain/sample",
    "handler": "sampleColdChain"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 248,
+   "line": 326,
    "method": "POST",
    "path": "/api/admin/order-timeout/scan",
    "handler": "scanOrderTimeout"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 254,
+   "line": 341,
+   "method": "POST",
+   "path": "/api/admin/payment-reconcile/scan",
+   "handler": "?"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
+   "line": 347,
    "method": "GET",
    "path": "/api/admin/sla-alerts",
    "handler": "handleSlaAlert"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 260,
+   "line": 356,
    "method": "PUT",
    "path": "/api/admin/sla-alerts/{param}/handle",
    "handler": "handleSlaAlert"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 267,
+   "line": 364,
    "method": "GET",
    "path": "/api/admin/stats/analytics",
    "handler": "analytics"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 273,
+   "line": 370,
    "method": "GET",
    "path": "/api/admin/users",
    "handler": "users"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 284,
+   "line": 381,
    "method": "PUT",
    "path": "/api/admin/users/{param}/status",
    "handler": "setUserStatus"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 291,
+   "line": 388,
    "method": "GET",
    "path": "/api/admin/merchants",
    "handler": "merchants"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 301,
+   "line": 399,
+   "method": "PUT",
+   "path": "/api/admin/merchants/{param}/cold-chain",
+   "handler": "merchantColdChain"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
+   "line": 405,
    "method": "PUT",
    "path": "/api/admin/merchants/{param}/audit",
    "handler": "audit"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 318,
+   "line": 417,
+   "method": "GET",
+   "path": "/api/admin/merchants/{param}/quality",
+   "handler": "?"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
+   "line": 433,
+   "method": "POST",
+   "path": "/api/admin/store-data-quality/scan",
+   "handler": "?"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
+   "line": 447,
    "method": "GET",
    "path": "/api/admin/withdrawals",
    "handler": "auditWithdrawal"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 325,
+   "line": 454,
    "method": "POST",
    "path": "/api/admin/withdrawals/{param}/audit",
    "handler": "auditWithdrawal"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 335,
+   "line": 470,
+   "method": "GET",
+   "path": "/api/admin/withdrawals/{param}/transfer-status",
+   "handler": "?"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
+   "line": 476,
    "method": "GET",
    "path": "/api/admin/invoices",
    "handler": "?"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 342,
+   "line": 483,
    "method": "POST",
    "path": "/api/admin/invoices/{param}/issue",
    "handler": "cancelInvoice"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminConsoleController.java",
-   "line": 348,
+   "line": 489,
    "method": "POST",
    "path": "/api/admin/invoices/{param}/cancel",
    "handler": "cancelInvoice"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminDataQualityController.java",
+   "line": 47,
+   "method": "GET",
+   "path": "/api/admin/data-quality/events",
+   "handler": "events"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminDataQualityController.java",
+   "line": 65,
+   "method": "GET",
+   "path": "/api/admin/data-quality/stats",
+   "handler": "stats"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminDataQualityController.java",
+   "line": 70,
+   "method": "POST",
+   "path": "/api/admin/data-quality/events/{param}/handle",
+   "handler": "handle"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminDataQualityController.java",
+   "line": 78,
+   "method": "POST",
+   "path": "/api/admin/data-quality/scan",
+   "handler": "scan"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminDeliveryCapacityController.java",
+   "line": 42,
+   "method": "GET",
+   "path": "/api/admin/delivery-capacity/risks",
+   "handler": "risks"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminDeliveryCapacityController.java",
+   "line": 50,
+   "method": "GET",
+   "path": "/api/admin/delivery-capacity/riders",
+   "handler": "riders"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminDeliveryCapacityController.java",
+   "line": 55,
+   "method": "POST",
+   "path": "/api/admin/delivery-capacity/risks/{param}/assign-rider",
+   "handler": "assignRider"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminDeliveryCapacityController.java",
+   "line": 63,
+   "method": "POST",
+   "path": "/api/admin/delivery-capacity/risks/{param}/contact-merchant",
+   "handler": "contactMerchant"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminDeliveryCapacityController.java",
+   "line": 70,
+   "method": "POST",
+   "path": "/api/admin/delivery-capacity/risks/{param}/handle",
+   "handler": "handle"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminDeliveryCapacityController.java",
+   "line": 77,
+   "method": "POST",
+   "path": "/api/admin/delivery-capacity/refresh",
+   "handler": "refresh"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminDeliveryZoneController.java",
+   "line": 43,
+   "method": "GET",
+   "path": "/api/admin/delivery-zones/check",
+   "handler": "check"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminDeliveryZoneController.java",
+   "line": 61,
+   "method": "GET",
+   "path": "/api/admin/delivery-zones",
+   "handler": "list"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminDeliveryZoneController.java",
+   "line": 77,
+   "method": "POST",
+   "path": "/api/admin/delivery-zones",
+   "handler": "add"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminDeliveryZoneController.java",
+   "line": 85,
+   "method": "POST",
+   "path": "/api/admin/delivery-zones/batch",
+   "handler": "batchImport"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminDeliveryZoneController.java",
+   "line": 119,
+   "method": "PUT",
+   "path": "/api/admin/delivery-zones/{param}",
+   "handler": "update"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminDeliveryZoneController.java",
+   "line": 131,
+   "method": "DELETE",
+   "path": "/api/admin/delivery-zones/{param}",
+   "handler": "remove"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminInventoryController.java",
+   "line": 32,
+   "method": "GET",
+   "path": "/api/admin/inventory",
+   "handler": "page"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminInventoryController.java",
+   "line": 42,
+   "method": "GET",
+   "path": "/api/admin/inventory/{param}",
+   "handler": "detail"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminOpsAuditController.java",
+   "line": 26,
+   "method": "GET",
+   "path": "/api/admin/ops-audit-logs",
+   "handler": "page"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminOrderController.java",
+   "line": 51,
+   "method": "GET",
+   "path": "/api/admin/orders",
+   "handler": "page"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminOrderController.java",
+   "line": 65,
+   "method": "GET",
+   "path": "/api/admin/orders/{param}",
+   "handler": "detail"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminOrderController.java",
+   "line": 75,
+   "method": "POST",
+   "path": "/api/admin/orders/{param}/reveal-receiver",
+   "handler": "revealReceiver"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AdminPlatformTicketController.java",
@@ -1390,106 +2383,253 @@
    "handler": "handle"
   },
   {
+   "file": "backend/src/main/java/com/fresh/controller/AdminPriceLogController.java",
+   "line": 44,
+   "method": "GET",
+   "path": "/api/admin/products",
+   "handler": "search"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminPriceLogController.java",
+   "line": 67,
+   "method": "GET",
+   "path": "/api/admin/products/{param}/price-logs",
+   "handler": "priceLogs"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminPriceWarningController.java",
+   "line": 28,
+   "method": "GET",
+   "path": "/api/admin/price-logs/warnings",
+   "handler": "warnings"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminPrivacyController.java",
+   "line": 36,
+   "method": "POST",
+   "path": "/api/admin/privacy/unmask",
+   "handler": "unmask"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminPrivacyController.java",
+   "line": 45,
+   "method": "GET",
+   "path": "/api/admin/privacy/audit-logs",
+   "handler": "auditLogs"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminProductController.java",
+   "line": 49,
+   "method": "GET",
+   "path": "/api/admin/products/page",
+   "handler": "page"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminProductController.java",
+   "line": 57,
+   "method": "PUT",
+   "path": "/api/admin/products/{param}/status",
+   "handler": "setStatus"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminRiskEventController.java",
+   "line": 38,
+   "method": "GET",
+   "path": "/api/admin/risk-events",
+   "handler": "list"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminRiskEventController.java",
+   "line": 52,
+   "method": "GET",
+   "path": "/api/admin/risk-events/stats",
+   "handler": "stats"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminRiskEventController.java",
+   "line": 59,
+   "method": "POST",
+   "path": "/api/admin/risk-events/{param}/review",
+   "handler": "review"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminSeckillReconcileController.java",
+   "line": 37,
+   "method": "GET",
+   "path": "/api/admin/seckill-reconcile/preview",
+   "handler": "preview"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminSeckillReconcileController.java",
+   "line": 42,
+   "method": "GET",
+   "path": "/api/admin/seckill-reconcile/history",
+   "handler": "history"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AdminSeckillReconcileController.java",
+   "line": 49,
+   "method": "POST",
+   "path": "/api/admin/seckill-reconcile/run",
+   "handler": "run"
+  },
+  {
    "file": "backend/src/main/java/com/fresh/controller/AfterSaleController.java",
-   "line": 50,
+   "line": 61,
    "method": "POST",
    "path": "/api/aftersale/evidence",
    "handler": "uploadEvidence"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AfterSaleController.java",
-   "line": 103,
+   "line": 147,
    "method": "POST",
    "path": "/api/aftersale/apply",
    "handler": "apply"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AfterSaleController.java",
-   "line": 109,
+   "line": 153,
    "method": "GET",
    "path": "/api/aftersale/my",
    "handler": "my"
   },
   {
+   "file": "backend/src/main/java/com/fresh/controller/AiAssistantController.java",
+   "line": 28,
+   "method": "POST",
+   "path": "/api/ai/ask",
+   "handler": "ask"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AlipayPaymentController.java",
+   "line": 51,
+   "method": "POST",
+   "path": "/",
+   "handler": "notify"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AlipayPaymentController.java",
+   "line": 122,
+   "method": "GET",
+   "path": "/",
+   "handler": "returnPage"
+  },
+  {
    "file": "backend/src/main/java/com/fresh/controller/AuthController.java",
-   "line": 97,
+   "line": 69,
    "method": "POST",
    "path": "/api/auth/register",
    "handler": "register"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AuthController.java",
-   "line": 106,
+   "line": 92,
    "method": "POST",
    "path": "/api/auth/login",
    "handler": "login"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AuthController.java",
-   "line": 141,
+   "line": 132,
    "method": "GET",
    "path": "/api/auth/profile",
    "handler": "profile"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AuthController.java",
-   "line": 155,
+   "line": 146,
    "method": "POST",
    "path": "/api/auth/logout",
    "handler": "logout"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AuthController.java",
-   "line": 189,
+   "line": 239,
+   "method": "GET",
+   "path": "/api/auth/sms/config",
+   "handler": "smsConfig"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AuthController.java",
+   "line": 249,
    "method": "POST",
    "path": "/api/auth/sms/send",
    "handler": "smsSend"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AuthController.java",
-   "line": 237,
+   "line": 304,
+   "method": "GET",
+   "path": "/api/auth/email/config",
+   "handler": "emailConfig"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AuthController.java",
+   "line": 316,
+   "method": "POST",
+   "path": "/api/auth/email/send",
+   "handler": "emailSend"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AuthController.java",
+   "line": 343,
+   "method": "POST",
+   "path": "/api/auth/email/login",
+   "handler": "emailLogin"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AuthController.java",
+   "line": 383,
+   "method": "POST",
+   "path": "/api/auth/email/bind",
+   "handler": "bindEmail"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/AuthController.java",
+   "line": 405,
    "method": "POST",
    "path": "/api/auth/sms/login",
    "handler": "smsLogin"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AuthController.java",
-   "line": 283,
+   "line": 462,
    "method": "POST",
    "path": "/api/auth/sms/login/confirm",
    "handler": "smsLoginConfirm"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AuthController.java",
-   "line": 299,
+   "line": 479,
    "method": "POST",
    "path": "/api/auth/sms/reset",
    "handler": "smsReset"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AuthController.java",
-   "line": 328,
+   "line": 509,
    "method": "POST",
    "path": "/api/auth/sms/reset/confirm",
    "handler": "smsResetConfirm"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AuthController.java",
-   "line": 352,
+   "line": 534,
    "method": "POST",
    "path": "/api/auth/sms/change",
    "handler": "smsChange"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AuthController.java",
-   "line": 370,
+   "line": 552,
    "method": "POST",
    "path": "/api/auth/phone/bind",
    "handler": "bindPhone"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/AuthController.java",
-   "line": 393,
+   "line": 575,
    "method": "POST",
    "path": "/api/auth/deactivate",
    "handler": "deactivate"
@@ -1502,11 +2642,67 @@
    "handler": "record"
   },
   {
+   "file": "backend/src/main/java/com/fresh/controller/BlindBoxController.java",
+   "line": 33,
+   "method": "GET",
+   "path": "/api/blind-boxes",
+   "handler": "list"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/BlindBoxController.java",
+   "line": 39,
+   "method": "GET",
+   "path": "/api/blind-boxes/{param}",
+   "handler": "detail"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/BlindBoxController.java",
+   "line": 45,
+   "method": "POST",
+   "path": "/api/blind-boxes/{param}/order",
+   "handler": "buy"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/BlindBoxController.java",
+   "line": 57,
+   "method": "GET",
+   "path": "/api/merchant/blind-boxes",
+   "handler": "merchantList"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/BlindBoxController.java",
+   "line": 64,
+   "method": "POST",
+   "path": "/api/merchant/blind-boxes",
+   "handler": "create"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/BlindBoxController.java",
+   "line": 71,
+   "method": "PUT",
+   "path": "/api/merchant/blind-boxes/{param}/status",
+   "handler": "status"
+  },
+  {
    "file": "backend/src/main/java/com/fresh/controller/CaptchaController.java",
    "line": 29,
    "method": "GET",
    "path": "/api/auth/captcha",
    "handler": "captcha"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/CardKeyController.java",
+   "line": 34,
+   "method": "POST",
+   "path": "/api/card-keys/redeem",
+   "handler": "redeem"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/CardKeyController.java",
+   "line": 40,
+   "method": "GET",
+   "path": "/api/card-keys/records",
+   "handler": "records"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/CartController.java",
@@ -1573,24 +2769,52 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/CouponController.java",
-   "line": 28,
+   "line": 37,
    "method": "GET",
    "path": "/api/coupons/claimable",
    "handler": "claimable"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/CouponController.java",
-   "line": 34,
+   "line": 43,
    "method": "POST",
    "path": "/api/coupons/claim",
    "handler": "claim"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/CouponController.java",
-   "line": 41,
+   "line": 56,
    "method": "GET",
    "path": "/api/coupons/my",
    "handler": "my"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/DeliveryReportController.java",
+   "line": 103,
+   "method": "GET",
+   "path": "/api/merchant/orders/{param}/report-link",
+   "handler": "reportLink"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/DeliveryReportController.java",
+   "line": 124,
+   "method": "GET",
+   "path": "/api/delivery/{param}/report-info",
+   "handler": "info"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/DeliveryReportController.java",
+   "line": 154,
+   "method": "POST",
+   "path": "/api/delivery/{param}/report",
+   "handler": "report"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/DeliveryReportController.java",
+   "line": 202,
+   "method": "POST",
+   "path": "/api/cold-chain/report",
+   "handler": "coldReport"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/DeliveryZoneController.java",
@@ -1601,17 +2825,38 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/FileUploadController.java",
-   "line": 68,
+   "line": 77,
    "method": "POST",
    "path": "/api/upload/report",
    "handler": "uploadReport"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/FileUploadController.java",
-   "line": 100,
+   "line": 132,
    "method": "POST",
    "path": "/api/upload/image",
    "handler": "uploadImage"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/GeoController.java",
+   "line": 27,
+   "method": "GET",
+   "path": "/api/geo/geocode",
+   "handler": "geocode"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/GreenController.java",
+   "line": 22,
+   "method": "GET",
+   "path": "/api/member/green",
+   "handler": "green"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/InviteController.java",
+   "line": 22,
+   "method": "GET",
+   "path": "/api/invite/my",
+   "handler": "my"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/InvoiceController.java",
@@ -1636,273 +2881,413 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MemberController.java",
-   "line": 24,
+   "line": 28,
    "method": "GET",
    "path": "/api/member/info",
    "handler": "info"
   },
   {
+   "file": "backend/src/main/java/com/fresh/controller/MemberController.java",
+   "line": 38,
+   "method": "GET",
+   "path": "/api/member/points/ledger",
+   "handler": "pointsLedger"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/MemberController.java",
+   "line": 50,
+   "method": "GET",
+   "path": "/api/member/checkin",
+   "handler": "checkinStatus"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/MemberController.java",
+   "line": 60,
+   "method": "POST",
+   "path": "/api/member/checkin",
+   "handler": "checkin"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/MemberController.java",
+   "line": 70,
+   "method": "GET",
+   "path": "/api/member/card",
+   "handler": "card"
+  },
+  {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 80,
+   "line": 88,
    "method": "GET",
    "path": "/api/merchant/products",
    "handler": "products"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 90,
+   "line": 98,
    "method": "POST",
    "path": "/api/merchant/products",
    "handler": "create"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 96,
+   "line": 108,
    "method": "PUT",
    "path": "/api/merchant/products/{param}",
    "handler": "update"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 102,
+   "line": 114,
+   "method": "GET",
+   "path": "/api/merchant/products/{param}/price-logs",
+   "handler": "setStatus"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
+   "line": 122,
    "method": "PUT",
    "path": "/api/merchant/products/{param}/status",
    "handler": "setStatus"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 109,
+   "line": 129,
    "method": "DELETE",
    "path": "/api/merchant/products/{param}",
    "handler": "delete"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 116,
+   "line": 136,
+   "method": "GET",
+   "path": "/api/merchant/products/{param}/specs",
+   "handler": "productSpecs"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
+   "line": 142,
+   "method": "POST",
+   "path": "/api/merchant/products/{param}/specs",
+   "handler": "createProductSpec"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
+   "line": 148,
+   "method": "PUT",
+   "path": "/api/merchant/specs/{param}",
+   "handler": "updateProductSpec"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
+   "line": 154,
+   "method": "DELETE",
+   "path": "/api/merchant/specs/{param}",
+   "handler": "removeProductSpec"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
+   "line": 161,
    "method": "PUT",
    "path": "/api/merchant/products/{param}/fulfillment-mode",
    "handler": "setFulfillmentMode"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 123,
+   "line": 168,
    "method": "GET",
    "path": "/api/merchant/fulfillment/dropship-orders",
    "handler": "orders"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 129,
+   "line": 174,
    "method": "GET",
    "path": "/api/merchant/orders",
    "handler": "orders"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 139,
+   "line": 188,
+   "method": "GET",
+   "path": "/api/merchant/orders/export",
+   "handler": "exportOrders"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
+   "line": 203,
    "method": "GET",
    "path": "/api/merchant/delivery-settings",
    "handler": "deliverySettings"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 145,
+   "line": 209,
+   "method": "GET",
+   "path": "/api/merchant/shop",
+   "handler": "updateShopProfile"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
+   "line": 215,
+   "method": "PUT",
+   "path": "/api/merchant/shop",
+   "handler": "updateShopProfile"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
+   "line": 222,
    "method": "PUT",
    "path": "/api/merchant/delivery-settings",
    "handler": "updateDeliverySettings"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 152,
+   "line": 229,
    "method": "GET",
    "path": "/api/merchant/riders/capacity",
    "handler": "riderCapacity"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 158,
+   "line": 235,
    "method": "GET",
    "path": "/api/merchant/orders/{param}",
    "handler": "orderDetail"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 167,
+   "line": 244,
+   "method": "POST",
+   "path": "/api/merchant/orders/{param}/reveal-receiver",
+   "handler": "?"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
+   "line": 253,
+   "method": "POST",
+   "path": "/api/merchant/orders/{param}/redispatch",
+   "handler": "redispatch"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
+   "line": 259,
+   "method": "POST",
+   "path": "/api/merchant/orders/{param}/fallback-platform",
+   "handler": "fallbackToPlatform"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
+   "line": 268,
    "method": "POST",
    "path": "/api/merchant/aftersale/{param}/handle",
    "handler": "handleAftersale"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 182,
+   "line": 283,
    "method": "POST",
    "path": "/api/merchant/orders/{param}/refund/audit",
    "handler": "auditRefund"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 197,
+   "line": 298,
    "method": "POST",
    "path": "/api/merchant/orders/{param}/cancel",
    "handler": "cancelOrder"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 210,
+   "line": 311,
    "method": "POST",
    "path": "/api/merchant/order-items/{param}/weight",
    "handler": "recordActualWeight"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 225,
+   "line": 339,
+   "method": "GET",
+   "path": "/api/merchant/loss/structure",
+   "handler": "?"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
+   "line": 349,
+   "method": "GET",
+   "path": "/api/merchant/loss/metrics",
+   "handler": "?"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
+   "line": 357,
+   "method": "GET",
+   "path": "/api/merchant/loss-advisor/brief",
+   "handler": "overview"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
+   "line": 362,
    "method": "GET",
    "path": "/api/merchant/overview",
    "handler": "overview"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 263,
+   "line": 400,
    "method": "GET",
    "path": "/api/merchant/shop/status",
    "handler": "?"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 285,
+   "line": 422,
    "method": "GET",
    "path": "/api/merchant/funds",
    "handler": "?"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 291,
+   "line": 428,
    "method": "GET",
    "path": "/api/merchant/funds/settlements",
    "handler": "?"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 298,
+   "line": 435,
    "method": "GET",
    "path": "/api/merchant/funds/withdrawals",
    "handler": "?"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 304,
+   "line": 441,
    "method": "POST",
    "path": "/api/merchant/funds/withdraw",
    "handler": "?"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 323,
+   "line": 463,
+   "method": "PUT",
+   "path": "/api/merchant/funds/withdraw-account",
+   "handler": "updateWithdrawAccount"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
+   "line": 472,
    "method": "GET",
    "path": "/api/merchant/fulfillment/sla",
    "handler": "fulfillmentSla"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 329,
+   "line": 478,
    "method": "GET",
    "path": "/api/merchant/fulfillment/cost-summary",
    "handler": "imageAudit"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 335,
+   "line": 484,
    "method": "GET",
    "path": "/api/merchant/images/audit",
    "handler": "imageAudit"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 341,
+   "line": 490,
    "method": "GET",
    "path": "/api/merchant/sla-alerts",
    "handler": "slaAlerts"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 347,
+   "line": 496,
    "method": "GET",
    "path": "/api/merchant/sla-alerts/pending-count",
    "handler": "slaPendingCount"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 353,
+   "line": 502,
    "method": "PUT",
    "path": "/api/merchant/sla-alerts/{param}/handle",
    "handler": "handleSlaAlert"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 360,
+   "line": 509,
    "method": "GET",
    "path": "/api/merchant/notifications",
    "handler": "notifications"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 368,
+   "line": 517,
    "method": "GET",
    "path": "/api/merchant/notifications/unread-count",
    "handler": "unreadNotificationCount"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 374,
+   "line": 523,
    "method": "PUT",
    "path": "/api/merchant/notifications/{param}/read",
    "handler": "readNotification"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 381,
+   "line": 530,
    "method": "GET",
    "path": "/api/merchant/sales-trend",
    "handler": "salesTrend"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 387,
+   "line": 539,
+   "method": "GET",
+   "path": "/api/merchant/traffic-sources",
+   "handler": "salesForecast"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
+   "line": 545,
    "method": "GET",
    "path": "/api/merchant/sales-forecast",
    "handler": "salesForecast"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 395,
+   "line": 553,
    "method": "GET",
    "path": "/api/merchant/pricing/suggestions",
    "handler": "pricingSuggestions"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 401,
+   "line": 559,
    "method": "POST",
    "path": "/api/merchant/pricing/apply",
    "handler": "applyPricing"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 408,
+   "line": 566,
    "method": "POST",
    "path": "/api/merchant/pricing/revert",
    "handler": "revertPricing"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 417,
+   "line": 575,
    "method": "GET",
    "path": "/api/merchant/reviews",
    "handler": "reviews"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/MerchantConsoleController.java",
-   "line": 428,
+   "line": 586,
    "method": "POST",
    "path": "/api/merchant/reviews/{param}/reply",
    "handler": "replyReview"
@@ -1979,115 +3364,185 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/OrderController.java",
-   "line": 42,
+   "line": 68,
+   "method": "GET",
+   "path": "/api/orders/eligibility",
+   "handler": "eligibility"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/OrderController.java",
+   "line": 98,
    "method": "POST",
    "path": "/api/orders",
    "handler": "create"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/OrderController.java",
-   "line": 48,
+   "line": 104,
    "method": "GET",
    "path": "/api/orders",
    "handler": "page"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/OrderController.java",
-   "line": 58,
+   "line": 117,
+   "method": "GET",
+   "path": "/api/orders/group/{param}",
+   "handler": "groupDetail"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/OrderController.java",
+   "line": 123,
    "method": "GET",
    "path": "/api/orders/{param}",
    "handler": "detail"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/OrderController.java",
-   "line": 67,
+   "line": 129,
+   "method": "GET",
+   "path": "/api/orders/{param}/storage-advice",
+   "handler": "storageAdvice"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/OrderController.java",
+   "line": 135,
+   "method": "POST",
+   "path": "/api/orders/{param}/storage-reminder",
+   "handler": "storageReminder"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/OrderController.java",
+   "line": 141,
+   "method": "GET",
+   "path": "/api/orders/{param}/refund/progress",
+   "handler": "refundProgress"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/OrderController.java",
+   "line": 150,
    "method": "GET",
    "path": "/api/orders/{param}/dispatch-map",
    "handler": "dispatchMap"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/OrderController.java",
-   "line": 73,
+   "line": 162,
+   "method": "POST",
+   "path": "/api/orders/group/{param}/cancel",
+   "handler": "cancelGroup"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/OrderController.java",
+   "line": 169,
    "method": "POST",
    "path": "/api/orders/{param}/cancel",
    "handler": "cancel"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/OrderController.java",
-   "line": 80,
+   "line": 176,
    "method": "POST",
    "path": "/api/orders/{param}/receive",
    "handler": "receive"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/OrderController.java",
-   "line": 90,
+   "line": 186,
    "method": "POST",
    "path": "/api/orders/{param}/refund/apply",
    "handler": "applyRefund"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/OrderController.java",
-   "line": 116,
+   "line": 212,
    "method": "GET",
    "path": "/api/orders/{param}/traces",
    "handler": "traces"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/OrderController.java",
-   "line": 123,
+   "line": 219,
    "method": "GET",
    "path": "/api/orders/{param}/cold-chain",
    "handler": "coldChain"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/OrderController.java",
-   "line": 130,
+   "line": 226,
    "method": "POST",
    "path": "/api/orders/{param}/ship",
    "handler": "ship"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/OrderController.java",
-   "line": 137,
+   "line": 233,
    "method": "POST",
    "path": "/api/orders/{param}/simulate-delivery",
    "handler": "simulateDelivery"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/OrderController.java",
-   "line": 144,
+   "line": 240,
    "method": "POST",
    "path": "/api/orders/{param}/picking",
    "handler": "startPicking"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/OrderController.java",
-   "line": 151,
+   "line": 247,
    "method": "POST",
    "path": "/api/orders/{param}/picking-done",
    "handler": "pickingDone"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/PaymentController.java",
-   "line": 25,
+   "line": 34,
    "method": "POST",
    "path": "/api/payments/create",
    "handler": "create"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/PaymentController.java",
-   "line": 31,
+   "line": 40,
+   "method": "POST",
+   "path": "/api/payments/group/create",
+   "handler": "createGroup"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/PaymentController.java",
+   "line": 46,
    "method": "POST",
    "path": "/api/payments/{param}/confirm",
    "handler": "confirm"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/PaymentController.java",
-   "line": 37,
+   "line": 52,
    "method": "GET",
    "path": "/api/payments/{param}",
    "handler": "get"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/PaymentController.java",
+   "line": 86,
+   "method": "GET",
+   "path": "/api/payments/channels",
+   "handler": "channels"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/PaymentController.java",
+   "line": 95,
+   "method": "GET",
+   "path": "/api/payments/preference",
+   "handler": "preference"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/PaymentController.java",
+   "line": 101,
+   "method": "POST",
+   "path": "/api/payments/preference",
+   "handler": "updatePreference"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/PlatformTicketController.java",
@@ -2126,49 +3581,63 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/ProductController.java",
+   "line": 37,
+   "method": "GET",
+   "path": "/api/products/scan",
+   "handler": "scan"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/ProductController.java",
    "line": 43,
+   "method": "GET",
+   "path": "/api/products/compare",
+   "handler": "compare"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/ProductController.java",
+   "line": 59,
    "method": "GET",
    "path": "/api/products",
    "handler": "page"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/ProductController.java",
-   "line": 70,
+   "line": 91,
    "method": "GET",
    "path": "/api/products/{param}",
    "handler": "detail"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/ProductController.java",
-   "line": 80,
+   "line": 103,
    "method": "GET",
    "path": "/api/products/{param}/cold-chain",
    "handler": "coldChain"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/ProductController.java",
-   "line": 87,
+   "line": 110,
    "method": "POST",
    "path": "/api/products/{param}/arrival-reminder",
    "handler": "arrivalReminder"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/ProductController.java",
-   "line": 94,
+   "line": 117,
    "method": "GET",
    "path": "/api/products/hot",
    "handler": "hot"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/ProductController.java",
-   "line": 107,
+   "line": 130,
    "method": "GET",
    "path": "/api/products/recommend",
    "handler": "recommend"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/ProductController.java",
-   "line": 119,
+   "line": 142,
    "method": "GET",
    "path": "/api/products/search-suggest",
    "handler": "searchSuggest"
@@ -2182,28 +3651,42 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/PublicConfigController.java",
-   "line": 24,
+   "line": 32,
+   "method": "GET",
+   "path": "/api/config/amap",
+   "handler": "amap"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/PublicConfigController.java",
+   "line": 44,
    "method": "GET",
    "path": "/api/config/freight",
    "handler": "freight"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/PublicShopController.java",
-   "line": 46,
+   "line": 57,
    "method": "GET",
    "path": "/api/public/promo-shops",
    "handler": "promoShops"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/PublicShopController.java",
-   "line": 71,
+   "line": 90,
+   "method": "GET",
+   "path": "/api/public/shops/{param}/hours",
+   "handler": "shopHours"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/PublicShopController.java",
+   "line": 96,
    "method": "GET",
    "path": "/api/public/promo-qr",
    "handler": "promoQr"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/PublicShopController.java",
-   "line": 77,
+   "line": 102,
    "method": "GET",
    "path": "/api/public/promo-img",
    "handler": "promoImg"
@@ -2272,8 +3755,15 @@
    "handler": "batches"
   },
   {
+   "file": "backend/src/main/java/com/fresh/controller/RecipeController.java",
+   "line": 25,
+   "method": "GET",
+   "path": "/api/recipes/recommend",
+   "handler": "recommend"
+  },
+  {
    "file": "backend/src/main/java/com/fresh/controller/RemoveBgController.java",
-   "line": 44,
+   "line": 51,
    "method": "POST",
    "path": "/api/upload/remove-bg",
    "handler": "removeBackground"
@@ -2314,25 +3804,102 @@
    "handler": "getByOrderItem"
   },
   {
+   "file": "backend/src/main/java/com/fresh/controller/RiderController.java",
+   "line": 67,
+   "method": "GET",
+   "path": "/api/rider/profile",
+   "handler": "profile"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/RiderController.java",
+   "line": 87,
+   "method": "POST",
+   "path": "/api/rider/status",
+   "handler": "updateStatus"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/RiderController.java",
+   "line": 114,
+   "method": "GET",
+   "path": "/api/rider/orders",
+   "handler": "orders"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/RiderController.java",
+   "line": 148,
+   "method": "POST",
+   "path": "/api/rider/orders/{param}/accept",
+   "handler": "accept"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/RiderController.java",
+   "line": 155,
+   "method": "POST",
+   "path": "/api/rider/orders/{param}/pickup",
+   "handler": "pickup"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/RiderController.java",
+   "line": 162,
+   "method": "POST",
+   "path": "/api/rider/orders/{param}/deliver",
+   "handler": "deliver"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/RiderController.java",
+   "line": 176,
+   "method": "POST",
+   "path": "/api/rider/location",
+   "handler": "location"
+  },
+  {
    "file": "backend/src/main/java/com/fresh/controller/SeckillController.java",
-   "line": 25,
+   "line": 38,
    "method": "GET",
    "path": "/api/seckills",
    "handler": "list"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/SeckillController.java",
-   "line": 31,
+   "line": 44,
+   "method": "GET",
+   "path": "/api/seckills/solar-term",
+   "handler": "solarTerm"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/SeckillController.java",
+   "line": 50,
    "method": "GET",
    "path": "/api/seckills/{param}",
    "handler": "detail"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/SeckillController.java",
-   "line": 37,
+   "line": 56,
    "method": "POST",
    "path": "/api/seckills/{param}/kill",
    "handler": "kill"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/SpaMetaController.java",
+   "line": 58,
+   "method": "GET",
+   "path": "/",
+   "handler": "page"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/SpaMetaController.java",
+   "line": 77,
+   "method": "GET",
+   "path": "/",
+   "handler": "robots"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/SpaMetaController.java",
+   "line": 94,
+   "method": "GET",
+   "path": "/",
+   "handler": "sitemap"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/StockAlertController.java",
@@ -2385,42 +3952,49 @@
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/StockLogController.java",
-   "line": 107,
+   "line": 112,
    "method": "GET",
    "path": "/api/merchant/stock-logs/health",
    "handler": "health"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/SupplierController.java",
-   "line": 37,
+   "line": 44,
+   "method": "GET",
+   "path": "/api/merchant/suppliers/scorecard",
+   "handler": "list"
+  },
+  {
+   "file": "backend/src/main/java/com/fresh/controller/SupplierController.java",
+   "line": 49,
    "method": "GET",
    "path": "/api/merchant/suppliers",
    "handler": "list"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/SupplierController.java",
-   "line": 43,
+   "line": 55,
    "method": "GET",
    "path": "/api/merchant/suppliers/page",
    "handler": "page"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/SupplierController.java",
-   "line": 51,
+   "line": 63,
    "method": "POST",
    "path": "/api/merchant/suppliers",
    "handler": "create"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/SupplierController.java",
-   "line": 56,
+   "line": 68,
    "method": "PUT",
    "path": "/api/merchant/suppliers/{param}",
    "handler": "update"
   },
   {
    "file": "backend/src/main/java/com/fresh/controller/SupplierController.java",
-   "line": 61,
+   "line": 73,
    "method": "DELETE",
    "path": "/api/merchant/suppliers/{param}",
    "handler": "delete"
@@ -2429,345 +4003,549 @@
  "mockRoutes": [
   {
    "file": "web-preview/routes/activity.js",
-   "line": 109,
+   "line": 130,
    "method": "GET",
    "path": "/api/seckills"
   },
   {
    "file": "web-preview/routes/activity.js",
-   "line": 115,
+   "line": 142,
+   "method": "GET",
+   "path": "/api/seckills/solar-term"
+  },
+  {
+   "file": "web-preview/routes/activity.js",
+   "line": 157,
    "method": "GET",
    "path": "/api/seckills/{param}"
   },
   {
    "file": "web-preview/routes/activity.js",
-   "line": 121,
+   "line": 163,
    "method": "POST",
    "path": "/api/seckills/{param}/kill"
   },
   {
    "file": "web-preview/routes/activity.js",
-   "line": 142,
+   "line": 184,
    "method": "GET",
    "path": "/api/presales"
   },
   {
    "file": "web-preview/routes/activity.js",
-   "line": 148,
+   "line": 190,
    "method": "GET",
    "path": "/api/presales/{param}"
   },
   {
    "file": "web-preview/routes/activity.js",
-   "line": 154,
+   "line": 196,
    "method": "POST",
    "path": "/api/presales/{param}/reserve"
   },
   {
    "file": "web-preview/routes/admin.js",
-   "line": 19,
+   "line": 69,
+   "method": "GET",
+   "path": "/api/admin/delivery-zones/check"
+  },
+  {
+   "file": "web-preview/routes/admin.js",
+   "line": 76,
+   "method": "GET",
+   "path": "/api/admin/delivery-zones"
+  },
+  {
+   "file": "web-preview/routes/admin.js",
+   "line": 81,
+   "method": "POST",
+   "path": "/api/admin/delivery-zones"
+  },
+  {
+   "file": "web-preview/routes/admin.js",
+   "line": 91,
+   "method": "PUT",
+   "path": "/api/admin/delivery-zones/{param}"
+  },
+  {
+   "file": "web-preview/routes/admin.js",
+   "line": 104,
+   "method": "DELETE",
+   "path": "/api/admin/delivery-zones/{param}"
+  },
+  {
+   "file": "web-preview/routes/admin.js",
+   "line": 116,
    "method": "GET",
    "path": "/api/admin/coupons"
   },
   {
    "file": "web-preview/routes/admin.js",
-   "line": 33,
+   "line": 132,
    "method": "POST",
    "path": "/api/admin/coupons"
   },
   {
    "file": "web-preview/routes/admin.js",
-   "line": 63,
+   "line": 177,
+   "method": "POST",
+   "path": "/api/admin/card-keys/batches"
+  },
+  {
+   "file": "web-preview/routes/admin.js",
+   "line": 182,
+   "method": "GET",
+   "path": "/api/admin/card-keys/batches"
+  },
+  {
+   "file": "web-preview/routes/admin.js",
+   "line": 192,
+   "method": "POST",
+   "path": "/api/admin/card-keys/batches/{param}/revoke"
+  },
+  {
+   "file": "web-preview/routes/admin.js",
+   "line": 198,
+   "method": "GET",
+   "path": "/api/admin/card-keys/codes"
+  },
+  {
+   "file": "web-preview/routes/admin.js",
+   "line": 217,
+   "method": "POST",
+   "path": "/api/admin/card-keys/codes/{param}/revoke"
+  },
+  {
+   "file": "web-preview/routes/admin.js",
+   "line": 224,
    "method": "GET",
    "path": "/api/admin/overview"
   },
   {
    "file": "web-preview/routes/admin.js",
-   "line": 85,
+   "line": 300,
    "method": "GET",
    "path": "/api/admin/stats/repurchase-compare"
   },
   {
    "file": "web-preview/routes/admin.js",
-   "line": 91,
+   "line": 306,
    "method": "GET",
    "path": "/api/admin/fulfillment/sla"
   },
   {
    "file": "web-preview/routes/admin.js",
-   "line": 111,
+   "line": 333,
    "method": "GET",
    "path": "/api/admin/images/audit"
   },
   {
    "file": "web-preview/routes/admin.js",
-   "line": 148,
+   "line": 370,
    "method": "POST",
    "path": "/api/admin/images/audit/notify"
   },
   {
    "file": "web-preview/routes/admin.js",
-   "line": 191,
+   "line": 416,
    "method": "POST",
    "path": "/api/admin/sla-alerts/scan"
   },
   {
    "file": "web-preview/routes/admin.js",
-   "line": 215,
+   "line": 515,
    "method": "POST",
    "path": "/api/admin/refund-audit/scan"
   },
   {
    "file": "web-preview/routes/admin.js",
-   "line": 290,
+   "line": 557,
    "method": "POST",
    "path": "/api/admin/auto-receive/scan"
   },
   {
    "file": "web-preview/routes/admin.js",
-   "line": 321,
+   "line": 608,
    "method": "POST",
    "path": "/api/admin/points/expire-scan"
   },
   {
    "file": "web-preview/routes/admin.js",
-   "line": 340,
+   "line": 617,
    "method": "POST",
    "path": "/api/admin/member-level/review"
   },
   {
    "file": "web-preview/routes/admin.js",
-   "line": 356,
+   "line": 646,
    "method": "GET",
    "path": "/api/admin/sla-alerts"
   },
   {
    "file": "web-preview/routes/admin.js",
-   "line": 365,
+   "line": 668,
    "method": "PUT",
    "path": "/api/admin/sla-alerts/{param}/handle"
   },
   {
    "file": "web-preview/routes/admin.js",
-   "line": 377,
+   "line": 762,
    "method": "GET",
    "path": "/api/admin/stats/analytics"
   },
   {
    "file": "web-preview/routes/admin.js",
-   "line": 509,
+   "line": 894,
    "method": "GET",
    "path": "/api/admin/stats/conversion-funnel"
   },
   {
    "file": "web-preview/routes/admin.js",
-   "line": 514,
+   "line": 899,
    "method": "POST",
    "path": "/api/admin/tasks/repurchase-reminder"
   },
   {
    "file": "web-preview/routes/admin.js",
-   "line": 559,
+   "line": 1061,
    "method": "POST",
    "path": "/api/admin/sla/scan"
   },
   {
    "file": "web-preview/routes/admin.js",
-   "line": 602,
+   "line": 1071,
    "method": "GET",
    "path": "/api/admin/fulfillment/promised-config"
   },
   {
    "file": "web-preview/routes/admin.js",
-   "line": 608,
+   "line": 1077,
    "method": "GET",
    "path": "/api/admin/users"
   },
   {
    "file": "web-preview/routes/admin.js",
-   "line": 626,
+   "line": 1095,
    "method": "PUT",
    "path": "/api/admin/users/{param}/status"
   },
   {
    "file": "web-preview/routes/admin.js",
-   "line": 641,
+   "line": 1110,
    "method": "GET",
    "path": "/api/admin/merchants"
   },
   {
    "file": "web-preview/routes/admin.js",
-   "line": 663,
+   "line": 1134,
    "method": "PUT",
    "path": "/api/admin/merchants/{param}/audit"
   },
   {
    "file": "web-preview/routes/admin.js",
-   "line": 681,
+   "line": 1152,
+   "method": "PUT",
+   "path": "/api/admin/merchants/{param}/cold-chain"
+  },
+  {
+   "file": "web-preview/routes/admin.js",
+   "line": 1168,
    "method": "GET",
    "path": "/api/admin/withdrawals"
   },
   {
    "file": "web-preview/routes/admin.js",
-   "line": 689,
+   "line": 1179,
+   "method": "GET",
+   "path": "/api/admin/withdraw-mode"
+  },
+  {
+   "file": "web-preview/routes/admin.js",
+   "line": 1184,
    "method": "POST",
    "path": "/api/admin/withdrawals/{param}/audit"
   },
   {
    "file": "web-preview/routes/admin.js",
-   "line": 715,
+   "line": 1254,
    "method": "GET",
    "path": "/api/admin/invoices"
   },
   {
    "file": "web-preview/routes/admin.js",
-   "line": 723,
+   "line": 1262,
    "method": "POST",
    "path": "/api/admin/invoices/{param}/issue"
   },
   {
    "file": "web-preview/routes/admin.js",
-   "line": 739,
+   "line": 1285,
    "method": "POST",
    "path": "/api/admin/invoices/{param}/cancel"
   },
   {
+   "file": "web-preview/routes/admin.js",
+   "line": 1304,
+   "method": "POST",
+   "path": "/api/admin/delivery-zones/batch"
+  },
+  {
+   "file": "web-preview/routes/admin.js",
+   "line": 1375,
+   "method": "GET",
+   "path": "/api/admin/merchants/{param}/quality"
+  },
+  {
+   "file": "web-preview/routes/admin.js",
+   "line": 1382,
+   "method": "POST",
+   "path": "/api/admin/store-data-quality/scan"
+  },
+  {
+   "file": "web-preview/routes/admin.js",
+   "line": 1399,
+   "method": "GET",
+   "path": "/api/admin/withdrawals/{param}/transfer-status"
+  },
+  {
+   "file": "web-preview/routes/ai.js",
+   "line": 144,
+   "method": "POST",
+   "path": "/api/ai/ask"
+  },
+  {
    "file": "web-preview/routes/auth.js",
-   "line": 63,
+   "line": 243,
    "method": "POST",
    "path": "/api/auth/register"
   },
   {
    "file": "web-preview/routes/auth.js",
-   "line": 92,
+   "line": 277,
    "method": "POST",
    "path": "/api/auth/login"
   },
   {
    "file": "web-preview/routes/auth.js",
-   "line": 107,
+   "line": 292,
    "method": "GET",
    "path": "/api/auth/profile"
   },
   {
    "file": "web-preview/routes/auth.js",
-   "line": 112,
+   "line": 297,
    "method": "POST",
    "path": "/api/auth/logout"
   },
   {
    "file": "web-preview/routes/auth.js",
-   "line": 121,
+   "line": 306,
    "method": "GET",
    "path": "/api/auth/captcha"
   },
   {
    "file": "web-preview/routes/auth.js",
-   "line": 130,
+   "line": 315,
+   "method": "GET",
+   "path": "/api/auth/sms/config"
+  },
+  {
+   "file": "web-preview/routes/auth.js",
+   "line": 325,
    "method": "POST",
    "path": "/api/auth/sms/send"
   },
   {
    "file": "web-preview/routes/auth.js",
-   "line": 155,
+   "line": 376,
+   "method": "GET",
+   "path": "/api/auth/email/config"
+  },
+  {
+   "file": "web-preview/routes/auth.js",
+   "line": 382,
+   "method": "POST",
+   "path": "/api/auth/email/send"
+  },
+  {
+   "file": "web-preview/routes/auth.js",
+   "line": 409,
+   "method": "POST",
+   "path": "/api/auth/email/login"
+  },
+  {
+   "file": "web-preview/routes/auth.js",
+   "line": 436,
+   "method": "POST",
+   "path": "/api/auth/email/bind"
+  },
+  {
+   "file": "web-preview/routes/auth.js",
+   "line": 451,
    "method": "POST",
    "path": "/api/auth/sms/login"
   },
   {
    "file": "web-preview/routes/auth.js",
-   "line": 189,
+   "line": 486,
    "method": "POST",
    "path": "/api/auth/sms/login/confirm"
   },
   {
    "file": "web-preview/routes/auth.js",
-   "line": 198,
+   "line": 496,
    "method": "POST",
    "path": "/api/auth/sms/reset"
   },
   {
    "file": "web-preview/routes/auth.js",
-   "line": 216,
+   "line": 520,
    "method": "POST",
    "path": "/api/auth/sms/reset/confirm"
   },
   {
    "file": "web-preview/routes/auth.js",
-   "line": 236,
+   "line": 547,
    "method": "POST",
    "path": "/api/auth/sms/change"
   },
   {
    "file": "web-preview/routes/auth.js",
-   "line": 251,
+   "line": 562,
    "method": "POST",
    "path": "/api/auth/phone/bind"
   },
   {
    "file": "web-preview/routes/auth.js",
-   "line": 269,
+   "line": 580,
    "method": "POST",
    "path": "/api/auth/deactivate"
   },
   {
+   "file": "web-preview/routes/blind-box.js",
+   "line": 37,
+   "method": "GET",
+   "path": "/api/blind-boxes"
+  },
+  {
+   "file": "web-preview/routes/blind-box.js",
+   "line": 44,
+   "method": "GET",
+   "path": "/api/blind-boxes/{param}"
+  },
+  {
+   "file": "web-preview/routes/blind-box.js",
+   "line": 50,
+   "method": "POST",
+   "path": "/api/blind-boxes/{param}/order"
+  },
+  {
+   "file": "web-preview/routes/blind-box.js",
+   "line": 121,
+   "method": "GET",
+   "path": "/api/merchant/blind-boxes"
+  },
+  {
+   "file": "web-preview/routes/blind-box.js",
+   "line": 129,
+   "method": "POST",
+   "path": "/api/merchant/blind-boxes"
+  },
+  {
+   "file": "web-preview/routes/blind-box.js",
+   "line": 180,
+   "method": "PUT",
+   "path": "/api/merchant/blind-boxes/{param}/status"
+  },
+  {
    "file": "web-preview/routes/catalog.js",
-   "line": 38,
+   "line": 57,
    "method": "GET",
    "path": "/api/categories"
   },
   {
    "file": "web-preview/routes/catalog.js",
-   "line": 50,
+   "line": 69,
    "method": "GET",
    "path": "/api/products"
   },
   {
    "file": "web-preview/routes/catalog.js",
-   "line": 88,
+   "line": 106,
+   "method": "GET",
+   "path": "/api/products/scan"
+  },
+  {
+   "file": "web-preview/routes/catalog.js",
+   "line": 122,
+   "method": "GET",
+   "path": "/api/products/compare"
+  },
+  {
+   "file": "web-preview/routes/catalog.js",
+   "line": 180,
    "method": "GET",
    "path": "/api/products/{param}"
   },
   {
    "file": "web-preview/routes/catalog.js",
-   "line": 95,
+   "line": 187,
    "method": "GET",
    "path": "/api/products/{param}/cold-chain"
   },
   {
    "file": "web-preview/routes/catalog.js",
-   "line": 114,
+   "line": 206,
    "method": "POST",
    "path": "/api/products/{param}/arrival-reminder"
   },
   {
    "file": "web-preview/routes/catalog.js",
-   "line": 124,
+   "line": 216,
    "method": "GET",
    "path": "/api/products/hot"
   },
   {
    "file": "web-preview/routes/catalog.js",
-   "line": 131,
+   "line": 223,
    "method": "GET",
    "path": "/api/products/recommend"
   },
   {
    "file": "web-preview/routes/catalog.js",
-   "line": 190,
+   "line": 286,
    "method": "GET",
    "path": "/api/products/search-suggest"
   },
   {
    "file": "web-preview/routes/catalog.js",
-   "line": 197,
+   "line": 294,
+   "method": "GET",
+   "path": "/api/config/amap"
+  },
+  {
+   "file": "web-preview/routes/catalog.js",
+   "line": 300,
    "method": "GET",
    "path": "/api/config/freight"
   },
   {
    "file": "web-preview/routes/catalog.js",
-   "line": 202,
+   "line": 305,
    "method": "GET",
    "path": "/api/delivery-zones"
+  },
+  {
+   "file": "web-preview/routes/catalog.js",
+   "line": 310,
+   "method": "GET",
+   "path": "/api/public/shops/{param}/hours"
+  },
+  {
+   "file": "web-preview/routes/geo.js",
+   "line": 7,
+   "method": "GET",
+   "path": "/api/geo/geocode"
   },
   {
    "file": "web-preview/routes/growth.js",
@@ -2794,634 +4572,1066 @@
    "path": "/api/admin/stats/recommend-funnel"
   },
   {
-   "file": "web-preview/routes/merchant.js",
-   "line": 186,
+   "file": "web-preview/routes/insight.js",
+   "line": 589,
    "method": "GET",
-   "path": "/api/merchant/products"
+   "path": "/api/admin/competitor/batches"
+  },
+  {
+   "file": "web-preview/routes/insight.js",
+   "line": 597,
+   "method": "GET",
+   "path": "/api/admin/competitor/batches/{param}"
+  },
+  {
+   "file": "web-preview/routes/insight.js",
+   "line": 605,
+   "method": "POST",
+   "path": "/api/admin/competitor/batches/seed"
+  },
+  {
+   "file": "web-preview/routes/insight.js",
+   "line": 610,
+   "method": "GET",
+   "path": "/api/admin/competitor/stores"
+  },
+  {
+   "file": "web-preview/routes/insight.js",
+   "line": 624,
+   "method": "GET",
+   "path": "/api/admin/competitor/skus"
+  },
+  {
+   "file": "web-preview/routes/insight.js",
+   "line": 639,
+   "method": "GET",
+   "path": "/api/admin/risk-events"
+  },
+  {
+   "file": "web-preview/routes/insight.js",
+   "line": 656,
+   "method": "GET",
+   "path": "/api/admin/risk-events/stats"
+  },
+  {
+   "file": "web-preview/routes/insight.js",
+   "line": 676,
+   "method": "GET",
+   "path": "/api/admin/products"
+  },
+  {
+   "file": "web-preview/routes/insight.js",
+   "line": 689,
+   "method": "GET",
+   "path": "/api/admin/products/{param}/price-logs"
+  },
+  {
+   "file": "web-preview/routes/insight.js",
+   "line": 733,
+   "method": "GET",
+   "path": "/api/admin/products/page"
+  },
+  {
+   "file": "web-preview/routes/insight.js",
+   "line": 758,
+   "method": "PUT",
+   "path": "/api/admin/products/{param}/status"
+  },
+  {
+   "file": "web-preview/routes/insight.js",
+   "line": 793,
+   "method": "GET",
+   "path": "/api/admin/ops-audit-logs"
+  },
+  {
+   "file": "web-preview/routes/insight.js",
+   "line": 851,
+   "method": "GET",
+   "path": "/api/admin/orders"
+  },
+  {
+   "file": "web-preview/routes/insight.js",
+   "line": 857,
+   "method": "GET",
+   "path": "/api/admin/orders/{param}"
+  },
+  {
+   "file": "web-preview/routes/insight.js",
+   "line": 878,
+   "method": "POST",
+   "path": "/api/admin/orders/{param}/reveal-receiver"
+  },
+  {
+   "file": "web-preview/routes/insight.js",
+   "line": 943,
+   "method": "GET",
+   "path": "/api/admin/inventory"
+  },
+  {
+   "file": "web-preview/routes/insight.js",
+   "line": 962,
+   "method": "GET",
+   "path": "/api/admin/inventory/{param}"
+  },
+  {
+   "file": "web-preview/routes/insight.js",
+   "line": 1004,
+   "method": "GET",
+   "path": "/api/admin/data-quality/events"
+  },
+  {
+   "file": "web-preview/routes/insight.js",
+   "line": 1020,
+   "method": "GET",
+   "path": "/api/admin/data-quality/stats"
+  },
+  {
+   "file": "web-preview/routes/insight.js",
+   "line": 1040,
+   "method": "GET",
+   "path": "/api/admin/seckill-reconcile/preview"
+  },
+  {
+   "file": "web-preview/routes/insight.js",
+   "line": 1045,
+   "method": "GET",
+   "path": "/api/admin/seckill-reconcile/history"
+  },
+  {
+   "file": "web-preview/routes/insight.js",
+   "line": 1054,
+   "method": "POST",
+   "path": "/api/admin/seckill-reconcile/run"
+  },
+  {
+   "file": "web-preview/routes/insight.js",
+   "line": 1069,
+   "method": "GET",
+   "path": "/api/admin/delivery-capacity/risks"
+  },
+  {
+   "file": "web-preview/routes/insight.js",
+   "line": 1075,
+   "method": "POST",
+   "path": "/api/admin/delivery-capacity/refresh"
+  },
+  {
+   "file": "web-preview/routes/insight.js",
+   "line": 1086,
+   "method": "POST",
+   "path": "/api/admin/risk-events/{param}/review"
+  },
+  {
+   "file": "web-preview/routes/insight.js",
+   "line": 1110,
+   "method": "POST",
+   "path": "/api/admin/privacy/unmask"
+  },
+  {
+   "file": "web-preview/routes/insight.js",
+   "line": 1161,
+   "method": "GET",
+   "path": "/api/admin/privacy/audit-logs"
+  },
+  {
+   "file": "web-preview/routes/insight.js",
+   "line": 1170,
+   "method": "GET",
+   "path": "/api/admin/price-logs/warnings"
+  },
+  {
+   "file": "web-preview/routes/insight.js",
+   "line": 1186,
+   "method": "POST",
+   "path": "/api/admin/data-quality/events/{param}/handle"
+  },
+  {
+   "file": "web-preview/routes/insight.js",
+   "line": 1206,
+   "method": "POST",
+   "path": "/api/admin/data-quality/scan"
+  },
+  {
+   "file": "web-preview/routes/insight.js",
+   "line": 1225,
+   "method": "GET",
+   "path": "/api/admin/delivery-capacity/riders"
+  },
+  {
+   "file": "web-preview/routes/insight.js",
+   "line": 1257,
+   "method": "POST",
+   "path": "/api/admin/delivery-capacity/risks/{param}/assign-rider"
+  },
+  {
+   "file": "web-preview/routes/insight.js",
+   "line": 1295,
+   "method": "POST",
+   "path": "/api/admin/delivery-capacity/risks/{param}/contact-merchant"
+  },
+  {
+   "file": "web-preview/routes/insight.js",
+   "line": 1316,
+   "method": "POST",
+   "path": "/api/admin/delivery-capacity/risks/{param}/handle"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 202,
-   "method": "POST",
+   "line": 221,
+   "method": "GET",
    "path": "/api/merchant/products"
   },
   {
    "file": "web-preview/routes/merchant.js",
    "line": 237,
+   "method": "POST",
+   "path": "/api/merchant/products"
+  },
+  {
+   "file": "web-preview/routes/merchant.js",
+   "line": 282,
    "method": "PUT",
    "path": "/api/merchant/products/{param}"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 275,
+   "line": 339,
    "method": "PUT",
    "path": "/api/merchant/products/{param}/status"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 288,
+   "line": 352,
    "method": "PUT",
    "path": "/api/merchant/products/{param}/fulfillment-mode"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 301,
+   "line": 365,
    "method": "GET",
    "path": "/api/merchant/fulfillment/dropship-orders"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 319,
+   "line": 383,
    "method": "DELETE",
    "path": "/api/merchant/products/{param}"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 330,
+   "line": 394,
    "method": "GET",
    "path": "/api/merchant/orders"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 346,
+   "line": 415,
    "method": "GET",
    "path": "/api/merchant/orders/{param}"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 369,
+   "line": 445,
+   "method": "POST",
+   "path": "/api/merchant/orders/{param}/redispatch"
+  },
+  {
+   "file": "web-preview/routes/merchant.js",
+   "line": 472,
    "method": "POST",
    "path": "/api/merchant/aftersale/{param}/handle"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 414,
+   "line": 515,
    "method": "POST",
    "path": "/api/merchant/orders/{param}/cancel"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 464,
+   "line": 558,
    "method": "POST",
    "path": "/api/merchant/orders/{param}/refund/audit"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 491,
+   "line": 585,
    "method": "GET",
    "path": "/api/merchant/overview"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 511,
+   "line": 681,
    "method": "GET",
    "path": "/api/merchant/shop/status"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 518,
+   "line": 689,
+   "method": "GET",
+   "path": "/api/merchant/shop"
+  },
+  {
+   "file": "web-preview/routes/merchant.js",
+   "line": 712,
+   "method": "PUT",
+   "path": "/api/merchant/shop"
+  },
+  {
+   "file": "web-preview/routes/merchant.js",
+   "line": 765,
    "method": "GET",
    "path": "/api/merchant/delivery-settings"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 535,
+   "line": 793,
    "method": "GET",
    "path": "/api/merchant/riders/capacity"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 540,
+   "line": 798,
    "method": "PUT",
    "path": "/api/merchant/delivery-settings"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 559,
+   "line": 821,
    "method": "GET",
    "path": "/api/merchant/funds"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 570,
+   "line": 838,
    "method": "GET",
    "path": "/api/merchant/funds/settlements"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 579,
+   "line": 847,
    "method": "GET",
    "path": "/api/merchant/funds/withdrawals"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 586,
+   "line": 854,
    "method": "POST",
    "path": "/api/merchant/funds/withdraw"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 606,
+   "line": 894,
+   "method": "PUT",
+   "path": "/api/merchant/funds/withdraw-account"
+  },
+  {
+   "file": "web-preview/routes/merchant.js",
+   "line": 904,
    "method": "GET",
    "path": "/api/merchant/fulfillment/sla"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 633,
+   "line": 938,
    "method": "GET",
    "path": "/api/merchant/fulfillment/cost-summary"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 705,
+   "line": 1010,
    "method": "GET",
    "path": "/api/merchant/sla-alerts"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 721,
+   "line": 1026,
    "method": "GET",
    "path": "/api/merchant/sla-alerts/pending-count"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 726,
+   "line": 1032,
    "method": "PUT",
    "path": "/api/merchant/sla-alerts/{param}/handle"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 738,
+   "line": 1045,
    "method": "GET",
    "path": "/api/merchant/images/audit"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 799,
+   "line": 1106,
    "method": "GET",
    "path": "/api/merchant/promo-settings"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 804,
+   "line": 1111,
    "method": "PUT",
    "path": "/api/merchant/promo-settings"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 818,
+   "line": 1125,
    "method": "POST",
    "path": "/api/merchant/promo-settings/qr"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 843,
+   "line": 1150,
    "method": "DELETE",
    "path": "/api/merchant/promo-settings/qr"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 856,
+   "line": 1163,
    "method": "GET",
    "path": "/api/public/promo-shops"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 873,
+   "line": 1181,
    "method": "POST",
    "path": "/api/merchant/promo-settings/img"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 916,
+   "line": 1224,
    "method": "DELETE",
    "path": "/api/merchant/promo-settings/img"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 932,
+   "line": 1240,
    "method": "GET",
    "path": "/api/public/promo-qr"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 949,
+   "line": 1257,
    "method": "GET",
    "path": "/api/public/promo-img"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 969,
+   "line": 1277,
    "method": "GET",
    "path": "/api/merchant/notifications"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 979,
+   "line": 1287,
    "method": "GET",
    "path": "/api/merchant/notifications/unread-count"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 985,
+   "line": 1293,
    "method": "PUT",
    "path": "/api/merchant/notifications/{param}/read"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 996,
+   "line": 1306,
+   "method": "GET",
+   "path": "/api/merchant/traffic-sources"
+  },
+  {
+   "file": "web-preview/routes/merchant.js",
+   "line": 1333,
    "method": "GET",
    "path": "/api/merchant/sales-trend"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 1016,
+   "line": 1353,
    "method": "GET",
    "path": "/api/merchant/sales-forecast"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 1102,
+   "line": 1461,
    "method": "GET",
    "path": "/api/merchant/pricing/suggestions"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 1124,
+   "line": 1467,
+   "method": "GET",
+   "path": "/api/merchant/loss-advisor/brief"
+  },
+  {
+   "file": "web-preview/routes/merchant.js",
+   "line": 1510,
    "method": "POST",
    "path": "/api/merchant/pricing/apply"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 1139,
+   "line": 1526,
    "method": "POST",
    "path": "/api/merchant/pricing/revert"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 1152,
+   "line": 1539,
    "method": "GET",
    "path": "/api/merchant/reviews"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 1178,
+   "line": 1565,
    "method": "POST",
    "path": "/api/merchant/reviews/{param}/reply"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 1192,
+   "line": 1579,
    "method": "GET",
    "path": "/api/merchant/activity-recommendations"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 1270,
+   "line": 1724,
    "method": "GET",
    "path": "/api/merchant/activities"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 1306,
+   "line": 1760,
    "method": "POST",
    "path": "/api/merchant/activities"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 1340,
+   "line": 1800,
    "method": "PUT",
    "path": "/api/merchant/activities/{param}"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 1374,
+   "line": 1834,
    "method": "DELETE",
    "path": "/api/merchant/activities/{param}"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 1394,
+   "line": 1854,
    "method": "GET",
    "path": "/api/merchant/suppliers/page"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 1405,
+   "line": 1865,
    "method": "GET",
    "path": "/api/merchant/suppliers"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 1411,
+   "line": 1871,
    "method": "POST",
    "path": "/api/merchant/suppliers"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 1427,
+   "line": 1887,
    "method": "PUT",
    "path": "/api/merchant/suppliers/{param}"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 1444,
+   "line": 1904,
    "method": "DELETE",
    "path": "/api/merchant/suppliers/{param}"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 1474,
+   "line": 1934,
    "method": "GET",
    "path": "/api/merchant/purchases/stats"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 1507,
+   "line": 1967,
    "method": "GET",
    "path": "/api/merchant/purchases/batches"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 1528,
+   "line": 1988,
    "method": "GET",
    "path": "/api/merchant/purchases"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 1566,
+   "line": 2026,
    "method": "POST",
    "path": "/api/merchant/purchases"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 1583,
+   "line": 2043,
    "method": "POST",
    "path": "/api/merchant/purchases/batch"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 1610,
+   "line": 2070,
    "method": "PUT",
    "path": "/api/merchant/purchases/{param}"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 1641,
+   "line": 2101,
    "method": "POST",
    "path": "/api/merchant/purchases/{param}/cancel"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 1652,
+   "line": 2112,
    "method": "POST",
    "path": "/api/merchant/purchases/{param}/receive"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 1694,
+   "line": 2156,
    "method": "POST",
    "path": "/api/merchant/purchases/{param}/return"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 1714,
+   "line": 2176,
    "method": "GET",
    "path": "/api/merchant/stock-logs"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 1734,
+   "line": 2196,
    "method": "POST",
    "path": "/api/merchant/stock-logs/loss"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 1756,
+   "line": 2229,
+   "method": "GET",
+   "path": "/api/merchant/loss/structure"
+  },
+  {
+   "file": "web-preview/routes/merchant.js",
+   "line": 2238,
    "method": "GET",
    "path": "/api/merchant/stock-logs/health"
   },
   {
    "file": "web-preview/routes/merchant.js",
-   "line": 1785,
+   "line": 2267,
    "method": "POST",
    "path": "/api/merchant/order-items/{param}/weight"
   },
   {
+   "file": "web-preview/routes/merchant.js",
+   "line": 2282,
+   "method": "GET",
+   "path": "/api/merchant/orders/export"
+  },
+  {
+   "file": "web-preview/routes/merchant.js",
+   "line": 2347,
+   "method": "GET",
+   "path": "/api/merchant/products/{param}/specs"
+  },
+  {
+   "file": "web-preview/routes/merchant.js",
+   "line": 2354,
+   "method": "POST",
+   "path": "/api/merchant/products/{param}/specs"
+  },
+  {
+   "file": "web-preview/routes/merchant.js",
+   "line": 2367,
+   "method": "PUT",
+   "path": "/api/merchant/specs/{param}"
+  },
+  {
+   "file": "web-preview/routes/merchant.js",
+   "line": 2382,
+   "method": "DELETE",
+   "path": "/api/merchant/specs/{param}"
+  },
+  {
+   "file": "web-preview/routes/merchant.js",
+   "line": 2397,
+   "method": "POST",
+   "path": "/api/merchant/orders/{param}/fallback-platform"
+  },
+  {
    "file": "web-preview/routes/ops.js",
-   "line": 47,
+   "line": 57,
    "method": "GET",
    "path": "/api/cold-chain/temperature"
   },
   {
    "file": "web-preview/routes/ops.js",
-   "line": 60,
+   "line": 70,
    "method": "GET",
    "path": "/api/cold-chain/zones"
   },
   {
    "file": "web-preview/routes/ops.js",
-   "line": 65,
+   "line": 75,
    "method": "POST",
    "path": "/api/cold-chain/simulate-breach"
   },
   {
    "file": "web-preview/routes/ops.js",
-   "line": 128,
+   "line": 96,
+   "method": "POST",
+   "path": "/api/cold-chain/report"
+  },
+  {
+   "file": "web-preview/routes/ops.js",
+   "line": 189,
    "method": "POST",
    "path": "/api/admin/cold-chain/sample"
   },
   {
    "file": "web-preview/routes/ops.js",
-   "line": 167,
+   "line": 228,
    "method": "POST",
    "path": "/api/admin/supplier-qualification/scan"
   },
   {
    "file": "web-preview/routes/ops.js",
-   "line": 248,
+   "line": 299,
+   "method": "POST",
+   "path": "/api/admin/stock-scan/run"
+  },
+  {
+   "file": "web-preview/routes/ops.js",
+   "line": 341,
    "method": "POST",
    "path": "/api/admin/expiry-writeoff/scan"
   },
   {
    "file": "web-preview/routes/ops.js",
-   "line": 254,
+   "line": 352,
    "method": "GET",
    "path": "/api/stock-alerts"
   },
   {
    "file": "web-preview/routes/ops.js",
-   "line": 280,
+   "line": 378,
    "method": "POST",
    "path": "/api/stock-alerts/{param}/handle"
   },
   {
    "file": "web-preview/routes/ops.js",
-   "line": 346,
+   "line": 444,
    "method": "GET",
    "path": "/api/stock-alerts/restock-advice"
   },
   {
    "file": "web-preview/routes/ops.js",
-   "line": 363,
+   "line": 472,
    "method": "GET",
    "path": "/api/stock-alerts/restock-suggestions"
   },
   {
    "file": "web-preview/routes/ops.js",
-   "line": 402,
+   "line": 525,
+   "method": "GET",
+   "path": "/api/merchant/suppliers/scorecard"
+  },
+  {
+   "file": "web-preview/routes/ops.js",
+   "line": 545,
    "method": "POST",
    "path": "/api/stock-alerts/restock-purchase"
   },
   {
    "file": "web-preview/routes/ops.js",
-   "line": 472,
+   "line": 615,
    "method": "POST",
    "path": "/api/upload/image"
   },
   {
    "file": "web-preview/routes/ops.js",
-   "line": 503,
+   "line": 646,
    "method": "POST",
    "path": "/api/upload/report"
   },
   {
    "file": "web-preview/routes/ops.js",
-   "line": 525,
+   "line": 668,
    "method": "POST",
    "path": "/api/upload/remove-bg"
   },
   {
    "file": "web-preview/routes/ops.js",
-   "line": 550,
+   "line": 693,
    "method": "POST",
    "path": "/api/internal/alerts/dispatch"
   },
   {
    "file": "web-preview/routes/order.js",
-   "line": 135,
+   "line": 457,
    "method": "POST",
    "path": "/api/orders"
   },
   {
    "file": "web-preview/routes/order.js",
-   "line": 305,
+   "line": 673,
    "method": "GET",
    "path": "/api/orders"
   },
   {
    "file": "web-preview/routes/order.js",
-   "line": 318,
+   "line": 686,
    "method": "GET",
    "path": "/api/orders/{param}"
   },
   {
    "file": "web-preview/routes/order.js",
-   "line": 327,
+   "line": 695,
+   "method": "GET",
+   "path": "/api/orders/{param}/storage-advice"
+  },
+  {
+   "file": "web-preview/routes/order.js",
+   "line": 703,
+   "method": "POST",
+   "path": "/api/orders/{param}/storage-reminder"
+  },
+  {
+   "file": "web-preview/routes/order.js",
+   "line": 730,
+   "method": "GET",
+   "path": "/api/orders/{param}/refund/progress"
+  },
+  {
+   "file": "web-preview/routes/order.js",
+   "line": 794,
    "method": "GET",
    "path": "/api/orders/{param}/dispatch-map"
   },
   {
    "file": "web-preview/routes/order.js",
-   "line": 343,
+   "line": 820,
    "method": "POST",
    "path": "/api/orders/{param}/cancel"
   },
   {
    "file": "web-preview/routes/order.js",
-   "line": 395,
+   "line": 866,
    "method": "POST",
    "path": "/api/orders/{param}/receive"
   },
   {
    "file": "web-preview/routes/order.js",
-   "line": 412,
+   "line": 883,
    "method": "POST",
    "path": "/api/orders/{param}/refund/apply"
   },
   {
    "file": "web-preview/routes/order.js",
-   "line": 475,
+   "line": 986,
    "method": "GET",
    "path": "/api/orders/{param}/traces"
   },
   {
    "file": "web-preview/routes/order.js",
-   "line": 486,
+   "line": 1001,
    "method": "GET",
    "path": "/api/orders/{param}/cold-chain"
   },
   {
    "file": "web-preview/routes/order.js",
-   "line": 502,
+   "line": 1093,
    "method": "POST",
    "path": "/api/orders/{param}/ship"
   },
   {
    "file": "web-preview/routes/order.js",
-   "line": 540,
+   "line": 1127,
+   "method": "GET",
+   "path": "/api/rider/profile"
+  },
+  {
+   "file": "web-preview/routes/order.js",
+   "line": 1142,
+   "method": "POST",
+   "path": "/api/rider/status"
+  },
+  {
+   "file": "web-preview/routes/order.js",
+   "line": 1155,
+   "method": "GET",
+   "path": "/api/rider/orders"
+  },
+  {
+   "file": "web-preview/routes/order.js",
+   "line": 1178,
+   "method": "POST",
+   "path": "/api/rider/orders/{param}/accept"
+  },
+  {
+   "file": "web-preview/routes/order.js",
+   "line": 1191,
+   "method": "POST",
+   "path": "/api/rider/orders/{param}/pickup"
+  },
+  {
+   "file": "web-preview/routes/order.js",
+   "line": 1199,
+   "method": "POST",
+   "path": "/api/rider/orders/{param}/deliver"
+  },
+  {
+   "file": "web-preview/routes/order.js",
+   "line": 1207,
+   "method": "POST",
+   "path": "/api/rider/location"
+  },
+  {
+   "file": "web-preview/routes/order.js",
+   "line": 1220,
    "method": "POST",
    "path": "/api/orders/{param}/picking"
   },
   {
    "file": "web-preview/routes/order.js",
-   "line": 558,
+   "line": 1239,
    "method": "POST",
    "path": "/api/orders/{param}/picking-done"
   },
   {
    "file": "web-preview/routes/order.js",
-   "line": 577,
+   "line": 1263,
    "method": "POST",
    "path": "/api/orders/{param}/simulate-delivery"
   },
   {
    "file": "web-preview/routes/order.js",
-   "line": 612,
+   "line": 1281,
+   "method": "GET",
+   "path": "/api/merchant/orders/{param}/report-link"
+  },
+  {
+   "file": "web-preview/routes/order.js",
+   "line": 1296,
+   "method": "GET",
+   "path": "/api/delivery/{param}/report-info"
+  },
+  {
+   "file": "web-preview/routes/order.js",
+   "line": 1316,
+   "method": "POST",
+   "path": "/api/delivery/{param}/report"
+  },
+  {
+   "file": "web-preview/routes/order.js",
+   "line": 1325,
    "method": "POST",
    "path": "/api/payments/create"
   },
   {
    "file": "web-preview/routes/order.js",
-   "line": 631,
+   "line": 1400,
    "method": "POST",
    "path": "/api/payments/{param}/confirm"
   },
   {
    "file": "web-preview/routes/order.js",
-   "line": 715,
+   "line": 1436,
+   "method": "GET",
+   "path": "/api/payments/alipay/return"
+  },
+  {
+   "file": "web-preview/routes/order.js",
+   "line": 1450,
    "method": "GET",
    "path": "/api/payments/{param}"
   },
   {
    "file": "web-preview/routes/order.js",
-   "line": 725,
+   "line": 1477,
+   "method": "GET",
+   "path": "/api/payments/channels"
+  },
+  {
+   "file": "web-preview/routes/order.js",
+   "line": 1482,
+   "method": "GET",
+   "path": "/api/payments/preference"
+  },
+  {
+   "file": "web-preview/routes/order.js",
+   "line": 1487,
+   "method": "POST",
+   "path": "/api/payments/preference"
+  },
+  {
+   "file": "web-preview/routes/order.js",
+   "line": 1500,
    "method": "POST",
    "path": "/api/promotions/calculate"
   },
   {
    "file": "web-preview/routes/order.js",
-   "line": 779,
+   "line": 1559,
    "method": "POST",
    "path": "/api/aftersale/evidence"
   },
   {
    "file": "web-preview/routes/order.js",
-   "line": 799,
+   "line": 1579,
    "method": "POST",
    "path": "/api/aftersale/apply"
   },
   {
    "file": "web-preview/routes/order.js",
-   "line": 960,
+   "line": 1778,
    "method": "GET",
    "path": "/api/aftersale/my"
   },
   {
    "file": "web-preview/routes/order.js",
-   "line": 969,
+   "line": 1787,
    "method": "POST",
    "path": "/api/admin/order-timeout/scan"
+  },
+  {
+   "file": "web-preview/routes/order.js",
+   "line": 1807,
+   "method": "POST",
+   "path": "/api/admin/payment-reconcile/scan"
+  },
+  {
+   "file": "web-preview/routes/order.js",
+   "line": 1829,
+   "method": "GET",
+   "path": "/api/orders/eligibility"
+  },
+  {
+   "file": "web-preview/routes/order.js",
+   "line": 1882,
+   "method": "GET",
+   "path": "/api/orders/group/{param}"
+  },
+  {
+   "file": "web-preview/routes/order.js",
+   "line": 1902,
+   "method": "POST",
+   "path": "/api/orders/group/{param}/cancel"
+  },
+  {
+   "file": "web-preview/routes/order.js",
+   "line": 1929,
+   "method": "POST",
+   "path": "/api/payments/group/create"
   },
   {
    "file": "web-preview/routes/platform.js",
@@ -3449,171 +5659,244 @@
   },
   {
    "file": "web-preview/routes/system.js",
-   "line": 14,
+   "line": 66,
    "method": "GET",
    "path": "/api/system/diag"
   },
   {
    "file": "web-preview/routes/system.js",
-   "line": 39,
+   "line": 89,
+   "method": "GET",
+   "path": "/api/system/egress-probe"
+  },
+  {
+   "file": "web-preview/routes/system.js",
+   "line": 104,
    "method": "GET",
    "path": "/api/system/export"
   },
   {
    "file": "web-preview/routes/system.js",
-   "line": 49,
+   "line": 114,
    "method": "POST",
    "path": "/api/system/import"
   },
   {
    "file": "web-preview/routes/user.js",
-   "line": 35,
+   "line": 75,
+   "method": "GET",
+   "path": "/api/addresses/cold-chain"
+  },
+  {
+   "file": "web-preview/routes/user.js",
+   "line": 79,
    "method": "GET",
    "path": "/api/addresses"
   },
   {
    "file": "web-preview/routes/user.js",
-   "line": 42,
+   "line": 86,
    "method": "POST",
    "path": "/api/addresses"
   },
   {
    "file": "web-preview/routes/user.js",
-   "line": 66,
+   "line": 119,
    "method": "PUT",
    "path": "/api/addresses/{param}"
   },
   {
    "file": "web-preview/routes/user.js",
-   "line": 99,
+   "line": 159,
    "method": "DELETE",
    "path": "/api/addresses/{param}"
   },
   {
    "file": "web-preview/routes/user.js",
-   "line": 113,
+   "line": 173,
    "method": "PUT",
    "path": "/api/addresses/{param}/default"
   },
   {
    "file": "web-preview/routes/user.js",
-   "line": 125,
+   "line": 185,
    "method": "GET",
    "path": "/api/cart"
   },
   {
    "file": "web-preview/routes/user.js",
-   "line": 133,
+   "line": 193,
    "method": "POST",
    "path": "/api/cart"
   },
   {
    "file": "web-preview/routes/user.js",
-   "line": 155,
+   "line": 218,
    "method": "PUT",
    "path": "/api/cart/{param}"
   },
   {
    "file": "web-preview/routes/user.js",
-   "line": 172,
+   "line": 236,
    "method": "DELETE",
    "path": "/api/cart/{param}"
   },
   {
    "file": "web-preview/routes/user.js",
-   "line": 182,
+   "line": 246,
    "method": "GET",
    "path": "/api/member/info"
   },
   {
    "file": "web-preview/routes/user.js",
-   "line": 216,
+   "line": 280,
+   "method": "GET",
+   "path": "/api/member/points/ledger"
+  },
+  {
+   "file": "web-preview/routes/user.js",
+   "line": 327,
+   "method": "GET",
+   "path": "/api/member/checkin"
+  },
+  {
+   "file": "web-preview/routes/user.js",
+   "line": 334,
+   "method": "POST",
+   "path": "/api/member/checkin"
+  },
+  {
+   "file": "web-preview/routes/user.js",
+   "line": 353,
+   "method": "GET",
+   "path": "/api/member/card"
+  },
+  {
+   "file": "web-preview/routes/user.js",
+   "line": 374,
+   "method": "POST",
+   "path": "/api/card-keys/redeem"
+  },
+  {
+   "file": "web-preview/routes/user.js",
+   "line": 381,
+   "method": "GET",
+   "path": "/api/card-keys/records"
+  },
+  {
+   "file": "web-preview/routes/user.js",
+   "line": 391,
+   "method": "GET",
+   "path": "/api/recipes/recommend"
+  },
+  {
+   "file": "web-preview/routes/user.js",
+   "line": 400,
+   "method": "GET",
+   "path": "/api/member/green"
+  },
+  {
+   "file": "web-preview/routes/user.js",
+   "line": 406,
+   "method": "GET",
+   "path": "/api/invite/my"
+  },
+  {
+   "file": "web-preview/routes/user.js",
+   "line": 412,
    "method": "GET",
    "path": "/api/notifications"
   },
   {
    "file": "web-preview/routes/user.js",
-   "line": 226,
+   "line": 421,
    "method": "GET",
    "path": "/api/notifications/unread-count"
   },
   {
    "file": "web-preview/routes/user.js",
-   "line": 231,
+   "line": 426,
    "method": "PUT",
    "path": "/api/notifications/{param}/read"
   },
   {
    "file": "web-preview/routes/user.js",
-   "line": 240,
+   "line": 435,
    "method": "PUT",
    "path": "/api/notifications/read-all"
   },
   {
    "file": "web-preview/routes/user.js",
-   "line": 251,
+   "line": 446,
    "method": "GET",
    "path": "/api/coupons/claimable"
   },
   {
    "file": "web-preview/routes/user.js",
-   "line": 273,
+   "line": 469,
    "method": "POST",
    "path": "/api/coupons/claim"
   },
   {
    "file": "web-preview/routes/user.js",
-   "line": 302,
+   "line": 517,
    "method": "GET",
    "path": "/api/coupons/my"
   },
   {
    "file": "web-preview/routes/user.js",
-   "line": 319,
+   "line": 534,
    "method": "POST",
    "path": "/api/reviews"
   },
   {
    "file": "web-preview/routes/user.js",
-   "line": 341,
+   "line": 556,
    "method": "GET",
    "path": "/api/reviews/product/{param}"
   },
   {
    "file": "web-preview/routes/user.js",
-   "line": 368,
+   "line": 583,
    "method": "GET",
    "path": "/api/reviews/order-item/{param}"
   },
   {
    "file": "web-preview/routes/user.js",
-   "line": 380,
+   "line": 601,
    "method": "POST",
    "path": "/api/behaviors"
   },
   {
    "file": "web-preview/routes/user.js",
-   "line": 402,
+   "line": 623,
    "method": "POST",
    "path": "/api/invoices"
   },
   {
    "file": "web-preview/routes/user.js",
-   "line": 431,
+   "line": 654,
    "method": "GET",
    "path": "/api/invoices/my"
   },
   {
    "file": "web-preview/routes/user.js",
-   "line": 438,
+   "line": 661,
    "method": "GET",
    "path": "/api/invoices/order/{param}"
   }
  ],
- "feOnly": [],
+ "feOnly": [
+  "GET /admin/withdraw-mode"
+ ],
  "beOnly": [
   "POST /internal/alerts/dispatch",
-  "GET /admin/fulfillment/sla",
+  "POST /admin/competitor/batches",
+  "PUT /admin/coupons/{param}",
+  "POST /admin/coupons/{param}/status",
+  "DELETE /admin/coupons/{param}",
+  "GET /admin/coupons/{param}/stats",
+  "POST /admin/coupons/{param}/grant",
   "POST /admin/sla-alerts/scan",
   "POST /admin/supplier-qualification/scan",
   "POST /admin/refund-audit/scan",
@@ -3623,18 +5906,41 @@
   "POST /aftersale/evidence",
   "POST /aftersale/apply",
   "GET /aftersale/my",
+  "POST /",
+  "GET /",
   "GET /categories",
+  "POST /cold-chain/report",
   "POST /upload/report",
   "POST /upload/image",
+  "GET /merchant/products/{param}/price-logs",
+  "POST /merchant/orders/{param}/reveal-receiver",
+  "GET /merchant/loss/metrics",
   "GET /merchant/notifications/unread-count",
+  "GET /payments/preference",
   "GET /public/promo-qr",
   "GET /public/promo-img",
-  "POST /upload/remove-bg"
+  "POST /upload/remove-bg",
+  "GET /merchant/suppliers/scorecard"
  ],
  "mockOnly": [
+  "GET /admin/withdraw-mode",
+  "GET /payments/alipay/return",
   "GET /system/diag",
+  "GET /system/egress-probe",
   "GET /system/export",
   "POST /system/import"
  ],
- "mockMissing": []
+ "mockMissing": [
+  "POST /admin/competitor/batches",
+  "PUT /admin/coupons/{param}",
+  "POST /admin/coupons/{param}/status",
+  "DELETE /admin/coupons/{param}",
+  "GET /admin/coupons/{param}/stats",
+  "POST /admin/coupons/{param}/grant",
+  "POST /",
+  "GET /",
+  "GET /merchant/products/{param}/price-logs",
+  "POST /merchant/orders/{param}/reveal-receiver",
+  "GET /merchant/loss/metrics"
+ ]
 }
