@@ -248,7 +248,9 @@ function statusText(row) {
   return row.activityStatus === 'ONGOING' ? '进行中' : row.activityStatus === 'UPCOMING' ? '即将开始' : '已结束'
 }
 
-onMounted(load)
+// 接口异常已由全局请求拦截器提示；此处兜底 catch，避免 load() 的 reject 冒泡到
+// App.vue 的 onErrorCaptured 把整页替换成「页面出现异常」兜底页（与结算页同口径）
+onMounted(() => load().catch(() => {}))
 </script>
 
 <style scoped>

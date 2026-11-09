@@ -21,7 +21,7 @@
         </div>
       </div>
 
-      <el-table :data="displayRows" v-loading="loading" border stripe>
+      <el-table :data="displayRows" v-loading="loading" border stripe empty-text="暂无可调价建议：先点「生成建议」，或放宽库存 / 可售天数筛选">
         <el-table-column label="商品" min-width="230">
           <template #default="{ row }">
             <div class="prod-cell">
@@ -159,7 +159,9 @@ async function applyAll() {
   load()
 }
 
-onMounted(load)
+// 接口异常已由全局请求拦截器提示；此处兜底 catch，避免 load() 的 reject 冒泡到
+// App.vue 的 onErrorCaptured 把整页替换成「页面出现异常」兜底页（与结算页同口径）
+onMounted(() => load().catch(() => {}))
 </script>
 
 <style scoped>

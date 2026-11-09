@@ -10,9 +10,14 @@ export function orderList(params) {
   return request.get('/orders', { params })
 }
 
-/** 订单详情 */
+/**
+ * 订单详情。
+ * silent：订单不存在 / 不属于当前账号是归属校验的预期结果（换号后回到上一账号的详情链接、
+ * 或订单被删除都会命中），由详情页自行安静退回「我的订单」，不再弹「订单不存在」这类
+ * 内部校验文案的红色错误弹窗。
+ */
 export function orderDetail(orderNo) {
-  return request.get(`/orders/${orderNo}`)
+  return request.get(`/orders/${orderNo}`, { silent: true })
 }
 
 /** 组账单详情（跨店合单：一笔账单 + 多张店铺订单，仅账单本人） */
@@ -80,4 +85,12 @@ export function orderColdChain(orderNo) {
 /** 公开配置：满额免运费门槛（驱动购物车/结算页凑单提示） */
 export function configFreight() {
   return request.get('/config/freight')
+}
+
+/**
+ * 配送资格预检（结算页）：返回 mode(HALF_HOUR/STANDARD)、reasonCode、distanceKm、orderable 等。
+ * silent：接口不可用（旧后端/网络异常）时由页面按标准配送降级，不弹通用报错。
+ */
+export function orderEligibility(params) {
+  return request.get('/orders/eligibility', { params, silent: true })
 }

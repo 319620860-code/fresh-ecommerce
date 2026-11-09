@@ -387,7 +387,9 @@ function urgencyText(u) {
   return u === 'HIGH' ? '紧急' : u === 'MEDIUM' ? '较急' : '常规'
 }
 
-onMounted(load)
+// 接口异常已由全局请求拦截器提示；此处兜底 catch，避免 load() 的 reject 冒泡到
+// App.vue 的 onErrorCaptured 把整页替换成「页面出现异常」兜底页（与结算页同口径）
+onMounted(() => load().catch(() => {}))
 </script>
 
 <style scoped>

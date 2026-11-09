@@ -30,7 +30,9 @@ export function deliveryZoneList() {
   return request.get('/delivery-zones')
 }
 
-/** 冷链覆盖判定（系统按城市+区县算，供地址表单只读展示） */
-export function coldChainCheck(city, district) {
-  return request.get('/addresses/cold-chain', { params: { city, district } })
+/** 冷链覆盖判定（系统按省+城市+区县算，供地址表单只读展示） */
+export function coldChainCheck(city, district, province) {
+  return request.get('/addresses/cold-chain', {
+    params: { city, district, ...(province ? { province } : {}) }
+  })
 }
