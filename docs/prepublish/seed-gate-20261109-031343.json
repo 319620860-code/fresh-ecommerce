@@ -1,0 +1,383 @@
+{
+  "timestamp": "2026-11-09T03:13:43+08:00",
+  "database": "fresh_ecommerce@localhost:3306",
+  "api_base": "http://127.0.0.1:8081",
+  "result": "PASS",
+  "pre_check": [
+    {
+      "category": "连库",
+      "name": "connect",
+      "status": "PASS",
+      "actual": "ok",
+      "expected": "可连接",
+      "message": "fresh_ecommerce 连接成功"
+    },
+    {
+      "category": "计数基线",
+      "name": "data_quality_event",
+      "status": "PASS",
+      "actual": 28,
+      "expected": "[12, +∞]（基线 12）",
+      "message": "实际 28，允许 [12, +∞]（基线 12）"
+    },
+    {
+      "category": "计数基线",
+      "name": "risk_event",
+      "status": "PASS",
+      "actual": 4,
+      "expected": "[4, +∞]（基线 4）",
+      "message": "实际 4，允许 [4, +∞]（基线 4）"
+    },
+    {
+      "category": "计数基线",
+      "name": "product_price_log",
+      "status": "PASS",
+      "actual": 7,
+      "expected": "[4, +∞]（基线 4）",
+      "message": "实际 7，允许 [4, +∞]（基线 4）"
+    },
+    {
+      "category": "计数基线",
+      "name": "comp_crawl_batch",
+      "status": "PASS",
+      "actual": 5,
+      "expected": "[5, +∞]（基线 5）",
+      "message": "实际 5，允许 [5, +∞]（基线 5）"
+    },
+    {
+      "category": "计数基线",
+      "name": "order",
+      "status": "PASS",
+      "actual": 58,
+      "expected": "[58, +∞]（基线 58）",
+      "message": "实际 58，允许 [58, +∞]（基线 58）"
+    },
+    {
+      "category": "计数基线",
+      "name": "product",
+      "status": "PASS",
+      "actual": 17,
+      "expected": "[17, +∞]（基线 17）",
+      "message": "实际 17，允许 [17, +∞]（基线 17）"
+    },
+    {
+      "category": "计数基线",
+      "name": "user_coupon",
+      "status": "PASS",
+      "actual": 35,
+      "expected": "[20, +∞]（基线 31）",
+      "message": "实际 35，允许 [20, +∞]（基线 31）"
+    },
+    {
+      "category": "一致性",
+      "name": "stock_batch_diff",
+      "status": "PASS",
+      "actual": 0,
+      "expected": 0,
+      "message": "实际 0，要求 0"
+    },
+    {
+      "category": "一致性",
+      "name": "negative_stock",
+      "status": "PASS",
+      "actual": 0,
+      "expected": 0,
+      "message": "实际 0，要求 0"
+    },
+    {
+      "category": "一致性",
+      "name": "negative_batch",
+      "status": "PASS",
+      "actual": 0,
+      "expected": 0,
+      "message": "实际 0，要求 0"
+    },
+    {
+      "category": "一致性",
+      "name": "coupon_claimed_mismatch",
+      "status": "PASS",
+      "actual": 0,
+      "expected": 0,
+      "message": "实际 0，要求 0"
+    },
+    {
+      "category": "一致性",
+      "name": "seckill_reconcile_bad",
+      "status": "PASS",
+      "actual": 0,
+      "expected": 0,
+      "message": "11 个活动额度差与流水差全为 0"
+    },
+    {
+      "category": "一致性",
+      "name": "seckill_dq_bad_event",
+      "status": "PASS",
+      "actual": 0,
+      "expected": 0,
+      "message": "未处理的秒杀对账 WARN/BLOCK 事件 0 条"
+    },
+    {
+      "category": "演示数据",
+      "name": "demo_accounts",
+      "status": "PASS",
+      "actual": "user=USER, shop=MERCHANT, admin=ADMIN",
+      "expected": "user/shop/admin 且角色 USER/MERCHANT/ADMIN、status=1",
+      "message": "三组账号存在且角色正确"
+    },
+    {
+      "category": "演示数据",
+      "name": "sellable_products",
+      "status": "PASS",
+      "actual": 15,
+      "expected": "[15, +∞]（基线 17）",
+      "message": "实际 15，允许 [15, +∞]（基线 17）"
+    },
+    {
+      "category": "演示数据",
+      "name": "running_seckill",
+      "status": "PASS",
+      "actual": 3,
+      "expected": "[3, +∞]（基线 6）",
+      "message": "实际 3，允许 [3, +∞]（基线 6）"
+    },
+    {
+      "category": "演示数据",
+      "name": "claimable_coupon",
+      "status": "PASS",
+      "actual": 8,
+      "expected": "[5, +∞]（基线 8）",
+      "message": "实际 8，允许 [5, +∞]（基线 8）"
+    },
+    {
+      "category": "演示可用性",
+      "name": "login_user",
+      "status": "PASS",
+      "actual": "code=200, role=USER",
+      "expected": "code=200, role=USER",
+      "message": "登录成功"
+    },
+    {
+      "category": "演示可用性",
+      "name": "login_shop",
+      "status": "PASS",
+      "actual": "code=200, role=MERCHANT",
+      "expected": "code=200, role=MERCHANT",
+      "message": "登录成功"
+    },
+    {
+      "category": "演示可用性",
+      "name": "login_admin",
+      "status": "PASS",
+      "actual": "code=200, role=ADMIN",
+      "expected": "code=200, role=ADMIN",
+      "message": "登录成功"
+    },
+    {
+      "category": "演示可用性",
+      "name": "home_products_api",
+      "status": "PASS",
+      "actual": "code=200, total=17",
+      "expected": "code=200, total>0",
+      "message": "首页商品接口有数据"
+    },
+    {
+      "category": "测试残留",
+      "name": "source",
+      "status": "SKIP",
+      "actual": null,
+      "expected": "可读取线上快照",
+      "message": "未配置线上数据源（PREPUBLISH_ONLINE_BASE/SHARECODE 或 --state）"
+    }
+  ],
+  "restore_steps": null,
+  "post_check": [
+    {
+      "category": "连库",
+      "name": "connect",
+      "status": "PASS",
+      "actual": "ok",
+      "expected": "可连接",
+      "message": "fresh_ecommerce 连接成功"
+    },
+    {
+      "category": "计数基线",
+      "name": "data_quality_event",
+      "status": "PASS",
+      "actual": 28,
+      "expected": "[12, +∞]（基线 12）",
+      "message": "实际 28，允许 [12, +∞]（基线 12）"
+    },
+    {
+      "category": "计数基线",
+      "name": "risk_event",
+      "status": "PASS",
+      "actual": 4,
+      "expected": "[4, +∞]（基线 4）",
+      "message": "实际 4，允许 [4, +∞]（基线 4）"
+    },
+    {
+      "category": "计数基线",
+      "name": "product_price_log",
+      "status": "PASS",
+      "actual": 7,
+      "expected": "[4, +∞]（基线 4）",
+      "message": "实际 7，允许 [4, +∞]（基线 4）"
+    },
+    {
+      "category": "计数基线",
+      "name": "comp_crawl_batch",
+      "status": "PASS",
+      "actual": 5,
+      "expected": "[5, +∞]（基线 5）",
+      "message": "实际 5，允许 [5, +∞]（基线 5）"
+    },
+    {
+      "category": "计数基线",
+      "name": "order",
+      "status": "PASS",
+      "actual": 58,
+      "expected": "[58, +∞]（基线 58）",
+      "message": "实际 58，允许 [58, +∞]（基线 58）"
+    },
+    {
+      "category": "计数基线",
+      "name": "product",
+      "status": "PASS",
+      "actual": 17,
+      "expected": "[17, +∞]（基线 17）",
+      "message": "实际 17，允许 [17, +∞]（基线 17）"
+    },
+    {
+      "category": "计数基线",
+      "name": "user_coupon",
+      "status": "PASS",
+      "actual": 35,
+      "expected": "[20, +∞]（基线 31）",
+      "message": "实际 35，允许 [20, +∞]（基线 31）"
+    },
+    {
+      "category": "一致性",
+      "name": "stock_batch_diff",
+      "status": "PASS",
+      "actual": 0,
+      "expected": 0,
+      "message": "实际 0，要求 0"
+    },
+    {
+      "category": "一致性",
+      "name": "negative_stock",
+      "status": "PASS",
+      "actual": 0,
+      "expected": 0,
+      "message": "实际 0，要求 0"
+    },
+    {
+      "category": "一致性",
+      "name": "negative_batch",
+      "status": "PASS",
+      "actual": 0,
+      "expected": 0,
+      "message": "实际 0，要求 0"
+    },
+    {
+      "category": "一致性",
+      "name": "coupon_claimed_mismatch",
+      "status": "PASS",
+      "actual": 0,
+      "expected": 0,
+      "message": "实际 0，要求 0"
+    },
+    {
+      "category": "一致性",
+      "name": "seckill_reconcile_bad",
+      "status": "PASS",
+      "actual": 0,
+      "expected": 0,
+      "message": "11 个活动额度差与流水差全为 0"
+    },
+    {
+      "category": "一致性",
+      "name": "seckill_dq_bad_event",
+      "status": "PASS",
+      "actual": 0,
+      "expected": 0,
+      "message": "未处理的秒杀对账 WARN/BLOCK 事件 0 条"
+    },
+    {
+      "category": "演示数据",
+      "name": "demo_accounts",
+      "status": "PASS",
+      "actual": "user=USER, shop=MERCHANT, admin=ADMIN",
+      "expected": "user/shop/admin 且角色 USER/MERCHANT/ADMIN、status=1",
+      "message": "三组账号存在且角色正确"
+    },
+    {
+      "category": "演示数据",
+      "name": "sellable_products",
+      "status": "PASS",
+      "actual": 15,
+      "expected": "[15, +∞]（基线 17）",
+      "message": "实际 15，允许 [15, +∞]（基线 17）"
+    },
+    {
+      "category": "演示数据",
+      "name": "running_seckill",
+      "status": "PASS",
+      "actual": 3,
+      "expected": "[3, +∞]（基线 6）",
+      "message": "实际 3，允许 [3, +∞]（基线 6）"
+    },
+    {
+      "category": "演示数据",
+      "name": "claimable_coupon",
+      "status": "PASS",
+      "actual": 8,
+      "expected": "[5, +∞]（基线 8）",
+      "message": "实际 8，允许 [5, +∞]（基线 8）"
+    },
+    {
+      "category": "演示可用性",
+      "name": "login_user",
+      "status": "PASS",
+      "actual": "code=200, role=USER",
+      "expected": "code=200, role=USER",
+      "message": "登录成功"
+    },
+    {
+      "category": "演示可用性",
+      "name": "login_shop",
+      "status": "PASS",
+      "actual": "code=200, role=MERCHANT",
+      "expected": "code=200, role=MERCHANT",
+      "message": "登录成功"
+    },
+    {
+      "category": "演示可用性",
+      "name": "login_admin",
+      "status": "PASS",
+      "actual": "code=200, role=ADMIN",
+      "expected": "code=200, role=ADMIN",
+      "message": "登录成功"
+    },
+    {
+      "category": "演示可用性",
+      "name": "home_products_api",
+      "status": "PASS",
+      "actual": "code=200, total=17",
+      "expected": "code=200, total>0",
+      "message": "首页商品接口有数据"
+    },
+    {
+      "category": "测试残留",
+      "name": "source",
+      "status": "SKIP",
+      "actual": null,
+      "expected": "可读取线上快照",
+      "message": "未配置线上数据源（PREPUBLISH_ONLINE_BASE/SHARECODE 或 --state）"
+    }
+  ],
+  "test_residue": {
+    "skipped": "未配置线上数据源（PREPUBLISH_ONLINE_BASE/SHARECODE 或 --state）"
+  },
+  "baseline_version": null
+}

@@ -1,0 +1,802 @@
+{
+  "timestamp": "2026-11-08T05:40:57+08:00",
+  "database": "fresh_ecommerce@127.0.0.1:3306",
+  "api_base": "http://127.0.0.1:8081",
+  "result": "PASS",
+  "pre_check": [
+    {
+      "category": "连库",
+      "name": "connect",
+      "status": "PASS",
+      "actual": "ok",
+      "expected": "可连接",
+      "message": "fresh_ecommerce 连接成功"
+    },
+    {
+      "category": "计数基线",
+      "name": "data_quality_event",
+      "status": "PASS",
+      "actual": 20,
+      "expected": "[12, +∞]（基线 12）",
+      "message": "实际 20，允许 [12, +∞]（基线 12）"
+    },
+    {
+      "category": "计数基线",
+      "name": "risk_event",
+      "status": "PASS",
+      "actual": 4,
+      "expected": "[4, +∞]（基线 4）",
+      "message": "实际 4，允许 [4, +∞]（基线 4）"
+    },
+    {
+      "category": "计数基线",
+      "name": "product_price_log",
+      "status": "PASS",
+      "actual": 4,
+      "expected": "[4, +∞]（基线 4）",
+      "message": "实际 4，允许 [4, +∞]（基线 4）"
+    },
+    {
+      "category": "计数基线",
+      "name": "comp_crawl_batch",
+      "status": "PASS",
+      "actual": 5,
+      "expected": "[5, +∞]（基线 5）",
+      "message": "实际 5，允许 [5, +∞]（基线 5）"
+    },
+    {
+      "category": "计数基线",
+      "name": "order",
+      "status": "PASS",
+      "actual": 58,
+      "expected": "[58, +∞]（基线 58）",
+      "message": "实际 58，允许 [58, +∞]（基线 58）"
+    },
+    {
+      "category": "计数基线",
+      "name": "product",
+      "status": "PASS",
+      "actual": 17,
+      "expected": "[17, +∞]（基线 17）",
+      "message": "实际 17，允许 [17, +∞]（基线 17）"
+    },
+    {
+      "category": "计数基线",
+      "name": "user_coupon",
+      "status": "PASS",
+      "actual": 31,
+      "expected": "[20, +∞]（基线 31）",
+      "message": "实际 31，允许 [20, +∞]（基线 31）"
+    },
+    {
+      "category": "一致性",
+      "name": "stock_batch_diff",
+      "status": "PASS",
+      "actual": 0,
+      "expected": 0,
+      "message": "实际 0，要求 0"
+    },
+    {
+      "category": "一致性",
+      "name": "negative_stock",
+      "status": "PASS",
+      "actual": 0,
+      "expected": 0,
+      "message": "实际 0，要求 0"
+    },
+    {
+      "category": "一致性",
+      "name": "negative_batch",
+      "status": "PASS",
+      "actual": 0,
+      "expected": 0,
+      "message": "实际 0，要求 0"
+    },
+    {
+      "category": "一致性",
+      "name": "coupon_claimed_mismatch",
+      "status": "PASS",
+      "actual": 0,
+      "expected": 0,
+      "message": "实际 0，要求 0"
+    },
+    {
+      "category": "一致性",
+      "name": "seckill_reconcile_bad",
+      "status": "PASS",
+      "actual": 0,
+      "expected": 0,
+      "message": "8 个活动额度差与流水差全为 0"
+    },
+    {
+      "category": "一致性",
+      "name": "seckill_dq_bad_event",
+      "status": "PASS",
+      "actual": 0,
+      "expected": 0,
+      "message": "未处理的秒杀对账 WARN/BLOCK 事件 0 条"
+    },
+    {
+      "category": "演示数据",
+      "name": "demo_accounts",
+      "status": "PASS",
+      "actual": "user=USER, shop=MERCHANT, admin=ADMIN",
+      "expected": "user/shop/admin 且角色 USER/MERCHANT/ADMIN、status=1",
+      "message": "三组账号存在且角色正确"
+    },
+    {
+      "category": "演示数据",
+      "name": "sellable_products",
+      "status": "PASS",
+      "actual": 17,
+      "expected": "[15, +∞]（基线 17）",
+      "message": "实际 17，允许 [15, +∞]（基线 17）"
+    },
+    {
+      "category": "演示数据",
+      "name": "running_seckill",
+      "status": "PASS",
+      "actual": 6,
+      "expected": "[3, +∞]（基线 6）",
+      "message": "实际 6，允许 [3, +∞]（基线 6）"
+    },
+    {
+      "category": "演示数据",
+      "name": "claimable_coupon",
+      "status": "PASS",
+      "actual": 8,
+      "expected": "[5, +∞]（基线 8）",
+      "message": "实际 8，允许 [5, +∞]（基线 8）"
+    },
+    {
+      "category": "演示可用性",
+      "name": "login_user",
+      "status": "PASS",
+      "actual": "code=200, role=USER",
+      "expected": "code=200, role=USER",
+      "message": "登录成功"
+    },
+    {
+      "category": "演示可用性",
+      "name": "login_shop",
+      "status": "PASS",
+      "actual": "code=200, role=MERCHANT",
+      "expected": "code=200, role=MERCHANT",
+      "message": "登录成功"
+    },
+    {
+      "category": "演示可用性",
+      "name": "login_admin",
+      "status": "PASS",
+      "actual": "code=200, role=ADMIN",
+      "expected": "code=200, role=ADMIN",
+      "message": "登录成功"
+    },
+    {
+      "category": "演示可用性",
+      "name": "home_products_api",
+      "status": "PASS",
+      "actual": "code=200, total=17",
+      "expected": "code=200, total>0",
+      "message": "首页商品接口有数据"
+    },
+    {
+      "category": "测试残留",
+      "name": "TEST_REMARK",
+      "status": "WARN",
+      "actual": 4,
+      "expected": 0,
+      "message": "备注/原因含测试特征（阈值 正则 /(测试|验收|test|verify|debug|调试|压测|demo)/i）：命中 4 条"
+    },
+    {
+      "category": "测试残留",
+      "name": "AMOUNT_DUPLICATE",
+      "status": "PASS",
+      "actual": 0,
+      "expected": 0,
+      "message": "同账号 24 小时内多笔金额完全相同（阈值 3）：命中 0 条"
+    },
+    {
+      "category": "测试残留",
+      "name": "USER_BURST",
+      "status": "PASS",
+      "actual": 0,
+      "expected": 0,
+      "message": "同账号 10 分钟内连续下单（阈值 3）：命中 0 条"
+    },
+    {
+      "category": "测试残留",
+      "name": "COUPON_OVER_LIMIT",
+      "status": "WARN",
+      "actual": 13,
+      "expected": 0,
+      "message": "持券数超过模板 perLimit（阈值 perLimit（内部补偿券按 1，空/0 按 1））：命中 13 条"
+    },
+    {
+      "category": "测试残留",
+      "name": "COUPON_INTERNAL_SELF_CLAIM",
+      "status": "WARN",
+      "actual": 14,
+      "expected": 0,
+      "message": "内部补偿券被用户自领（阈值 SLA_TIMEOUT_COMP）：命中 14 条"
+    },
+    {
+      "category": "测试残留",
+      "name": "summary",
+      "status": "WARN",
+      "actual": 18,
+      "expected": 0,
+      "message": "命中 4 单（未结 0 / 已结 4）、14 张券，涉及 2 个账号；订单样例：F20261108045404ZHLZL2(TEST_REMARK)、F20261108044230RFQ49H(TEST_REMARK)、F20261108033511E6MDWJ(TEST_REMARK)；券样例：#7/u3(COUPON_OVER_LIMIT+COUPON_INTERNAL_SELF_CLAIM)、#13/u3(COUPON_OVER_LIMIT+COUPON_INTERNAL_SELF_CLAIM)、#18/u21(COUPON_INTERNAL_SELF_CLAIM)；请决定是否清理"
+    }
+  ],
+  "restore_steps": null,
+  "post_check": [
+    {
+      "category": "连库",
+      "name": "connect",
+      "status": "PASS",
+      "actual": "ok",
+      "expected": "可连接",
+      "message": "fresh_ecommerce 连接成功"
+    },
+    {
+      "category": "计数基线",
+      "name": "data_quality_event",
+      "status": "PASS",
+      "actual": 20,
+      "expected": "[12, +∞]（基线 12）",
+      "message": "实际 20，允许 [12, +∞]（基线 12）"
+    },
+    {
+      "category": "计数基线",
+      "name": "risk_event",
+      "status": "PASS",
+      "actual": 4,
+      "expected": "[4, +∞]（基线 4）",
+      "message": "实际 4，允许 [4, +∞]（基线 4）"
+    },
+    {
+      "category": "计数基线",
+      "name": "product_price_log",
+      "status": "PASS",
+      "actual": 4,
+      "expected": "[4, +∞]（基线 4）",
+      "message": "实际 4，允许 [4, +∞]（基线 4）"
+    },
+    {
+      "category": "计数基线",
+      "name": "comp_crawl_batch",
+      "status": "PASS",
+      "actual": 5,
+      "expected": "[5, +∞]（基线 5）",
+      "message": "实际 5，允许 [5, +∞]（基线 5）"
+    },
+    {
+      "category": "计数基线",
+      "name": "order",
+      "status": "PASS",
+      "actual": 58,
+      "expected": "[58, +∞]（基线 58）",
+      "message": "实际 58，允许 [58, +∞]（基线 58）"
+    },
+    {
+      "category": "计数基线",
+      "name": "product",
+      "status": "PASS",
+      "actual": 17,
+      "expected": "[17, +∞]（基线 17）",
+      "message": "实际 17，允许 [17, +∞]（基线 17）"
+    },
+    {
+      "category": "计数基线",
+      "name": "user_coupon",
+      "status": "PASS",
+      "actual": 31,
+      "expected": "[20, +∞]（基线 31）",
+      "message": "实际 31，允许 [20, +∞]（基线 31）"
+    },
+    {
+      "category": "一致性",
+      "name": "stock_batch_diff",
+      "status": "PASS",
+      "actual": 0,
+      "expected": 0,
+      "message": "实际 0，要求 0"
+    },
+    {
+      "category": "一致性",
+      "name": "negative_stock",
+      "status": "PASS",
+      "actual": 0,
+      "expected": 0,
+      "message": "实际 0，要求 0"
+    },
+    {
+      "category": "一致性",
+      "name": "negative_batch",
+      "status": "PASS",
+      "actual": 0,
+      "expected": 0,
+      "message": "实际 0，要求 0"
+    },
+    {
+      "category": "一致性",
+      "name": "coupon_claimed_mismatch",
+      "status": "PASS",
+      "actual": 0,
+      "expected": 0,
+      "message": "实际 0，要求 0"
+    },
+    {
+      "category": "一致性",
+      "name": "seckill_reconcile_bad",
+      "status": "PASS",
+      "actual": 0,
+      "expected": 0,
+      "message": "8 个活动额度差与流水差全为 0"
+    },
+    {
+      "category": "一致性",
+      "name": "seckill_dq_bad_event",
+      "status": "PASS",
+      "actual": 0,
+      "expected": 0,
+      "message": "未处理的秒杀对账 WARN/BLOCK 事件 0 条"
+    },
+    {
+      "category": "演示数据",
+      "name": "demo_accounts",
+      "status": "PASS",
+      "actual": "user=USER, shop=MERCHANT, admin=ADMIN",
+      "expected": "user/shop/admin 且角色 USER/MERCHANT/ADMIN、status=1",
+      "message": "三组账号存在且角色正确"
+    },
+    {
+      "category": "演示数据",
+      "name": "sellable_products",
+      "status": "PASS",
+      "actual": 17,
+      "expected": "[15, +∞]（基线 17）",
+      "message": "实际 17，允许 [15, +∞]（基线 17）"
+    },
+    {
+      "category": "演示数据",
+      "name": "running_seckill",
+      "status": "PASS",
+      "actual": 6,
+      "expected": "[3, +∞]（基线 6）",
+      "message": "实际 6，允许 [3, +∞]（基线 6）"
+    },
+    {
+      "category": "演示数据",
+      "name": "claimable_coupon",
+      "status": "PASS",
+      "actual": 8,
+      "expected": "[5, +∞]（基线 8）",
+      "message": "实际 8，允许 [5, +∞]（基线 8）"
+    },
+    {
+      "category": "演示可用性",
+      "name": "login_user",
+      "status": "PASS",
+      "actual": "code=200, role=USER",
+      "expected": "code=200, role=USER",
+      "message": "登录成功"
+    },
+    {
+      "category": "演示可用性",
+      "name": "login_shop",
+      "status": "PASS",
+      "actual": "code=200, role=MERCHANT",
+      "expected": "code=200, role=MERCHANT",
+      "message": "登录成功"
+    },
+    {
+      "category": "演示可用性",
+      "name": "login_admin",
+      "status": "PASS",
+      "actual": "code=200, role=ADMIN",
+      "expected": "code=200, role=ADMIN",
+      "message": "登录成功"
+    },
+    {
+      "category": "演示可用性",
+      "name": "home_products_api",
+      "status": "PASS",
+      "actual": "code=200, total=17",
+      "expected": "code=200, total>0",
+      "message": "首页商品接口有数据"
+    },
+    {
+      "category": "测试残留",
+      "name": "TEST_REMARK",
+      "status": "WARN",
+      "actual": 4,
+      "expected": 0,
+      "message": "备注/原因含测试特征（阈值 正则 /(测试|验收|test|verify|debug|调试|压测|demo)/i）：命中 4 条"
+    },
+    {
+      "category": "测试残留",
+      "name": "AMOUNT_DUPLICATE",
+      "status": "PASS",
+      "actual": 0,
+      "expected": 0,
+      "message": "同账号 24 小时内多笔金额完全相同（阈值 3）：命中 0 条"
+    },
+    {
+      "category": "测试残留",
+      "name": "USER_BURST",
+      "status": "PASS",
+      "actual": 0,
+      "expected": 0,
+      "message": "同账号 10 分钟内连续下单（阈值 3）：命中 0 条"
+    },
+    {
+      "category": "测试残留",
+      "name": "COUPON_OVER_LIMIT",
+      "status": "WARN",
+      "actual": 13,
+      "expected": 0,
+      "message": "持券数超过模板 perLimit（阈值 perLimit（内部补偿券按 1，空/0 按 1））：命中 13 条"
+    },
+    {
+      "category": "测试残留",
+      "name": "COUPON_INTERNAL_SELF_CLAIM",
+      "status": "WARN",
+      "actual": 14,
+      "expected": 0,
+      "message": "内部补偿券被用户自领（阈值 SLA_TIMEOUT_COMP）：命中 14 条"
+    },
+    {
+      "category": "测试残留",
+      "name": "summary",
+      "status": "WARN",
+      "actual": 18,
+      "expected": 0,
+      "message": "命中 4 单（未结 0 / 已结 4）、14 张券，涉及 2 个账号；订单样例：F20261108045404ZHLZL2(TEST_REMARK)、F20261108044230RFQ49H(TEST_REMARK)、F20261108033511E6MDWJ(TEST_REMARK)；券样例：#7/u3(COUPON_OVER_LIMIT+COUPON_INTERNAL_SELF_CLAIM)、#13/u3(COUPON_OVER_LIMIT+COUPON_INTERNAL_SELF_CLAIM)、#18/u21(COUPON_INTERNAL_SELF_CLAIM)；请决定是否清理"
+    }
+  ],
+  "test_residue": {
+    "source": "https://2119111387279683584.app.workbuddy.host/api/system/export",
+    "checkedAt": "2026-11-07T21:40:57.913Z",
+    "rules": [
+      {
+        "key": "TEST_REMARK",
+        "label": "备注/原因含测试特征",
+        "threshold": "正则 /(测试|验收|test|verify|debug|调试|压测|demo)/i"
+      },
+      {
+        "key": "AMOUNT_DUPLICATE",
+        "label": "同账号 24 小时内多笔金额完全相同",
+        "threshold": 3,
+        "windowMs": 86400000
+      },
+      {
+        "key": "USER_BURST",
+        "label": "同账号 10 分钟内连续下单",
+        "threshold": 3,
+        "windowMs": 600000
+      },
+      {
+        "key": "COUPON_OVER_LIMIT",
+        "label": "持券数超过模板 perLimit",
+        "threshold": "perLimit（内部补偿券按 1，空/0 按 1）"
+      },
+      {
+        "key": "COUPON_INTERNAL_SELF_CLAIM",
+        "label": "内部补偿券被用户自领",
+        "threshold": "SLA_TIMEOUT_COMP"
+      }
+    ],
+    "orders": [
+      {
+        "id": 45,
+        "orderNo": "F20261108045404ZHLZL2",
+        "userId": 3,
+        "username": "user",
+        "status": "CANCELLED",
+        "payAmount": 56.91,
+        "payTime": null,
+        "createdAt": "2026-11-08 04:54:04",
+        "remark": "线上验收订单：发布后真下一单",
+        "cancelReason": "支付超时自动取消",
+        "itemCount": 1,
+        "closed": true,
+        "rules": [
+          "TEST_REMARK"
+        ]
+      },
+      {
+        "id": 44,
+        "orderNo": "F20261108044230RFQ49H",
+        "userId": 3,
+        "username": "user",
+        "status": "CANCELLED",
+        "payAmount": 113.82,
+        "payTime": null,
+        "createdAt": "2026-11-08 04:42:30",
+        "remark": "线上验收订单（鲜奶）",
+        "cancelReason": "支付超时自动取消",
+        "itemCount": 2,
+        "closed": true,
+        "rules": [
+          "TEST_REMARK"
+        ]
+      },
+      {
+        "id": 43,
+        "orderNo": "F20261108033511E6MDWJ",
+        "userId": 3,
+        "username": "user",
+        "status": "CANCELLED",
+        "payAmount": 37.91,
+        "payTime": "2026-11-08 03:35:18",
+        "createdAt": "2026-11-08 03:35:11",
+        "remark": null,
+        "cancelReason": null,
+        "itemCount": 1,
+        "closed": true,
+        "rules": [
+          "TEST_REMARK"
+        ]
+      },
+      {
+        "id": 38,
+        "orderNo": "F202611080144526GREL9",
+        "userId": 3,
+        "username": "user",
+        "status": "CANCELLED",
+        "payAmount": 138.33,
+        "payTime": null,
+        "createdAt": "2026-11-08 01:44:52",
+        "remark": "live verify",
+        "cancelReason": "支付超时自动取消",
+        "itemCount": 3,
+        "closed": true,
+        "rules": [
+          "TEST_REMARK"
+        ]
+      }
+    ],
+    "coupons": [
+      {
+        "id": 7,
+        "userId": 3,
+        "username": "user",
+        "templateId": 8,
+        "templateCode": "SLA_TIMEOUT_COMP",
+        "templateName": "履约超时补偿券",
+        "couponCode": "C8-3-59402",
+        "status": "UNUSED",
+        "claimedAt": "2026-11-08 02:00:59",
+        "expireAt": "2026-12-08 02:00:59",
+        "rules": [
+          "COUPON_OVER_LIMIT",
+          "COUPON_INTERNAL_SELF_CLAIM"
+        ]
+      },
+      {
+        "id": 13,
+        "userId": 3,
+        "username": "user",
+        "templateId": 8,
+        "templateCode": "SLA_TIMEOUT_COMP",
+        "templateName": "履约超时补偿券",
+        "couponCode": "C8-3-79222",
+        "status": "UNUSED",
+        "claimedAt": "2026-11-08 02:07:59",
+        "expireAt": "2026-12-08 02:07:59",
+        "rules": [
+          "COUPON_OVER_LIMIT",
+          "COUPON_INTERNAL_SELF_CLAIM"
+        ]
+      },
+      {
+        "id": 18,
+        "userId": 21,
+        "username": "email_319620860",
+        "templateId": 8,
+        "templateCode": "SLA_TIMEOUT_COMP",
+        "templateName": "履约超时补偿券",
+        "couponCode": "C8-21-8952",
+        "status": "UNUSED",
+        "claimedAt": "2026-11-08 02:15:08",
+        "expireAt": "2026-12-08 02:15:08",
+        "rules": [
+          "COUPON_INTERNAL_SELF_CLAIM"
+        ]
+      },
+      {
+        "id": 19,
+        "userId": 3,
+        "username": "user",
+        "templateId": 8,
+        "templateCode": "SLA_TIMEOUT_COMP",
+        "templateName": "履约超时补偿券",
+        "couponCode": "C8-3-19369",
+        "status": "UNUSED",
+        "claimedAt": "2026-11-08 05:10:19",
+        "expireAt": "2026-12-08 05:10:19",
+        "rules": [
+          "COUPON_OVER_LIMIT",
+          "COUPON_INTERNAL_SELF_CLAIM"
+        ]
+      },
+      {
+        "id": 20,
+        "userId": 3,
+        "username": "user",
+        "templateId": 8,
+        "templateCode": "SLA_TIMEOUT_COMP",
+        "templateName": "履约超时补偿券",
+        "couponCode": "C8-3-62853",
+        "status": "UNUSED",
+        "claimedAt": "2026-11-08 05:11:02",
+        "expireAt": "2026-12-08 05:11:02",
+        "rules": [
+          "COUPON_OVER_LIMIT",
+          "COUPON_INTERNAL_SELF_CLAIM"
+        ]
+      },
+      {
+        "id": 21,
+        "userId": 3,
+        "username": "user",
+        "templateId": 8,
+        "templateCode": "SLA_TIMEOUT_COMP",
+        "templateName": "履约超时补偿券",
+        "couponCode": "C8-3-64904",
+        "status": "UNUSED",
+        "claimedAt": "2026-11-08 05:11:04",
+        "expireAt": "2026-12-08 05:11:04",
+        "rules": [
+          "COUPON_OVER_LIMIT",
+          "COUPON_INTERNAL_SELF_CLAIM"
+        ]
+      },
+      {
+        "id": 22,
+        "userId": 3,
+        "username": "user",
+        "templateId": 8,
+        "templateCode": "SLA_TIMEOUT_COMP",
+        "templateName": "履约超时补偿券",
+        "couponCode": "C8-3-66947",
+        "status": "UNUSED",
+        "claimedAt": "2026-11-08 05:11:06",
+        "expireAt": "2026-12-08 05:11:06",
+        "rules": [
+          "COUPON_OVER_LIMIT",
+          "COUPON_INTERNAL_SELF_CLAIM"
+        ]
+      },
+      {
+        "id": 23,
+        "userId": 3,
+        "username": "user",
+        "templateId": 8,
+        "templateCode": "SLA_TIMEOUT_COMP",
+        "templateName": "履约超时补偿券",
+        "couponCode": "C8-3-69037",
+        "status": "UNUSED",
+        "claimedAt": "2026-11-08 05:11:09",
+        "expireAt": "2026-12-08 05:11:09",
+        "rules": [
+          "COUPON_OVER_LIMIT",
+          "COUPON_INTERNAL_SELF_CLAIM"
+        ]
+      },
+      {
+        "id": 24,
+        "userId": 3,
+        "username": "user",
+        "templateId": 8,
+        "templateCode": "SLA_TIMEOUT_COMP",
+        "templateName": "履约超时补偿券",
+        "couponCode": "C8-3-18823",
+        "status": "UNUSED",
+        "claimedAt": "2026-11-08 05:13:38",
+        "expireAt": "2026-12-08 05:13:38",
+        "rules": [
+          "COUPON_OVER_LIMIT",
+          "COUPON_INTERNAL_SELF_CLAIM"
+        ]
+      },
+      {
+        "id": 25,
+        "userId": 3,
+        "username": "user",
+        "templateId": 8,
+        "templateCode": "SLA_TIMEOUT_COMP",
+        "templateName": "履约超时补偿券",
+        "couponCode": "C8-3-20076",
+        "status": "UNUSED",
+        "claimedAt": "2026-11-08 05:13:40",
+        "expireAt": "2026-12-08 05:13:40",
+        "rules": [
+          "COUPON_OVER_LIMIT",
+          "COUPON_INTERNAL_SELF_CLAIM"
+        ]
+      },
+      {
+        "id": 26,
+        "userId": 3,
+        "username": "user",
+        "templateId": 8,
+        "templateCode": "SLA_TIMEOUT_COMP",
+        "templateName": "履约超时补偿券",
+        "couponCode": "C8-3-21304",
+        "status": "UNUSED",
+        "claimedAt": "2026-11-08 05:13:41",
+        "expireAt": "2026-12-08 05:13:41",
+        "rules": [
+          "COUPON_OVER_LIMIT",
+          "COUPON_INTERNAL_SELF_CLAIM"
+        ]
+      },
+      {
+        "id": 27,
+        "userId": 3,
+        "username": "user",
+        "templateId": 8,
+        "templateCode": "SLA_TIMEOUT_COMP",
+        "templateName": "履约超时补偿券",
+        "couponCode": "C8-3-22557",
+        "status": "UNUSED",
+        "claimedAt": "2026-11-08 05:13:42",
+        "expireAt": "2026-12-08 05:13:42",
+        "rules": [
+          "COUPON_OVER_LIMIT",
+          "COUPON_INTERNAL_SELF_CLAIM"
+        ]
+      },
+      {
+        "id": 28,
+        "userId": 3,
+        "username": "user",
+        "templateId": 8,
+        "templateCode": "SLA_TIMEOUT_COMP",
+        "templateName": "履约超时补偿券",
+        "couponCode": "C8-3-23830",
+        "status": "UNUSED",
+        "claimedAt": "2026-11-08 05:13:43",
+        "expireAt": "2026-12-08 05:13:43",
+        "rules": [
+          "COUPON_OVER_LIMIT",
+          "COUPON_INTERNAL_SELF_CLAIM"
+        ]
+      },
+      {
+        "id": 29,
+        "userId": 3,
+        "username": "user",
+        "templateId": 8,
+        "templateCode": "SLA_TIMEOUT_COMP",
+        "templateName": "履约超时补偿券",
+        "couponCode": "C8-3-92098",
+        "status": "UNUSED",
+        "claimedAt": "2026-11-08 05:21:32",
+        "expireAt": "2026-12-08 05:21:32",
+        "rules": [
+          "COUPON_OVER_LIMIT",
+          "COUPON_INTERNAL_SELF_CLAIM"
+        ]
+      }
+    ],
+    "summary": {
+      "orderCount": 4,
+      "activeOrderCount": 0,
+      "closedOrderCount": 4,
+      "couponCount": 14,
+      "affectedUsers": 2,
+      "byRule": {
+        "TEST_REMARK": 4,
+        "AMOUNT_DUPLICATE": 0,
+        "USER_BURST": 0,
+        "COUPON_OVER_LIMIT": 13,
+        "COUPON_INTERNAL_SELF_CLAIM": 14
+      }
+    }
+  },
+  "baseline_version": null
+}
