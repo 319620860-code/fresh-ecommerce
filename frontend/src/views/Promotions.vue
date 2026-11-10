@@ -143,7 +143,11 @@
       <!-- ===== 预售模式（未来的场次） ===== -->
       <el-row :gutter="16" class="promo-grid" v-else-if="currentMode === 'PRESALE' && filteredList.length">
         <el-col v-for="item in filteredList" :key="'p' + item.id" :xs="24" :sm="12" :md="8">
-          <el-card class="presale-card custom-card" shadow="hover" :class="{ ended: item.activityStatus === 'ENDED' }">
+          <el-card
+            class="presale-card custom-card"
+            shadow="hover"
+            :class="{ ended: item.activityStatus === 'ENDED', 'is-focused': focusProductId === Number(item.productId) }"
+          >
             <div class="card-image" :class="imgClass(item)" @click="goDetail(item)">
               <LazyImg :src="item.productImage" class="prod-img" alt="" />
               <el-tag
@@ -208,16 +212,14 @@
                   </template>
                   <template v-else>活动已结束</template>
                 </div>
+                <!-- 产地预售 = 开售前锁价预约：UPCOMING 阶段同样可预约，只有结束态不可预约 -->
                 <el-button
-                  v-if="item.activityStatus === 'ONGOING'"
+                  v-if="item.activityStatus === 'ONGOING' || item.activityStatus === 'UPCOMING'"
                   type="warning"
                   round
                   :loading="reservingId === item.id"
                   @click="onReserve(item)"
                   >立即预约</el-button
-                >
-                <el-button v-else-if="item.activityStatus === 'UPCOMING'" type="warning" plain round @click="goDetail(item)"
-                  >抢先看</el-button
                 >
                 <el-button v-else disabled round>已结束</el-button>
               </div>
@@ -307,6 +309,17 @@ const pendingAction = ref(null) // { type: 'KILL'|'RESERVE', item }
 // 场次与品类
 const activeSessionKey = ref(null)
 const activeCategory = ref('ALL')
+
+/** 商品详情「去预售预约」带来的商品定位：高亮目标卡片并滚入视口 */
+const focusProductId = computed(() => {
+  const v = Number(route.query.focus)
+  return Number.isFinite(v) && v > 0 ? v : null
+})
+function scrollFocusIntoView() {
+  if (!focusProductId.value) return
+  const el = document.querySelector('.presale-card.is-focused')
+  if (el) el.scrollIntoView({ block: 'center', behavior: 'auto' })
+}
 
 let timer = null
 
@@ -720,6 +733,9 @@ onMounted(async () => {
   await load()
   applyEntrySession()
   startTicker()
+  // 深链定位到目标场次后，把「去预售预约」指定的那件商品滚入视口
+  await nextTick()
+  scrollFocusIntoView()
 })
 
 // 已停留本页时点顶部「秒杀/预售」入口、或分享链接落到另一场，都只改 query 不重新挂载，需按参数变化重新落场
@@ -893,6 +909,11 @@ onUnmounted(() => clearInterval(timer))
 .presale-card {
   margin-bottom: 16px;
   overflow: hidden;
+}
+
+/* 从商品详情「去预售预约」深链定位过来的目标商品 */
+.presale-card.is-focused {
+  box-shadow: 0 0 0 2px rgba(13, 128, 54, 0.35);
 }
 
 .seckill-card.ended,

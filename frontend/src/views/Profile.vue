@@ -246,6 +246,9 @@
                 定位 {{ Number(addr.latitude).toFixed(4) }}, {{ Number(addr.longitude).toFixed(4) }}
                 · 该地址参与就近派单与配送半径校验
               </div>
+              <div v-else-if="addr.unlocatable === 1" class="addr-geo-tag is-no">
+                未定位 · 已申请人工可配送豁免（待人工确认配送范围）
+              </div>
             </div>
             <div class="addr-actions">
               <el-button v-if="addr.isDefault !== 1" size="small" text @click="onSetDefault(addr)">设为默认</el-button>
@@ -346,8 +349,26 @@
               >
                 <el-option v-for="p in PROVINCES" :key="p" :label="p" :value="p" />
               </el-select>
-              <el-input v-model="addressForm.city" placeholder="市" style="flex: 1" />
-              <el-input v-model="addressForm.district" placeholder="区/县" style="flex: 1" />
+              <el-select
+                v-model="addressForm.city"
+                placeholder="市"
+                filterable
+                allow-create
+                default-first-option
+                style="flex: 1"
+              >
+                <el-option v-for="c in cityOptions" :key="c" :label="c" :value="c" />
+              </el-select>
+              <el-select
+                v-model="addressForm.district"
+                placeholder="区/县"
+                filterable
+                allow-create
+                default-first-option
+                style="flex: 1"
+              >
+                <el-option v-for="d in districtOptions" :key="d" :label="d" :value="d" />
+              </el-select>
             </div>
           </el-form-item>
           <el-form-item label="详细地址" prop="detail">
@@ -377,8 +398,16 @@
               >根据地址自动定位</el-button
             >
             <p class="addr-geo-hint">
-              选填。可点「根据地址自动定位」由高德解析经纬度；填写后按距离就近派单并校验配送半径。
+              必填（硬卡）。保存地址须已获取经纬度：可点「根据地址自动定位」由高德解析，系统也会按省市区+详细地址自动地理编码；
+              若高德暂无法解析该区域，请勾选下方「无法定位·申请人工豁免」改由人工确认配送范围。
             </p>
+            <el-checkbox
+              v-model="addressForm.unlocatable"
+              :true-label="1"
+              :false-label="0"
+              style="margin-top: 6px"
+              >无法定位 · 申请人工可配送豁免（交由人工确认配送范围）</el-checkbox
+            >
           </el-form-item>
         </el-form>
         <template #footer>
@@ -610,7 +639,7 @@
 
 <script setup>
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
-import { PROVINCES } from '@/utils/regions'
+import { PROVINCES, citiesFor, districtsFor, regionMismatch } from '@/utils/regions'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useUserStore } from '@/stores/user'
@@ -984,18 +1013,28 @@ const addressForm = reactive({
   inColdZone: 0,
   isDefault: 0,
   latitude: '',
-  longitude: ''
+  longitude: '',
+  unlocatable: 0
 })
+// 省 / 市 / 区联动：市随省变、区随市变，已收录城市之外仍可自由填写
+const cityOptions = computed(() => citiesFor(addressForm.province))
+const districtOptions = computed(() => districtsFor(addressForm.city))
+
 const regionValidator = (rule, value, cb) => {
   if (!addressForm.province) return cb(new Error('请选择省份'))
   if (!addressForm.city) return cb(new Error('请填写城市'))
   if (!addressForm.district) return cb(new Error('请填写区/县'))
+  const mismatch = regionMismatch(addressForm.province, addressForm.city)
+  if (mismatch) {
+    return cb(new Error(`「${mismatch.city}」不属于「${mismatch.actual}」，省份应为${mismatch.expected}`))
+  }
   cb()
 }
 
-// 冷链覆盖由系统判定（城市 + 区县对照配送区域表），用户不再自己勾
-const coldInfo = reactive({ checked: false, covered: false, zoneName: '', reason: '' })
+// 冷链覆盖由系统判定（省 / 市 / 区县对照配送区域表），用户不再自己勾；省与市矛盾时先提示核对
+const coldInfo = reactive({ checked: false, covered: false, zoneName: '', reason: '', mismatch: '' })
 const coldText = computed(() => {
+  if (coldInfo.mismatch) return coldInfo.mismatch
   if (!coldInfo.checked) return '填写城市与区/县后自动判定'
   return coldInfo.covered ? `在冷链配送范围内（${coldInfo.zoneName}）` : `不在冷链配送范围内：${coldInfo.reason}`
 })
@@ -1003,6 +1042,7 @@ let coldTimer = null
 async function refreshColdChain() {
   clearTimeout(coldTimer)
   coldTimer = setTimeout(async () => {
+    const province = (addressForm.province || '').trim()
     const city = (addressForm.city || '').trim()
     const district = (addressForm.district || '').trim()
     if (!city || !district) {
@@ -1010,11 +1050,23 @@ async function refreshColdChain() {
       coldInfo.covered = false
       coldInfo.zoneName = ''
       coldInfo.reason = ''
+      coldInfo.mismatch = ''
       addressForm.inColdZone = 0
       return
     }
+    const mismatch = regionMismatch(province, city)
+    if (mismatch) {
+      coldInfo.checked = true
+      coldInfo.covered = false
+      coldInfo.zoneName = ''
+      coldInfo.reason = ''
+      coldInfo.mismatch = `所在地区不一致：${mismatch.city}属于${mismatch.expected}，不是${mismatch.actual}`
+      addressForm.inColdZone = 0
+      return
+    }
+    coldInfo.mismatch = ''
     try {
-      const res = await coldChainCheck(city, district)
+      const res = await coldChainCheck(city, district, province)
       const d = res.data || {}
       coldInfo.checked = true
       coldInfo.covered = !!d.covered
@@ -1027,7 +1079,7 @@ async function refreshColdChain() {
     }
   }, 250)
 }
-watch(() => [addressForm.city, addressForm.district], refreshColdChain)
+watch(() => [addressForm.province, addressForm.city, addressForm.district], refreshColdChain)
 
 const addressRules = {
   receiver: [{ required: true, message: '请填写收货人', trigger: 'blur' }],
@@ -1089,7 +1141,8 @@ function onAddAddress() {
     // 首个地址自动勾选默认
     isDefault: addresses.value.length ? 0 : 1,
     latitude: '',
-    longitude: ''
+    longitude: '',
+    unlocatable: 0
   })
   addressDialogVisible.value = true
 }
@@ -1106,7 +1159,8 @@ function onEditAddress(addr) {
     inColdZone: addr.inColdZone || 0,
     isDefault: addr.isDefault || 0,
     latitude: addr.latitude == null ? '' : String(addr.latitude),
-    longitude: addr.longitude == null ? '' : String(addr.longitude)
+    longitude: addr.longitude == null ? '' : String(addr.longitude),
+    unlocatable: addr.unlocatable == null ? 0 : Number(addr.unlocatable)
   })
   addressDialogVisible.value = true
 }
@@ -1119,11 +1173,18 @@ async function onSaveAddress() {
     // 必填项缺失：Element Plus 已把红字标在字段上，这里只需保持弹窗打开
     return
   }
+  // 定位硬卡：必须有坐标，或显式勾选「无法定位·申请人工豁免」
+  const hasCoord = addressForm.latitude !== '' && addressForm.longitude !== ''
+  if (!hasCoord && !Number(addressForm.unlocatable)) {
+    ElMessage.warning('请先点「根据地址自动定位」获取坐标，或勾选「无法定位·申请人工豁免」后再保存')
+    return
+  }
   // 坐标留空时不下发空串：后端按 BigDecimal 解析，空串会撞类型校验
   const payload = {
     ...addressForm,
     latitude: addressForm.latitude === '' ? undefined : Number(addressForm.latitude),
-    longitude: addressForm.longitude === '' ? undefined : Number(addressForm.longitude)
+    longitude: addressForm.longitude === '' ? undefined : Number(addressForm.longitude),
+    unlocatable: Number(addressForm.unlocatable) || 0
   }
   if (payload.latitude !== undefined && Number.isNaN(payload.latitude)) {
     ElMessage.warning('纬度需填数字，如 30.6586')
@@ -1148,7 +1209,7 @@ async function onSaveAddress() {
       const back = String(route.query.from)
       router.replace({ path: '/profile', query: {} })
       if (isSafeInternalPath(back)) {
-        ElMessage.success('即将返回活动页继续下单')
+        ElMessage.success('即将返回原页面继续下单')
         setTimeout(() => router.push(back), 600)
       }
     }
