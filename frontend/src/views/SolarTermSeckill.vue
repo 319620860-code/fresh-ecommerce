@@ -314,11 +314,15 @@ function goDetail(item) {
 }
 
 async function onKill(item) {
+  // 提交守卫：killingId 原本在 executeKill 才赋值，前置 await addressList() 期间
+  // 按钮仍可重复点击，会并发创建多笔秒杀单。这里先把当前商品标记为提交中。
+  if (killingId.value) return
   if (!userStore.isLoggedIn) {
     ElMessage.warning('请先登录')
     router.push({ path: '/login', query: { redirect: route.fullPath } })
     return
   }
+  killingId.value = item.id
   let addrs = []
   try {
     addrs = (await addressList()).data || []
@@ -326,6 +330,7 @@ async function onKill(item) {
     // 地址接口异常时不阻塞，走后端默认地址逻辑
   }
   if (addrs.length === 0) {
+    killingId.value = null
     try {
       await ElMessageBox.confirm('还没有收货地址，秒杀下单需要使用收货地址，是否现在去添加？', '提示', {
         type: 'warning',
@@ -339,6 +344,7 @@ async function onKill(item) {
     return
   }
   if (addrs.length > 1) {
+    killingId.value = null
     addresses.value = addrs
     selectedAddrId.value = (addrs.find((a) => Number(a.isDefault) === 1) || addrs[0]).id
     pendingItem.value = item

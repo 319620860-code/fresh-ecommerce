@@ -24,7 +24,7 @@
             >券优惠 -¥{{ format(groupInfo.couponDiscount) }}</span
           >
           <span v-if="Number(groupInfo.memberDiscount) > 0"
-            >会员优惠 -¥{{ format(groupInfo.memberDiscount) }}</span
+            >会员已省 ¥{{ format(groupInfo.memberDiscount) }}（已含在商品价内）</span
           >
           <span v-if="Number(groupInfo.pointsDiscount) > 0"
             >积分 {{ groupInfo.pointsUsed }} 分 -¥{{ format(groupInfo.pointsDiscount) }}</span
@@ -44,7 +44,7 @@
                 sub.merchantName || (sub.merchantId != null ? '店铺 #' + sub.merchantId : '店铺 ' + (idx + 1))
               }}</span>
               <el-tag size="small" :type="sub.status === 'CREATED' ? 'warning' : 'success'" round
-                >{{ sub.statusText || sub.status }}</el-tag
+                >{{ sub.statusText || label(ORDER_STATUS, sub.status) }}</el-tag
               >
               <el-tag v-if="sub.orderNo === order.orderNo" size="small" effect="plain" round
                 >当前子单</el-tag
@@ -308,7 +308,22 @@
       <!-- 物流进度（简化流程条） -->
       <el-card class="section custom-card">
         <template #header><span>订单进度</span></template>
-        <el-steps :active="stepActive" align-center finish-status="success">
+        <!-- 已取消（含退款关单）：不再渲染发货/收货节点，避免“已取消 + 已收货”自相矛盾 -->
+        <el-steps
+          v-if="order.status === 'CANCELLED'"
+          :active="order.payTime ? (order.refundTime ? 3 : 2) : 1"
+          align-center
+          finish-status="success"
+          process-status="error"
+        >
+          <el-step title="提交订单" :description="order.createdAt" />
+          <el-step title="支付" :description="order.payTime || '未支付'" />
+          <el-step
+            :title="order.refundTime ? '退款完成' : '订单关闭'"
+            :description="order.refundTime || order.cancelReason || '已取消'"
+          />
+        </el-steps>
+        <el-steps v-else :active="stepActive" align-center finish-status="success">
           <el-step title="提交订单" :description="order.createdAt" />
           <el-step title="支付" :description="order.payTime || '待支付'" />
           <el-step title="发货" :description="order.shipTime || '待发货'" />
@@ -356,6 +371,16 @@
             <div class="d-body">
               <div class="d-value">{{ order.riderName }}</div>
               <div class="d-label">{{ riderOnWay ? '配送骑手（在途）' : '已调度骑手 · 待发货出发' }}</div>
+              <el-button
+                v-if="order.riderPhone"
+                class="rider-contact-btn"
+                size="small"
+                type="success"
+                plain
+                round
+                @click="openRiderContact"
+                >联系骑手</el-button
+              >
             </div>
           </div>
           <div class="dispatch-item" v-if="dispatchInfo && dispatchInfo.route">
@@ -438,7 +463,7 @@
           show-icon
           title="暂无在途温度记录：发货后 IoT 探针将按运单持续采样（每 5 分钟）"
         />
-        <el-table v-else :data="coldTableData" size="small" stripe>
+        <el-table v-else :data="coldTableData" size="small" stripe empty-text="暂无冷链温控采样：该订单可能不是冷链配送，或采样数据尚未回传">
           <el-table-column label="采样时间" min-width="160">
             <template #default="{ row }">{{ formatTraceTime(row.recordedAt) }}</template>
           </el-table-column>
@@ -607,10 +632,10 @@
         <template v-if="invoice">
           <el-descriptions :column="1" border size="small">
             <el-descriptions-item label="发票号码">{{
-              invoice.invoiceNo || '待开票'
+              invoice.invoiceNo || (invoice.status === 'CANCELLED' ? '—' : '待开票')
             }}</el-descriptions-item>
             <el-descriptions-item label="状态">{{
-              invoiceStatusText(invoice.status)
+              invoiceStatusText(invoice)
             }}</el-descriptions-item>
             <el-descriptions-item label="抬头">{{ invoice.title }}</el-descriptions-item>
             <el-descriptions-item v-if="invoice.taxNo" label="税号">{{
@@ -659,6 +684,31 @@
             @click="submitInvoice"
             >提交申请</el-button
           >
+        </template>
+      </el-dialog>
+
+      <!-- 联系配送骑手：本单专属隐私保护号，可一键拨打 / 复制，不再只给一串掩码 -->
+      <el-dialog v-model="riderContactVisible" title="联系配送骑手" width="480px" append-to-body>
+        <div class="rc-rider">
+          <div class="rc-avatar"><el-icon :size="24"><Van /></el-icon></div>
+          <div>
+            <div class="rc-name">{{ order?.riderName || '本单骑手' }}</div>
+            <div class="rc-status">{{ riderOnWay ? '正在配送本单' : '已调度，待发货出发' }}</div>
+          </div>
+        </div>
+        <div class="rc-phone-label">本单专属联系号码</div>
+        <div class="rc-phone">{{ riderPhone }}</div>
+        <el-alert class="rc-tip" type="info" show-icon :closable="false" title="这是平台分配的隐私保护号">
+          <div>仅在本单配送期间有效，可直接拨打；拨通后报订单号后四位即可，不会泄露骑手私人联系方式。</div>
+        </el-alert>
+        <div class="rc-fallback">
+          号码不通或骑手未接？可点「联系平台」由客服协助转达（400-800-1234）。
+        </div>
+        <template #footer>
+          <el-button @click="copyRiderPhone">复制号码</el-button>
+          <a class="rc-call-link" :href="`tel:${riderPhone}`">
+            <el-button type="success">一键拨打</el-button>
+          </a>
         </template>
       </el-dialog>
 
@@ -746,10 +796,25 @@
             <div class="goods-name" @click="$router.push(`/product/${item.productId}`)">
               {{ item.productName }}
             </div>
+            <!-- 规格快照：下单时的规格名与标重，后端已返回但历史页面未展示 -->
+            <div v-if="item.specName" class="goods-spec">
+              规格：{{ item.specName }}<template v-if="item.specWeight"> · 标重 {{ item.specWeight }}g</template>
+            </div>
             <div class="goods-tags">
               <el-tag :type="freshnessType(item.freshnessLevel)" size="small" round>{{
                 freshnessText(item.freshnessLevel)
               }}</el-tag>
+            </div>
+            <!-- 行级优惠明细（来源 + 金额）：金额已含在成交单价内，不做二次减法 -->
+            <div v-if="promoLinesOf(item).length" class="goods-promo">
+              <span class="goods-promo-label">本行优惠（已含在成交价内）：</span>
+              <span
+                v-for="p in promoLinesOf(item)"
+                :key="p.promoType + '-' + (p.promoRefId || '')"
+                class="goods-promo-item"
+              >
+                {{ p.label }} ¥{{ format(p.amount) }}<template v-if="p.promoRefId">（单据 #{{ p.promoRefId }}）</template>
+              </span>
             </div>
           </div>
           <div class="goods-price">¥{{ format(item.price) }}</div>
@@ -992,6 +1057,18 @@
           <div class="amount-row">
             <span>商品总额</span><span>¥{{ format(order.totalAmount) }}</span>
           </div>
+          <!-- 会员优惠已含在成交单价里，只做说明，不参与减法 -->
+          <div v-if="Number(order.memberDiscount) > 0" class="amount-row member-included">
+            <span>会员优惠（已含在商品价内）</span><span>¥{{ format(order.memberDiscount) }}</span>
+          </div>
+          <!-- 券/积分才是真正从商品总额里扣减的项，保证 商品总额 − 券 − 积分 + 运费 = 实付 -->
+          <div v-if="Number(order.couponDiscount) > 0" class="amount-row discount">
+            <span>优惠券</span><span class="discount-val">-¥{{ format(order.couponDiscount) }}</span>
+          </div>
+          <div v-if="Number(order.pointsDiscount) > 0" class="amount-row discount">
+            <span>积分抵扣（{{ order.pointsUsed }} 积分）</span
+            ><span class="discount-val">-¥{{ format(order.pointsDiscount) }}</span>
+          </div>
           <div class="amount-row">
             <span>运费</span><span>¥{{ format(order.freightAmount) }}</span>
           </div>
@@ -1010,7 +1087,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Clock, Van, Select, SuccessFilled, Location, Timer, Plus, Guide } from '@element-plus/icons-vue'
@@ -1028,6 +1105,8 @@ import { uploadEvidence, aftersaleApply, aftersaleMy } from '@/api/aftersale'
 import { platformTicketCreate, platformMyTickets } from '@/api/platform'
 import { maskPhone } from '@/utils/phone'
 import { formatTime } from '@/utils/formatTime'
+import { ORDER_STATUS, label } from '@/utils/labels'
+import { humanError } from '@/utils/error'
 import PaymentDialog from '@/components/PaymentDialog.vue'
 import ReviewDialog from '@/components/ReviewDialog.vue'
 import LazyImg from '@/components/LazyImg.vue'
@@ -1121,6 +1200,30 @@ const trackHead = computed(() => {
 
 /** 只有发货后骑手才算上路（dispatch-map 也按这个口径下发骑手位置） */
 const riderOnWay = computed(() => ['SHIPPED', 'DELIVERED', 'COMPLETED'].includes(order.value?.status || ''))
+
+// ==================== 联系配送骑手（平台隐私保护号，可直接拨打） ====================
+/** 订单 VO 下发的完整可拨打号码；历史掩码数据与平台单都由后端还原，前端不再自己 mask */
+const riderPhone = computed(() => order.value?.riderPhone || '')
+const riderContactVisible = ref(false)
+
+function openRiderContact() {
+  if (!riderPhone.value) {
+    ElMessage.info('本单暂未分配可联系的骑手，可联系平台客服协助')
+    return
+  }
+  riderContactVisible.value = true
+}
+
+async function copyRiderPhone() {
+  const p = riderPhone.value
+  if (!p) return
+  try {
+    await navigator.clipboard.writeText(p)
+    ElMessage.success('骑手联系号码已复制')
+  } catch (e) {
+    ElMessage.info(`请手动复制：${p}`)
+  }
+}
 
 const etaCaption = computed(() =>
   order.value && ['DELIVERED', 'COMPLETED'].includes(order.value.status) ? '签收时间' : '预计送达'
@@ -1393,7 +1496,7 @@ async function onQualityCompensation() {
     ElMessage.success('品质赔付申请已提交，平台将优先审核')
     await load()
   } catch (e) {
-    ElMessage.error(e?.message || '申请失败，请稍后重试')
+    ElMessage.error(humanError(e, '申请失败，请稍后重试'))
   } finally {
     qualitySubmitting.value = false
   }
@@ -1476,7 +1579,11 @@ const invoiceForm = ref({ type: 'PERSONAL', title: '', taxNo: '', content: '生�
 const invoiceAmount = computed(() => {
   const o = order.value
   if (!o) return 0
-  return Math.max(0, Number(o.payAmount || 0) - Number(o.partialRefundAmount || 0))
+  // 优先用服务端核算结果（实付 − 累计退款 − 赔付），保证预览与实际开票额一致；
+  // 演示镜像未返回该字段时按同口径本地推算（赔付计入 compensateAmount）
+  if (o.invoiceableAmount != null) return Math.max(0, Number(o.invoiceableAmount))
+  const refunded = Number(o.partialRefundAmount || 0) + Number(o.compensateAmount || 0)
+  return Math.max(0, Number(o.payAmount || 0) - refunded)
 })
 
 const canInvoice = computed(() => {
@@ -1485,8 +1592,11 @@ const canInvoice = computed(() => {
   return ['PAID', 'SHIPPED', 'DELIVERED', 'COMPLETED'].includes(o.status) && invoiceAmount.value > 0
 })
 
-function invoiceStatusText(s) {
-  return { APPLIED: '待开票', ISSUED: '已开票', CANCELLED: '已红冲' }[s] || s
+function invoiceStatusText(inv) {
+  if (!inv) return ''
+  // 未生成发票号就作废的，是「申请被驳回」；已开票后作废才是红冲
+  if (inv.status === 'CANCELLED') return inv.invoiceNo ? '已红冲' : '已驳回'
+  return { APPLIED: '待开票', ISSUED: '已开票' }[inv.status] || inv.status
 }
 
 async function openInvoice() {
@@ -1754,10 +1864,15 @@ async function loadAfterSaleTickets() {
   }
 }
 
+// 合单子订单切换走 /order/:orderNo 同路由，组件不会重建：按 orderNo 重新加载。
+// 用自增序号丢弃切换前尚未返回的旧订单响应，避免旧数据覆盖新订单（等同终止旧轮询的效果）。
+let loadSeq = 0
 async function load() {
+  const seq = ++loadSeq
   loading.value = true
   try {
     const res = await orderDetail(route.params.orderNo)
+    if (seq !== loadSeq) return
     order.value = res.data
     await loadGroupInfo()
     await loadTraces()
@@ -1785,9 +1900,16 @@ async function load() {
       )
     }
   } catch (e) {
+    if (seq !== loadSeq) return
+    // 订单不存在 / 不属于当前账号：归属校验的预期结果，安静退回「我的订单」即可，
+    // 新号看到的是正常的空列表，不会冒出「订单不存在」这类内部错误弹窗。
+    // 网络中断、服务不可用等真实故障不属于归属问题，仍需给一次可读反馈。
+    if (!e?.business) {
+      ElMessage.error(humanError(e, '订单加载失败，请稍后重试'))
+    }
     router.replace('/orders')
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
@@ -1818,6 +1940,47 @@ function format(v) {
   return v == null ? '0.00' : Number(v).toFixed(2)
 }
 
+/** 行级优惠来源文案（与后端 OrderItemPromoVO.promoType 对齐） */
+const PROMO_TYPE_LABEL = {
+  MEMBER: '会员价优惠',
+  COUPON: '优惠券',
+  SECKILL: '秒杀优惠',
+  NEAR_EXPIRY: '临期折扣'
+}
+
+/**
+ * 订单行的逐项优惠明细：优先用后端返回的 promoDetails（含来源单据），
+ * 老数据没有明细时退回 discountAmount + promoType 的单条摘要。
+ * 这里的金额均「已含在成交单价内」，只作说明，不参与页面减法。
+ */
+function promoLinesOf(item) {
+  if (!item) return []
+  const details = Array.isArray(item.promoDetails) ? item.promoDetails : []
+  if (details.length) {
+    return details
+      .map((d, i) => ({
+        promoType: d.promoType,
+        promoRefId: d.promoRefId,
+        amount: Number(d.discountAmount || 0),
+        sortNo: d.sortNo == null ? i : Number(d.sortNo),
+        label: PROMO_TYPE_LABEL[d.promoType] || '优惠'
+      }))
+      .filter((p) => p.amount > 0)
+      .sort((a, b) => a.sortNo - b.sortNo)
+  }
+  const total = Number(item.discountAmount || 0)
+  if (total <= 0) return []
+  return [
+    {
+      promoType: item.promoType || 'NONE',
+      promoRefId: item.promoRefId,
+      amount: total,
+      sortNo: 0,
+      label: PROMO_TYPE_LABEL[item.promoType] || '优惠'
+    }
+  ]
+}
+
 /** 预计送达时间格式化：2026-10-15T21:30:00 → 今天 21:30 / 10月16日 21:30 */
 function formatArrival(t) {
   if (!t) return '--'
@@ -1838,10 +2001,16 @@ function consumeEscalateQuery() {
   router.replace({ query })
 }
 
-onMounted(async () => {
-  await load()
-  consumeEscalateQuery()
-})
+// 同路由切换子订单（合单）不会重新挂载，按 orderNo 变化重新加载；
+// immediate 覆盖首次进入，替代原 onMounted 的一次性加载。
+watch(
+  () => route.params.orderNo,
+  async () => {
+    await load()
+    consumeEscalateQuery()
+  },
+  { immediate: true }
+)
 
 // 已停留在本订单页时再点驳回通知：只变 query 不会重新挂载，需按参数变化再触发
 watch(
@@ -1984,6 +2153,71 @@ watch(
 
 .pt-remark {
   color: var(--brand-green);
+}
+
+.rider-contact-btn {
+  margin-top: 8px;
+}
+
+.rc-rider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.rc-avatar {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--brand-green-tint);
+  color: var(--brand-green);
+}
+
+.rc-name {
+  font-size: var(--fs-lg, 16px);
+  font-weight: 700;
+  color: var(--text-1);
+}
+
+.rc-status {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  margin-top: 2px;
+}
+
+.rc-phone-label {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  margin-bottom: 4px;
+}
+
+.rc-phone {
+  font-family: var(--font-mono, monospace);
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: var(--brand-green);
+  margin-bottom: 14px;
+}
+
+.rc-tip {
+  margin-bottom: 10px;
+}
+
+.rc-fallback {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  line-height: 1.6;
+}
+
+.rc-call-link {
+  margin-left: 8px;
+  text-decoration: none;
 }
 
 .escalate-hotline {
@@ -2406,6 +2640,28 @@ watch(
   color: var(--el-color-primary);
 }
 
+.goods-spec {
+  margin-top: 2px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+/* 行级优惠明细：说明性文字，金额已含在成交价内，不使用减号与强调色 */
+.goods-promo {
+  margin-top: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+.goods-promo-label {
+  color: var(--text-4);
+}
+.goods-promo-item {
+  color: var(--brand-green-deep);
+}
+
 .goods-tags {
   margin-top: 4px;
 }
@@ -2598,6 +2854,15 @@ watch(
 .amount-row.total {
   font-size: var(--fs-base);
   color: var(--text-1);
+}
+
+/* 会员优惠已含在商品价内：只做说明，不参与减法 */
+.amount-row.member-included {
+  color: var(--text-3);
+}
+.amount-row.discount .discount-val {
+  color: var(--brand-price);
+  font-weight: 600;
 }
 
 .total-price {

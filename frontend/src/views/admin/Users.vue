@@ -8,23 +8,32 @@
             placeholder="用户名 / 昵称"
             clearable
             style="width: 200px"
-            @keyup.enter="load"
+            @keyup.enter="reload"
           />
-          <el-select v-model="roleFilter" placeholder="角色" clearable style="width: 130px" @change="load">
+          <el-select v-model="roleFilter" placeholder="角色" clearable style="width: 130px" @change="reload">
             <el-option label="消费者" value="USER" />
             <el-option label="商家" value="MERCHANT" />
             <el-option label="管理员" value="ADMIN" />
           </el-select>
-          <el-select v-model="statusFilter" placeholder="状态" clearable style="width: 130px" @change="load">
+          <el-select v-model="statusFilter" placeholder="状态" clearable style="width: 130px" @change="reload">
             <el-option label="正常" value="1" />
             <el-option label="已禁用" value="0" />
           </el-select>
-          <el-button type="primary" @click="load">查询</el-button>
+          <el-button type="primary" @click="reload">查询</el-button>
         </div>
         <el-button :disabled="rows.length === 0" @click="doExport">导出 CSV</el-button>
       </div>
 
-      <el-table :data="rows" v-loading="loading" border stripe>
+      <el-alert
+        v-if="errorText"
+        type="error"
+        :closable="false"
+        show-icon
+        :title="errorText"
+        class="result-alert"
+      />
+
+      <el-table ref="tableRef" :data="rows" v-loading="loading" border stripe empty-text="暂无符合条件的用户">
         <el-table-column prop="id" label="ID" width="70" />
         <el-table-column prop="username" label="用户名" width="140" />
         <el-table-column prop="nickname" label="昵称" width="140" />
@@ -65,7 +74,7 @@
         :total="total"
         layout="total, prev, pager, next"
         style="margin-top: 10px; justify-content: flex-end"
-        @current-change="load"
+        @current-change="() => load()"
       />
     </el-card>
   </div>
@@ -77,6 +86,8 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { adminUsers, setUserStatus } from '@/api/admin'
 import { exportCsv } from '@/utils/exportCsv'
 import { formatTime } from '@/utils/formatTime'
+import { scrollToResult } from '@/utils/scrollToResult'
+import { humanError } from '@/utils/error'
 
 const rows = ref([])
 const loading = ref(false)
@@ -86,6 +97,8 @@ const size = ref(10)
 const keyword = ref('')
 const roleFilter = ref('')
 const statusFilter = ref('')
+const tableRef = ref(null)
+const errorText = ref('')
 
 /** 导出当前筛选条件下的用户列表 */
 async function doExport() {
@@ -112,8 +125,9 @@ async function doExport() {
   ElMessage.success(`已导出 ${n} 条`)
 }
 
-async function load() {
+async function load({ scroll = false } = {}) {
   loading.value = true
+  errorText.value = ''
   try {
     const res = await adminUsers({
       keyword: keyword.value,
@@ -125,12 +139,20 @@ async function load() {
     rows.value = res.data?.records || []
     total.value = res.data?.total || 0
   } catch (e) {
-    console.warn('[admin/Users] 用户列表加载失败', e)
+    errorText.value = humanError(e, '用户列表加载失败，请稍后重试')
     rows.value = []
     total.value = 0
   } finally {
     loading.value = false
   }
+  // 仅用户主动查询时滚动到用户表
+  if (scroll) await scrollToResult(tableRef)
+}
+
+/** 筛选条件变化：回到第一页再查询，否则会停留在旧页码导致空列表 */
+function reload() {
+  page.value = 1
+  load({ scroll: true })
 }
 
 async function toggleStatus(row) {
@@ -154,6 +176,9 @@ onMounted(load)
 .filters {
   display: flex;
   gap: 10px;
+}
+.result-alert {
+  margin-bottom: 10px;
 }
 .muted {
   color: var(--text-4);

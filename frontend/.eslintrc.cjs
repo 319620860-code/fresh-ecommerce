@@ -9,6 +9,10 @@ module.exports = {
     es2022: true,
     node: true
   },
+  globals: {
+    // 构建期常量：vite.config.js 的 define 注入商品图版本号
+    __IMAGE_VERSION__: 'readonly'
+  },
   extends: ['eslint:recommended', 'plugin:vue/vue3-recommended'],
   parserOptions: {
     ecmaVersion: 'latest',

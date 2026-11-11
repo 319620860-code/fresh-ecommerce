@@ -19,12 +19,12 @@
       </div>
 
       <div class="table-grow">
-        <el-table :data="rows" v-loading="loading" border stripe max-height="100%">
+        <el-table :data="rows" v-loading="loading" border stripe max-height="100%" empty-text="暂无评价：可切换评分 / 回复状态筛选，或等待用户完成评价">
         <el-table-column label="商品" min-width="160">
           <template #default="{ row }">
             <div class="prod">
-              <img v-if="isImageRef(row.productImage)" :src="row.productImage" class="prod-img" alt="" />
-              <img v-else src="/products/placeholder.svg" class="ph-img" alt="暂无图片" />
+              <img v-if="isImageRef(row.productImage)" :src="withImageVersion(row.productImage)" class="prod-img" alt="" />
+              <img v-else :src="PRODUCT_PLACEHOLDER" class="ph-img" alt="暂无图片" />
               <span>{{ row.productName }}</span>
             </div>
           </template>
@@ -43,8 +43,8 @@
               <el-image
                 v-for="(img, i) in row.images"
                 :key="i"
-                :src="isImageRef(img) ? img : '/products/placeholder.svg'"
-                :preview-src-list="row.images.filter(isImageRef)"
+                :src="isImageRef(img) ? withImageVersion(img) : PRODUCT_PLACEHOLDER"
+                :preview-src-list="row.images.filter(isImageRef).map(withImageVersion)"
                 :initial-index="i"
                 fit="cover"
                 preview-teleported
@@ -112,7 +112,7 @@ import { ElMessage } from 'element-plus'
 import { merchantReviews, replyReview } from '@/api/merchant'
 import { exportCsv } from '@/utils/exportCsv'
 import { formatTime } from '@/utils/formatTime'
-import { isImageRef } from '@/utils/productImage'
+import { isImageRef, withImageVersion, PRODUCT_PLACEHOLDER } from '@/utils/productImage'
 
 const rows = ref([])
 const total = ref(0)

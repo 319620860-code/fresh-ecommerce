@@ -1,6 +1,6 @@
 <template>
   <div class="merchant-orders">
-    <!-- 满载预警联动：自有运力枯竭时提前告知——此时新订单/重派都会挂不上骑手（平台运力单不受影响） -->
+    <!-- 满载预警联动：门店协作运力枯竭时提前告知——此时新订单/重派都会挂不上骑手（平台运力单不受影响） -->
     <el-alert
       v-if="capacitySaturated && deliveryChannel !== 'PLATFORM'"
       type="warning"
@@ -9,7 +9,7 @@
       style="margin-bottom: 12px"
     >
       <template #title>
-        自有运力已满载：空闲骑手 0 / {{ capacity.total }} 人，新订单将不挂骑手（平台运力单不受影响）。
+        门店协作运力已满载：空闲骑手 0 / {{ capacity.total }} 人，新订单将不挂骑手（平台运力单不受影响）。
         <el-button link type="primary" size="small" @click="$router.push('/merchant/dashboard')">查看运力明细</el-button>
       </template>
     </el-alert>
@@ -23,8 +23,8 @@
       @close="dismissDispatchAlert"
     >
       <template #title>
-        存在结构性不可派订单：{{ capacity.degradeReason }}。自有渠道单将自动转平台运力；平台渠道单将在 15 分钟后超时自动关单并全额退款。
-        <el-button link type="primary" size="small" @click="page = 1; statusFilter = 'PAID'; load()"
+        存在结构性不可派订单：{{ capacity.degradeReason || '待发货单未挂骑手且无法自动派单' }}。门店协作运力渠道单将自动转平台运力；平台渠道单将在 15 分钟后超时自动关单并全额退款。
+        <el-button link type="primary" size="small" @click="showAbnormalOrders"
           >查看待发货异常单</el-button
         >
       </template>
@@ -64,11 +64,32 @@
         show-icon
         :closable="true"
         style="margin-bottom: 12px"
-        :title="`已定位订单 ${locateNo}（高亮行）`"
         @close="clearLocate"
+      >
+        <template #title>
+          已定位订单 {{ locateNo }}（高亮行）
+          <el-button link type="primary" size="small" @click="scrollToLocate(true)">跳转到该行</el-button>
+        </template>
+      </el-alert>
+
+      <el-alert
+        v-if="errorText"
+        type="error"
+        :closable="false"
+        show-icon
+        :title="errorText"
+        class="result-alert"
       />
 
-      <el-table :data="rows" v-loading="loading" border stripe :row-class-name="rowClassName">
+      <el-table
+        ref="tableRef"
+        :data="rows"
+        v-loading="loading"
+        border
+        stripe
+        :row-class-name="rowClassName"
+        :empty-text="statusFilter ? '当前状态下暂无订单' : '暂无订单数据'"
+      >
         <el-table-column prop="orderNo" label="订单号" width="215" />
         <el-table-column label="状态" width="130">
           <template #default="{ row }">
@@ -108,13 +129,13 @@
         </el-table-column>
         <el-table-column label="配送" width="190">
           <template #default="{ row }">
-            <!-- 渠道快照：每单常驻一个运力渠道标签，明确是平台运力还是自有骑手（双通道一目了然） -->
+            <!-- 渠道快照：每单常驻一个运力渠道标签，明确是平台运力还是门店协作运力（双通道一目了然） -->
             <el-tag
               :type="row.deliveryChannel === 'PLATFORM' ? 'primary' : 'success'"
               size="small"
               effect="plain"
               round
-              >{{ row.deliveryChannel === 'PLATFORM' ? platformProviderName : '自有骑手' }}</el-tag
+              >{{ row.deliveryChannel === 'PLATFORM' ? platformProviderName : '门店协作运力' }}</el-tag
             >
             <div class="receiver-cell" style="margin-top: 4px">
               <template v-if="row.deliveryChannel === 'PLATFORM'">
@@ -276,6 +297,15 @@
           <el-descriptions-item label="状态">{{ detail.statusText }}</el-descriptions-item>
           <el-descriptions-item label="类型">{{ detail.orderTypeText }}</el-descriptions-item>
           <el-descriptions-item label="配送方式">{{ detail.deliveryTypeText }}</el-descriptions-item>
+          <el-descriptions-item label="配送模式">
+            <el-tag
+              size="small"
+              :type="detail.deliveryMode === 'HALF_HOUR' ? 'danger' : 'info'"
+              effect="light"
+            >
+              {{ DELIVERY_MODE[detail.deliveryMode] || '标准配送' }}
+            </el-tag>
+          </el-descriptions-item>
           <el-descriptions-item label="实付金额">¥{{ detail.payAmount }}</el-descriptions-item>
           <el-descriptions-item label="收货人"
             >{{ detail.receiverName }} {{ detail.receiverPhone }}</el-descriptions-item
@@ -327,7 +357,7 @@
         </template>
         <el-divider>商品明细</el-divider>
         <div v-for="it in detail.items" :key="it.id" class="order-item">
-          <img v-if="isImageRef(it.productImage)" :src="it.productImage" class="oi-img" alt="" />
+          <img v-if="isImageRef(it.productImage)" :src="withImageVersion(it.productImage)" class="oi-img" alt="" />
           <span v-else class="oi-emoji"><el-icon><Box /></el-icon></span>
           <div class="oi-info">
             <div>{{ it.productName }}</div>
@@ -430,7 +460,6 @@
 </template>
 
 <script setup>
-import { withShareCode } from '@/utils/shareLink'
 import { ref, reactive, computed, onMounted, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -453,10 +482,15 @@ import {
 } from '@/api/merchant'
 import { merchantOrderReportLink } from '@/api/delivery'
 import { formatTime } from '@/utils/formatTime'
-import { isImageRef } from '@/utils/productImage'
+import { DELIVERY_MODE } from '@/utils/labels'
+import { isImageRef, withImageVersion } from '@/utils/productImage'
+import { scrollToResult } from '@/utils/scrollToResult'
+import { humanError } from '@/utils/error'
 
 const rows = ref([])
 const loading = ref(false)
+const errorText = ref('')
+const tableRef = ref(null)
 const total = ref(0)
 const page = ref(1)
 const size = ref(10)
@@ -465,7 +499,7 @@ const statusFilter = ref('')
 // ---------- 每页条数切换 ----------
 function onSizeChange() {
   page.value = 1
-  load()
+  load(true)
 }
 
 const drawer = ref(false)
@@ -482,8 +516,10 @@ const capacity = reactive({ total: 0, idle: 0, freeCapacity: 0, degradeReason: '
 const deliveryChannel = ref('SELF')
 const capacitySaturated = computed(() => capacity.total > 0 && capacity.idle === 0)
 /** 结构性不可派：与「运力暂时满载」区分开，重试无意义，需降级或退款终态 */
+/** 服务重启会清空运力模块内存里的 lastDegrade，所以同时按列表里的未挂骑手 PAID 单兜底 */
 const structuralBlocked = computed(() =>
-  /超出全部骑手服务半径|本店暂无骑手/.test(capacity.degradeReason || '')
+  /超出全部骑手服务半径|本店暂无骑手/.test(capacity.degradeReason || '') ||
+  rows.value.some(canFallback)
 )
 const alertDismissed = ref(sessionStorage.getItem('fresh_dispatch_alert_dismissed') === '1')
 function dismissDispatchAlert() {
@@ -501,7 +537,7 @@ function platformStatusText(row) {
   if (s === 'DISPATCHED') return '已发单·等待骑手接单'
   if (s === 'PICKED_UP') return '骑手已取货·配送中'
   if (s === 'DELIVERED') return '骑手已送达'
-  if (s === 'FAILED') return '发单失败·已转自有骑手'
+  if (s === 'FAILED') return '发单失败·已转门店协作运力'
   if (row.status === 'PAID') return '已发单·等待骑手接单'
   if (row.status === 'SHIPPED') return '骑手已取货·配送中'
   if (row.status === 'DELIVERED' || row.status === 'COMPLETED') return '骑手已送达'
@@ -664,15 +700,29 @@ function statusType(s) {
   return statusTypeMap[s] || 'info'
 }
 
-async function load() {
+async function load(shouldScroll = false) {
   loading.value = true
+  errorText.value = ''
   try {
     const res = await merchantOrders({ status: statusFilter.value, page: page.value, size: size.value })
-    rows.value = res.data?.records || []
+    const list = res.data?.records || []
+    // 定位期间把目标行置顶：表格深处的行会被告警条/横幅挤出视口，单靠滚动不可靠。
+    // 只调整当前页顺序，分页与总数不变，关闭定位提示即恢复原顺序。
+    if (locateNo.value) {
+      const idx = list.findIndex((r) => r.orderNo === locateNo.value)
+      if (idx > 0) list.unshift(list.splice(idx, 1)[0])
+    }
+    rows.value = list
     total.value = res.data?.total || 0
+  } catch (e) {
+    errorText.value = humanError(e, '订单列表加载失败，请稍后重试')
+    rows.value = []
+    total.value = 0
   } finally {
     loading.value = false
   }
+  // 仅用户主动切换页签/条数时滚动到订单表；定位流程内部调用不滚动
+  if (shouldScroll) await scrollToResult(tableRef)
 }
 
 // ---------- 通知定位：/merchant/orders?orderNo=X → 自动翻到所在页并高亮 ----------
@@ -707,23 +757,40 @@ async function locateFromQuery() {
       return
     }
     locateNo.value = target
+    await load() // 目标行置顶后再滚动，保证一定落在表格首行
     await scrollToLocate()
   } catch (e) {
     // 接口错误已有统一提示
   }
 }
 
-/** 表格行渲染是异步的：轮询等待高亮行出现后再滚动居中（最多约 1.2s） */
-async function scrollToLocate() {
+/** 表格行渲染是异步的：轮询等待高亮行出现后把它滚进视口，并持续校正 2s */
+async function scrollToLocate(force = false) {
+  const apply = (must) => {
+    const el = document.querySelector('.el-table .el-table__body tr.order-locate')
+    if (!el) return false
+    const r = el.getBoundingClientRect()
+    // el-table 内部还有一层 .el-scrollbar__wrap 可滚动，只滚外层 .console-main 到不了底；
+    // 交给浏览器一次性滚动所有可滚动祖先。必须瞬时（不用 smooth），否则动画会被
+    // 后续的告警条插入 / 表格重渲染打断，停在半路 —— 表现就是「提示说已定位，却看不到高亮行」。
+    if (must || r.top < 0 || r.bottom > window.innerHeight) {
+      el.scrollIntoView({ block: 'center', behavior: 'auto' })
+    }
+    return true
+  }
   for (let i = 0; i < 8; i++) {
     await nextTick()
-    const el = document.querySelector('.el-table .el-table__body tr.order-locate')
-    if (el) {
-      el.scrollIntoView({ block: 'center', behavior: 'smooth' })
-      return
-    }
+    if (apply(force)) break
     await new Promise((r) => setTimeout(r, 150))
   }
+  // 横幅/告警条插入、表格重渲染、分页数据落地都可能把行顶出视口，2s 内逐帧校正
+  const deadline = Date.now() + 2000
+  const guard = () => {
+    if (Date.now() > deadline) return
+    apply(false)
+    requestAnimationFrame(guard)
+  }
+  requestAnimationFrame(guard)
 }
 
 function rowClassName({ row }) {
@@ -731,15 +798,44 @@ function rowClassName({ row }) {
 }
 
 function clearLocate() {
+  const had = !!locateNo.value
   locateNo.value = ''
   if (route.query.orderNo) router.replace({ query: {} })
+  if (had) load() // 恢复定位前的列表顺序
+}
+
+/**
+ * 结构性不可派告警的「查看待发货异常单」：不只是切页签，而是定位到那张
+ * 未挂骑手、自有渠道的 PAID 单并高亮滚动。
+ * 旧实现只改 statusFilter，把通知定位（目标常是已发货单）留在提示条里，
+ * 于是出现「提示说已定位（高亮行），当前待发货列表却没有高亮行」的脱节。
+ */
+async function showAbnormalOrders() {
+  clearLocate()
+  statusFilter.value = 'PAID'
+  page.value = 1
+  await load()
+  const maxPage = Math.min(Math.ceil(total.value / size.value) || 1, 50)
+  let target = rows.value.find(canFallback)
+  for (let p = 2; !target && p <= maxPage; p++) {
+    page.value = p
+    await load()
+    target = rows.value.find(canFallback)
+  }
+  if (!target) {
+    ElMessage.info('当前没有待发货异常单')
+    return
+  }
+  locateNo.value = target.orderNo
+  await load() // 目标行置顶
+  await scrollToLocate()
 }
 
 /** 切状态页签视为放弃定位（该状态下可能看不到目标订单） */
 function onTabChange() {
   if (locateNo.value) clearLocate()
   if (route.query.status) router.replace({ query: {} })
-  load()
+  load(true)
 }
 
 /**
@@ -761,7 +857,8 @@ function applyStatusQuery() {
 
 onMounted(async () => {
   applyStatusQuery()
-  loadCapacity()
+  // 等运力快照回来再定位：告警条插入会改变页面高度，否则刚滚好的位置会被顶掉
+  await loadCapacity()
   await load()
   await locateFromQuery()
 })
@@ -910,7 +1007,9 @@ async function onReportLink(row) {
   linkingNo.value = row.orderNo
   try {
     const res = await merchantOrderReportLink(row.orderNo)
-    const url = withShareCode(`${location.origin}${res.data.path}`)
+    // 服务端已按配置附带「外链专码」；此处不再用本机 localStorage 里的全站访问码补齐，
+    // 否则骑手链接会重新变成全站通行证（withShareCode 会无条件补码）。
+    const url = `${location.origin}${res.data.path}`
     await ElMessageBox.alert(
       `发给骑手，打开即可上报取货/到达/送达（仅对本单有效）：\n\n${url}`,
       '骑手上报链接',
@@ -1029,6 +1128,9 @@ async function doExport() {
   display: flex;
   flex-direction: column;
   line-height: 1.35;
+}
+.result-alert {
+  margin-bottom: 10px;
 }
 .receiver-phone {
   font-size: var(--fs-xs);

@@ -87,6 +87,7 @@
               size="small"
               border
               max-height="100%"
+              empty-text="没有人工调整记录：生成预测后，如遇节假日 / 活动可在这里加调整系数"
             >
               <el-table-column prop="date" label="日期" width="90" align="center" />
               <el-table-column label="预测销量" width="110" align="center">
@@ -115,7 +116,7 @@
         <div class="pane-body">
           <p class="adj-hint">越小的 MAPE 越准；带「采用」标签的模型即当前预测所用。</p>
           <div class="table-grow">
-            <el-table :data="metrics.candidates || []" size="small" border max-height="100%">
+            <el-table :data="metrics.candidates || []" size="small" border max-height="100%" empty-text="暂无模型对比：先选商品并点「生成预测」">
               <el-table-column prop="model" label="模型" min-width="170">
                 <template #default="{ row }">
                   <el-tag v-if="row.model === metrics.model" type="success" size="small">采用</el-tag>
@@ -136,10 +137,10 @@
         <div class="pane-body">
           <p class="adj-hint">未来需求 + 安全库存 − 当前库存，紧急度高的建议优先补货。</p>
           <div class="table-grow">
-            <el-table :data="replenishment" size="small" border max-height="100%">
+            <el-table :data="replenishment" size="small" border max-height="100%" empty-text="暂无补货建议：先选商品并点「生成预测」，低库存商品才会出现在这里">
               <el-table-column label="商品" min-width="220">
                 <template #default="{ row }">
-                  <img v-if="isImageRef(row.productImage)" :src="row.productImage" class="prod-img" alt="" />
+                  <img v-if="isImageRef(row.productImage)" :src="withImageVersion(row.productImage)" class="prod-img" alt="" />
                   <span v-else class="emoji"><el-icon><Box /></el-icon></span
                   >{{ row.productName }}
                 </template>
@@ -173,7 +174,7 @@
 import { computed, ref, reactive, onMounted, nextTick, onBeforeUnmount } from 'vue'
 import { initBrandChart } from '@/utils/echartsTheme'
 import { salesForecast } from '@/api/salesForecast'
-import { isImageRef } from '@/utils/productImage'
+import { isImageRef, withImageVersion } from '@/utils/productImage'
 import { STATUS, ALPHA, CHART_FORECAST, CHART_HISTORY } from '@/utils/brandPalette'
 
 const horizon = ref(7)
@@ -367,7 +368,9 @@ function onResize() {
 }
 
 onMounted(() => {
-  load()
+  // 接口异常已由全局请求拦截器提示；此处兜底 catch，避免 load() 的 reject 冒泡成
+  // App.vue 的「页面出现异常」兜底页（与结算页同口径）
+  load().catch(() => {})
   window.addEventListener('resize', onResize)
 })
 onBeforeUnmount(() => {

@@ -10,13 +10,13 @@
         <div style="display: flex; align-items: center; gap: 12px">
           <span class="hint"
             >库存低于阈值、或商品临近到期（7 天内）时会自动出现在这里（每 5 分钟扫描一次）；「预计断货」按近 14
-            天日均销量预测</span
+            天日均销量预测。注意：预警窗口为 7 天，工作台的「临期货值」按 D-3 口径计算。</span
           >
           <el-button :disabled="rows.length === 0" @click="doExport">导出 CSV</el-button>
         </div>
       </div>
 
-      <el-table :data="rows" v-loading="loading" border stripe>
+      <el-table :data="rows" v-loading="loading" border stripe empty-text="暂无库存预警：当前没有低库存 / 临期商品，或已全部处理">
         <el-table-column label="类型" width="90" align="center">
           <template #default="{ row }">
             <el-tag :type="row.alertType === 'EXPIRING' ? 'danger' : 'warning'" size="small" effect="plain">
@@ -27,8 +27,8 @@
         <el-table-column label="商品" min-width="260">
           <template #default="{ row }">
             <div class="prod">
-              <img v-if="isImageRef(row.productImage)" :src="row.productImage" class="prod-img" alt="" />
-              <img v-else src="/products/placeholder.svg" class="ph-img" alt="暂无图片" />
+              <img v-if="isImageRef(row.productImage)" :src="withImageVersion(row.productImage)" class="prod-img" alt="" />
+              <img v-else :src="PRODUCT_PLACEHOLDER" class="ph-img" alt="暂无图片" />
               <span>{{ row.productName }}</span>
             </div>
           </template>
@@ -58,7 +58,24 @@
         </el-table-column>
         <el-table-column label="状态" width="100">
           <template #default="{ row }">
-            <el-tag :type="statusType(row.status)">{{ row.statusText || row.status }}</el-tag>
+            <el-tag :type="statusType(row.status)">{{ row.statusText || label(STOCK_ALERT_STATUS, row.status) }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="处置" min-width="220">
+          <template #default="{ row }">
+            <template v-if="row.status === 'HANDLED'">
+              <div class="handle-main">
+                <el-tag size="small" type="success" effect="plain">{{ row.handledActionText || '已处理' }}</el-tag>
+                <span v-if="row.handledQuantity != null" class="handle-qty">+{{ row.handledQuantity }} 件</span>
+                <span v-if="row.handledRefNo" class="handle-ref">{{ row.handledRefNo }}</span>
+              </div>
+              <div class="handle-meta">
+                <span v-if="row.handledByName">{{ row.handledByName }}</span>
+                <span v-if="row.handledAt">{{ formatTime(row.handledAt) }}</span>
+              </div>
+              <div v-if="row.handledRemark" class="handle-remark">{{ row.handledRemark }}</div>
+            </template>
+            <span v-else class="done">—</span>
           </template>
         </el-table-column>
         <el-table-column label="预警时间" min-width="180">
@@ -76,7 +93,7 @@
             <el-button v-if="row.status === 'PENDING' && row.alertType === 'EXPIRING'" link type="warning" @click="goPricing"
               >去动态定价</el-button
             >
-            <el-button v-if="row.status === 'PENDING'" link type="primary" @click="onHandle(row)"
+            <el-button v-if="row.status === 'PENDING'" link type="primary" @click="openHandle(row)"
               >处理</el-button
             >
             <el-button link type="primary" @click="goProducts">去补货</el-button>
@@ -205,18 +222,125 @@
         <el-button v-else type="success" :loading="restocking" @click="onRestock">补货入库</el-button>
       </template>
     </el-dialog>
+
+    <!-- 库存预警具体处置（补货 / 调阈值 / 下架 / 临期促销） -->
+    <el-dialog v-model="handleVisible" title="处置库存预警" width="540px" :close-on-click-modal="false">
+      <div v-if="handleRow" class="handle-head">
+        <div>商品：<b>{{ handleRow.productName }}</b></div>
+        <div>
+          当前库存：<span class="stock-low">{{ handleRow.currentStock }}</span>
+          ｜ 预警：{{ handleRow.alertTypeText || '低库存' }}
+          <template v-if="handleRow.alertType !== 'EXPIRING'">（阈值 ≤ {{ handleRow.alertThreshold }}）</template>
+        </div>
+      </div>
+
+      <el-form label-width="104px" style="margin-top: 12px">
+        <el-form-item label="处置方式">
+          <el-radio-group v-model="handleForm.action">
+            <el-radio-button value="RESTOCK">补货</el-radio-button>
+            <el-radio-button value="ADJUST_THRESHOLD">调整阈值</el-radio-button>
+            <el-radio-button value="OFF_SHELF">下架商品</el-radio-button>
+            <el-radio-button value="EXPIRING_PROMO">临期促销</el-radio-button>
+          </el-radio-group>
+        </el-form-item>
+
+        <template v-if="handleForm.action === 'RESTOCK'">
+          <el-form-item label="补货数量">
+            <el-input-number v-model="handleForm.quantity" :min="1" :max="99999" style="width: 100%" />
+          </el-form-item>
+          <el-form-item v-if="handleSuppliers.length" label="供应商">
+            <el-select
+              v-model="handleForm.supplierId"
+              clearable
+              filterable
+              placeholder="可选，关联供应商档案"
+              style="width: 100%"
+            >
+              <el-option
+                v-for="s in handleSupplierOptions"
+                :key="s.id"
+                :label="s.expired ? `${s.name}（资质过期）` : s.name"
+                :value="s.id"
+                :disabled="s.expired"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="采购单价">
+            <el-input-number
+              v-model="handleForm.unitPrice"
+              :min="0"
+              :precision="2"
+              placeholder="不填按最近采购价/成本价"
+              style="width: 100%"
+            />
+          </el-form-item>
+          <p class="handle-tip">提交后立即生成采购单并入库，库存、成本价与批次到期日同步更新。</p>
+        </template>
+
+        <template v-else-if="handleForm.action === 'ADJUST_THRESHOLD'">
+          <el-form-item label="新预警阈值">
+            <el-input-number v-model="handleForm.threshold" :min="1" :max="9999" style="width: 100%" />
+          </el-form-item>
+          <p class="handle-tip">库存低于该阈值时重新触发低库存预警。</p>
+        </template>
+
+        <template v-else-if="handleForm.action === 'OFF_SHELF'">
+          <p class="handle-tip">下架后前台该商品不可购买，可再次上架。</p>
+        </template>
+
+        <template v-else-if="handleForm.action === 'EXPIRING_PROMO'">
+          <el-form-item label="促销方式">
+            <el-radio-group v-model="handleForm.promoMode">
+              <el-radio value="RATE">折扣</el-radio>
+              <el-radio value="PRICE">临期价</el-radio>
+            </el-radio-group>
+          </el-form-item>
+          <el-form-item v-if="handleForm.promoMode === 'RATE'" label="折扣率">
+            <el-input-number
+              v-model="handleForm.discountRate"
+              :min="0.1"
+              :max="0.9"
+              :step="0.1"
+              :precision="1"
+              style="width: 100%"
+            />
+          </el-form-item>
+          <el-form-item v-else label="临期价">
+            <el-input-number v-model="handleForm.promoPrice" :min="0.01" :precision="2" style="width: 100%" />
+          </el-form-item>
+          <p class="handle-tip">促销后会写入价格变更记录，可在「价格变更记录」回溯。</p>
+        </template>
+
+        <el-form-item label="备注">
+          <el-input
+            v-model="handleForm.remark"
+            type="textarea"
+            :rows="2"
+            maxlength="200"
+            show-word-limit
+            placeholder="处置说明（可选）"
+          />
+        </el-form-item>
+      </el-form>
+
+      <template #footer>
+        <el-button @click="handleVisible = false">取消</el-button>
+        <el-button type="primary" :loading="handleLoading" @click="submitHandle">确认处置</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage } from 'element-plus'
 import { stockAlertPage, handleStockAlert, restockAdvice } from '@/api/stockAlert'
 import { purchaseCreate, purchaseReceive, supplierList } from '@/api/merchant'
 import { exportCsv } from '@/utils/exportCsv'
 import { formatTime } from '@/utils/formatTime'
-import { isImageRef } from '@/utils/productImage'
+import { STOCK_ALERT_STATUS, label } from '@/utils/labels'
+import { isImageRef, withImageVersion, PRODUCT_PLACEHOLDER } from '@/utils/productImage'
 
 const router = useRouter()
 const rows = ref([])
@@ -256,11 +380,76 @@ function onFilterChange() {
   load()
 }
 
-async function onHandle(row) {
-  await ElMessageBox.confirm(`确认将「${row.productName}」的库存预警标记为已处理？`, '处理预警', { type: 'warning' })
-  await handleStockAlert(row.id)
-  ElMessage.success('已处理')
-  load()
+/* ---------------- 处置弹窗（补货 / 调阈值 / 下架 / 临期促销） ---------------- */
+const handleVisible = ref(false)
+const handleLoading = ref(false)
+const handleRow = ref(null)
+const handleSuppliers = ref([])
+const handleForm = ref({
+  action: 'RESTOCK',
+  quantity: 10,
+  supplierId: null,
+  unitPrice: null,
+  threshold: 10,
+  promoMode: 'RATE',
+  discountRate: 0.7,
+  promoPrice: null,
+  remark: ''
+})
+const handleSupplierOptions = computed(() =>
+  handleSuppliers.value.map((s) => ({ ...s, expired: s.qualificationStatus === 'EXPIRED' }))
+)
+
+async function openHandle(row) {
+  handleRow.value = row
+  handleSuppliers.value = []
+  handleForm.value = {
+    action: 'RESTOCK',
+    quantity: Math.max(10, (row.alertThreshold || 0) * 2 - (row.currentStock || 0)),
+    supplierId: null,
+    unitPrice: null,
+    threshold: row.alertThreshold || 10,
+    promoMode: 'RATE',
+    discountRate: 0.7,
+    promoPrice: null,
+    remark: ''
+  }
+  handleVisible.value = true
+  try {
+    const res = await supplierList()
+    handleSuppliers.value = res.data || []
+  } catch (e) {
+    handleSuppliers.value = []
+  }
+}
+
+function actionPayload() {
+  const f = handleForm.value
+  const payload = { action: f.action, remark: f.remark }
+  if (f.action === 'RESTOCK') {
+    payload.quantity = f.quantity
+    if (f.supplierId) payload.supplierId = f.supplierId
+    if (f.unitPrice != null) payload.unitPrice = f.unitPrice
+  } else if (f.action === 'ADJUST_THRESHOLD') {
+    payload.threshold = f.threshold
+  } else if (f.action === 'EXPIRING_PROMO') {
+    if (f.promoMode === 'RATE') payload.discountRate = f.discountRate
+    else payload.promoPrice = f.promoPrice
+  }
+  return payload
+}
+
+async function submitHandle() {
+  if (!handleRow.value) return
+  handleLoading.value = true
+  try {
+    const res = await handleStockAlert(handleRow.value.id, actionPayload())
+    ElMessage.success(res.data?.message || '处置完成')
+    handleVisible.value = false
+    load()
+  } finally {
+    handleLoading.value = false
+  }
 }
 
 function goProducts() {
@@ -352,6 +541,7 @@ async function doExport() {
       { prop: 'daysToStockout', label: '预计可售天数' },
       { prop: 'stockoutHint', label: '断货提示' },
       { prop: (r) => r.statusText || r.status, label: '状态' },
+      { prop: (r) => r.handledActionText || (r.status === 'HANDLED' ? '已处理' : ''), label: '处置方式' },
       { prop: 'createdAt', label: '预警时间', format: formatTime }
     ],
     res.data?.records || []
@@ -401,6 +591,47 @@ onMounted(load)
 }
 .threshold {
   color: var(--text-4);
+}
+.done {
+  font-size: var(--fs-xs);
+  color: var(--text-4);
+}
+.handle-head {
+  font-size: var(--fs-base);
+  color: var(--text-2);
+  line-height: 1.8;
+}
+.handle-tip {
+  margin: 0 0 8px 104px;
+  font-size: var(--fs-xs);
+  color: var(--text-4);
+  line-height: 1.6;
+}
+.handle-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.handle-qty {
+  color: var(--brand-green);
+  font-weight: 600;
+}
+.handle-ref {
+  font-size: var(--fs-xs);
+  color: var(--text-4);
+}
+.handle-meta {
+  display: flex;
+  gap: 10px;
+  font-size: var(--fs-xs);
+  color: var(--text-4);
+  margin-top: 2px;
+}
+.handle-remark {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  margin-top: 2px;
 }
 
 .restock-head {

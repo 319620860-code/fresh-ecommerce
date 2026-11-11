@@ -8,14 +8,16 @@
     尺寸约定：外层 <picture> 撑满父容器（父级负责给宽高），内部 <img> 100% 填充，
     object-fit 由 fit 属性控制（商品抠图默认 contain，横幅类可传 cover）。
   -->
-  <picture v-if="showReal" class="lazy-pic">
+  <picture v-if="showReal" class="lazy-pic" :style="aspectStyle">
     <source v-if="avifSrcset" type="image/avif" :srcset="avifSrcset" :sizes="sizes" />
     <source v-if="webpSrcset" type="image/webp" :srcset="webpSrcset" :sizes="sizes" />
     <img
-      :src="src"
+      :src="realSrc"
       :srcset="jpgSrcset || undefined"
       :sizes="jpgSrcset ? sizes : undefined"
       :alt="alt"
+      :width="width"
+      :height="height"
       class="lazy-real"
       :style="{ objectFit: fit }"
       loading="lazy"
@@ -31,12 +33,12 @@
     </a>
   </div>
   <!-- 非图片引用 / 加载失败：统一回退占位图 -->
-  <img v-else :src="fallback" :alt="alt" class="ph-img" />
+  <img v-else :src="fallbackSrc" :alt="alt" class="ph-img" />
 </template>
 
 <script setup>
 import { computed, ref } from 'vue'
-import { isImageRef, isPdf } from '@/utils/productImage'
+import { isImageRef, isPdf, withImageVersion } from '@/utils/productImage'
 
 const props = defineProps({
   // 图片引用（路径 / http(s) / data:），非图片引用（如 emoji）会直接回退占位图
@@ -48,14 +50,24 @@ const props = defineProps({
   // 显示尺寸提示：浏览器据此选择 300/600 规格
   sizes: { type: String, default: '(max-width: 768px) 45vw, 300px' },
   // 填充方式：商品抠图用 contain（不裁切），场景图用 cover
-  fit: { type: String, default: 'contain' }
+  fit: { type: String, default: 'contain' },
+  // 固有宽高：写入 <img width/height> 并生成 aspect-ratio，图片未加载时先占位，消除 CLS
+  width: { type: [Number, String], default: 600 },
+  height: { type: [Number, String], default: 600 }
 })
+
+const aspectStyle = computed(() => ({
+  aspectRatio: `${props.width} / ${props.height}`
+}))
 
 const failed = ref(false)
 // 仅在「确为图片引用且未加载失败」时展示真实图；否则回退占位图
 const showReal = computed(() => isImageRef(props.src) && !failed.value && !isPdf(props.src))
 // PDF 文档：显示可点击预览的徽标（不进 <picture> 位图渲染）
 const showPdf = computed(() => isPdf(props.src))
+// 商品图统一带构建版本号（见 utils/productImage），src / srcset / 占位图全部走这里
+const realSrc = computed(() => withImageVersion(props.src))
+const fallbackSrc = computed(() => withImageVersion(props.fallback))
 
 // 仅内置商品图（/products/xxx.jpg 且非 p_ 上传图）有预生成多规格；
 // 外部 URL / data: / 上传图 保持单图，避免规格不存在导致裂图。
@@ -64,21 +76,16 @@ const productBase = computed(() => {
   if (!m || m[1].startsWith('p_')) return null
   return m[1]
 })
-const avifSrcset = computed(() =>
+// 生成 300/600 两档 srcset；每档同样追加版本号，避免派生图吃到边缘旧缓存
+const srcsetOf = (ext) =>
   productBase.value
-    ? `/products/${productBase.value}-300.avif 300w, /products/${productBase.value}-600.avif 600w`
+    ? [300, 600]
+        .map((w) => `${withImageVersion(`/products/${productBase.value}-${w}.${ext}`)} ${w}w`)
+        .join(', ')
     : ''
-)
-const webpSrcset = computed(() =>
-  productBase.value
-    ? `/products/${productBase.value}-300.webp 300w, /products/${productBase.value}-600.webp 600w`
-    : ''
-)
-const jpgSrcset = computed(() =>
-  productBase.value
-    ? `/products/${productBase.value}-300.jpg 300w, /products/${productBase.value}-600.jpg 600w`
-    : ''
-)
+const avifSrcset = computed(() => srcsetOf('avif'))
+const webpSrcset = computed(() => srcsetOf('webp'))
+const jpgSrcset = computed(() => srcsetOf('jpg'))
 </script>
 
 <style>
