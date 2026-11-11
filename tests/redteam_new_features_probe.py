@@ -38,8 +38,8 @@ def call(method, path, body=None, token=None):
             return e.code, {"code": e.code, "message": raw[:120]}
 
 
-def login(username):
-    st, d = call("POST", "/auth/login", {"username": username, "password": "123456"})
+def login(username, password="123456"):
+    st, d = call("POST", "/auth/login", {"username": username, "password": password})
     return (d.get("data") or {}).get("token")
 
 
@@ -79,8 +79,8 @@ def main():
 
     # ---------- A 并发签到（用当日未签到的新号，避免主账号已签） ----------
     au_name = f"ra{int(time.time())%1000000}"
-    call("POST", "/auth/register", {"username": au_name, "password": "123456"})
-    au = login(au_name)
+    call("POST", "/auth/register", {"username": au_name, "password": "test123456"})
+    au = login(au_name, "test123456")
     st, d = call("GET", "/member/checkin", None, au or user)
     already = (d.get("data") or {}).get("checkedToday") if au else True
     if already:
@@ -189,15 +189,15 @@ def main():
 
     # ---------- D 邀请批量注册（注册不发奖，首单后到账） ----------
     inviter_name = f"iv{int(time.time())%1000000}"
-    call("POST", "/auth/register", {"username": inviter_name, "password": "123456"})
-    iv_tok = login(inviter_name)
+    call("POST", "/auth/register", {"username": inviter_name, "password": "test123456"})
+    iv_tok = login(inviter_name, "test123456")
     st, inv = call("GET", "/invite/my", None, iv_tok)
     code = (inv.get("data") or {}).get("code")
     created = 0
     base = int(time.time() * 1000)
     for i in range(12):
         uname = f"di{base % 10000000}{i}"
-        st, d = call("POST", "/auth/register", {"username": uname, "password": "123456", "inviteCode": code})
+        st, d = call("POST", "/auth/register", {"username": uname, "password": "test123456", "inviteCode": code})
         if d.get("code") == 200:
             created += 1
     st, mi2 = call("GET", "/member/info", None, iv_tok)

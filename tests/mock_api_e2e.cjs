@@ -78,9 +78,9 @@ async function waitStatus(orderNo, statuses, token, timeoutMs = 80_000) {
     const smsLogin = await api('POST', '/api/auth/sms/login', { body: { phone: '13800000003', code: sms.json.data.code } });
     ok(smsLogin.json.data.token && !smsLogin.data?.needSelect, '验证码登录');
 
-    const reg = await api('POST', '/api/auth/register', { body: { username: 'e2e_tester', password: '123456', nickname: '回归用户', phone: '13812345678' } });
+    const reg = await api('POST', '/api/auth/register', { body: { username: 'e2e_tester', password: 'test123456', nickname: '回归用户', phone: '13812345678' } });
     ok(reg.json.code === 200 && reg.json.data > 0, '注册新用户');
-    const regLogin = await api('POST', '/api/auth/login', { body: { username: 'e2e_tester', password: '123456' } });
+    const regLogin = await api('POST', '/api/auth/login', { body: { username: 'e2e_tester', password: 'test123456' } });
     ok(!!regLogin.json.data.token, '新用户登录');
     global.newToken = regLogin.json.data.token;
 
@@ -94,10 +94,10 @@ async function waitStatus(orderNo, statuses, token, timeoutMs = 80_000) {
     const ts = Date.now() % 100000;
     global.pendingShopName = `回归待审店铺${ts}`;
     const regShop = await api('POST', '/api/auth/register', {
-      body: { username: `e2e_shop_${ts}`, password: '123456', nickname: '回归商家', phone: `13910${String(ts).padStart(6, '0')}`, role: 'MERCHANT', shopName: global.pendingShopName }
+      body: { username: `e2e_shop_${ts}`, password: 'test123456', nickname: '回归商家', phone: `13910${String(ts).padStart(6, '0')}`, role: 'MERCHANT', shopName: global.pendingShopName }
     });
     ok(regShop.json.code === 200 && regShop.json.data > 0, '注册待审核商家');
-    const shopPendingLogin = await api('POST', '/api/auth/login', { body: { username: `e2e_shop_${ts}`, password: '123456' } });
+    const shopPendingLogin = await api('POST', '/api/auth/login', { body: { username: `e2e_shop_${ts}`, password: 'test123456' } });
     global.pendingShopToken = shopPendingLogin.json.data.token;
     ok(!!global.pendingShopToken, '待审核商家登录');
 

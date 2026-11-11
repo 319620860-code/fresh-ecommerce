@@ -57,8 +57,8 @@ def main():
     print(f"== target {BASE}")
     # 可重复执行：领券用全新账号，避免历史已领；限流窗口若已被打满则等待恢复
     uname = f"rl{int(time.time()*1000)%100000000}"
-    call("POST", "/auth/register", {"username": uname, "password": "123456"})
-    user = login(uname)
+    call("POST", "/auth/register", {"username": uname, "password": "test123456"})
+    user = login(uname, "test123456")
     if not user:
         print("login failed")
         return

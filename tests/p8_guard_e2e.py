@@ -48,13 +48,13 @@ def ok(name, cond, detail=""):
 
 
 def login(username):
-    st, d = call("POST", "/auth/login", {"username": username, "password": "123456"})
+    st, d = call("POST", "/auth/login", {"username": username, "password": "test123456"})
     return (d.get("data") or {}).get("token")
 
 
 def reg():
     name = f"g{int(time.time()*1000)%100000000}"
-    st, d = call("POST", "/auth/register", {"username": name, "password": "123456"})
+    st, d = call("POST", "/auth/register", {"username": name, "password": "test123456"})
     return name, (login(name) if d.get("code") == 200 else None)
 
 

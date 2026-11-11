@@ -88,9 +88,9 @@ def tmp_user(prefix):
     rnd = random.randint(10000000, 99999999)
     username = "%s_%d" % (prefix, rnd)
     phone = "139%08d" % rnd
-    req("POST", "/auth/register", body={"username": username, "password": "123456",
+    req("POST", "/auth/register", body={"username": username, "password": "test123456",
                                         "phone": phone, "role": "USER", "nickname": "验证临时"})
-    r, _ = req("POST", "/auth/login", body={"username": username, "password": "123456"})
+    r, _ = req("POST", "/auth/login", body={"username": username, "password": "test123456"})
     uid = (r.get("data") or {}).get("user", {}).get("id")
     CLEANUP_SQL.append("DELETE FROM user WHERE username='%s';" % username)
     return username, phone, uid

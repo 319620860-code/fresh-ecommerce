@@ -77,11 +77,11 @@ def main():
     # ---------- 新用户带邀请码注册（小写也应识别）：注册即不发放，首单后到账 ----------
     uname = f"inv_{int(time.time())}"
     st, d = call("POST", "/auth/register", {
-        "username": uname, "password": "123456", "nickname": "受邀好友", "inviteCode": code.lower()
+        "username": uname, "password": "test123456", "nickname": "受邀好友", "inviteCode": code.lower()
     })
     ok("带邀请码注册成功", d.get("code") == 200 and bool(d.get("data")), str(d)[:120])
 
-    new_tok, nd = login(uname)
+    new_tok, nd = login(uname, "test123456")
     ok("受邀用户可登录", bool(new_tok))
     st, d = call("GET", "/member/info", None, new_tok)
     invitee_points_0 = int((d.get("data") or {}).get("points") or 0)
@@ -132,7 +132,7 @@ def main():
     # ---------- 非法邀请码 ----------
     bad_name = f"invb_{int(time.time())}"
     st, d = call("POST", "/auth/register", {
-        "username": bad_name, "password": "123456", "inviteCode": "FDZZZZZZ"
+        "username": bad_name, "password": "test123456", "inviteCode": "FDZZZZZZ"
     })
     ok("不存在邀请码被拒", d.get("code") != 200 and "邀请码不存在" in (d.get("message") or ""), str(d)[:100])
     t_bad, _ = login(bad_name)
@@ -142,7 +142,7 @@ def main():
     st, d = call("GET", "/invite/my", None, shop_tok)
     shop_code = (d.get("data") or {}).get("code")
     st, d = call("POST", "/auth/register", {
-        "username": f"invm_{int(time.time())}", "password": "123456", "inviteCode": shop_code
+        "username": f"invm_{int(time.time())}", "password": "test123456", "inviteCode": shop_code
     })
     ok("商家邀请码被拒（仅消费者可邀）", d.get("code") != 200 and "邀请码不可用" in (d.get("message") or ""),
        str(d)[:100])

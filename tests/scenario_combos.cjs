@@ -31,9 +31,9 @@ async function api(method, path, { token, body } = {}) {
 const rnd = () => Math.random().toString(36).slice(2, 8);
 async function register() {
   const u = 'ut' + rnd();
-  const r = await api('POST', '/auth/register', { body: { username: u, password: '123456', nickname: '场景测试', phone: '139' + String(Date.now()).slice(-8), role: 'USER' } });
+  const r = await api('POST', '/auth/register', { body: { username: u, password: 'test123456', nickname: '场景测试', phone: '139' + String(Date.now()).slice(-8), role: 'USER' } });
   if (r.status !== 200 || r.json?.code !== 200) return null;
-  const l = await api('POST', '/auth/login', { body: { username: u, password: '123456' } });
+  const l = await api('POST', '/auth/login', { body: { username: u, password: 'test123456' } });
   return { token: l.data.token, user: l.data.user, username: u };
 }
 

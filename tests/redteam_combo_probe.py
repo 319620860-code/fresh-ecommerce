@@ -185,13 +185,13 @@ def main():
 
     # ---------- S3 邀请 + 新人券叠加套利 ----------
     inviter_name = f"ci{int(time.time())%1000000}"
-    call("POST", "/auth/register", {"username": inviter_name, "password": "123456"})
-    it = login(inviter_name)
+    call("POST", "/auth/register", {"username": inviter_name, "password": "test123456"})
+    it = login(inviter_name, "test123456")
     st, inv = call("GET", "/invite/my", None, it)
     code = (inv.get("data") or {}).get("code")
     fake = f"cf{int(time.time()*10)%10000000}"
-    call("POST", "/auth/register", {"username": fake, "password": "123456", "inviteCode": code})
-    ft = login(fake)
+    call("POST", "/auth/register", {"username": fake, "password": "test123456", "inviteCode": code})
+    ft = login(fake, "test123456")
     st, mi = call("GET", "/member/info", None, ft)
     pts_at_register = int((mi.get("data") or {}).get("points") or 0)
     st, cl = call("GET", "/coupons/claimable", None, ft)

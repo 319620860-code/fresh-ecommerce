@@ -8,7 +8,7 @@
  *
  * 覆盖 12 项：
  *   1 地址区县由高德校准        2 支付宝待支付单对账        3 骑手端配送上报（令牌）
- *   3b 上报外链 sharecode       4 冷链温度真实上报          5 提现打款凭证登记
+ *   3b 上报外链不含 sharecode       4 冷链温度真实上报          5 提现打款凭证登记
  *   6 支付偏好持久化            7 真实天气与节令因子        8 支付宝真实通道在位
  *
  * 用法（探针与实例共用一份配置，且一个实例只跑一轮——第二轮会因提现单/冷链批次已消耗而假 FAIL）：
@@ -144,21 +144,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       && rep.json && rep.json.code === 200 && !!rep.json.data.node,
     `token=${!!token} 越权拒绝=${badToken.json && badToken.json.message} 节点=${rep.json && rep.json.data && rep.json.data.node}`);
 
-  /* ---------- 3b 上报外链的 sharecode（线上网关要求，本地不该有） ---------- */
-  const wantShare = (() => {
-    const direct = cfg('PUBLIC_SHARE_CODE');
-    if (direct) return direct;
-    const m = cfg('ALIPAY_RETURN_URL').match(/[?&]sharecode=([^&]+)/);
-    return m ? decodeURIComponent(m[1]) : '';
-  })();
-  const gotShare = (() => {
-    const p = (link.json && link.json.data && link.json.data.path) || '';
-    const m = p.match(/sharecode=([^&]*)/);
-    return m ? decodeURIComponent(m[1]) : '';
-  })();
-  // 只报长度，不外泄 sharecode 原文
-  rec('上报外链 sharecode 跟随站点', gotShare === wantShare,
-    `站点要求=${wantShare ? `带(${wantShare.length}位)` : '不带'} 链接实际=${gotShare ? `带(${gotShare.length}位)` : '不带'}`);
+  /* ---------- 3b 上报外链：只带订单号 + 订单级令牌，绝不携带全站 sharecode ---------- */
+  const linkPath = (link.json && link.json.data && link.json.data.path) || '';
+  const hasShare = /[?&]sharecode=/.test(linkPath);
+  const hasOrderNo = /[?&]orderNo=/.test(linkPath);
+  const hasToken = /[?&]token=[0-9a-f]{16,}/.test(linkPath);
+  const tokenTtl = Number(link.json && link.json.data && link.json.data.tokenExpiresInSeconds);
+  // 站点分享码是「站点准入凭证」：接口一旦回吐，任何商家都能拿自己订单换到它，故断言必须为「不带」
+  rec('上报外链不携带全站 sharecode', !hasShare && hasOrderNo && hasToken && tokenTtl > 0,
+    `sharecode=${hasShare ? '仍携带(FAIL)' : '无'} orderNo=${hasOrderNo} token=${hasToken} 有效期=${tokenTtl > 0 ? tokenTtl + 's' : '缺失'}`);
 
   /* ---------- 4 冷链温度真实上报 ---------- */
   const coldAddr = (list.json.data || []).find((a) => a.inColdZone === 1) || {};

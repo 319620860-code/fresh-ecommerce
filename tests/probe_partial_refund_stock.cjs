@@ -18,8 +18,8 @@ async function api(method, path, { token, body } = {}) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
   const u = 'pf' + rnd();
-  const reg = await api('POST', '/auth/register', { body: { username: u, password: '123456', nickname: '退款探针', phone: '137' + String(Date.now()).slice(-8), role: 'USER' } });
-  const l = await api('POST', '/auth/login', { body: { username: u, password: '123456' } });
+  const reg = await api('POST', '/auth/register', { body: { username: u, password: 'test123456', nickname: '退款探针', phone: '137' + String(Date.now()).slice(-8), role: 'USER' } });
+  const l = await api('POST', '/auth/login', { body: { username: u, password: 'test123456' } });
   const token = l.data.token;
 
   const pl = await api('GET', '/products?page=1&size=20', { token });
