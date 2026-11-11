@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fresh.common.BizException;
+import com.fresh.common.OrderStatusText;
 import com.fresh.common.SimpleCache;
 import com.fresh.dto.BusinessOverviewVO;
 import com.fresh.dto.DeliverySettingsForm;
@@ -11,6 +12,8 @@ import com.fresh.dto.DeliverySettingsVO;
 import com.fresh.dto.FulfillmentCostVO;
 import com.fresh.dto.MerchantProductForm;
 import com.fresh.dto.OrderVO;
+import com.fresh.dto.ProductSpecForm;
+import com.fresh.dto.ProductSpecVO;
 import com.fresh.dto.ProductVO;
 import com.fresh.dto.ReviewAdminVO;
 import com.fresh.dto.SalesTrendVO;
@@ -19,13 +22,21 @@ import com.fresh.entity.DiscountReminder;
 import com.fresh.entity.Merchant;
 import com.fresh.entity.Order;
 import com.fresh.entity.OrderItem;
+import com.fresh.entity.OrderRefund;
+import com.fresh.entity.PrivacyAuditLog;
 import com.fresh.entity.Product;
+import com.fresh.entity.ProductSpec;
+import com.fresh.entity.User;
 import com.fresh.mapper.CategoryMapper;
 import com.fresh.mapper.DiscountReminderMapper;
 import com.fresh.mapper.MerchantMapper;
 import com.fresh.mapper.OrderItemMapper;
 import com.fresh.mapper.OrderMapper;
+import com.fresh.mapper.OrderRefundMapper;
+import com.fresh.mapper.PrivacyAuditLogMapper;
 import com.fresh.mapper.ProductMapper;
+import com.fresh.mapper.ProductSpecMapper;
+import com.fresh.mapper.UserMapper;
 import com.fresh.service.AfterSaleService;
 import com.fresh.service.AmapWebService;
 import com.fresh.service.MerchantConsoleService;
@@ -71,7 +82,13 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
     @Autowired
     private ProductMapper productMapper;
     @Autowired
+    private ProductSpecMapper productSpecMapper;
+    @Autowired
     private MerchantMapper merchantMapper;
+    @Autowired
+    private com.fresh.service.StoreDataQualityService storeDataQualityService;
+    @Autowired
+    private com.fresh.service.StoreHoursService storeHoursService;
     @Autowired
     private com.fresh.mapper.PlatformShipmentMapper platformShipmentMapper;
 
@@ -94,9 +111,32 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
     @Autowired
     private BatchStockService batchStockService;
     @Autowired
+    private RefundService refundService;
+    @Autowired
+    private com.fresh.service.ProductService productService;
+
+    @Autowired
+    private OrderRefundMapper orderRefundMapper;
+    @Autowired
+    private PrivacyAuditLogMapper privacyAuditLogMapper;
+    @Autowired
+    private UserMapper userMapper;
+
+    @Autowired
+    private com.fresh.service.OpsAuditService opsAuditService;
+    @Autowired
     private DiscountReminderMapper discountReminderMapper;
     @Autowired
     private SimpleCache cache;
+    @Autowired
+    private com.fresh.service.ProductPriceAuditService productPriceAuditService;
+
+    @Autowired
+    private com.fresh.service.OperatingMetricsService operatingMetricsService;
+    @Autowired
+    private com.fresh.mapper.AfterSaleTicketMapper afterSaleTicketMapper;
+    @Autowired
+    private com.fresh.mapper.StockAlertMapper stockAlertMapper;
 
     /** 已支付及以上的订单状态（计入经营统计） */
     private static final List<String> PAID_STATUSES = List.of("PAID", "SHIPPED", "DELIVERED", "COMPLETED");
@@ -112,6 +152,20 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
         }
         if (!"APPROVED".equals(m.getAuditStatus())) {
             throw new BizException("商家店铺尚未通过平台审核，暂无法使用商家中心");
+        }
+        return m.getId();
+    }
+
+    /**
+     * 店铺档案专用身份解析：待审核 / 已驳回的商家也要能补全档案（否则主数据闸门会把
+     * 「缺坐标 → 审核不通过」和「审核不通过 → 不能改坐标」锁成死循环）。
+     * 只放宽档案读写，商品、订单、资金等仍在 {@link #resolveMerchantId} 后校验审核状态。
+     */
+    private Long resolveProfileMerchantId(Long userId) {
+        Merchant m = merchantMapper.selectOne(
+                new LambdaQueryWrapper<Merchant>().eq(Merchant::getUserId, userId).last("limit 1"));
+        if (m == null) {
+            throw new BizException("当前账号未关联商家店铺");
         }
         return m.getId();
     }
@@ -188,7 +242,7 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
         }
         // 建批次：商品库存的可售量必须有批次明细支撑，后续才能 FEFO 扣减
         batchStockService.syncManualStock(p.getId(), initialStock, p.getExpiryDate());
-        cache.evictPrefix("product:hot:"); cache.evictPrefix("product:detail:"); // 商品变更后失效热销榜缓存
+        cache.evictPrefix("product:hot:"); cache.evictPrefix("product:detail:"); cache.evictPrefix("recommend:"); // 商品变更后失效热销榜缓存
         return toProductVO(p, categoryName(p.getCategoryId()));
     }
 
@@ -201,9 +255,19 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
         validatePricing(form);
         int stockBefore = p.getStock() == null ? 0 : p.getStock();
         BigDecimal priceBefore = p.getPrice();
+        BigDecimal originalPriceBefore = p.getOriginalPrice();
+        // P0-3 毛利护栏：仅在实际改价时校验（历史低于成本的数据不应阻断库存等非价格字段编辑）；
+        // 低于成本价直接抛业务异常（此时尚未写库，也就不会留下审计日志）。
+        com.fresh.service.ProductPriceAuditService.PriceGuard guard = null;
+        if (form.getPrice() != null && priceBefore != null && form.getPrice().compareTo(priceBefore) != 0) {
+            guard = productPriceAuditService.guard(p, form.getPrice());
+        }
         applyForm(p, form);
         p.setUpdatedAt(LocalDateTime.now());
         productMapper.updateById(p);
+        // P0-3 价格变更审计：与改价同事务写入；售价与划线价均未变化时不产生日志（避免重复保存噪声）
+        productPriceAuditService.record(p, priceBefore, p.getPrice(),
+                originalPriceBefore, p.getOriginalPrice(), "MANUAL", null, userId);
         // 改价即失效生效中的临期/动态折扣（T29-A）：折扣价是建折扣那一刻按当时售价冻结的快照，
         // 读取处（商品详情/列表/购物车/下单）无条件用它覆盖现价。若不失效，商家把售价降到快照
         // 之下时顾客仍按快照成交——成交价高于店里标价。
@@ -221,21 +285,22 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
         }
         // 手工改库存同步批次：增加补手工批次，减少按到期日倒序回收
         batchStockService.syncManualStock(productId, stockAfter, p.getExpiryDate());
-        cache.evictPrefix("product:hot:"); cache.evictPrefix("product:detail:");
-        return toProductVO(p, categoryName(p.getCategoryId()));
+        cache.evictPrefix("product:hot:"); cache.evictPrefix("product:detail:"); cache.evictPrefix("recommend:");
+        ProductVO vo = toProductVO(p, categoryName(p.getCategoryId()));
+        if (guard != null) {
+            vo.setPriceWarningCode(guard.code());
+            vo.setPriceWarningMessage(guard.message());
+        }
+        return vo;
     }
 
     @Override
     @org.springframework.transaction.annotation.Transactional
     public void setStatus(Long userId, Long productId, Integer status) {
         Long merchantId = resolveMerchantId(userId);
-        Product p = ownedProduct(merchantId, productId);
-        if (status != null && (status == 0 || status == 1)) {
-            p.setStatus(status);
-            p.setUpdatedAt(LocalDateTime.now());
-            productMapper.updateById(p);
-            cache.evictPrefix("product:hot:"); cache.evictPrefix("product:detail:");
-        }
+        ownedProduct(merchantId, productId); // 校验商品归属
+        // 状态变更与缓存失效统一走 ProductService，平台端上下架复用同一实现
+        productService.updateStatus(productId, status);
     }
 
     @Override
@@ -243,8 +308,115 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
     public void removeProduct(Long userId, Long productId) {
         Long merchantId = resolveMerchantId(userId);
         ownedProduct(merchantId, productId);
+        // 规格随商品一并清理，避免留下孤儿规格；历史订单已有规格快照，不受影响
+        productSpecMapper.delete(new LambdaQueryWrapper<ProductSpec>().eq(ProductSpec::getProductId, productId));
         productMapper.deleteById(productId);
-        cache.evictPrefix("product:hot:"); cache.evictPrefix("product:detail:");
+        cache.evictPrefix("product:hot:"); cache.evictPrefix("product:detail:"); cache.evictPrefix("recommend:");
+    }
+
+    @Override
+    public List<ProductSpecVO> listProductSpecs(Long userId, Long productId) {
+        Long merchantId = resolveMerchantId(userId);
+        ownedProduct(merchantId, productId);
+        return productSpecMapper.selectList(new LambdaQueryWrapper<ProductSpec>()
+                        .eq(ProductSpec::getProductId, productId)
+                        .orderByAsc(ProductSpec::getSort)
+                        .orderByAsc(ProductSpec::getId))
+                .stream().map(this::toProductSpecVO).toList();
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public ProductSpecVO createProductSpec(Long userId, Long productId, ProductSpecForm form) {
+        Long merchantId = resolveMerchantId(userId);
+        ownedProduct(merchantId, productId);
+        validateSpecForm(form);
+        long sameName = productSpecMapper.selectCount(new LambdaQueryWrapper<ProductSpec>()
+                .eq(ProductSpec::getProductId, productId)
+                .eq(ProductSpec::getSpecName, form.getSpecName().trim()));
+        if (sameName > 0) {
+            throw new BizException("该商品下已存在同名规格");
+        }
+        ProductSpec spec = new ProductSpec();
+        spec.setProductId(productId);
+        applySpecForm(spec, form);
+        productSpecMapper.insert(spec);
+        cache.evictPrefix("product:detail:");
+        return toProductSpecVO(spec);
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public ProductSpecVO updateProductSpec(Long userId, Long specId, ProductSpecForm form) {
+        Long merchantId = resolveMerchantId(userId);
+        ProductSpec spec = requireSpec(specId);
+        ownedProduct(merchantId, spec.getProductId());
+        validateSpecForm(form);
+        long sameName = productSpecMapper.selectCount(new LambdaQueryWrapper<ProductSpec>()
+                .eq(ProductSpec::getProductId, spec.getProductId())
+                .eq(ProductSpec::getSpecName, form.getSpecName().trim())
+                .ne(ProductSpec::getId, specId));
+        if (sameName > 0) {
+            throw new BizException("该商品下已存在同名规格");
+        }
+        applySpecForm(spec, form);
+        productSpecMapper.updateById(spec);
+        cache.evictPrefix("product:detail:");
+        return toProductSpecVO(spec);
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public void removeProductSpec(Long userId, Long specId) {
+        Long merchantId = resolveMerchantId(userId);
+        ProductSpec spec = requireSpec(specId);
+        ownedProduct(merchantId, spec.getProductId());
+        productSpecMapper.deleteById(specId);
+        cache.evictPrefix("product:detail:");
+    }
+
+    private ProductSpec requireSpec(Long specId) {
+        ProductSpec spec = productSpecMapper.selectById(specId);
+        if (spec == null) {
+            throw new BizException("规格不存在");
+        }
+        return spec;
+    }
+
+    private void validateSpecForm(ProductSpecForm form) {
+        if (!StringUtils.hasText(form.getSpecName())) {
+            throw new BizException("规格名不能为空");
+        }
+        if (form.getPrice() == null || form.getPrice().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BizException("规格售价必须大于 0");
+        }
+        if (form.getStatus() != null && form.getStatus() != 0 && form.getStatus() != 1) {
+            throw new BizException("规格状态仅支持 0（停用）或 1（启用）");
+        }
+    }
+
+    private void applySpecForm(ProductSpec spec, ProductSpecForm form) {
+        spec.setSpecName(form.getSpecName().trim());
+        spec.setSpecAttrs(form.getSpecAttrs() == null ? null : form.getSpecAttrs().trim());
+        spec.setSpecWeight(form.getSpecWeight());
+        spec.setPrice(form.getPrice());
+        spec.setOriginalPrice(form.getOriginalPrice());
+        spec.setStatus(form.getStatus() == null ? 1 : form.getStatus());
+        spec.setSort(form.getSort() == null ? 0 : form.getSort());
+    }
+
+    private ProductSpecVO toProductSpecVO(ProductSpec s) {
+        ProductSpecVO vo = new ProductSpecVO();
+        vo.setId(s.getId());
+        vo.setProductId(s.getProductId());
+        vo.setSpecName(s.getSpecName());
+        vo.setSpecAttrs(s.getSpecAttrs());
+        vo.setSpecWeight(s.getSpecWeight());
+        vo.setPrice(s.getPrice());
+        vo.setOriginalPrice(s.getOriginalPrice());
+        vo.setStatus(s.getStatus());
+        vo.setSort(s.getSort());
+        return vo;
     }
 
     @Override
@@ -259,7 +431,7 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
         p.setFulfillmentMode(mode);
         p.setUpdatedAt(java.time.LocalDateTime.now());
         productMapper.updateById(p);
-        cache.evictPrefix("product:hot:"); cache.evictPrefix("product:detail:");
+        cache.evictPrefix("product:hot:"); cache.evictPrefix("product:detail:"); cache.evictPrefix("recommend:");
     }
 
     @Override
@@ -285,8 +457,8 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
             vo.setTotalAmount(o.getTotalAmount());
             vo.setFreightAmount(o.getFreightAmount());
             vo.setPayAmount(o.getPayAmount());
-            vo.setReceiverName(o.getReceiverName());
-            vo.setReceiverPhone(o.getReceiverPhone());
+            vo.setReceiverName(com.fresh.common.PrivacyMask.maskName(o.getReceiverName()));
+            vo.setReceiverPhone(com.fresh.common.PrivacyMask.maskPhone(o.getReceiverPhone()));
             vo.setPayTime(o.getPayTime());
             vo.setShipTime(o.getShipTime());
             vo.setCreatedAt(o.getCreatedAt());
@@ -306,15 +478,7 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
 
     /** 订单状态中文文案（直发看板用，与订单中心同口径） */
     private String statusText(String status) {
-        return switch (status == null ? "" : status) {
-            case "CREATED" -> "待支付";
-            case "PAID" -> "已支付";
-            case "SHIPPED" -> "已发货";
-            case "DELIVERED" -> "已收货";
-            case "COMPLETED" -> "已完成";
-            case "CANCELLED" -> "已取消";
-            default -> status == null ? "" : status;
-        };
+        return OrderStatusText.userText(status);
     }
 
     private com.fresh.dto.OrderItemVO toOrderItemVO(com.fresh.entity.OrderItem oi) {
@@ -422,6 +586,68 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
         return vo;
     }
 
+    /** 揭示时间格式与 Mock U.fmt 一致 */
+    private static final DateTimeFormatter REVEAL_TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+    /** 审计原因前缀：不改表结构的前提下记录本次揭示了哪些字段 */
+    private static final String REVEAL_FIELDS_PREFIX = "[查看字段:收货人姓名,收货人电话,收货地址] ";
+    private static final int REVEAL_REASON_MAX = 200;
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public Map<String, Object> revealReceiver(Long userId, String orderNo, String reason) {
+        Long merchantId = resolveMerchantId(userId);
+        String why = reason == null ? "" : reason.trim();
+        // 与 Mock 同文案：至少 2 个字，避免「看一下」这类无业务含义的原因
+        if (why.length() < 2) {
+            throw new BizException("请填写查看明文的业务原因（至少 2 个字）");
+        }
+        // 归属校验叠加 merchantId：非本店订单与不存在同样处理，避免枚举他人订单号
+        Order order = orderMapper.selectOne(new LambdaQueryWrapper<Order>()
+                .eq(Order::getOrderNo, orderNo)
+                .eq(Order::getMerchantId, merchantId)
+                .last("limit 1"));
+        if (order == null) {
+            throw new BizException("订单不存在");
+        }
+
+        String operatorName = merchantOperatorName(userId);
+        LocalDateTime now = LocalDateTime.now().withNano(0);
+        PrivacyAuditLog log = new PrivacyAuditLog();
+        log.setScene("MERCHANT_ORDER");
+        log.setTarget("order#" + order.getOrderNo());
+        String auditReason = REVEAL_FIELDS_PREFIX + why;
+        log.setReason(auditReason.length() > REVEAL_REASON_MAX
+                ? auditReason.substring(0, REVEAL_REASON_MAX) : auditReason);
+        log.setOperatorId(userId);
+        log.setOperatorName(operatorName);
+        log.setCreatedAt(now);
+        privacyAuditLogMapper.insert(log);
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("orderNo", order.getOrderNo());
+        out.put("receiverName", order.getReceiverName());
+        out.put("receiverPhone", order.getReceiverPhone());
+        out.put("receiverAddress", order.getReceiverAddress());
+        out.put("auditId", log.getId());
+        out.put("operatorName", operatorName);
+        out.put("createdAt", now.format(REVEAL_TIME_FORMAT));
+        return out;
+    }
+
+    /** 审计操作人：昵称优先，其次用户名；都缺失时用「商家」兜底 */
+    private String merchantOperatorName(Long userId) {
+        User user = userMapper.selectById(userId);
+        if (user != null) {
+            if (user.getNickname() != null && !user.getNickname().isBlank()) {
+                return user.getNickname();
+            }
+            if (user.getUsername() != null && !user.getUsername().isBlank()) {
+                return user.getUsername();
+            }
+        }
+        return "商家";
+    }
+
     @Override
     public OrderVO redispatchOrder(Long userId, String orderNo) {
         Long merchantId = resolveMerchantId(userId);
@@ -443,14 +669,74 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
     @Override
     public void auditRefund(Long userId, String orderNo, boolean approve, String remark) {
         Long merchantId = resolveMerchantId(userId);
+        Order beforeOrder = findOrder(orderNo);
+        OrderRefund beforeRefund = findAppliedRefund(orderNo);
+        Map<String, Object> before = refundSnapshot(beforeOrder, beforeRefund);
         orderService.auditRefund(merchantId, orderNo, approve, remark);
+        Order afterOrder = findOrder(orderNo);
+        OrderRefund afterRefund = beforeRefund == null ? null : orderRefundMapper.selectById(beforeRefund.getId());
+        String target = "refund#" + (beforeRefund != null ? beforeRefund.getRefundNo() : orderNo);
+        opsAuditService.record("REFUND_AUDIT", target, userId,
+                before, refundSnapshot(afterOrder == null ? beforeOrder : afterOrder, afterRefund),
+                remark, "订单 " + orderNo + (approve ? " 同意退款" : " 驳回退款"));
     }
 
     @Override
     public void cancelOrder(Long userId, String orderNo, String reason) {
         // 商家隔离与归属校验全部下沉到 orderService.merchantCancel（内部调 merchantDetail）
         Long merchantId = resolveMerchantId(userId);
+        Order beforeOrder = findOrder(orderNo);
+        Map<String, Object> before = new LinkedHashMap<>();
+        if (beforeOrder != null) {
+            before.put("status", beforeOrder.getStatus());
+            before.put("cancelReason", beforeOrder.getCancelReason());
+            before.put("payAmount", beforeOrder.getPayAmount());
+            before.put("refundStatus", beforeOrder.getRefundStatus());
+            before.put("refundAmount", beforeOrder.getRefundAmount());
+            before.put("compensateAmount", refundService.compensationOf(beforeOrder));
+        }
         orderService.merchantCancel(merchantId, orderNo, reason);
+        Order afterOrder = findOrder(orderNo);
+        Map<String, Object> after = new LinkedHashMap<>();
+        if (afterOrder != null) {
+            after.put("status", afterOrder.getStatus());
+            after.put("cancelReason", afterOrder.getCancelReason());
+            after.put("refundStatus", afterOrder.getRefundStatus());
+            after.put("refundAmount", afterOrder.getRefundAmount());
+            after.put("compensateAmount", refundService.compensationOf(afterOrder));
+            after.put("refundNo", afterOrder.getRefundNo());
+        }
+        opsAuditService.record("ORDER_FORCE_CANCEL", "order#" + orderNo, userId,
+                before, after, reason, "商家强制取消/关闭订单");
+    }
+
+    private Order findOrder(String orderNo) {
+        return orderMapper.selectOne(new LambdaQueryWrapper<Order>()
+                .eq(Order::getOrderNo, orderNo).last("limit 1"));
+    }
+
+    private OrderRefund findAppliedRefund(String orderNo) {
+        return orderRefundMapper.selectOne(new LambdaQueryWrapper<OrderRefund>()
+                .eq(OrderRefund::getOrderNo, orderNo)
+                .eq(OrderRefund::getStatus, "APPLIED")
+                .last("limit 1"));
+    }
+
+    private Map<String, Object> refundSnapshot(Order o, OrderRefund r) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        if (o != null) {
+            m.put("orderStatus", o.getStatus());
+            m.put("refundStatus", o.getRefundStatus());
+            m.put("refundAmount", o.getRefundAmount());
+            m.put("compensateAmount", refundService.compensationOf(o));
+            m.put("refundAuditRemark", o.getRefundAuditRemark());
+        }
+        if (r != null) {
+            m.put("refundRowStatus", r.getStatus());
+            m.put("refundRowAmount", r.getAmount());
+            m.put("refundAuditRemarkRow", r.getAuditRemark());
+        }
+        return m;
     }
 
     @Override
@@ -517,6 +803,46 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
         vo.setTodaySales(todaySales);
         vo.setPendingShipOrders(pendingShip);
         vo.setStatusCounts(statusCounts);
+
+        // 经营指标：与管理端共用同一套算法，范围收窄到当前登录商家
+        com.fresh.dto.OperatingMetricsVO metrics =
+                operatingMetricsService.compute(merchantId, com.fresh.common.ScheduleZone.today(), 30);
+        vo.setTodayPaidOrders(metrics.getTodayPaidOrders());
+        vo.setTodayNetSales(metrics.getTodayNetSales());
+        vo.setTodayAvgOrderValue(metrics.getTodayAvgOrderValue());
+        vo.setNearExpiryValue(metrics.getNearExpiryValue());
+        vo.setLossAmount(metrics.getLossAmount());
+        vo.setPurchaseAmount(metrics.getPurchaseAmount());
+        vo.setLossRate(metrics.getLossRate());
+        vo.setSlowMovingSkuCount(metrics.getSlowMovingSkuCount());
+        vo.setSlowMovingStockValue(metrics.getSlowMovingStockValue());
+
+        // 工作台待办：待处理售后 + 待处理库存预警（仅当前商家商品）
+        vo.setPendingAfterSaleCount(afterSaleTicketMapper.selectCount(
+                new LambdaQueryWrapper<com.fresh.entity.AfterSaleTicket>()
+                        .eq(com.fresh.entity.AfterSaleTicket::getMerchantId, merchantId)
+                        .eq(com.fresh.entity.AfterSaleTicket::getStatus, "PENDING")));
+        if (products.isEmpty()) {
+            vo.setPendingAlertCount(0L);
+            vo.setPendingExpiryAlertCount(0L);
+            vo.setPendingLowStockAlertCount(0L);
+        } else {
+            List<Long> productIds = products.stream().map(Product::getId).toList();
+            vo.setPendingAlertCount(stockAlertMapper.selectCount(
+                    new LambdaQueryWrapper<com.fresh.entity.StockAlert>()
+                            .in(com.fresh.entity.StockAlert::getProductId, productIds)
+                            .eq(com.fresh.entity.StockAlert::getStatus, "PENDING")));
+            vo.setPendingExpiryAlertCount(stockAlertMapper.selectCount(
+                    new LambdaQueryWrapper<com.fresh.entity.StockAlert>()
+                            .in(com.fresh.entity.StockAlert::getProductId, productIds)
+                            .eq(com.fresh.entity.StockAlert::getStatus, "PENDING")
+                            .eq(com.fresh.entity.StockAlert::getAlertType, "EXPIRING")));
+            vo.setPendingLowStockAlertCount(stockAlertMapper.selectCount(
+                    new LambdaQueryWrapper<com.fresh.entity.StockAlert>()
+                            .in(com.fresh.entity.StockAlert::getProductId, productIds)
+                            .eq(com.fresh.entity.StockAlert::getStatus, "PENDING")
+                            .eq(com.fresh.entity.StockAlert::getAlertType, "LOW_STOCK")));
+        }
         return vo;
     }
 
@@ -646,7 +972,7 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
 
     @Override
     public com.fresh.dto.ShopProfileVO shopProfile(Long userId) {
-        Long merchantId = resolveMerchantId(userId);
+        Long merchantId = resolveProfileMerchantId(userId);
         Merchant m = merchantMapper.selectById(merchantId);
         com.fresh.dto.ShopProfileVO vo = new com.fresh.dto.ShopProfileVO();
         vo.setShopName(m.getShopName());
@@ -659,6 +985,14 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
         vo.setLongitude(m.getLongitude());
         vo.setDeliveryRadiusKm(m.getDeliveryRadiusKm() == null ? new java.math.BigDecimal("10") : m.getDeliveryRadiusKm());
         vo.setHalfHourEnabled(Integer.valueOf(1).equals(m.getHalfHourEnabled()));
+        // 线上配送时段只读展示：编辑入口在经营概览的半小时达设置里
+        vo.setBusinessStart(m.getBusinessStart());
+        vo.setBusinessEnd(m.getBusinessEnd());
+        vo.setStoreFormat(m.getStoreFormat());
+        vo.setOfflineStart(m.getOfflineStart());
+        vo.setOfflineEnd(m.getOfflineEnd());
+        vo.setCoordStatus(m.getCoordStatus());
+        vo.setDataCheckedAt(m.getDataCheckedAt());
         vo.setColdChainCertified(Integer.valueOf(1).equals(m.getColdChainCertified()));
         vo.setAuditStatus(m.getAuditStatus());
         vo.setAuditRemark(m.getAuditRemark());
@@ -668,7 +1002,7 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
     @Override
     @org.springframework.transaction.annotation.Transactional
     public void updateShopProfile(Long userId, com.fresh.dto.ShopProfileForm form) {
-        Long merchantId = resolveMerchantId(userId);
+        Long merchantId = resolveProfileMerchantId(userId);
         Merchant m = merchantMapper.selectById(merchantId);
         String phone = form.getContactPhone() == null ? "" : form.getContactPhone().trim();
         if (!phone.isEmpty() && !phone.matches("^1[3-9]\\d{9}$")) {
@@ -683,14 +1017,8 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
         }
         java.math.BigDecimal lat = form.getLatitude();
         java.math.BigDecimal lng = form.getLongitude();
-        if (lat != null && (lat.compareTo(new java.math.BigDecimal("-90")) < 0
-                || lat.compareTo(new java.math.BigDecimal("90")) > 0)) {
-            throw new BizException("纬度需在 -90~90 之间");
-        }
-        if (lng != null && (lng.compareTo(new java.math.BigDecimal("-180")) < 0
-                || lng.compareTo(new java.math.BigDecimal("180")) > 0)) {
-            throw new BizException("经度需在 -180~180 之间");
-        }
+        // 先不拒绝越界值：交由 StoreDataQualityRules 判定是否属于「经纬度互换」并自动对调，
+        // 对调后仍越界才拒绝保存（七鲜 71/71 经纬度互换就是靠这条规则纠正的）。
         // 没填坐标时按地址高德解析（失败不阻断：可留空或手填）
         if (lat == null || lng == null) {
             var point = amapWebService.geocode(form.getAddress());
@@ -708,16 +1036,39 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
         m.setContactPhone(phone.isEmpty() ? null : phone);
         m.setAddress(form.getAddress().trim());
         m.setDeliveryRadiusKm(radius);
+        String storeFormat = form.getStoreFormat();
+        if (storeFormat != null && !storeFormat.isBlank()
+                && !"SUPERMARKET".equals(storeFormat) && !"LIFE".equals(storeFormat)) {
+            throw new BizException("门店业态仅支持 SUPERMARKET（超市）/ LIFE（生活）");
+        }
+        m.setStoreFormat(storeFormat == null || storeFormat.isBlank() ? null : storeFormat);
+        // 线下时段校时：整体留空合法；只填一半或顺序颠倒直接拒绝
+        storeHoursService.validateOfflineHours(form.getOfflineStart(), form.getOfflineEnd());
+        m.setOfflineStart(form.getOfflineStart());
+        m.setOfflineEnd(form.getOfflineEnd());
         if (lat != null && lng != null) {
             m.setLatitude(lat);
             m.setLongitude(lng);
         }
+        // 主数据闸门：越界但可互换的坐标在这里被自动对调；纠正后仍越界则拒绝保存
+        com.fresh.algorithm.StoreDataQualityRules.Outcome quality =
+                storeDataQualityService.evaluateAndRecord(m);
+        if ("OUT_OF_RANGE".equals(quality.coordStatus())) {
+            throw new BizException("经纬度超出合法范围（纬度 -90~90，经度 -180~180），请检查是否填反");
+        }
         merchantMapper.updateById(m);
+        // updateById 默认忽略 null 字段：清空业态/线下时段需要显式 set，否则旧值清不掉
+        merchantMapper.update(null, new LambdaUpdateWrapper<Merchant>()
+                .eq(Merchant::getId, m.getId())
+                .set(Merchant::getStoreFormat, m.getStoreFormat())
+                .set(Merchant::getOfflineStart, m.getOfflineStart())
+                .set(Merchant::getOfflineEnd, m.getOfflineEnd()));
     }
 
     @Override
     public DeliverySettingsVO deliverySettings(Long userId) {
-        Long merchantId = resolveMerchantId(userId);
+        // 待审核商家也要能读自己的配送配置（质量闸门要求配齐营业时段/半径，不能与审核互锁）
+        Long merchantId = resolveProfileMerchantId(userId);
         Merchant m = merchantMapper.selectById(merchantId);
         DeliverySettingsVO vo = new DeliverySettingsVO();
         vo.setHalfHourEnabled(Integer.valueOf(1).equals(m.getHalfHourEnabled()));
@@ -744,7 +1095,8 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
     @Override
     @org.springframework.transaction.annotation.Transactional
     public void updateDeliverySettings(Long userId, DeliverySettingsForm form) {
-        Long merchantId = resolveMerchantId(userId);
+        // 同上：只放开待审商家对自己店铺配送配置的写入，其他商家接口仍走 resolveMerchantId
+        Long merchantId = resolveProfileMerchantId(userId);
         Merchant m = merchantMapper.selectById(merchantId);
         m.setHalfHourEnabled(Boolean.TRUE.equals(form.getHalfHourEnabled()) ? 1 : 0);
         if (form.getBusinessStart() != null) {
@@ -787,9 +1139,12 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
         FulfillmentCostVO vo = new FulfillmentCostVO();
         vo.setWindowDays(30);
         vo.setOrderCount((long) orders.size());
+        // GMV 取净额（实付 − 累计退款 − 赔付）：整单退款订单贡献归零，避免退款越多 GMV 越虚高、成本率被压低
+        Map<Long, BigDecimal> outflowByOrder = refundService.outflowByOrderId(orders);
         BigDecimal gmv = BigDecimal.ZERO;
         for (Order o : orders) {
-            gmv = gmv.add(nz(o.getPayAmount()));
+            gmv = gmv.add(nz(o.getPayAmount()))
+                    .subtract(outflowByOrder.getOrDefault(o.getId(), BigDecimal.ZERO));
         }
         vo.setGmv(gmv.setScale(2, java.math.RoundingMode.HALF_UP));
 
@@ -812,15 +1167,15 @@ public class MerchantConsoleServiceImpl implements MerchantConsoleService {
             }
         }
 
-        // SLA 赔付（真实发生额）：COMP 前缀补偿单挂在本店订单上，refundTime 在窗口内
+        // SLA 赔付（真实发生额）：与 GMV 同口径按「订单支付日窗口」归属，不再单独按 refundTime 截断，
+        // 否则同一批订单的 GMV 与赔付跨期，成本率失真
         Map<Long, BigDecimal> compByOrder = new java.util.HashMap<>();
         if (!orders.isEmpty()) {
             List<Long> orderIds = orders.stream().map(Order::getId).toList();
             List<com.fresh.entity.Payment> comps = paymentMapper.selectList(
                     new LambdaQueryWrapper<com.fresh.entity.Payment>()
                             .in(com.fresh.entity.Payment::getOrderId, orderIds)
-                            .likeRight(com.fresh.entity.Payment::getPayNo, "COMP")
-                            .ge(com.fresh.entity.Payment::getRefundTime, from));
+                            .likeRight(com.fresh.entity.Payment::getPayNo, "COMP"));
             for (com.fresh.entity.Payment c : comps) {
                 compByOrder.merge(c.getOrderId(), nz(c.getRefundAmount()), BigDecimal::add);
             }

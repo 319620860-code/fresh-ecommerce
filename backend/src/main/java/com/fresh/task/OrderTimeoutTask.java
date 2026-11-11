@@ -1,6 +1,7 @@
 package com.fresh.task;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.fresh.common.ScheduleZone;
 import com.fresh.common.ScheduledLocked;
 import com.fresh.entity.Order;
 import com.fresh.mapper.OrderMapper;
@@ -43,8 +44,12 @@ public class OrderTimeoutTask {
     @Value("${order.timeout.minutes:30}")
     private long timeoutMinutes;
 
+    /** 单轮最多取消数，积压时避免一轮跑超锁 TTL */
+    @Value("${order.timeout.batch-size:200}")
+    private int batchSize;
+
     @Scheduled(fixedDelayString = "${order.timeout.scan-interval-ms:60000}")
-    @ScheduledLocked(key = "order-timeout", ttlSeconds = 55)
+    @ScheduledLocked(key = "order-timeout", ttlSeconds = 55, fundCritical = true)
     public void cancelTimeoutOrders() {
         cancelTimeout();
     }
@@ -57,10 +62,12 @@ public class OrderTimeoutTask {
     public int cancelTimeout() {
         // 支付对账已拆到独立的 PaymentReconcileTask：两者节奏不同，且对账涉及外部渠道调用，
         // 不能拖慢/阻塞超时取消这一轮。
-        LocalDateTime deadline = LocalDateTime.now().minusMinutes(timeoutMinutes);
+        LocalDateTime deadline = ScheduleZone.now().minusMinutes(timeoutMinutes);
         List<Order> timeoutOrders = orderMapper.selectList(new LambdaQueryWrapper<Order>()
                 .eq(Order::getStatus, "CREATED")
-                .lt(Order::getCreatedAt, deadline));
+                .lt(Order::getCreatedAt, deadline)
+                .orderByAsc(Order::getId)
+                .last("limit " + Math.max(1, batchSize)));
         int cancelled = 0;
         for (Order order : timeoutOrders) {
             // FDEMO 前缀是剧本化演示单（状态由 DemoDataInitializer 钉住）：一旦在这里被吃掉，

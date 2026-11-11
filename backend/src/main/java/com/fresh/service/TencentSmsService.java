@@ -71,10 +71,21 @@ public class TencentSmsService implements SmsService {
                 fullPhone, sdkAppId, signName, templateId, code);
         try {
             String resp = post(payload);
-            log.info("[SMS][腾讯云] 已向 {} 下发 {} 验证码，响应：{}", phone, scene, resp);
+            String bizCode = bizCode(resp);
+            if (!"Ok".equals(bizCode)) {
+                // 腾讯云 HTTP 200 也可能带业务错误，必须看 Code 才算成功
+                log.warn("[SMS][腾讯云] 下发未成功 phone={} bizCode={}",
+                        com.fresh.common.PiiMask.phone(phone), bizCode == null ? "UNKNOWN" : bizCode);
+                throw new BizException("短信发送失败，请稍后重试");
+            }
+            // 日志只留「脱敏手机号 + 场景 + 业务码」，不落上游响应体（含明细/回执）
+            log.info("[SMS][腾讯云] 已下发 {} 验证码 phone={} bizCode=Ok",
+                    scene, com.fresh.common.PiiMask.phone(phone));
+        } catch (BizException e) {
+            throw e;
         } catch (Exception e) {
             // 发送失败需作废已生成的验证码，避免用户拿不存在的码
-            log.error("[SMS][腾讯云] 发送失败 phone={}", phone, e);
+            log.error("[SMS][腾讯云] 发送失败 phone={}", com.fresh.common.PiiMask.phone(phone), e);
             throw new BizException("短信发送失败，请稍后重试");
         }
         // 真实短信不下发验证码明文
@@ -107,11 +118,32 @@ public class TencentSmsService implements SmsService {
                 fullPhone, sdkAppId, signName, tpl, escapeJson(truncate(text, 180)));
         try {
             String resp = post(payload);
-            log.info("[SMS][腾讯云] 已向 {} 下发通知短信，响应：{}", phone, resp);
+            String bizCode = bizCode(resp);
+            if (!"Ok".equals(bizCode)) {
+                log.warn("[SMS][腾讯云] 通知短信未成功 phone={} bizCode={}",
+                        com.fresh.common.PiiMask.phone(phone), bizCode == null ? "UNKNOWN" : bizCode);
+                throw new BizException("短信发送失败，请稍后重试");
+            }
+            log.info("[SMS][腾讯云] 已下发通知短信 phone={} bizCode=Ok",
+                    com.fresh.common.PiiMask.phone(phone));
+        } catch (BizException e) {
+            throw e;
         } catch (Exception e) {
-            log.error("[SMS][腾讯云] 通知短信发送失败 phone={}", phone, e);
+            log.error("[SMS][腾讯云] 通知短信发送失败 phone={}",
+                    com.fresh.common.PiiMask.phone(phone), e);
             throw new BizException("短信发送失败，请稍后重试");
         }
+    }
+
+    /** 只从上游响应里取业务码（"Code":"Ok" / "Code":"LimitExceeded.PhoneNumberDailyLimit"），不记录响应体 */
+    private static String bizCode(String resp) {
+        if (resp == null) {
+            return null;
+        }
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("\"Code\"\\s*:\\s*\"([^\"]{1,64})\"")
+                .matcher(resp);
+        return m.find() ? m.group(1) : null;
     }
 
     /** JSON 字符串转义（模板参数仅一段纯文本，转义引号与反斜杠即可）。 */

@@ -5,6 +5,11 @@ import com.fresh.common.RequireRole;
 import com.fresh.common.Result;
 import com.fresh.common.UserContext;
 import com.fresh.dto.AdminCouponForm;
+import com.fresh.dto.AdminCouponGrantForm;
+import com.fresh.dto.AdminCouponStatusForm;
+import com.fresh.dto.CouponGrantResultVO;
+import com.fresh.dto.CouponStatsVO;
+import com.fresh.dto.CouponTemplateDeleteVO;
 import com.fresh.dto.CouponTemplateVO;
 import com.fresh.dto.ImageAuditNotifyForm;
 import com.fresh.dto.ImageAuditVO;
@@ -25,6 +30,7 @@ import com.fresh.task.RefundAuditTimeoutTask;
 import com.fresh.task.SupplierQualificationTask;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -43,6 +49,12 @@ public class AdminConsoleController {
 
     @Autowired
     private AdminConsoleService adminConsoleService;
+
+    @Autowired
+    private com.fresh.service.StoreDataQualityService storeDataQualityService;
+
+    @Autowired
+    private com.fresh.service.OpsAuditService opsAuditService;
 
     /** 商家提现打款模式：线上转账需账号具备「转账到支付宝账户」产品权限（个人账号不可签约） */
     @org.springframework.beans.factory.annotation.Value("${alipay.transfer-online:false}")
@@ -141,8 +153,43 @@ public class AdminConsoleController {
     /** 新建优惠券模板（memberLevelId：0 全部用户 / 2 银卡及以上 / 3 金卡及以上） */
     @PostMapping("/coupons")
     public Result<Void> createCoupon(@RequestBody @jakarta.validation.Valid AdminCouponForm form) {
-        couponService.createTemplate(form);
+        couponService.createTemplate(form, UserContext.getUserId());
         return Result.success();
+    }
+
+    /** 编辑优惠券模板（券类型创建后不可修改；总量不得小于已领取数量） */
+    @PutMapping("/coupons/{id}")
+    public Result<Void> updateCoupon(@PathVariable Long id,
+                                     @RequestBody @jakarta.validation.Valid AdminCouponForm form) {
+        couponService.updateTemplate(id, form, UserContext.getUserId());
+        return Result.success();
+    }
+
+    /** 券模板上下架（1-启用 0-停用；停用不影响已领取券的可用性） */
+    @PostMapping("/coupons/{id}/status")
+    public Result<Void> updateCouponStatus(@PathVariable Long id,
+                                           @RequestBody @jakarta.validation.Valid AdminCouponStatusForm form) {
+        couponService.updateTemplateStatus(id, form.getStatus(), UserContext.getUserId());
+        return Result.success();
+    }
+
+    /** 失效删除：无领取记录物理删除，有领取记录转作废（未使用券置 VOID） */
+    @DeleteMapping("/coupons/{id}")
+    public Result<CouponTemplateDeleteVO> deleteCoupon(@PathVariable Long id) {
+        return Result.success(couponService.deleteTemplate(id, UserContext.getUserId()));
+    }
+
+    /** 券核销统计：领取/使用/作废/剩余/核销率，全部由 user_coupon 实际行数派生 */
+    @GetMapping("/coupons/{id}/stats")
+    public Result<CouponStatsVO> couponStats(@PathVariable Long id) {
+        return Result.success(couponService.templateStats(id));
+    }
+
+    /** 批量/定向发券（userIds 列表即名单；余额不足整批拒绝，单用户超限逐条报错） */
+    @PostMapping("/coupons/{id}/grant")
+    public Result<CouponGrantResultVO> grantCoupon(@PathVariable Long id,
+                                                   @RequestBody @jakarta.validation.Valid AdminCouponGrantForm form) {
+        return Result.success(couponService.grantToUsers(id, form.getUserIds(), UserContext.getUserId()));
     }
 
     @Autowired
@@ -354,7 +401,7 @@ public class AdminConsoleController {
     /** 认证/取消商家冷链资质（平台维护，商家侧只读） */
     @PutMapping("/merchants/{id}/cold-chain")
     public Result<Void> merchantColdChain(@PathVariable Long id, @RequestParam Integer certified) {
-        adminConsoleService.setMerchantColdChain(id, certified);
+        adminConsoleService.setMerchantColdChain(UserContext.getUserId(), id, certified);
         return Result.success();
     }
 
@@ -362,8 +409,33 @@ public class AdminConsoleController {
     public Result<Void> audit(@PathVariable Long id,
                               @RequestParam String action,
                               @RequestParam(required = false) String remark) {
-        adminConsoleService.auditMerchant(id, action, remark);
+        adminConsoleService.auditMerchant(UserContext.getUserId(), id, action, remark);
         return Result.success();
+    }
+
+    /**
+     * 门店主数据质量校验（审核弹窗前展示）：同步跑一次规则，返回阻断项与检查记录。
+     * 经纬度疑似互换会在这里被自动对调并回写。
+     */
+    @GetMapping("/merchants/{id}/quality")
+    public Result<java.util.Map<String, Object>> merchantQuality(@PathVariable Long id) {
+        com.fresh.algorithm.StoreDataQualityRules.Outcome outcome = storeDataQualityService.checkMerchant(id);
+        java.util.Map<String, Object> data = new java.util.LinkedHashMap<>();
+        data.put("merchantId", id);
+        data.put("coordStatus", outcome.coordStatus());
+        data.put("coordCorrected", outcome.coordCorrected());
+        data.put("latitude", outcome.latitude());
+        data.put("longitude", outcome.longitude());
+        data.put("blocking", outcome.hasBlocking());
+        data.put("blockingText", outcome.blockingText());
+        data.put("checks", storeDataQualityService.openChecks(id));
+        return Result.success(data);
+    }
+
+    /** 手动触发门店主数据巡检（每日任务同样全量跑一遍） */
+    @PostMapping("/store-data-quality/scan")
+    public Result<java.util.Map<String, Integer>> scanStoreDataQuality() {
+        return Result.success(storeDataQualityService.checkAll());
     }
 
     // ==================== 资金与发票（P3-2 / P3-3） ====================
@@ -389,11 +461,19 @@ public class AdminConsoleController {
         Object remark = body == null ? null : body.get("remark");
         Object serial = body == null ? null : body.get("bankSerialNo");
         Object receipt = body == null ? null : body.get("receiptUrl");
-        merchantFundService.auditWithdrawal(id, approve,
-                remark == null ? null : String.valueOf(remark),
+        String remarkText = remark == null ? null : String.valueOf(remark);
+        merchantFundService.auditWithdrawal(id, approve, remarkText,
                 serial == null ? null : String.valueOf(serial),
                 receipt == null ? null : String.valueOf(receipt),
                 UserContext.getUserId());
+        // 资金类操作必须留痕：strict 模式下审计写失败会让本次请求失败（见 OpsAuditServiceImpl）
+        java.util.Map<String, Object> after = new java.util.LinkedHashMap<>();
+        after.put("withdrawalId", id);
+        after.put("approve", approve);
+        after.put("bankSerialNo", serial == null ? null : String.valueOf(serial));
+        after.put("receiptUrl", receipt == null ? null : String.valueOf(receipt));
+        opsAuditService.record("WITHDRAW_AUDIT", "withdrawal#" + id, UserContext.getUserId(),
+                null, after, approve ? "平台审核通过并打款" : "平台审核驳回", remarkText);
         return Result.success();
     }
 
@@ -413,14 +493,29 @@ public class AdminConsoleController {
     /** 开票（生成发票号，APPLIED → ISSUED） */
     @PostMapping("/invoices/{id}/issue")
     public Result<com.fresh.entity.Invoice> issueInvoice(@PathVariable Long id) {
-        return Result.success(invoiceService.issue(id));
+        com.fresh.entity.Invoice invoice = invoiceService.issue(id);
+        java.util.Map<String, Object> after = new java.util.LinkedHashMap<>();
+        after.put("invoiceId", id);
+        after.put("invoiceNo", invoice == null ? null : invoice.getInvoiceNo());
+        after.put("orderNo", invoice == null ? null : invoice.getOrderNo());
+        after.put("amount", invoice == null || invoice.getAmount() == null ? null : invoice.getAmount().toPlainString());
+        after.put("status", invoice == null ? null : invoice.getStatus());
+        opsAuditService.record("INVOICE_ISSUE", "invoice#" + id, UserContext.getUserId(),
+                null, after, "平台开具发票");
+        return Result.success(invoice);
     }
 
     /** 红冲（ISSUED → CANCELLED） */
     @PostMapping("/invoices/{id}/cancel")
     public Result<Void> cancelInvoice(@PathVariable Long id,
                                       @RequestBody(required = false) java.util.Map<String, String> body) {
-        invoiceService.cancel(id, body == null ? null : body.get("reason"));
+        String reason = body == null ? null : body.get("reason");
+        invoiceService.cancel(id, reason);
+        java.util.Map<String, Object> after = new java.util.LinkedHashMap<>();
+        after.put("invoiceId", id);
+        after.put("status", "CANCELLED");
+        opsAuditService.record("INVOICE_CANCEL", "invoice#" + id, UserContext.getUserId(),
+                null, after, "平台红冲作废发票", reason);
         return Result.success();
     }
 }

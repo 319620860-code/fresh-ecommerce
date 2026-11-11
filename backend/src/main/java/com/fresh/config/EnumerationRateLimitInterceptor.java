@@ -31,12 +31,8 @@ public class EnumerationRateLimitInterceptor implements HandlerInterceptor {
         if (!"GET".equalsIgnoreCase(request.getMethod()) || !LIMITED.contains(request.getRequestURI())) {
             return true;
         }
-        String ip = request.getHeader("X-Forwarded-For");
-        if (ip != null && !ip.isEmpty()) {
-            ip = ip.split(",")[0].trim();
-        } else {
-            ip = request.getRemoteAddr();
-        }
+        // 客户端 IP 只认反代覆写的 X-Real-IP；XFF 首段是客户端可控值，取它等于把限流键交给攻击者
+        String ip = com.fresh.common.ClientIpResolver.resolve(request);
         String key = ip + "|" + request.getRequestURI();
         long now = System.currentTimeMillis();
         Deque<Long> arr = hits.computeIfAbsent(key, k -> new ArrayDeque<>());

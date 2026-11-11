@@ -1,6 +1,7 @@
 package com.fresh.task;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.fresh.common.ScheduleZone;
 import com.fresh.common.ScheduledLocked;
 import com.fresh.entity.Merchant;
 import com.fresh.entity.Order;
@@ -65,9 +66,20 @@ public class RefundAuditTimeoutTask {
     @Value("${refund.audit.auto-approve-hours:48}")
     private long autoApproveHours;
 
+    /** 单轮最多处理数，避免积压时一轮跑超锁 TTL */
+    @Value("${refund.audit.batch-size:200}")
+    private int batchSize;
+
+    /**
+     * 退款单扫描游标（按 id 递增翻页）。固定窗口 + 按申请时间排序时，
+     * 头部失败单会永久占住窗口，后面的单永远轮不到；游标每轮从上轮结束处继续，
+     * 扫到尾部后回到 0，失败单只会延后重试而不会阻塞后续订单。
+     */
+    private volatile long orderScanCursor = 0L;
+
     /** 定时调度壳：每 5 分钟执行一轮，实际逻辑在 {@link #scan()}（管理端手动触发复用） */
     @Scheduled(fixedDelayString = "${refund.audit.scan-interval-ms:300000}", initialDelayString = "60000")
-    @ScheduledLocked(key = "refund-audit-timeout", ttlSeconds = 240)
+    @ScheduledLocked(key = "refund-audit-timeout", ttlSeconds = 240, fundCritical = true)
     public void scheduledScan() {
         scan();
     }
@@ -85,50 +97,73 @@ public class RefundAuditTimeoutTask {
         if (remindHours <= 0 && autoApproveHours <= 0) {
             return summary; // 两项均关闭
         }
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = ScheduleZone.now();
         LocalDateTime remindDeadline = remindHours > 0 ? now.minusHours(remindHours) : null;
         LocalDateTime approveDeadline = autoApproveHours > 0 ? now.minusHours(autoApproveHours) : null;
 
-        List<Order> applied = orderMapper.selectList(new LambdaQueryWrapper<Order>()
-                .eq(Order::getRefundStatus, "APPLIED")
-                .isNotNull(Order::getRefundApplyTime)
-                .orderByAsc(Order::getRefundApplyTime));
-
-        for (Order order : applied) {
-            try {
-                LocalDateTime appliedAt = order.getRefundApplyTime();
-                Merchant merchant = order.getMerchantId() == null ? null
-                        : merchantMapper.selectById(order.getMerchantId());
-                Long merchantUserId = merchant == null ? null : merchant.getUserId();
-
-                // 1. 超时未审核且已达自动同意阈值 → 系统代审核（复用人工审核的原子退款）
-                if (approveDeadline != null && appliedAt.isBefore(approveDeadline)) {
-                    orderService.auditRefund(order.getMerchantId(), order.getOrderNo(), true,
-                            "商家超时未审核，系统自动同意退款");
-                    summary.put("autoApproved", summary.get("autoApproved") + 1);
-                    log.info("退款审核超时，系统自动同意: orderNo={}, merchantId={}, appliedAt={}",
-                            order.getOrderNo(), order.getMerchantId(), appliedAt);
-                    continue;
+        long cursor = orderScanCursor;
+        boolean wrapped = false;
+        int scanned = 0;
+        int maxScan = Math.max(1, batchSize) * 5;
+        while (scanned < maxScan) {
+            int pageSize = Math.min(Math.max(1, batchSize), maxScan - scanned);
+            List<Order> applied = orderMapper.selectList(new LambdaQueryWrapper<Order>()
+                    .eq(Order::getRefundStatus, "APPLIED")
+                    .isNotNull(Order::getRefundApplyTime)
+                    .gt(Order::getId, cursor)
+                    .orderByAsc(Order::getId)
+                    .last("limit " + pageSize));
+            if (applied.isEmpty()) {
+                // 已扫到尾部：回到起点再来一遍（每轮只回头一次），失败单延后重试
+                if (cursor == 0 || wrapped) {
+                    break;
                 }
+                cursor = 0;
+                wrapped = true;
+                continue;
+            }
+            for (Order order : applied) {
+                cursor = order.getId();
+                scanned++;
+                try {
+                    LocalDateTime appliedAt = order.getRefundApplyTime();
+                    Merchant merchant = order.getMerchantId() == null ? null
+                            : merchantMapper.selectById(order.getMerchantId());
+                    Long merchantUserId = merchant == null ? null : merchant.getUserId();
 
-                // 2. 已达催办阈值 → 给商家发站内信（bizNo 唯一，天然幂等）
-                if (remindDeadline != null && appliedAt.isBefore(remindDeadline) && merchantUserId != null) {
-                    long waited = Duration.between(appliedAt, now).toHours();
-                    notificationService.create(merchantUserId, "REFUND_AUDIT",
-                            "退款审核催办",
-                            "订单 " + order.getOrderNo() + " 的退款申请已等待 " + waited
-                                    + " 小时，请尽快在商家后台审核处理",
-                            "REFUND_REMIND:" + order.getOrderNo(), "/merchant/orders");
-                    summary.put("reminded", summary.get("reminded") + 1);
-                    log.info("退款审核催办: orderNo={}, merchantUserId={}, waitedHours={}",
-                            order.getOrderNo(), merchantUserId, waited);
+                    // 1. 超时未审核且已达自动同意阈值 → 系统代审核（复用人工审核的原子退款）
+                    if (approveDeadline != null && appliedAt.isBefore(approveDeadline)) {
+                        orderService.auditRefund(order.getMerchantId(), order.getOrderNo(), true,
+                                "商家超时未审核，系统自动同意退款");
+                        summary.put("autoApproved", summary.get("autoApproved") + 1);
+                        log.info("退款审核超时，系统自动同意: orderNo={}, merchantId={}, appliedAt={}",
+                                order.getOrderNo(), order.getMerchantId(), appliedAt);
+                        continue;
+                    }
+
+                    // 2. 已达催办阈值 → 给商家发站内信（bizNo 唯一，天然幂等）
+                    if (remindDeadline != null && appliedAt.isBefore(remindDeadline) && merchantUserId != null) {
+                        long waited = Duration.between(appliedAt, now).toHours();
+                        notificationService.create(merchantUserId, "REFUND_AUDIT",
+                                "退款审核催办",
+                                "订单 " + order.getOrderNo() + " 的退款申请已等待 " + waited
+                                        + " 小时，请尽快在商家后台审核处理",
+                                "REFUND_REMIND:" + order.getOrderNo(), "/merchant/orders");
+                        summary.put("reminded", summary.get("reminded") + 1);
+                        log.info("退款审核催办: orderNo={}, merchantUserId={}, waitedHours={}",
+                                order.getOrderNo(), merchantUserId, waited);
+                    }
+                } catch (Exception e) {
+                    // 单个订单失败（如商家已删）不中断整轮扫描
+                    log.warn("退款审核超时处置失败（跳过该单）: orderNo={}, err={}",
+                            order.getOrderNo(), e.getMessage());
                 }
-            } catch (Exception e) {
-                // 单个订单失败（如商家已删）不中断整轮扫描
-                log.warn("退款审核超时处置失败（跳过该单）: orderNo={}, err={}",
-                        order.getOrderNo(), e.getMessage());
+            }
+            if (applied.size() < pageSize) {
+                break;
             }
         }
+        orderScanCursor = cursor;
         // 3. 售后工单同一口径：商家 24h 未处理先催办、48h 未处理由系统自动同意退款。
         //    工单创建时已把「请在 48 小时内处理（超时系统将自动同意退款）」写进给商家的通知，
         //    但此前只有退款单有兜底任务、售后工单没人扫，商家不处理用户就一直等着。
@@ -138,8 +173,13 @@ public class RefundAuditTimeoutTask {
             List<com.fresh.entity.AfterSaleTicket> pending = afterSaleTicketMapper.selectList(
                     new LambdaQueryWrapper<com.fresh.entity.AfterSaleTicket>()
                             .eq(com.fresh.entity.AfterSaleTicket::getStatus, "PENDING")
+                            // 风控标记工单不得超时自动同意：转人工是风控的处置结果，
+                            // 若 48h 后系统照常自动同意，风控等于被超时机制整体绕过。
+                            .and(w -> w.isNull(com.fresh.entity.AfterSaleTicket::getRiskFlag)
+                                    .or().ne(com.fresh.entity.AfterSaleTicket::getRiskFlag, 1))
                             .isNotNull(com.fresh.entity.AfterSaleTicket::getCreatedAt)
-                            .orderByAsc(com.fresh.entity.AfterSaleTicket::getCreatedAt));
+                            .orderByAsc(com.fresh.entity.AfterSaleTicket::getCreatedAt)
+                            .last("limit " + Math.max(1, batchSize)));
             for (com.fresh.entity.AfterSaleTicket t : pending) {
                 LocalDateTime createdAt = t.getCreatedAt();
                 try {
@@ -153,6 +193,8 @@ public class RefundAuditTimeoutTask {
                         afterSaleTicketMapper.update(null,
                                 new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<com.fresh.entity.AfterSaleTicket>()
                                         .eq(com.fresh.entity.AfterSaleTicket::getId, t.getId())
+                                        // 只标记确实已由本任务收口的工单，避免覆盖并发处理后的状态
+                                        .eq(com.fresh.entity.AfterSaleTicket::getStatus, "REFUNDED")
                                         .set(com.fresh.entity.AfterSaleTicket::getAutoApproved, 1));
                         ticketApproved++;
                         log.info("售后工单超时，系统自动同意: ticketNo={}, createdAt={}", t.getTicketNo(), createdAt);
@@ -169,17 +211,27 @@ public class RefundAuditTimeoutTask {
                         }
                     }
                 } catch (Exception e) {
-                    // 额度已赔满/订单已删等永久性失败：与镜像同一口径关单并向用户交代，
-                    // 不能只 catch 掉——工单会永远挂在 PENDING，每轮重试每轮抛错，用户既拿不到钱也拿不到说法。
+                    // 只有业务规则层面的失败（额度已赔满、订单已删等）才关单；DB/锁等瞬时异常
+                    // 保留 PENDING 等下一轮重试——否则一次抖动就把还能赔的工单永久关掉。
+                    if (!(e instanceof com.fresh.common.BizException)) {
+                        log.warn("售后工单超时处置异常，保留待重试: ticketNo={}, err={}",
+                                t.getTicketNo(), e.getMessage());
+                        continue;
+                    }
                     String why = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
                     why = why.length() > 60 ? why.substring(0, 60) : why;
-                    afterSaleTicketMapper.update(null,
+                    // CAS 限定 PENDING：若商家/自动通道已并发处理，这里不能把结果覆盖成 REJECTED
+                    int closed = afterSaleTicketMapper.update(null,
                             new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<com.fresh.entity.AfterSaleTicket>()
                                     .eq(com.fresh.entity.AfterSaleTicket::getId, t.getId())
+                                    .eq(com.fresh.entity.AfterSaleTicket::getStatus, "PENDING")
                                     .set(com.fresh.entity.AfterSaleTicket::getStatus, "REJECTED")
                                     .set(com.fresh.entity.AfterSaleTicket::getHandledAt, now)
                                     .set(com.fresh.entity.AfterSaleTicket::getHandleRemark,
                                             "商家 48 小时未处理，系统自动关闭工单：" + why));
+                    if (closed <= 0) {
+                        continue;
+                    }
                     if (t.getUserId() != null) {
                         notificationService.create(t.getUserId(), "AFTER_SALE", "售后工单已自动关闭",
                                 "工单 " + t.getTicketNo() + "：商家 48 小时内未处理，系统已自动关闭（" + why

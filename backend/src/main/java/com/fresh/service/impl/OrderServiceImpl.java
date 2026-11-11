@@ -4,17 +4,23 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fresh.common.BizException;
+import com.fresh.common.DeliveryMode;
+import com.fresh.common.DeliveryReasonCode;
+import com.fresh.common.PrivacyMask;
 import com.fresh.dto.CreateOrderForm;
+import com.fresh.dto.DeliveryEligibilityVO;
 import com.fresh.dto.DispatchMapVO;
 import com.fresh.dto.GroupPageRow;
 import com.fresh.dto.GroupCancelVO;
 import com.fresh.dto.OrderGroupVO;
 import com.fresh.dto.OrderItemVO;
+import com.fresh.dto.OrderItemPromoVO;
 import com.fresh.dto.OrderLine;
 import com.fresh.dto.OrderVO;
 import com.fresh.dto.ColdChainIssueVO;
 import com.fresh.dto.RefundLine;
 import com.fresh.entity.Address;
+import com.fresh.entity.AfterSaleTicket;
 import com.fresh.entity.CartItem;
 import com.fresh.entity.DeliveryZone;
 import com.fresh.entity.DiscountReminder;
@@ -22,12 +28,16 @@ import com.fresh.entity.Merchant;
 import com.fresh.entity.Order;
 import com.fresh.entity.OrderGroup;
 import com.fresh.entity.OrderItem;
+import com.fresh.entity.OrderItemPromo;
 import com.fresh.entity.Payment;
 import com.fresh.entity.PresaleActivity;
 import com.fresh.entity.Product;
 import com.fresh.mapper.AddressMapper;
+import com.fresh.mapper.AfterSaleTicketMapper;
 import com.fresh.service.ColdChainService;
 import com.fresh.service.ColdChainZoneService;
+import com.fresh.service.DeliveryCapacityRiskService;
+import com.fresh.service.DeliveryEligibilityService;
 import com.fresh.mapper.CartItemMapper;
 import com.fresh.mapper.DeliveryZoneMapper;
 import com.fresh.mapper.DiscountReminderMapper;
@@ -81,6 +91,7 @@ import java.util.stream.Collectors;
 import com.fresh.dto.PromotionLine;
 import com.fresh.dto.PromotionResult;
 import com.fresh.service.PromotionService;
+import com.fresh.service.OrderItemPromoAttributionService;
 import com.fresh.service.BehaviorService;
 import com.fresh.service.CouponService;
 import com.fresh.service.ColdChainService;
@@ -119,6 +130,8 @@ public class OrderServiceImpl implements OrderService {
     @Autowired
     private ProductMapper productMapper;
     @Autowired
+    private com.fresh.mapper.ProductSpecMapper productSpecMapper;
+    @Autowired
     private AddressMapper addressMapper;
     @Autowired
     private CartItemMapper cartItemMapper;
@@ -156,10 +169,20 @@ public class OrderServiceImpl implements OrderService {
     private RiderCapacityService riderCapacityService;
 
     @Autowired
+    private DeliveryEligibilityService deliveryEligibilityService;
+
+    /** 支付后运力风险回写（只打标，不撤销承诺） */
+    @Autowired
+    private DeliveryCapacityRiskService deliveryCapacityRiskService;
+
+    @Autowired
     private PlatformDeliveryService platformDeliveryService;
 
     @Autowired
     private PromotionService promotionService;
+    /** P3-C3 订单行优惠归属快照（只做归属记录，不改优惠计算） */
+    @Autowired
+    private OrderItemPromoAttributionService orderItemPromoService;
     @Autowired
     private CouponService couponService;
     @Autowired
@@ -176,7 +199,14 @@ public class OrderServiceImpl implements OrderService {
     private MerchantFundService merchantFundService;
 
     @Autowired
+    private AfterSaleTicketMapper afterSaleTicketMapper;
+
+    @Autowired
     private com.fresh.service.InviteService inviteService;
+
+    /** 平台操作审计：管理端查看收货人明文等敏感动作留痕 */
+    @Autowired
+    private com.fresh.service.OpsAuditService opsAuditService;
 
     /** 下单频控：用户级「最近下单时间戳」，间隔 < 10s 拒绝，防脚本/黄牛刷单 */
     private static final ConcurrentHashMap<Long, Long> LAST_ORDER_AT = new ConcurrentHashMap<>();
@@ -221,8 +251,8 @@ public class OrderServiceImpl implements OrderService {
         List<OrderLine> lines = new ArrayList<>();
         List<Long> cartItemIdsToClear = new ArrayList<>();
         if (form.getProductId() != null && form.getQuantity() != null) {
-            // 直接购买
-            lines.add(new OrderLine(form.getProductId(), form.getQuantity(), null)); // price 由 createFromLines 计算
+            // 直接购买（可选规格：specId 为空走商品默认价）
+            lines.add(new OrderLine(form.getProductId(), form.getSpecId(), form.getQuantity(), null)); // price 由 createFromLines 计算
         } else {
             // 购物车结算：指定条目或全部选中条目
             LambdaQueryWrapper<CartItem> wrapper = new LambdaQueryWrapper<CartItem>()
@@ -369,6 +399,7 @@ public class OrderServiceImpl implements OrderService {
         List<PromotionLine> promoLines = lines.stream().map(l -> {
             PromotionLine pl = new PromotionLine();
             pl.setProductId(l.productId());
+            pl.setSpecId(l.specId());
             pl.setQuantity(l.quantity());
             pl.setPrice(l.price());
             return pl;
@@ -394,7 +425,7 @@ public class OrderServiceImpl implements OrderService {
             BigDecimal base = BigDecimal.ZERO;
             for (OrderLine line : groups.get(mid)) {
                 int qty = line.quantity() == null || line.quantity() < 1 ? 1 : line.quantity();
-                base = base.add(nz(promo.getPerItemPrice().get(line.productId()))
+                base = base.add(nz(lineUnitPrice(promo, line, line.productId()))
                         .multiply(BigDecimal.valueOf(qty)));
             }
             childBases.add(base);
@@ -464,6 +495,9 @@ public class OrderServiceImpl implements OrderService {
             }
             orderMapper.update(null, uw);
 
+            // P3-C3：子单建单时未传券，券分摊只落在订单级；按子单券分摊额补写行级归属
+            orderItemPromoService.attributeCouponShare(sub.getId(), couponShare, promo.getUsedCoupons());
+
             // 响应回填，保证与库内一致
             sub.setCouponDiscount(couponShare);
             sub.setMemberDiscount(memberShare);
@@ -472,6 +506,14 @@ public class OrderServiceImpl implements OrderService {
             sub.setDiscountAmount(discount);
             sub.setPayAmount(pay);
             sub.setGroupNo(groupNo);
+
+            // P3-C3：子单行级归属已在上面补写，响应按库内最新值重映射，避免创建响应与后续查询不一致
+            List<OrderItem> subItems = orderItemMapper.selectList(new LambdaQueryWrapper<OrderItem>()
+                    .eq(OrderItem::getOrderId, sub.getId()));
+            Map<Long, List<OrderItemPromo>> subPromoMap = orderItemPromoService.detailsByOrderId(sub.getId());
+            sub.setItems(subItems.stream()
+                    .map(it -> toItemVO(it, subPromoMap.getOrDefault(it.getId(), List.of())))
+                    .toList());
 
             orderVOs.add(sub);
             groupTotal = groupTotal.add(nz(sub.getTotalAmount()));
@@ -560,7 +602,11 @@ public class OrderServiceImpl implements OrderService {
         return vo;
     }
 
-    /** 金额按商品金额基数比例分摊（HALF_UP 2 位），尾差全部并入最大子单，保证 Σ分摊 == 总额。 */
+    /**
+     * 金额按商品金额基数比例分摊（HALF_UP 2 位），尾差并入最大子单，保证 Σ分摊 == 总额。
+     * <p>分摊额硬性封顶在该行商品金额：券恰好覆盖整组时，尾差加在最大子单可能使其分摊额
+     * 超过自身基数，子单实付被摊成 -0.01。被截掉的部分再逐分补回有额度的行，守恒不变。</p>
+     */
     private List<BigDecimal> allocateAmount(BigDecimal total, List<BigDecimal> bases,
                                             BigDecimal groupBase, int maxIdx) {
         List<BigDecimal> shares = new ArrayList<>(bases.size());
@@ -573,6 +619,33 @@ public class OrderServiceImpl implements OrderService {
             sum = sum.add(share);
         }
         shares.set(maxIdx, shares.get(maxIdx).add(total.subtract(sum)));
+        // 单行不得超过自身商品金额；截下来的金额补到还有额度的行
+        BigDecimal excess = BigDecimal.ZERO;
+        for (int i = 0; i < shares.size(); i++) {
+            if (shares.get(i).compareTo(bases.get(i)) > 0) {
+                excess = excess.add(shares.get(i).subtract(bases.get(i)));
+                shares.set(i, bases.get(i));
+            }
+        }
+        int guard = 0;
+        while (excess.compareTo(BigDecimal.ZERO) > 0 && guard++ < 4 * shares.size() + 4) {
+            boolean progressed = false;
+            for (int k = 0; k < shares.size() && excess.compareTo(BigDecimal.ZERO) > 0; k++) {
+                int i = (maxIdx + k) % shares.size();
+                if (shares.get(i).compareTo(bases.get(i)) < 0) {
+                    shares.set(i, shares.get(i).add(new BigDecimal("0.01")));
+                    excess = excess.subtract(new BigDecimal("0.01"));
+                    progressed = true;
+                }
+            }
+            if (!progressed) {
+                break;
+            }
+        }
+        // 极端异常入参（总量超过全部基数）仍保持守恒：剩余金额并入最大子单
+        if (excess.compareTo(BigDecimal.ZERO) > 0) {
+            shares.set(maxIdx, shares.get(maxIdx).add(excess));
+        }
         return shares;
     }
 
@@ -654,6 +727,14 @@ public class OrderServiceImpl implements OrderService {
         Map<Long, Product> productMap = productMapper.selectBatchIds(productIds).stream()
                 .collect(Collectors.toMap(Product::getId, Function.identity(), (a, b) -> a));
 
+        // 1.1 轻量规格（P2-C2）：订单行落到具体规格；库存不在这里扣，仍由商品共享库存统一扣减
+        List<Long> specIds = lines.stream().map(OrderLine::specId)
+                .filter(Objects::nonNull).distinct().toList();
+        Map<Long, com.fresh.entity.ProductSpec> specMap = specIds.isEmpty()
+                ? Map.of()
+                : productSpecMapper.selectBatchIds(specIds).stream()
+                .collect(Collectors.toMap(com.fresh.entity.ProductSpec::getId, Function.identity(), (a, b) -> a));
+
         // 1.4 跨店校验（H3）：订单只有一个 merchant_id，混合店铺会导致结算把整单实付打给其中一家、
         //     商家订单列表串店、配送按错误门店判定。
         // TODO(跨店拆单)：正式方案改为父订单 + 按商家子订单，结算/退款/发货按子单归属；
@@ -670,12 +751,36 @@ public class OrderServiceImpl implements OrderService {
             }
         }
 
+        // 1.2 下单前置校验（P2-C2 可见性）：商品上下架、规格有效性必须在计价前拦截，
+        //     与商品详情 purchasable / 规格 available 口径一致；409 让前端能识别业务拒绝。
+        for (OrderLine line : lines) {
+            Product p = productMap.get(line.productId());
+            if (p == null || !Integer.valueOf(1).equals(p.getStatus())) {
+                throw new BizException(409, "商品不存在或已下架");
+            }
+            if (line.specId() != null) {
+                com.fresh.entity.ProductSpec spec = specMap.get(line.specId());
+                if (spec == null || !Objects.equals(spec.getProductId(), p.getId())
+                        || !Integer.valueOf(1).equals(spec.getStatus())) {
+                    throw new BizException(409, "规格不存在或已下架");
+                }
+            }
+        }
+        // 1.3 店铺审核状态：未过审店铺的商品用户端不可购买（与详情 purchasable=false 同口径）
+        if (orderMerchantId != null) {
+            Merchant orderMerchant = merchantMapper.selectById(orderMerchantId);
+            if (orderMerchant != null && !"APPROVED".equals(orderMerchant.getAuditStatus())) {
+                throw new BizException(409, "店铺未通过平台审核，暂不可购买");
+            }
+        }
+
         Map<Long, DiscountReminder> discountMap = activeDiscounts(productIds);
 
         // 1.5 促销计算（会员价 / 优惠券 / 积分抵扣）——下单与结算预览的单一真相来源
         List<PromotionLine> promoLines = lines.stream().map(l -> {
             PromotionLine pl = new PromotionLine();
             pl.setProductId(l.productId());
+            pl.setSpecId(l.specId()); // 规格价参与会员价计算（价格权重仍由 PromotionService 权威计算）
             pl.setQuantity(l.quantity());
             pl.setPrice(l.price()); // 秒杀/预售指定成交价透传，避免被会员价重算覆盖
             return pl;
@@ -691,7 +796,15 @@ public class OrderServiceImpl implements OrderService {
         for (OrderLine line : lines) {
             Product p = productMap.get(line.productId());
             if (p == null || !Integer.valueOf(1).equals(p.getStatus())) {
-                throw new BizException("商品不存在或已下架");
+                throw new BizException(409, "商品不存在或已下架");
+            }
+            com.fresh.entity.ProductSpec spec = null;
+            if (line.specId() != null) {
+                spec = specMap.get(line.specId());
+                if (spec == null || !Objects.equals(spec.getProductId(), p.getId())
+                        || !Integer.valueOf(1).equals(spec.getStatus())) {
+                    throw new BizException(409, "规格不存在或已下架");
+                }
             }
             boolean dropship = "DROPSHIP".equals(p.getFulfillmentMode());
             anyDropship = anyDropship || dropship;
@@ -716,13 +829,25 @@ public class OrderServiceImpl implements OrderService {
             }
             OrderItem oi = new OrderItem();
             oi.setProductId(p.getId());
+            if (spec != null) {
+                // 规格快照：规格后续改名/删除不影响历史订单；销量仍按 product_id 汇总
+                oi.setSpecId(spec.getId());
+                oi.setSpecName(spec.getSpecName());
+                oi.setSpecWeight(spec.getSpecWeight());
+            }
             oi.setProductName(p.getName());
             oi.setProductImage(p.getMainImage());
-            oi.setPrice(promo.getPerItemPrice().get(p.getId()));
+            oi.setPrice(lineUnitPrice(promo, line, p.getId()));
             oi.setQuantity(qty);
             oi.setFreshnessLevel(p.getFreshnessLevel());
             orderItems.add(oi);
         }
+
+        // 1.6 优惠归属快照（P3-C3）：按现有 PromotionResult 的分摊结果固定每行的优惠归属，
+        //     随 order_item 一起留存；逐项金额在订单行落库后写 order_item_promo。
+        //     规格行以规格价 + perSpecPrice 为基准，specMap 用于取规格折前价
+        List<OrderItemPromo> itemPromoDetails = orderItemPromoService.attribute(
+                orderItems, lines, promo, discountMap, productMap, specMap, orderType);
 
         // 2. 冷链配送区域限制：含冷链商品但地址不在冷链覆盖区 → 拦截
         if (needColdChain && !coldChainCovered(address)) {
@@ -781,49 +906,47 @@ public class OrderServiceImpl implements OrderService {
         BigDecimal freight = calcFreight(address, total,
                 "SECKILL".equals(orderType) || "PRESALE".equals(orderType));
 
-        // 3.5 半小时达判定：商家已开通 + 当前在营业时段 + 收货地址在门店覆盖区
-        //     命中则订单标记 HALF_HOUR 并计算预计送达时间（拣货 5 分钟 + 配送 25 分钟）
+        // 3.5 配送资格统一判定（P0-2）：坐标完整性 → 门店半径 → 城市配送区域 → 区县冷链覆盖
+        //     → 营业时段 → 运力可派。城市只决定「能否配送」，门店半径决定「是否半小时达」；
+        //     不可达降级 STANDARD 并落原因码，只有城市完全不支持配送才拒单（旧实现超半径整单抛错）。
         // 1.4 已强校验所有商品同商家，此处必然一致；TODO(跨店拆单) 后改为按子单归属
         Long merchantId = orderMerchantId != null
                 ? orderMerchantId
                 : productMap.values().iterator().next().getMerchantId();
-        String deliveryMode = "STANDARD";
-        LocalDateTime expectedArrivalTime = null;
+        Merchant merchant = merchantMapper.selectById(merchantId);
+        // 冷链需求参与区县覆盖判定；产地直发订单不经本地冷链，按普通履约判定
+        boolean requireColdChain = needColdChain && !anyDropship;
+        DeliveryEligibilityVO eligibility =
+                deliveryEligibilityService.evaluate(merchantId, address, requireColdChain);
+        if (!eligibility.isOrderable()) {
+            throw new BizException(eligibility.getMessage());
+        }
+        double distanceKm = eligibility.getDistanceKm() == null
+                ? -1 : eligibility.getDistanceKm().doubleValue();
         // R-02：预售订单走「产地预售·到期统一发货」，不享受半小时达即时拣货配送，
         // 故半小时达资格判定的同时必须排除 PRESALE 类型（否则支付后会被 autoPickup 提前发货）。
         // P0-1 分层原则：产地直发（DROPSHIP）跨省市 1-3 天，物理上不可能 30 分钟达，必须排除。
-        if (!"PRESALE".equals(orderType) && !anyDropship && halfHourEligible(merchantId, address)) {
-            deliveryMode = "HALF_HOUR";
-            expectedArrivalTime = LocalDateTime.now().plusMinutes(30);
-        }
+        boolean halfHour = DeliveryMode.HALF_HOUR.code().equals(eligibility.getMode())
+                && !"PRESALE".equals(orderType) && !anyDropship;
+        String deliveryMode = halfHour ? DeliveryMode.HALF_HOUR.code() : DeliveryMode.STANDARD.code();
+        // 预售/直发不走半小时达，不把半小时达判定的原因码挂到这些订单上
+        String deliveryReasonCode = halfHour || "PRESALE".equals(orderType) || anyDropship
+                ? null : eligibility.getReasonCode();
+        LocalDateTime expectedArrivalTime = halfHour ? LocalDateTime.now().plusMinutes(30) : null;
 
-        // 3.6 地理围栏 + 骑手就近调度 + 简化 ETA（论文 4.4）
-        // 门店与收货地址均有坐标时，校验直线距离是否落在配送半径内；越界则拦截。
-        Merchant merchant = merchantMapper.selectById(merchantId);
-        double distanceKm = -1;
-        if (merchant != null && merchant.getLatitude() != null && merchant.getLongitude() != null
-                && address.getLatitude() != null && address.getLongitude() != null) {
-            distanceKm = geoService.haversine(
-                    merchant.getLatitude().doubleValue(), merchant.getLongitude().doubleValue(),
-                    address.getLatitude().doubleValue(), address.getLongitude().doubleValue());
-            BigDecimal radius = merchant.getDeliveryRadiusKm();
-            if (radius != null && radius.doubleValue() > 0
-                    && !geoService.withinRadius(distanceKm, radius.doubleValue())) {
-                throw new BizException("收货地址超出本店配送范围（地理围栏）：直线距离约 "
-                        + Math.round(distanceKm) + " km，超过配送半径 " + radius + " km，请更换收货地址或联系商家。");
-            }
-        }
+        // 3.6 配送渠道分流 + 骑手就近调度 + 简化 ETA（论文 4.4）
         // 配送渠道分流（市场化运力对接）：商家选「平台运力」时发单给平台（mock 达达），
         // 自有骑手池（RiderCapacity 调度引擎，论文 4.4）降级为兜底渠道——平台不可用时自动接管。
         // 渠道快照写在订单上（NULL=历史单，按 SELF 理解）。
-        boolean platformChannel = "PLATFORM".equals(merchant == null ? null : merchant.getDeliveryChannel());
-        boolean halfHour = "HALF_HOUR".equals(deliveryMode);
+        boolean platformChannel = !anyDropship
+                && "PLATFORM".equals(merchant == null ? null : merchant.getDeliveryChannel());
         // 就近调度并占用一名运力（在线 + 有并单余量 + 服务半径内 + 赶得上承诺时间），
         // 未命中时订单照常创建，商家端运力视图会给出未挂骑手的原因
         Long riderId = null;
         String riderName = null;
         Integer etaMinutes = null;
-        if (distanceKm >= 0 && address.getLatitude() != null && address.getLongitude() != null) {
+        // 产地直发不经本地门店/骑手，不参与同城 ETA 与运力占用
+        if (!anyDropship && distanceKm >= 0 && address.getLatitude() != null && address.getLongitude() != null) {
             etaMinutes = geoService.etaMinutes(distanceKm, halfHour);
             if (!platformChannel) {
                 // 半小时达的硬承诺是 30 分钟；标准配送的送达时间由 ETA 推导，不额外设约束
@@ -834,6 +957,13 @@ public class OrderServiceImpl implements OrderService {
                 if (claimed.rider() != null) {
                     riderId = claimed.rider().getId();
                     riderName = claimed.rider().getName();
+                } else if (halfHour) {
+                    // 运力可派是半小时达的硬前提：实际 claim 派不出骑手即降级，
+                    // 避免留下「承诺 30 分钟却必然违约」的订单（资格预判与真实占位在此复核）。
+                    halfHour = false;
+                    deliveryMode = DeliveryMode.STANDARD.code();
+                    deliveryReasonCode = DeliveryReasonCode.NO_RIDER.code();
+                    etaMinutes = geoService.etaMinutes(distanceKm, false);
                 }
             }
             if (!halfHour) {
@@ -856,6 +986,10 @@ public class OrderServiceImpl implements OrderService {
                 }
                 expectedArrivalTime = base.plusMinutes(etaMinutes);
             }
+        }
+        // 产地直发跨省市 1-3 天：不能沿用本地即时配送的 ETA/同城承诺，单独给 2 天预计送达
+        if (anyDropship) {
+            expectedArrivalTime = LocalDateTime.now().plusDays(2);
         }
         // 预售订单：预计送达时间取活动「发货时间」，不显示普通配送 ETA（R-02 一致性）
         if ("PRESALE".equals(orderType) && expectedDeliveryTime != null) {
@@ -882,8 +1016,9 @@ public class OrderServiceImpl implements OrderService {
         order.setStatus("CREATED");
         order.setOrderType(orderType == null || orderType.isBlank() ? "NORMAL" : orderType);
         order.setExpectedDeliveryTime(expectedDeliveryTime);
-        order.setDeliveryType(needColdChain ? "COLD_CHAIN" : "NORMAL");
+        order.setDeliveryType(needColdChain && !anyDropship ? "COLD_CHAIN" : "NORMAL");
         order.setDeliveryMode(deliveryMode);
+        order.setDeliveryReasonCode(deliveryReasonCode);
         // P0-1：整单履约模式快照（含直发单，供商家直发看板与物流口径使用）
         order.setFulfillmentMode(anyDropship ? "DROPSHIP" : "HOLD");
         order.setExpectedArrivalTime(expectedArrivalTime);
@@ -936,6 +1071,9 @@ public class OrderServiceImpl implements OrderService {
             oi.setOrderId(order.getId());
         }
         orderItems.forEach(orderItemMapper::insert);
+
+        // P3-C3：优惠归属明细落库（此时 order_item.id 已生成）
+        orderItemPromoService.persist(order.getId(), orderItems, itemPromoDetails);
 
         // 2.7 批次分配（FEFO）：订单行落库后再扣批次，记录"哪一行用了哪些批次"
         for (OrderItem oi : orderItems) {
@@ -1032,9 +1170,16 @@ public class OrderServiceImpl implements OrderService {
             throw new BizException("订单不存在");
         }
         OrderVO vo = toVO(order);
+        // 开票弹窗金额预览：直接回传服务端核算口径（实付 − 累计退款 − 赔付），
+        // 前端不再自行推算，避免赔付未计入导致「预览高于实际开票额」
+        vo.setInvoiceableAmount(refundService.compensableRemaining(order.getId()));
         List<OrderItem> items = orderItemMapper.selectList(
                 new LambdaQueryWrapper<OrderItem>().eq(OrderItem::getOrderId, order.getId()));
-        vo.setItems(items.stream().map(this::toItemVO).toList());
+        // P3-C3：一次查询带出逐项优惠归属明细，按订单行分组后随行返回
+        Map<Long, List<OrderItemPromo>> promoMap = orderItemPromoService.detailsByOrderId(order.getId());
+        vo.setItems(items.stream()
+                .map(i -> toItemVO(i, promoMap.getOrDefault(i.getId(), List.of())))
+                .toList());
         fillMerchantNames(List.of(vo));
         return vo;
     }
@@ -1187,6 +1332,18 @@ public class OrderServiceImpl implements OrderService {
         return v == null ? BigDecimal.ZERO : v;
     }
 
+    /** 行成交单价：有规格走规格价，否则走商品价；两者均由优惠引擎统一计算（含会员价/活动价）。 */
+    private static BigDecimal lineUnitPrice(PromotionResult promo, OrderLine line, Long productId) {
+        if (line.specId() != null) {
+            BigDecimal specPrice = promo.getPerSpecPrice() == null
+                    ? null : promo.getPerSpecPrice().get(line.specId());
+            if (specPrice != null) {
+                return specPrice;
+            }
+        }
+        return promo.getPerItemPrice().get(productId);
+    }
+
     private static int nzInt(Integer v) {
         return v == null ? 0 : v;
     }
@@ -1205,6 +1362,32 @@ public class OrderServiceImpl implements OrderService {
             return;
         }
         doCancel(order, reason == null || reason.isBlank() ? "系统取消" : reason);
+        // P1-3：合单子单超时逐个取消后，组账单必须跟着关闭，不能永远停在 CREATED
+        closeGroupIfAllChildrenCancelled(order);
+    }
+
+    /**
+     * 合单组状态跟随：组内子单全部取消后把 order_group 从 CREATED 置 CLOSED。
+     * 只在系统取消（超时）路径收尾调用；组内仍有任一未取消子单时不动，保证部分取消不误关整组。
+     */
+    private void closeGroupIfAllChildrenCancelled(Order order) {
+        String groupNo = order.getGroupNo();
+        if (groupNo == null || groupNo.isBlank() || groupNo.equals(order.getOrderNo())) {
+            return; // 非合单子单
+        }
+        OrderGroup group = orderGroupMapper.selectOne(new LambdaQueryWrapper<OrderGroup>()
+                .eq(OrderGroup::getGroupNo, groupNo).last("limit 1"));
+        if (group == null || !OrderGroup.STATUS_CREATED.equals(group.getStatus())) {
+            return; // 已支付/已关闭：不重复处理
+        }
+        boolean anyAlive = orderMapper.selectList(new LambdaQueryWrapper<Order>()
+                        .eq(Order::getGroupNo, groupNo))
+                .stream()
+                .anyMatch(o -> !"CANCELLED".equals(o.getStatus()));
+        if (anyAlive) {
+            return;
+        }
+        orderStateMachine.closeGroupCreated(group, "TIMEOUT", LocalDateTime.now());
     }
 
     /**
@@ -1260,6 +1443,17 @@ public class OrderServiceImpl implements OrderService {
         if (!"DELIVERED".equals(order.getStatus())) {
             throw new BizException("仅已送达（待收货）订单可确认收货");
         }
+        // 售后/退款审核中不得确认收货：确认即触发商家结算并进入已完成，
+        // 审核中的退款会与「已完成」状态、结算金额互相打架（P1）。
+        Long pendingTickets = afterSaleTicketMapper.selectCount(new LambdaQueryWrapper<AfterSaleTicket>()
+                .eq(AfterSaleTicket::getOrderId, order.getId())
+                .in(AfterSaleTicket::getStatus, "PENDING", "REFUNDING"));
+        if (pendingTickets != null && pendingTickets > 0) {
+            throw new BizException("该订单有售后申请正在处理中，请等待处理完成后再确认收货");
+        }
+        if ("APPLIED".equals(order.getRefundStatus()) || "APPROVED".equals(order.getRefundStatus())) {
+            throw new BizException("该订单的退款申请正在审核中，请等待审核完成后再确认收货");
+        }
         // CAS：仅 DELIVERED → COMPLETED 成功才生效，防重复收货
         int rows = orderStateMachine.completeDelivered(order, LocalDateTime.now());
         if (rows == 0) {
@@ -1306,20 +1500,61 @@ public class OrderServiceImpl implements OrderService {
         // R-07：资格仅在下单时判定过，支付可能已跨过营业时段（21:59 下单、22:30 支付），
         // 此处复判一次；不再满足（超时段/商家关闭/区域变更）则降级标准配送并通知用户，
         // 避免超时段仍自动拣货、承诺 30 分钟送达却必然违约。
-        if ("HALF_HOUR".equals(order.getDeliveryMode())) {
+        // 平台运力单不自动拣货：取货必须由平台骑手按运单 CAS(PAID→SHIPPED) 完成，
+        // 否则订单先变 SHIPPED，PlatformDeliveryTask 会把运单判为「状态变更」直接作废。
+        if ("HALF_HOUR".equals(order.getDeliveryMode())
+                && !"PLATFORM".equals(order.getDeliveryChannel())) {
             Address addr = order.getAddressId() == null ? null
                     : addressMapper.selectById(order.getAddressId());
-            if (addr != null && halfHourEligible(order.getMerchantId(), addr)) {
+            // 复判跳过运力步骤：骑手短暂离线交给实际派单与补派任务，不据此撤销已成立的 30 分钟承诺
+            DeliveryEligibilityVO recheck = addr == null ? null
+                    : deliveryEligibilityService.evaluate(order.getMerchantId(), addr, false, false);
+            if (recheck != null && DeliveryMode.HALF_HOUR.code().equals(recheck.getMode())) {
                 logisticsService.autoPickup(order.getId());
             } else {
+                String reasonCode = recheck == null
+                        ? DeliveryReasonCode.NO_COORD.code() : recheck.getReasonCode();
+                DeliveryReasonCode reason = DeliveryReasonCode.fromCode(reasonCode);
+                // 降级为标准配送后必须重新给出可达 ETA：清空预计送达时间会让用户端「承诺时间」凭空消失，
+                // 且与仍在按标准配送推进的轨迹口径不一致。
+                BigDecimal distance = recheck != null && recheck.getDistanceKm() != null
+                        ? recheck.getDistanceKm() : order.getDeliveryDistanceKm();
+                Integer standardEta = null;
+                LocalDateTime standardArrival = null;
+                if (distance != null && distance.compareTo(BigDecimal.ZERO) > 0) {
+                    standardEta = geoService.etaMinutes(distance.doubleValue(), false);
+                    Merchant merchant = merchantMapper.selectById(order.getMerchantId());
+                    LocalDateTime base = LocalDateTime.now();
+                    LocalTime openStart = merchant == null || merchant.getBusinessStart() == null
+                            ? LocalTime.of(8, 0) : merchant.getBusinessStart();
+                    LocalTime openEnd = merchant == null || merchant.getBusinessEnd() == null
+                            ? LocalTime.of(22, 0) : merchant.getBusinessEnd();
+                    LocalTime nowClock = base.toLocalTime();
+                    if (nowClock.isBefore(openStart)) {
+                        base = base.toLocalDate().atTime(openStart);
+                    } else if (nowClock.isAfter(openEnd)) {
+                        base = base.toLocalDate().plusDays(1).atTime(openStart);
+                    }
+                    standardArrival = base.plusMinutes(standardEta);
+                }
                 orderMapper.update(null, new LambdaUpdateWrapper<Order>()
                         .eq(Order::getId, order.getId())
-                        .set(Order::getDeliveryMode, "STANDARD")
-                        .set(Order::getExpectedArrivalTime, null));
+                        .set(Order::getDeliveryMode, DeliveryMode.STANDARD.code())
+                        .set(Order::getDeliveryReasonCode, reasonCode)
+                        .set(Order::getEtaMinutes, standardEta)
+                        .set(Order::getExpectedArrivalTime, standardArrival));
                 notificationService.create(order.getUserId(), "ORDER", "配送方式调整",
-                        "订单 " + order.getOrderNo() + " 因超出半小时达服务时段，已为您调整为标准配送，"
-                                + "我们会尽快为您发货。",
+                        "订单 " + order.getOrderNo() + " 因「"
+                                + (reason == null ? "配送条件变化" : reason.label())
+                                + "」，已为您调整为标准配送，我们会尽快为您发货。",
                         "DELIVERY_DOWNGRADE:" + order.getOrderNo(), "/order/" + order.getOrderNo());
+            }
+            // 承诺已成立，不因运力变化撤销或改写；只回写风险标记，供后台筛单主动干预。
+            // 标记失败不能影响支付事务，异常仅告警。
+            try {
+                deliveryCapacityRiskService.refreshMerchant(order.getMerchantId());
+            } catch (Exception e) {
+                log.warn("支付后运力风险复核失败 orderNo={}: {}", order.getOrderNo(), e.getMessage());
             }
         }
         return true;
@@ -1334,6 +1569,12 @@ public class OrderServiceImpl implements OrderService {
     @Override
     public void applyRefund(Long userId, String orderNo, String reason, List<RefundLine> lines) {
         refundService.applyRefund(userId, orderNo, reason, lines);
+    }
+
+    @Override
+    public void applyRefund(Long userId, String orderNo, String reason, List<RefundLine> lines,
+                            Long excludeTicketId) {
+        refundService.applyRefund(userId, orderNo, reason, lines, excludeTicketId);
     }
 
     @Override
@@ -1417,7 +1658,13 @@ public class OrderServiceImpl implements OrderService {
         vo.setDeliveryTypeText("COLD_CHAIN".equals(o.getDeliveryType()) ? "冷链配送" : "普通配送");
         vo.setWaybillNo(o.getWaybillNo());
         vo.setDeliveryMode(o.getDeliveryMode());
-        vo.setDeliveryModeText("HALF_HOUR".equals(o.getDeliveryMode()) ? "半小时达" : "标准配送");
+        vo.setDeliveryModeText("DROPSHIP".equals(o.getFulfillmentMode())
+                ? "产地直发（跨省市 1-3 天）"
+                : ("HALF_HOUR".equals(o.getDeliveryMode()) ? "半小时达" : "标准配送"));
+        vo.setFulfillmentMode(o.getFulfillmentMode());
+        vo.setDeliveryReasonCode(o.getDeliveryReasonCode());
+        DeliveryReasonCode reason = DeliveryReasonCode.fromCode(o.getDeliveryReasonCode());
+        vo.setDeliveryReasonText(reason == null ? null : reason.label());
         vo.setExpectedArrivalTime(o.getExpectedArrivalTime());
         vo.setDeliveryDistanceKm(o.getDeliveryDistanceKm());
         vo.setEtaMinutes(o.getEtaMinutes());
@@ -1440,6 +1687,15 @@ public class OrderServiceImpl implements OrderService {
                 vo.setColdHold(coldHold);
             }
         }
+
+        // 冷链在途/已送达：最近 3 条订单探针出现 WARN 即标记异常，供消费者端提示
+        boolean coldAbnormal = false;
+        if ("COLD_CHAIN".equals(o.getDeliveryType())
+                && !"CREATED".equals(o.getStatus()) && !"CANCELLED".equals(o.getStatus())) {
+            coldAbnormal = coldChainService.recentByOrder(o.getId(), 3).stream()
+                    .anyMatch(r -> "WARN".equals(r.getStatus()));
+        }
+        vo.setColdAbnormal(coldAbnormal);
 
         // 订单级履约 SLA 徽标：按预计送达时间与实际送达（或当前时间）判定
         LocalDateTime slaExpected = o.getExpectedArrivalTime();
@@ -1494,8 +1750,10 @@ public class OrderServiceImpl implements OrderService {
         vo.setRefundStatusText(refundStatusText(o.getRefundStatus()));
         vo.setRefundNo(o.getRefundNo());
         vo.setRefundReason(o.getRefundReason());
-        vo.setRefundAmount(o.getRefundAmount());
+        BigDecimal compensate = refundService.compensationOf(o);
+        vo.setRefundAmount(refundDisplayAmount(o, compensate));
         vo.setPartialRefundAmount(o.getPartialRefundAmount());
+        vo.setCompensateAmount(compensate);
         vo.setRefundTime(o.getRefundTime());
         vo.setRefundAuditRemark(o.getRefundAuditRemark());
         vo.setRefundApplyTime(o.getRefundApplyTime());
@@ -1509,10 +1767,27 @@ public class OrderServiceImpl implements OrderService {
         return vo;
     }
 
+    /**
+     * 用户端「已退款」金额应展示累计出金：同一订单可能「先部分退款、再整单退款」，还可能有独立 COMP 赔付单。
+     * {@code order.refund_amount} 只记最后一次申请的金额（如 37.81），
+     * 叠加 {@code partial_refund_amount} 与 COMP 赔付后才是实际累计出金（如 75.62 + 20）。
+     * 只影响展示，不改状态机、不改库内语义。
+     */
+    private BigDecimal refundDisplayAmount(Order o, BigDecimal compensate) {
+        BigDecimal amount = o.getRefundAmount() == null ? BigDecimal.ZERO : o.getRefundAmount();
+        BigDecimal partial = o.getPartialRefundAmount() == null
+                ? BigDecimal.ZERO : o.getPartialRefundAmount();
+        BigDecimal refund = "REFUNDED".equals(o.getRefundStatus()) ? amount.add(partial) : amount;
+        return refund.add(compensate == null ? BigDecimal.ZERO : compensate);
+    }
+
     private OrderItemVO toItemVO(OrderItem item) {
         OrderItemVO vo = new OrderItemVO();
         vo.setId(item.getId());
         vo.setProductId(item.getProductId());
+        vo.setSpecId(item.getSpecId());
+        vo.setSpecName(item.getSpecName());
+        vo.setSpecWeight(item.getSpecWeight());
         vo.setProductName(item.getProductName());
         vo.setProductImage(item.getProductImage());
         vo.setPrice(item.getPrice());
@@ -1520,6 +1795,26 @@ public class OrderServiceImpl implements OrderService {
         vo.setSubtotal(item.getPrice().multiply(BigDecimal.valueOf(item.getQuantity())));
         vo.setFreshnessLevel(item.getFreshnessLevel());
         vo.setActualWeight(item.getActualWeight());
+        // P3-C3 优惠归属快照：历史订单无值按 NONE/0 兜底，避免前端出现 null
+        vo.setDiscountAmount(item.getDiscountAmount() == null ? BigDecimal.ZERO : item.getDiscountAmount());
+        vo.setPromoType(item.getPromoType() == null ? OrderItemPromoAttributionService.NONE : item.getPromoType());
+        vo.setPromoRefId(item.getPromoRefId());
+        return vo;
+    }
+
+    /** 订单详情用：在行摘要之外带上逐项优惠归属明细。 */
+    private OrderItemVO toItemVO(OrderItem item, List<OrderItemPromo> details) {
+        OrderItemVO vo = toItemVO(item);
+        if (details != null && !details.isEmpty()) {
+            vo.setPromoDetails(details.stream().map(d -> {
+                OrderItemPromoVO pv = new OrderItemPromoVO();
+                pv.setPromoType(d.getPromoType());
+                pv.setPromoRefId(d.getPromoRefId());
+                pv.setDiscountAmount(d.getDiscountAmount());
+                pv.setSortNo(d.getSortNo());
+                return pv;
+            }).toList());
+        }
         return vo;
     }
 
@@ -1570,32 +1865,6 @@ public class OrderServiceImpl implements OrderService {
      * 按收货地址城市匹配配送区域计算运费，并校验起送价。
      * 未命中任何配送区域时运费为 0（兜底，不拦截）。
      */
-    /**
-     * 半小时达资格判定：商家已开通 + 当前处于营业时段 + 收货地址匹配支持半小时达的配送区域（门店覆盖区）。
-     * 三项全部满足才走半小时达，否则降级标准配送。
-     */
-    private boolean halfHourEligible(Long merchantId, Address address) {
-        Merchant m = merchantMapper.selectById(merchantId);
-        if (m == null || !Integer.valueOf(1).equals(m.getHalfHourEnabled())) {
-            return false;
-        }
-        LocalTime now = LocalTime.now();
-        LocalTime start = m.getBusinessStart() == null ? LocalTime.of(8, 0) : m.getBusinessStart();
-        LocalTime end = m.getBusinessEnd() == null ? LocalTime.of(22, 0) : m.getBusinessEnd();
-        if (now.isBefore(start) || now.isAfter(end)) {
-            return false;
-        }
-        String city = address.getCity();
-        if (city == null || city.isBlank()) {
-            return false;
-        }
-        // 与 calcFreight 同款双向包含匹配（「成都市」↔「成都」）
-        return deliveryZoneMapper.selectList(null).stream()
-                .anyMatch(z -> Integer.valueOf(1).equals(z.getHalfHourSupported())
-                        && z.getCity() != null
-                        && (city.contains(z.getCity()) || z.getCity().contains(city)));
-    }
-
     private BigDecimal calcFreight(Address address, BigDecimal total) {
         return calcFreight(address, total, false);
     }
@@ -1659,6 +1928,10 @@ public class OrderServiceImpl implements OrderService {
         Page<OrderVO> voPage = new Page<>(orderPage.getCurrent(), orderPage.getSize(), orderPage.getTotal());
         voPage.setRecords(records.stream().map(o -> {
             OrderVO vo = toVO(o);
+            // 商家端默认只出脱敏值：明文必须走 reveal-receiver 并写审计
+            vo.setReceiverName(PrivacyMask.maskName(o.getReceiverName()));
+            vo.setReceiverPhone(PrivacyMask.maskPhone(o.getReceiverPhone()));
+            vo.setReceiverAddress(PrivacyMask.maskAddress(o.getReceiverAddress()));
             vo.setItems((itemMap.getOrDefault(o.getId(), List.of())).stream().map(this::toItemVO).toList());
             return vo;
         }).toList());
@@ -1737,8 +2010,8 @@ public class OrderServiceImpl implements OrderService {
                 statusText(order.getStatus()),
                 orderTypeText(order.getOrderType()),
                 order.getPayAmount() == null ? "" : order.getPayAmount().toPlainString(),
-                order.getReceiverName(),
-                order.getReceiverPhone(),
+                PrivacyMask.maskName(order.getReceiverName()),
+                PrivacyMask.maskPhone(order.getReceiverPhone()),
                 order.getCreatedAt() == null ? "" : order.getCreatedAt().format(MERCHANT_EXPORT_TIME_FORMAT)
         };
         StringBuilder line = new StringBuilder();
@@ -1767,11 +2040,117 @@ public class OrderServiceImpl implements OrderService {
             throw new BizException("订单不存在或无权查看");
         }
         OrderVO vo = toVO(order);
+        // 商家端详情同样默认脱敏，明文只能通过 reveal-receiver 获取
+        vo.setReceiverName(PrivacyMask.maskName(order.getReceiverName()));
+        vo.setReceiverPhone(PrivacyMask.maskPhone(order.getReceiverPhone()));
+        vo.setReceiverAddress(PrivacyMask.maskAddress(order.getReceiverAddress()));
         List<OrderItem> items = orderItemMapper.selectList(
                 new LambdaQueryWrapper<OrderItem>().eq(OrderItem::getOrderId, order.getId()));
         vo.setItems(items.stream().map(this::toItemVO).toList());
         fillMerchantNames(List.of(vo));
         return vo;
+    }
+
+    // ---------- 平台管理端：订单管理 ----------
+
+    /** 管理端揭示审计的原因前缀：与商家端口径一致，注明本次揭示了哪些字段 */
+    private static final String ADMIN_REVEAL_FIELDS_PREFIX = "[查看字段:收货人姓名,收货人电话,收货人地址] ";
+    private static final int ADMIN_REVEAL_REASON_MAX = 200;
+
+    @Override
+    public Page<OrderVO> adminPage(String status, String orderNo, Long merchantId,
+                                   LocalDateTime startTime, LocalDateTime endTime, long page, long size) {
+        // 全平台视角：不加商家隔离；默认创建时间倒序，id 兜底保证翻页稳定
+        LambdaQueryWrapper<Order> wrapper = new LambdaQueryWrapper<Order>()
+                .orderByDesc(Order::getCreatedAt)
+                .orderByDesc(Order::getId);
+        if (status != null && !status.isBlank()) {
+            wrapper.eq(Order::getStatus, status);
+        }
+        if (orderNo != null && !orderNo.isBlank()) {
+            wrapper.eq(Order::getOrderNo, orderNo.trim());
+        }
+        if (merchantId != null) {
+            wrapper.eq(Order::getMerchantId, merchantId);
+        }
+        if (startTime != null) {
+            wrapper.ge(Order::getCreatedAt, startTime);
+        }
+        if (endTime != null) {
+            wrapper.le(Order::getCreatedAt, endTime);
+        }
+        Page<Order> orderPage = orderMapper.selectPage(new Page<>(page, size), wrapper);
+        List<Order> records = orderPage.getRecords();
+        Page<OrderVO> voPage = new Page<>(orderPage.getCurrent(), orderPage.getSize(), orderPage.getTotal());
+        if (records.isEmpty()) {
+            return voPage;
+        }
+        List<Long> orderIds = records.stream().map(Order::getId).toList();
+        Map<Long, List<OrderItem>> itemMap = orderItemMapper.selectList(
+                        new LambdaQueryWrapper<OrderItem>().in(OrderItem::getOrderId, orderIds))
+                .stream().collect(Collectors.groupingBy(OrderItem::getOrderId));
+        List<OrderVO> vos = records.stream().map(o -> {
+            OrderVO vo = toVO(o);
+            // 管理端列表与商家端同口径：默认只出脱敏值
+            vo.setReceiverName(PrivacyMask.maskName(o.getReceiverName()));
+            vo.setReceiverPhone(PrivacyMask.maskPhone(o.getReceiverPhone()));
+            vo.setReceiverAddress(PrivacyMask.maskAddress(o.getReceiverAddress()));
+            vo.setItems(itemMap.getOrDefault(o.getId(), List.of()).stream().map(this::toItemVO).toList());
+            return vo;
+        }).toList();
+        fillMerchantNames(vos);
+        voPage.setRecords(vos);
+        return voPage;
+    }
+
+    @Override
+    public OrderVO adminDetail(String orderNo) {
+        Order order = orderMapper.selectOne(new LambdaQueryWrapper<Order>()
+                .eq(Order::getOrderNo, orderNo).last("limit 1"));
+        if (order == null) {
+            throw new BizException("订单不存在");
+        }
+        OrderVO vo = toVO(order);
+        // 详情默认脱敏；明文只能通过管理端 reveal-receiver 获取
+        vo.setReceiverName(PrivacyMask.maskName(order.getReceiverName()));
+        vo.setReceiverPhone(PrivacyMask.maskPhone(order.getReceiverPhone()));
+        vo.setReceiverAddress(PrivacyMask.maskAddress(order.getReceiverAddress()));
+        List<OrderItem> items = orderItemMapper.selectList(
+                new LambdaQueryWrapper<OrderItem>().eq(OrderItem::getOrderId, order.getId()));
+        vo.setItems(items.stream().map(this::toItemVO).toList());
+        fillMerchantNames(List.of(vo));
+        return vo;
+    }
+
+    @Override
+    public Map<String, Object> adminRevealReceiver(Long operatorId, String orderNo, String reason) {
+        String why = reason == null ? "" : reason.trim();
+        if (why.length() < 2) {
+            throw new BizException("请填写查看明文的业务原因（至少 2 个字）");
+        }
+        Order order = orderMapper.selectOne(new LambdaQueryWrapper<Order>()
+                .eq(Order::getOrderNo, orderNo).last("limit 1"));
+        if (order == null) {
+            throw new BizException("订单不存在");
+        }
+        // 读的是订单实体里的原始值，不经过上面 VO 的脱敏，避免「在脱敏值上再脱敏」
+        String auditReason = ADMIN_REVEAL_FIELDS_PREFIX + why;
+        Map<String, Object> after = new LinkedHashMap<>();
+        after.put("fields", List.of("receiverName", "receiverPhone", "receiverAddress"));
+        opsAuditService.record("ADMIN_ORDER_RECEIVER_REVEAL", "order#" + order.getOrderNo(), operatorId,
+                null, after,
+                auditReason.length() > ADMIN_REVEAL_REASON_MAX
+                        ? auditReason.substring(0, ADMIN_REVEAL_REASON_MAX) : auditReason,
+                order.getOrderNo());
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("orderNo", order.getOrderNo());
+        out.put("receiverName", order.getReceiverName());
+        out.put("receiverPhone", order.getReceiverPhone());
+        out.put("receiverAddress", order.getReceiverAddress());
+        out.put("revealedAt", LocalDateTime.now().withNano(0)
+                .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
+        return out;
     }
 
     @Override

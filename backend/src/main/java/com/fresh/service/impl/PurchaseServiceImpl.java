@@ -395,7 +395,11 @@ public class PurchaseServiceImpl implements PurchaseService {
     @Transactional
     public PurchaseVO returnPurchase(Long userId, Long purchaseId, Integer quantity, String reason) {
         Long merchantId = resolveMerchantId(userId);
-        PurchaseOrder po = purchaseOrderMapper.selectById(purchaseId);
+        // 行锁：退货是「读已退数量 → 判上限 → 写回」的复合更新，两个并发请求
+        // 若都基于旧 returned_qty 判断会同时通过、累计超退。锁住采购单行后串行化。
+        PurchaseOrder po = purchaseOrderMapper.selectOne(new LambdaQueryWrapper<PurchaseOrder>()
+                .eq(PurchaseOrder::getId, purchaseId)
+                .last("FOR UPDATE"));
         if (po == null || !po.getMerchantId().equals(merchantId)) {
             throw new BizException("采购单不存在");
         }
@@ -428,10 +432,14 @@ public class PurchaseServiceImpl implements PurchaseService {
         // 记账：采购退货（负向流水）
         stockLogService.record(po.getProductId(), -quantity, "PURCHASE_RETURN",
                 po.getPurchaseNo(), "采购退货" + (reason == null || reason.isBlank() ? "" : "：" + reason), userId);
-        // 累计退货量（行内更新，避免并发覆盖）
-        purchaseOrderMapper.update(null, new LambdaUpdateWrapper<PurchaseOrder>()
+        // 累计退货量：条件更新兜底（行锁外的极端并发下也不能超过采购量），0 行说明已超退
+        int returnedRows = purchaseOrderMapper.update(null, new LambdaUpdateWrapper<PurchaseOrder>()
                 .eq(PurchaseOrder::getId, purchaseId)
+                .apply("returned_qty + " + quantity + " <= quantity")
                 .setSql("returned_qty = returned_qty + " + quantity));
+        if (returnedRows == 0) {
+            throw new BizException("退货数量超过可退数量，请刷新后重试");
+        }
         po.setReturnedQty(returned + quantity);
         // D7 缓存一致性：退货扣减库存，失效商品详情缓存
         evictProductCaches(po.getProductId());

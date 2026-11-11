@@ -49,6 +49,12 @@ public class OrderVO {
 
     private String deliveryModeText;
 
+    /** 半小时达不可达原因码（P0-2，降级为标准配送时给出） */
+    private String deliveryReasonCode;
+
+    /** 不可达原因文案 */
+    private String deliveryReasonText;
+
     /** 履约模式（P0-1）：HOLD-平台持库 DROPSHIP-产地直发 */
     private String fulfillmentMode;
 
@@ -69,6 +75,9 @@ public class OrderVO {
 
     /** 已支付未发货的冷链单是否因温控异常暂缓发货 */
     private Boolean coldBlocked;
+
+    /** 冷链配送期间是否出现过超温告警（前端显示「冷链异常」提示） */
+    private Boolean coldAbnormal;
 
     /** 暂缓发货的温控证据（商品 / 实测温度 / 合规区间 / 采样时间） */
     private ColdChainIssueVO coldHold;
@@ -155,11 +164,20 @@ public class OrderVO {
     /** 退款原因（用户填写） */
     private String refundReason;
 
-    /** 退款金额（实付金额快照） */
+    /** 累计出金展示额 = 退款（含部分退款）+ 赔付，口径与统计侧 outflowOf 一致 */
     private BigDecimal refundAmount;
 
     /** 已部分退款累计额（P3-1；订单状态不变，仅金额累计） */
     private BigDecimal partialRefundAmount;
+
+    /** 累计赔付额（COMP 独立支付单，排除 DUP 冲销） */
+    private BigDecimal compensateAmount;
+
+    /**
+     * 当前可开票金额（只读派生值）= 实付 − 累计退款 − 赔付，与服务端开票核算同一口径。
+     * 前端开票弹窗直接用该值预览，避免自行用 payAmount/partialRefundAmount 推算时漏掉赔付。
+     */
+    private BigDecimal invoiceableAmount;
 
     /** 退款完成时间 */
     private LocalDateTime refundTime;

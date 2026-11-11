@@ -2,6 +2,7 @@ package com.fresh.task;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.fresh.common.ScheduleZone;
 import com.fresh.common.ScheduledLocked;
 import com.fresh.entity.PointsLedger;
 import com.fresh.entity.User;
@@ -59,7 +60,7 @@ public class PointsExpireTask {
     /** 定时调度壳：每 10 分钟一轮，实际逻辑在 {@link #expirePoints()}（管理端手动触发复用） */
     @Scheduled(fixedDelayString = "${member.points.expire-scan-interval-ms:600000}",
             initialDelayString = "90000")
-    @ScheduledLocked(key = "points-expire", ttlSeconds = 540)
+    @ScheduledLocked(key = "points-expire", ttlSeconds = 540, fundCritical = true)
     public void scheduledExpire() {
         expirePoints();
     }
@@ -70,7 +71,7 @@ public class PointsExpireTask {
      * @return 本轮核销的积分总数
      */
     public int expirePoints() {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = ScheduleZone.now();
         List<PointsLedger> due = pointsLedgerMapper.selectList(new LambdaQueryWrapper<PointsLedger>()
                 .eq(PointsLedger::getChangeType, "EARN")
                 .eq(PointsLedger::getExpired, 0)
@@ -81,9 +82,14 @@ public class PointsExpireTask {
 
         int expiredTotal = 0;
         for (PointsLedger ledger : due) {
-            Integer done = transactionTemplate.execute(status -> expireOne(ledger));
-            if (done != null && done > 0) {
-                expiredTotal += done;
+            try {
+                Integer done = transactionTemplate.execute(status -> expireOne(ledger));
+                if (done != null && done > 0) {
+                    expiredTotal += done;
+                }
+            } catch (Exception e) {
+                // 单笔失败不影响其余流水，下一轮仍会扫到该笔（CAS 未成功则 expired 仍为 0）
+                log.warn("积分到期核销单笔失败，跳过: ledgerId={}, cause={}", ledger.getId(), e.getMessage());
             }
         }
         if (expiredTotal > 0) {

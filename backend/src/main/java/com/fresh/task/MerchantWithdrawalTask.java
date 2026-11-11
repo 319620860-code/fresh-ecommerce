@@ -38,7 +38,7 @@ public class MerchantWithdrawalTask {
     /** 受理中转账结果确认：5 分钟一轮，单批默认 50 单。 */
     @Scheduled(fixedDelayString = "${withdraw.confirm-scan-interval-ms:300000}",
             initialDelayString = "60000")
-    @ScheduledLocked(key = "merchant-withdraw-confirm", ttlSeconds = 240)
+    @ScheduledLocked(key = "merchant-withdraw-confirm", ttlSeconds = 240, fundCritical = true)
     public void confirmPendingTransfers() {
         try {
             int processed = merchantFundService.confirmProcessingWithdrawals(batchSize);
@@ -51,8 +51,8 @@ public class MerchantWithdrawalTask {
     }
 
     /** 日终对账：默认每天 02:30，回看近 7 天线上转账提现单。 */
-    @Scheduled(cron = "${withdraw.reconcile-cron:0 30 2 * * *}")
-    @ScheduledLocked(key = "merchant-withdraw-reconcile", ttlSeconds = 3600)
+    @Scheduled(cron = "${withdraw.reconcile-cron:0 30 2 * * *}", zone = "Asia/Shanghai")
+    @ScheduledLocked(key = "merchant-withdraw-reconcile", ttlSeconds = 300)
     public void reconcileWithdrawals() {
         try {
             int diff = merchantFundService.reconcileWithdrawals(reconcileDays);

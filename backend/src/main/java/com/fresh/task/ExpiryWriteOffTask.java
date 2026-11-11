@@ -2,6 +2,7 @@ package com.fresh.task;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.fresh.common.ScheduleZone;
 import com.fresh.common.ScheduledLocked;
 import com.fresh.entity.Product;
 import com.fresh.entity.ProductBatch;
@@ -68,16 +69,16 @@ public class ExpiryWriteOffTask {
      * @return 本轮实际报废的批次数（管理端手动触发接口用该返回值反馈，定时调度忽略返回值）
      */
     @Scheduled(fixedDelayString = "${stock.expiry-writeoff-interval-ms:300000}")
-    @ScheduledLocked(key = "expiry-writeoff", ttlSeconds = 240)
+    @ScheduledLocked(key = "expiry-writeoff", ttlSeconds = 240, fundCritical = true)
     public int autoWriteOff() {
-        LocalDate today = LocalDate.now();
+        LocalDate today = ScheduleZone.today();
         // R-11：进行中的预售商品（产地未到货、库存为预售预约占位）不参与到期报废——
         // 否则预售商品 expiry_date 早于今天时会被清库存，用户预约下单直接失败。
         // 预售兜底口径：到期未到货由商家在预售活动管理中延期/下架，不走自动报废。
         List<Long> presaleProductIds = presaleActivityMapper.selectList(
                 new LambdaQueryWrapper<PresaleActivity>()
                         .eq(PresaleActivity::getStatus, 1)
-                        .gt(PresaleActivity::getEndTime, java.time.LocalDateTime.now()))
+                        .gt(PresaleActivity::getEndTime, ScheduleZone.now()))
                 .stream().map(PresaleActivity::getProductId).distinct().toList();
         // 只报废「已过期（严格早于今天）且仍有可用量」的批次；同商品的新批次不受影响
         List<ProductBatch> expired = batchMapper.selectList(new LambdaQueryWrapper<ProductBatch>()
@@ -89,50 +90,59 @@ public class ExpiryWriteOffTask {
         for (ProductBatch batch : expired) {
             try {
                 Boolean done = transactionTemplate.execute(status -> {
-                    Product p = productMapper.selectById(batch.getProductId());
+                    // 事务内重读批次：扫描阶段拿到的快照可能已被其他出库/报废路径消耗，
+                    // 用旧快照扣库存会造成商品库存与批次账实不符。
+                    ProductBatch fresh = batchMapper.selectById(batch.getId());
+                    if (fresh == null || fresh.getAvailableQty() == null || fresh.getAvailableQty() <= 0) {
+                        return false;
+                    }
+                    Product p = productMapper.selectById(fresh.getProductId());
                     if (p == null) {
                         return false;
                     }
-                    int batchQty = batch.getAvailableQty() == null ? 0 : batch.getAvailableQty();
-                    if (batchQty <= 0) {
-                        return false;
-                    }
+                    int batchQty = fresh.getAvailableQty();
                     int stock = p.getStock() == null ? 0 : p.getStock();
-                    // 库存漂移保护：最多扣到商品库存为 0，不把库存扣成负数
+                    // 库存漂移保护：以当前批次可用量与当前商品库存取 min，最多扣到商品库存为 0
                     int deduct = Math.min(batchQty, stock);
-                    if (deduct > 0) {
-                        int updated = productMapper.update(null, new LambdaUpdateWrapper<Product>()
-                                .eq(Product::getId, batch.getProductId())
-                                .ge(Product::getStock, deduct)
-                                .setSql("stock = stock - " + deduct));
-                        if (updated == 0) {
-                            return false; // 并发下库存已变化，本轮跳过
-                        }
-                    }
+                    // 先按读取到的 available_qty 做 CAS 清零：CAS 不中说明批次已被并发修改，
+                    // 本轮直接跳过（不硬扣），留待下一轮按最新数量重新计算。
                     int batchUpdated = batchMapper.update(null, new LambdaUpdateWrapper<ProductBatch>()
-                            .eq(ProductBatch::getId, batch.getId())
-                            .gt(ProductBatch::getAvailableQty, 0)
+                            .eq(ProductBatch::getId, fresh.getId())
+                            .eq(ProductBatch::getAvailableQty, batchQty)
                             .set(ProductBatch::getAvailableQty, 0)
                             .set(ProductBatch::getStatus, 0));
                     if (batchUpdated == 0) {
-                        throw new IllegalStateException("批次已被其他路径处理");
+                        return false;
                     }
                     if (deduct > 0) {
-                        stockLogService.record(batch.getProductId(), -deduct, "EXPIRE", null,
-                                "批次到期自动报废：批次 " + batch.getBatchNo()
-                                        + "，到期日 " + batch.getExpiresAt(), null, batch.getId());
+                        int updated = productMapper.update(null, new LambdaUpdateWrapper<Product>()
+                                .eq(Product::getId, fresh.getProductId())
+                                .ge(Product::getStock, deduct)
+                                .setSql("stock = stock - " + deduct));
+                        if (updated == 0) {
+                            // 批次已 CAS 清零但库存扣减未命中：必须回滚整个事务，
+                            // 否则会出现「批次已清、库存未扣」的账实不符。
+                            throw new IllegalStateException("商品库存并发变化，回滚本轮报废");
+                        }
+                        stockLogService.record(fresh.getProductId(), -deduct, "EXPIRE", null,
+                                "批次到期自动报废：批次 " + fresh.getBatchNo()
+                                        + "，到期日 " + fresh.getExpiresAt(), null, fresh.getId());
                     }
                     return true;
                 });
                 if (Boolean.TRUE.equals(done)) {
                     written++;
-                    // 商品级到期日随批次刷新（临期折扣/预警口径）
-                    batchStockService.refreshProductExpiry(batch.getProductId());
-                    // 报废后库存归零 → 立即复查预警（生成低库存/补货提示）
-                    stockScanTask.scanProduct(batch.getProductId());
                     log.info("批次到期自动报废: productId={}, batchNo={}, qty={}, expiryDate={}",
                             batch.getProductId(), batch.getBatchNo(), batch.getAvailableQty(),
                             batch.getExpiresAt());
+                    try {
+                        // 事务已提交：后续刷新失败不回滚报废，下一轮巡检会自愈
+                        batchStockService.refreshProductExpiry(batch.getProductId());
+                        stockScanTask.scanProduct(batch.getProductId());
+                    } catch (Exception e) {
+                        log.warn("批次报废已提交，后续刷新/预警复查失败（不影响报废结果）: batchId={}, cause={}",
+                                batch.getId(), e.getMessage());
+                    }
                 }
             } catch (Exception e) {
                 // 单批次失败不中断整轮：记录日志，其余批次继续处理

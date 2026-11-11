@@ -15,6 +15,7 @@ import com.fresh.entity.Merchant;
 import com.fresh.entity.Order;
 import com.fresh.entity.OrderItem;
 import com.fresh.entity.Product;
+import com.fresh.entity.ProductBatch;
 import com.fresh.entity.User;
 import com.fresh.entity.UserBehavior;
 import com.fresh.mapper.MerchantMapper;
@@ -25,19 +26,23 @@ import com.fresh.mapper.StatsMapper;
 import com.fresh.mapper.UserBehaviorMapper;
 import com.fresh.mapper.UserMapper;
 import com.fresh.service.AdminConsoleService;
+import com.fresh.service.NotificationService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -52,9 +57,15 @@ public class AdminConsoleServiceImpl implements AdminConsoleService {
     @Autowired
     private MerchantMapper merchantMapper;
     @Autowired
+    private com.fresh.service.StoreDataQualityService storeDataQualityService;
+    @Autowired
     private ProductMapper productMapper;
     @Autowired
     private OrderMapper orderMapper;
+    @Autowired
+    private RefundService refundService;
+    @Autowired
+    private NotificationService notificationService;
 
     @Autowired
     private StatsMapper statsMapper;
@@ -67,6 +78,18 @@ public class AdminConsoleServiceImpl implements AdminConsoleService {
 
     @Autowired
     private TokenBlacklist tokenBlacklist;
+
+    @Autowired
+    private com.fresh.service.OpsAuditService opsAuditService;
+
+    @Autowired
+    private com.fresh.mapper.ProductBatchMapper batchMapper;
+
+    @Autowired
+    private com.fresh.mapper.StockLogMapper stockLogMapper;
+
+    @Autowired
+    private com.fresh.service.OperatingMetricsService operatingMetricsService;
 
     private static final List<String> PAID_STATUSES = List.of("PAID", "SHIPPED", "DELIVERED", "COMPLETED");
 
@@ -106,8 +129,18 @@ public class AdminConsoleServiceImpl implements AdminConsoleService {
         if ("ADMIN".equals(target.getRole())) {
             throw new BizException("平台管理员不可被禁用");
         }
+        Integer beforeStatus = target.getStatus();
         target.setStatus(status);
         userMapper.updateById(target);
+        Map<String, Object> beforeChange = new HashMap<>();
+        beforeChange.put("status", beforeStatus);
+        beforeChange.put("role", target.getRole());
+        Map<String, Object> afterChange = new HashMap<>();
+        afterChange.put("status", status);
+        opsAuditService.record("USER_STATUS_CHANGE", "user#" + userId, operatorId,
+                beforeChange, afterChange,
+                status == 0 ? "平台禁用账号" : "平台启用账号",
+                "账号 " + target.getUsername());
         // 禁用账号时吊销其全部在飞令牌：已泄露的会话立即失效（配合 JwtInterceptor 黑名单校验）。
         // 重新启用（status=1）时清除吊销标记，允许其重新登录。
         if (status == 0) {
@@ -171,6 +204,13 @@ public class AdminConsoleServiceImpl implements AdminConsoleService {
             vo.setContactName(m.getContactName());
             vo.setContactPhone(m.getContactPhone());
             vo.setAddress(m.getAddress());
+            vo.setStoreFormat(m.getStoreFormat());
+            vo.setCoordStatus(m.getCoordStatus());
+            vo.setDataCheckedAt(m.getDataCheckedAt());
+            vo.setOfflineStart(m.getOfflineStart());
+            vo.setOfflineEnd(m.getOfflineEnd());
+            vo.setBusinessStart(m.getBusinessStart());
+            vo.setBusinessEnd(m.getBusinessEnd());
             vo.setColdChainCertified(m.getColdChainCertified());
             vo.setAuditStatus(m.getAuditStatus());
             vo.setAuditStatusText(auditStatusText(m.getAuditStatus()));
@@ -183,12 +223,28 @@ public class AdminConsoleServiceImpl implements AdminConsoleService {
 
     @Override
     @org.springframework.transaction.annotation.Transactional
-    public void auditMerchant(Long merchantId, String action, String remark) {
+    public void auditMerchant(Long operatorId, Long merchantId, String action, String remark) {
         Merchant m = merchantMapper.selectById(merchantId);
         if (m == null) {
             throw new BizException("商家不存在");
         }
+        Map<String, Object> before = new HashMap<>();
+        before.put("auditStatus", m.getAuditStatus());
+        before.put("auditRemark", m.getAuditRemark());
+        before.put("coldChainCertified", m.getColdChainCertified());
         if ("approve".equalsIgnoreCase(action)) {
+            // 门店主数据闸门：审核通过时同步校验，阻断项直接回传平台审核页
+            com.fresh.algorithm.StoreDataQualityRules.Outcome quality =
+                    storeDataQualityService.checkMerchant(merchantId);
+            if (quality.hasBlocking()) {
+                throw new BizException("门店主数据校验未通过，不能通过审核：" + quality.blockingText());
+            }
+            // 证据与纠正结果已在 REQUIRES_NEW 独立事务提交；外层事务快照可能读不到，
+            // 这里直接把校验结果写回实体，避免 updateById 用旧坐标覆盖纠正值
+            m.setLatitude(quality.latitude());
+            m.setLongitude(quality.longitude());
+            m.setCoordStatus(quality.coordStatus());
+            m.setDataCheckedAt(java.time.LocalDateTime.now());
             m.setAuditStatus("APPROVED");
         } else if ("reject".equalsIgnoreCase(action)) {
             m.setAuditStatus("REJECTED");
@@ -197,11 +253,30 @@ public class AdminConsoleServiceImpl implements AdminConsoleService {
         }
         m.setAuditRemark(remark);
         merchantMapper.updateById(m);
+        Map<String, Object> after = new HashMap<>();
+        after.put("auditStatus", m.getAuditStatus());
+        after.put("auditRemark", m.getAuditRemark());
+        opsAuditService.record("MERCHANT_AUDIT", "merchant#" + merchantId, operatorId,
+                before, after,
+                StringUtils.hasText(remark) ? remark : ("approve".equalsIgnoreCase(action) ? "入驻审核通过" : "入驻审核驳回"),
+                m.getShopName());
+        // 审核结果主动触达商家（与演示镜像 admin.js auditMerchant 同一口径）：
+        // 通过/驳回都必须发，否则商家只能在列表里自己猜结果。
+        if ("APPROVED".equals(m.getAuditStatus())) {
+            notificationService.create(m.getUserId(), "SYSTEM", "入驻审核通过",
+                    "恭喜！「" + m.getShopName() + "」已通过平台审核，可以开始经营了",
+                    "/merchant", "AUDIT:" + m.getId());
+        } else {
+            notificationService.create(m.getUserId(), "SYSTEM", "入驻审核未通过",
+                    "很抱歉，「" + m.getShopName() + "」未通过审核："
+                            + (StringUtils.hasText(remark) ? remark : "资质不符"),
+                    "/merchant", "AUDIT:" + m.getId());
+        }
     }
 
     @Override
     @org.springframework.transaction.annotation.Transactional
-    public void setMerchantColdChain(Long merchantId, Integer certified) {
+    public void setMerchantColdChain(Long operatorId, Long merchantId, Integer certified) {
         Merchant m = merchantMapper.selectById(merchantId);
         if (m == null) {
             throw new BizException("商家不存在");
@@ -209,8 +284,23 @@ public class AdminConsoleServiceImpl implements AdminConsoleService {
         if (!"APPROVED".equals(m.getAuditStatus())) {
             throw new BizException("未通过审核的商家不能认证冷链资质");
         }
+        Integer beforeCertified = m.getColdChainCertified();
         m.setColdChainCertified(Integer.valueOf(1).equals(certified) ? 1 : 0);
         merchantMapper.updateById(m);
+        Map<String, Object> before = new HashMap<>();
+        before.put("coldChainCertified", beforeCertified);
+        Map<String, Object> after = new HashMap<>();
+        after.put("coldChainCertified", m.getColdChainCertified());
+        opsAuditService.record("MERCHANT_COLD_CHAIN_CERT", "merchant#" + merchantId, operatorId,
+                before, after,
+                Integer.valueOf(1).equals(certified) ? "平台认证冷链资质" : "平台取消冷链资质",
+                m.getShopName());
+        // 冷链资质变更触达商家（与演示镜像 admin.js 同一口径）
+        notificationService.create(m.getUserId(), "SYSTEM", "冷链资质变更",
+                m.getColdChainCertified() == 1
+                        ? "平台已认证你的冷链资质，商品页会展示冷链认证标识"
+                        : "平台已取消你的冷链资质",
+                "/merchant/shop", "COLD:" + m.getId());
     }
 
     private String auditStatusText(String s) {
@@ -237,22 +327,49 @@ public class AdminConsoleServiceImpl implements AdminConsoleService {
         vo.setTotalOrders(orderMapper.selectCount(null));
 
         List<Order> orders = orderMapper.selectList(null);
-        BigDecimal totalSales = BigDecimal.ZERO;
+        Map<Long, BigDecimal> outflowByOrder = refundService.outflowByOrderId(orders);
+        BigDecimal grossSales = BigDecimal.ZERO;
+        BigDecimal netSales = BigDecimal.ZERO;
         BigDecimal todaySales = BigDecimal.ZERO;
+        BigDecimal todayNetSales = BigDecimal.ZERO;
         long todayOrders = 0;
         LocalDate today = LocalDate.now();
+        // 支付过即计入累计（含已整单退款/取消的订单）：净额 = 实付 − 该单累计出金（退款 + 赔付），
+        // 全退单自然归零；不再对 COMP 做全局二次扣减，避免「先赔付、后整单退款」被扣两遍。
         for (Order o : orders) {
-            if (PAID_STATUSES.contains(o.getStatus()) && o.getPayAmount() != null) {
-                totalSales = totalSales.add(o.getPayAmount());
-                if (o.getCreatedAt() != null && !o.getCreatedAt().toLocalDate().isBefore(today)) {
-                    todaySales = todaySales.add(o.getPayAmount());
-                    todayOrders++;
-                }
+            if (o.getPayTime() == null || o.getPayAmount() == null) {
+                continue;
+            }
+            BigDecimal pay = o.getPayAmount();
+            BigDecimal outflow = outflowByOrder.getOrDefault(o.getId(), BigDecimal.ZERO);
+            grossSales = grossSales.add(pay);
+            netSales = netSales.add(pay).subtract(outflow);
+            // 今日口径：按支付日归属（与商家看板 payTime 一致），出金按截至当前的累计扣减
+            if (o.getPayTime().toLocalDate().equals(today)) {
+                todayOrders++;
+                todaySales = todaySales.add(pay);
+                todayNetSales = todayNetSales.add(pay).subtract(outflow);
             }
         }
-        vo.setTotalSales(totalSales);
+        vo.setTotalSales(grossSales);
+        vo.setGrossSales(grossSales);
+        vo.setNetSales(netSales);
         vo.setTodaySales(todaySales);
+        vo.setTodayNetSales(todayNetSales);
         vo.setTodayOrders(todayOrders);
+
+        // 总览页展示指标：与商家端共用同一套算法（分母为 0 返回 null，前端显示「—」）
+        com.fresh.dto.OperatingMetricsVO metrics =
+                operatingMetricsService.compute(null, com.fresh.common.ScheduleZone.today(), 30);
+        vo.setTodayPaidOrders(metrics.getTodayPaidOrders());
+        vo.setTodayAvgOrderValue(metrics.getTodayAvgOrderValue());
+        vo.setNearExpiryValue(metrics.getNearExpiryValue());
+        vo.setPendingShipment(metrics.getPendingShipment());
+        vo.setLossAmount(metrics.getLossAmount());
+        vo.setPurchaseAmount(metrics.getPurchaseAmount());
+        vo.setLossRate(metrics.getLossRate());
+        vo.setSlowMovingSkuCount(metrics.getSlowMovingSkuCount());
+        vo.setSlowMovingStockValue(metrics.getSlowMovingStockValue());
         return vo;
     }
 

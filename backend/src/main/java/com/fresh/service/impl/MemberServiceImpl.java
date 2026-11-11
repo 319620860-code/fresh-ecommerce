@@ -289,6 +289,10 @@ public class MemberServiceImpl implements MemberService {
                 return "退款退还积分";
             case "EXPIRE":
                 return "积分过期";
+            case "DEDUCT":
+                return "积分扣回";
+            case "REVOKE":
+                return "绿色积分回收";
             default:
                 return "积分变动";
         }
@@ -534,7 +538,7 @@ public class MemberServiceImpl implements MemberService {
                             + up.getDiscountRate().multiply(new BigDecimal(10)).stripTrailingZeros().toPlainString()
                             + " 折会员价、积分 " + up.getPointsRate().stripTrailingZeros().toPlainString()
                             + " 倍，快去逛逛吧",
-                    "MEMBER_UP:" + up.getId(), "/profile");
+                    "MEMBER_UP:" + after.getId() + ":" + up.getId(), "/profile");
         }
 
         PointsLedger ledger = new PointsLedger();
@@ -670,26 +674,51 @@ public class MemberServiceImpl implements MemberService {
                         .or().likeRight(PointsLedger::getBizNo, "REFUND_EARN_PART:" + orderNo + ":")));
         int alreadyRevoked = prior.stream()
                 .mapToInt(p -> p.getPoints() == null ? 0 : p.getPoints()).sum();
+        // 全额扣回是终态动作：只要已写过 REFUND_EARN 流水（哪怕金额为 0），就视为已处理，
+        // 否则余额为 0 时没有流水推进基线，后续新订单的积分会被同一退款重复扣回。
+        boolean fullRevoked = prior.stream()
+                .anyMatch(p -> ("REFUND_EARN:" + orderNo).equals(p.getBizNo()));
+        if (fullRevoked) {
+            return;
+        }
         int revoke = earn.getPoints() - alreadyRevoked;
         if (revoke <= 0) {
             return; // 已扣足（幂等）：部分退款累计扣满原发放量，或重复执行
         }
-        // R-03：原子扣回，GREATEST 兜底不产生负积分；消除并发退款的丢失更新
-        userMapper.update(null, new LambdaUpdateWrapper<User>()
-                .eq(User::getId, userId)
-                .setSql("points = GREATEST(COALESCE(points,0) - " + revoke + ", 0)"));
-        User after = userMapper.selectById(userId);
-        if (after == null) {
+        // R-03：行锁后按“实际可扣余额”扣回；流水必须记实际扣减额，
+        // 否则余额被 GREATEST 截断时会记出比真实扣减更多的流水，造成账实不平
+        User before = userMapper.selectOne(new LambdaQueryWrapper<User>()
+                .eq(User::getId, userId).last("FOR UPDATE"));
+        if (before == null) {
             return;
         }
+        long balance = before.getPoints() == null ? 0L : before.getPoints();
+        int deduct = (int) Math.min(revoke, balance);
+        if (deduct <= 0) {
+            // 余额为 0 不写负流水，但要落一条 0 额流水推进幂等基线：否则基线永远推不动，
+            // 用户从新订单获得积分后，同一笔退款会再次把新积分扣走。
+            PointsLedger zero = new PointsLedger();
+            zero.setUserId(before.getId());
+            zero.setChangeType("DEDUCT");
+            zero.setPoints(0);
+            zero.setBalance((int) balance);
+            zero.setBizNo("REFUND_EARN:" + orderNo);
+            zero.setRemark("订单退款，扣回赠送积分（余额为 0，记 0 额流水推进幂等基线）");
+            pointsLedgerMapper.insert(zero);
+            return;
+        }
+        long newBalance = balance - deduct;
+        userMapper.update(null, new LambdaUpdateWrapper<User>()
+                .eq(User::getId, userId)
+                .set(User::getPoints, newBalance));
 
         PointsLedger ledger = new PointsLedger();
-        ledger.setUserId(after.getId());
+        ledger.setUserId(before.getId());
         ledger.setChangeType("DEDUCT");
-        ledger.setPoints(revoke);
-        ledger.setBalance((int) (long) after.getPoints());
+        ledger.setPoints(deduct);
+        ledger.setBalance((int) newBalance);
         ledger.setBizNo("REFUND_EARN:" + orderNo);
-        ledger.setRemark("订单退款，扣回赠送积分");
+        ledger.setRemark(deduct < revoke ? "订单退款，扣回赠送积分（余额不足，按实际余额扣回）" : "订单退款，扣回赠送积分");
         pointsLedgerMapper.insert(ledger);
     }
 
@@ -727,22 +756,38 @@ public class MemberServiceImpl implements MemberService {
         if (revoke <= 0) {
             return;
         }
-        // R-03：原子扣回，GREATEST 兜底；消除并发退款的丢失更新
-        userMapper.update(null, new LambdaUpdateWrapper<User>()
-                .eq(User::getId, userId)
-                .setSql("points = GREATEST(COALESCE(points,0) - " + revoke + ", 0)"));
-        User after = userMapper.selectById(userId);
-        if (after == null) {
+        // R-03：行锁后按“实际可扣余额”扣回，流水记实际扣减额，保证账实一致
+        User before = userMapper.selectOne(new LambdaQueryWrapper<User>()
+                .eq(User::getId, userId).last("FOR UPDATE"));
+        if (before == null) {
             return;
         }
+        long balance = before.getPoints() == null ? 0L : before.getPoints();
+        int deduct = (int) Math.min(revoke, balance);
+        if (deduct <= 0) {
+            // 余额为 0 也要落 0 额流水（幂等键已存在则上面已 return），推进部分退款扣回基线
+            PointsLedger zero = new PointsLedger();
+            zero.setUserId(before.getId());
+            zero.setChangeType("DEDUCT");
+            zero.setPoints(0);
+            zero.setBalance((int) balance);
+            zero.setBizNo(bizNo);
+            zero.setRemark("部分退款，按比例扣回赠送积分（余额为 0，记 0 额流水推进幂等基线）");
+            pointsLedgerMapper.insert(zero);
+            return;
+        }
+        long newBalance = balance - deduct;
+        userMapper.update(null, new LambdaUpdateWrapper<User>()
+                .eq(User::getId, userId)
+                .set(User::getPoints, newBalance));
 
         PointsLedger ledger = new PointsLedger();
-        ledger.setUserId(after.getId());
+        ledger.setUserId(before.getId());
         ledger.setChangeType("DEDUCT");
-        ledger.setPoints(revoke);
-        ledger.setBalance((int) (long) after.getPoints());
+        ledger.setPoints(deduct);
+        ledger.setBalance((int) newBalance);
         ledger.setBizNo(bizNo);
-        ledger.setRemark("部分退款，按比例扣回赠送积分");
+        ledger.setRemark(deduct < revoke ? "部分退款，按比例扣回赠送积分（余额不足，按实际余额扣回）" : "部分退款，按比例扣回赠送积分");
         pointsLedgerMapper.insert(ledger);
     }
 }

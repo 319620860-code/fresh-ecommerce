@@ -1,6 +1,7 @@
 package com.fresh.task;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.fresh.common.ScheduleZone;
 import com.fresh.common.ScheduledLocked;
 import com.fresh.entity.Merchant;
 import com.fresh.entity.Order;
@@ -52,7 +53,7 @@ public class UndispatchedTimeoutTask {
     private long timeoutMinutes;
 
     @Scheduled(fixedDelayString = "${delivery.undispatched-scan-interval-ms:60000}", initialDelayString = "60000")
-    @ScheduledLocked(key = "undispatched-timeout", ttlSeconds = 55)
+    @ScheduledLocked(key = "undispatched-timeout", ttlSeconds = 55, fundCritical = true)
     public void scheduledClose() {
         int closed = closeUndispatchedTimeout();
         if (closed > 0) {
@@ -62,20 +63,24 @@ public class UndispatchedTimeoutTask {
 
     /** 抽成公开方法供管理端手动触发与回归脚本断言（定时窗口 60 秒，测试不能靠等一拍）。 */
     public int closeUndispatchedTimeout() {
-        LocalDateTime deadline = LocalDateTime.now().minusMinutes(timeoutMinutes);
+        LocalDateTime deadline = ScheduleZone.now().minusMinutes(timeoutMinutes);
         List<Order> stuck = orderMapper.selectList(new LambdaQueryWrapper<Order>()
                 .eq(Order::getStatus, "PAID")
                 .isNull(Order::getRiderId)
                 .isNull(Order::getShipTime)
                 .isNull(Order::getPlatformShipNo)
+                // 产地直发不走本地派单：没有骑手/平台运单是正常履约形态，
+                // 不能按「两种渠道都不可用」关单，否则直发单支付 15 分钟后必被自动退款。
+                .and(w -> w.ne(Order::getFulfillmentMode, "DROPSHIP")
+                        .or().isNull(Order::getFulfillmentMode))
                 .lt(Order::getPayTime, deadline)
+                // 剧本化演示单不可关，必须在 SQL 内排除：留在固定 limit 50 窗口里
+                // 会被循环 continue 跳过并永久占位，后面的真实超时单轮不到。
+                .notLikeRight(Order::getOrderNo, "FDEMO")
                 .orderByAsc(Order::getId)
                 .last("limit 50"));
         int closed = 0;
         for (Order o : stuck) {
-            if (isScriptedDemoOrder(o.getOrderNo())) {
-                continue;
-            }
             // 二次确认：自动补派任务可能刚挂上骑手，或用户已自行取消/转平台
             Order fresh = orderMapper.selectById(o.getId());
             if (fresh == null || !"PAID".equals(fresh.getStatus())
@@ -86,12 +91,18 @@ public class UndispatchedTimeoutTask {
             try {
                 orderService.merchantCancel(fresh.getMerchantId(), fresh.getOrderNo(),
                         "超出配送范围且平台运力不可用，系统自动关单原路退款");
-                notifyMerchant(fresh);
-                closed++;
-                log.info("未派单超时自动关单退款: orderNo={} merchantId={}",
-                        fresh.getOrderNo(), fresh.getMerchantId());
             } catch (RuntimeException e) {
                 log.warn("未派单超时关单失败 orderNo={}: {}", fresh.getOrderNo(), e.getMessage());
+                continue;
+            }
+            closed++;
+            log.info("未派单超时自动关单退款: orderNo={} merchantId={}",
+                    fresh.getOrderNo(), fresh.getMerchantId());
+            try {
+                // 关单已提交，通知失败只补记日志，下一轮不会重复关单（通知 bizNo 幂等）
+                notifyMerchant(fresh);
+            } catch (Exception e) {
+                log.warn("未派单超时关单后通知商家失败 orderNo={}: {}", fresh.getOrderNo(), e.getMessage());
             }
         }
         return closed;

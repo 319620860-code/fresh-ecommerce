@@ -67,28 +67,8 @@ public class DeliveryReportController {
     @Autowired
     private ColdChainService coldChainService;
 
-    @Value("${site.share-code:}")
-    private String shareCodeCfg;
-    @Value("${alipay.return-url:}")
-    private String alipayReturnUrl;
-
-    /**
-     * 线上站在 sharecode 分享网关后：换设备/换 IP 打开不带 sharecode 的外链会被网关判「链接不完整」403，
-     * 所以发给骑手的外链必须自带 sharecode。取值优先 site.share-code，否则复用 alipay.return-url 里那一份。
-     */
-    private String siteShareCode() {
-        if (shareCodeCfg != null && !shareCodeCfg.isBlank()) {
-            return shareCodeCfg.trim();
-        }
-        String url = alipayReturnUrl == null ? "" : alipayReturnUrl;
-        int at = url.indexOf("sharecode=");
-        if (at < 0) {
-            return "";
-        }
-        String value = url.substring(at + "sharecode=".length());
-        int amp = value.indexOf('&');
-        return amp >= 0 ? value.substring(0, amp) : value;
-    }
+    @Value("${delivery.report.address-mask:true}")
+    private boolean addressMask;
 
     private Order mustOrder(String orderNo) {
         Order order = orderMapper.selectOne(new LambdaQueryWrapper<Order>()
@@ -99,7 +79,14 @@ public class DeliveryReportController {
         return order;
     }
 
-    /** 商家/平台获取该单的骑手上报链接（令牌可重复获取，同一单稳定） */
+    /**
+     * 商家/平台获取该单的骑手上报链接（令牌在有效期内可重复获取，重新获取即续期）。
+     *
+     * <p>链接只带「订单号 + 订单级令牌」，<b>不再携带全站分享码</b>：历史实现为了过分享网关，
+     * 把 {@code site.share-code}（或从 alipay.return-url 解析出的同一份）原样拼进 path 返回给
+     * 任意商家——商家拿自己的订单就能顺手拿到全站分享码，等于把站点准入凭证当订单附属品外泄。
+     * 站点级准入应由部署侧（反代/网关）按订单或商家维度签发，不能由业务接口回吐。</p>
+     */
     @GetMapping("/api/merchant/orders/{orderNo}/report-link")
     public Result<Map<String, Object>> reportLink(@PathVariable String orderNo) {
         Long uid = UserContext.getUserId();
@@ -110,12 +97,11 @@ public class DeliveryReportController {
             throw new BizException("无权获取该订单的上报链接");
         }
         String token = tokens.token(SCOPE, orderNo);
-        String share = siteShareCode();
-        String qs = "orderNo=" + URLEncoder.encode(orderNo, StandardCharsets.UTF_8) + "&token=" + token
-                + (share.isEmpty() ? "" : "&sharecode=" + URLEncoder.encode(share, StandardCharsets.UTF_8));
+        String qs = "orderNo=" + URLEncoder.encode(orderNo, StandardCharsets.UTF_8) + "&token=" + token;
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("orderNo", orderNo);
         out.put("token", token);
+        out.put("tokenExpiresInSeconds", tokens.expiresInSeconds());
         out.put("path", "/delivery-report?" + qs);
         return Result.success(out);
     }
@@ -143,11 +129,26 @@ public class DeliveryReportController {
         out.put("status", order.getStatus());
         String rn = order.getReceiverName() == null ? "" : order.getReceiverName();
         out.put("receiverName", rn.isEmpty() ? "" : rn.charAt(0) + "**");
-        out.put("addressText", order.getReceiverAddress());
+        // 骑手只需「送到哪条街/哪栋」即可履约，门牌与单元号属于非必需 PII：
+        // 默认脱敏（保留文字部分、数字打码），需要完整门牌的场景由 delivery.report.address-mask=false 显式放开。
+        out.put("addressText", addressMask ? maskAddress(order.getReceiverAddress()) : order.getReceiverAddress());
         out.put("expectedArrivalTime", order.getExpectedArrivalTime() == null ? null : order.getExpectedArrivalTime().toString().replace('T', ' '));
         out.put("flow", flow);
         out.put("done", done);
         return Result.success(out);
+    }
+
+    /** 地址脱敏：保留省市区/街道等文字描述，门牌、单元、房号等数字一律打码 */
+    private static String maskAddress(String address) {
+        if (address == null || address.isBlank()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder(address.length());
+        for (int i = 0; i < address.length(); i++) {
+            char c = address.charAt(i);
+            sb.append(Character.isDigit(c) ? '*' : c);
+        }
+        return sb.toString();
     }
 
     /** 骑手上报一个配送节点；event=DELIVERED 时一路推到终态（已送达/已签收） */

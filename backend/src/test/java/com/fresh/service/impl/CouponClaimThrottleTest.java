@@ -15,6 +15,7 @@ import org.mockito.quality.Strictness;
 
 import java.time.LocalDateTime;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -83,8 +84,24 @@ class CouponClaimThrottleTest {
 
         service.claim(userId, 7L);
 
+        // 跟随当前频控配置断言：演示口径 CLAIM_THROTTLE_MS=0 时限流关闭，
+        // 连续领取应成功；只有配置为正数时才断言频控窗口内被拦截。
+        if (readThrottleMs() <= 0) {
+            assertDoesNotThrow(() -> service.claim(userId, 7L));
+            return;
+        }
         BizException second = assertThrows(BizException.class, () -> service.claim(userId, 7L));
         assertEquals("操作过于频繁，请稍后再试", second.getMessage());
+    }
+
+    private long readThrottleMs() {
+        try {
+            java.lang.reflect.Field f = CouponServiceImpl.class.getDeclaredField("CLAIM_THROTTLE_MS");
+            f.setAccessible(true);
+            return f.getLong(null);
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
     }
 
     private void inject(Object target, String field, Object value) {

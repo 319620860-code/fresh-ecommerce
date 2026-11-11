@@ -20,4 +20,10 @@ public @interface ScheduledLocked {
 
     /** 锁自动过期时间（秒）：应略小于任务调度间隔，进程异常退出后可自愈 */
     long ttlSeconds() default 240;
+
+    /**
+     * 资金类任务标记：Redis 不可用无法判定互斥时，资金类任务必须跳过本轮而不是
+     * 多实例同时放行（放行会重复退款/重复扣库存/重复打款），非资金类任务仍按可用性优先放行。
+     */
+    boolean fundCritical() default false;
 }

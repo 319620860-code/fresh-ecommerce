@@ -197,7 +197,7 @@ class AfterSaleWeightDiffTest {
         // 走精准补偿，而非整单退款
         verify(orderService).compensate(eq(1L), eq("O20261024002"), anyString(),
                 eq(new BigDecimal("1.50")));
-        verify(orderService, never()).applyRefund(any(), anyString(), anyString(), any());
+        verify(orderService, never()).applyRefund(any(), anyString(), anyString(), any(), any());
         verify(orderService, never()).auditRefund(any(), anyString(), anyBoolean(), anyString());
         verify(notificationService).create(eq(1L), eq("AFTER_SALE"),
                 eq("缺重补差已到账"), anyString(), anyString(), anyString());

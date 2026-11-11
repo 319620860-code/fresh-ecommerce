@@ -22,7 +22,7 @@ public class SlaAlertTask {
     private SlaAlertService slaAlertService;
 
     @Scheduled(fixedDelayString = "${sla.alert.scan-interval-ms:300000}", initialDelayString = "30000")
-    @ScheduledLocked(key = "sla-alert", ttlSeconds = 240)
+    @ScheduledLocked(key = "sla-alert", ttlSeconds = 240, fundCritical = true)
     public void scan() {
         try {
             int created = slaAlertService.scan();
@@ -30,7 +30,7 @@ public class SlaAlertTask {
                 log.info("SLA 超时告警扫描：新增 {} 条", created);
             }
         } catch (Exception e) {
-            log.warn("SLA 超时告警扫描失败: {}", e.getMessage());
+            log.warn("SLA 超时告警扫描失败", e);
         }
     }
 }

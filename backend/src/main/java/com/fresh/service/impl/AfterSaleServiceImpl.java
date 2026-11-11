@@ -10,11 +10,15 @@ import com.fresh.entity.AfterSaleTicket;
 import com.fresh.entity.Merchant;
 import com.fresh.entity.Order;
 import com.fresh.entity.OrderItem;
+import com.fresh.entity.OrderRefund;
+import com.fresh.entity.OrderRefundItem;
 import com.fresh.entity.Product;
 import com.fresh.mapper.AfterSaleTicketMapper;
 import com.fresh.mapper.MerchantMapper;
 import com.fresh.mapper.OrderItemMapper;
 import com.fresh.mapper.OrderMapper;
+import com.fresh.mapper.OrderRefundItemMapper;
+import com.fresh.mapper.OrderRefundMapper;
 import com.fresh.mapper.ProductMapper;
 import com.fresh.service.AfterSaleService;
 import com.fresh.service.NotificationService;
@@ -78,7 +82,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
      */
     private static final java.util.regex.Pattern EVIDENCE_URL_PATTERN =
             java.util.regex.Pattern.compile(
-                    "^/evidence/[A-Za-z0-9._-]+\\.(jpg|jpeg|png|webp)$",
+                    "^/evidence/[A-Za-z0-9._-]+\\.(jpg|jpeg|png|webp|pdf)$",
                     java.util.regex.Pattern.CASE_INSENSITIVE);
 
     @Autowired
@@ -91,10 +95,17 @@ public class AfterSaleServiceImpl implements AfterSaleService {
     private MerchantMapper merchantMapper;
     @Autowired
     private OrderService orderService;
+    /** 极速赔静默退款：退款内核不再单独发「退款已完成」，由工单侧统一发一条 AS 通知，避免同一事件两条消息 */
+    @Autowired
+    private RefundService refundService;
     @Autowired
     private NotificationService notificationService;
     @Autowired
     private ProductMapper productMapper;
+    @Autowired
+    private OrderRefundMapper orderRefundMapper;
+    @Autowired
+    private OrderRefundItemMapper orderRefundItemMapper;
 
     /** 售后窗口（天）：已完成订单自收货起可申请，与 refund.after-sale-days 保持一致 */
     @Value("${refund.after-sale-days:7}")
@@ -163,9 +174,24 @@ public class AfterSaleServiceImpl implements AfterSaleService {
             if (item == null || !item.getOrderId().equals(order.getId())) {
                 throw new BizException("售后商品不属于该订单");
             }
-            if (quantity > (item.getQuantity() == null ? 0 : item.getQuantity())) {
+            int totalQty = item.getQuantity() == null ? 0 : item.getQuantity();
+            if (quantity > totalQty) {
                 throw new BizException("「" + item.getProductName() + "」最多可退 "
                         + item.getQuantity() + " 件");
+            }
+            // 可退件数必须扣掉「已退款件数」与「在审/已赔工单件数」，
+            // 否则同一件商品可以退完再申请售后，件数被重复索赔（金额虽封顶，但会挤占其它行的额度）。
+            // 缺重补差只退差额、不退货，不占用商品件数。
+            if (!"WEIGHT".equals(type)) {
+                int refundedQty = refundedQuantity(order.getId(), item.getId());
+                int occupiedQty = occupiedAfterSaleQuantity(order.getId(), item.getId());
+                int remainQty = Math.max(0, totalQty - refundedQty - occupiedQty);
+                if (quantity > remainQty) {
+                    throw new BizException("「" + item.getProductName() + "」可退 " + remainQty
+                            + " 件（已退 " + refundedQty + " 件"
+                            + (occupiedQty > 0 ? "，售后处理中 " + occupiedQty + " 件" : "")
+                            + "），请调整申请件数");
+                }
             }
         }
 
@@ -327,7 +353,9 @@ public class AfterSaleServiceImpl implements AfterSaleService {
             LocalDateTime since = LocalDateTime.now().minusDays(7);
             List<AfterSaleTicket> recent = ticketMapper.selectList(new LambdaQueryWrapper<AfterSaleTicket>()
                     .eq(AfterSaleTicket::getUserId, userId)
-                    .eq(AfterSaleTicket::getAutoApproved, 1)
+                    // 口径：7 日内所有已通过（已退款）的工单都计入频次/金额，不再限定 auto_approved=1。
+                    // 否则被风控转人工的工单不计入，用户可以反复触发人工审核绕开频次上限。
+                    .eq(AfterSaleTicket::getStatus, "REFUNDED")
                     .gt(AfterSaleTicket::getCreatedAt, since));
             // 同收货手机号聚合：同一收货人换账号重复索赔时同样占用额度（仅按 userId 聚合可被刷号绕过）
             String receiverPhone = order.getReceiverPhone();
@@ -340,7 +368,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                     List<AfterSaleTicket> sibling = ticketMapper.selectList(
                             new LambdaQueryWrapper<AfterSaleTicket>()
                                     .in(AfterSaleTicket::getOrderId, siblingIds)
-                                    .eq(AfterSaleTicket::getAutoApproved, 1)
+                                    .eq(AfterSaleTicket::getStatus, "REFUNDED")
                                     .gt(AfterSaleTicket::getCreatedAt, since));
                     if (sibling != null && !sibling.isEmpty()) {
                         recent = new ArrayList<>(recent);
@@ -416,6 +444,10 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         //    WEIGHT 走 compensate 精准补差（只退缺重部分，不动订单状态/库存）；
         //    其余类型走 applyRefund+auditRefund 整件退款（与人工审核完全同一原子路径）。
         if (!risk) {
+            /** 本次自动退款使用的退款单号，用于异常后判断退款是否真的出金 */
+            String autoRefundNo = null;
+            /** 实际到账金额：部分退款可能被剩余额度削峰，不能直接用工单预估值 */
+            BigDecimal actualAmount = estimate;
             try {
                 String refundNo;
                 String okRemark;
@@ -437,14 +469,25 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                     rl.setQuantity(quantity);
                     lines.add(rl);
                     orderService.applyRefund(userId, order.getOrderNo(),
-                            "【售后极速赔·" + TYPE_TEXT.get(type) + "】" + reason, lines);
-                    orderService.auditRefund(order.getMerchantId(), order.getOrderNo(), true,
-                            "售后极速赔：凭证齐全小额自动审核通过");
-                    refundNo = order.getRefundNo();
+                            "【售后极速赔·" + TYPE_TEXT.get(type) + "】" + reason, lines, ticket.getId());
+                    // applyRefund 与 auditRefund 是两个独立事务：先记下本次退款单号，
+                    // 万一 audit 抛错，异常分支才能把残留的 APPLIED 申请撤回（否则 48h 后会被再同意一次）
+                    Order claimedOrder = orderMapper.selectById(order.getId());
+                    autoRefundNo = claimedOrder == null ? null : claimedOrder.getRefundNo();
+                    // notifyUser=false：工单侧下面会发「售后已自动退款」，避免同一笔退款收到两条站内信
+                    refundService.auditRefund(order.getMerchantId(), order.getOrderNo(), true,
+                            "售后极速赔：凭证齐全小额自动审核通过", false);
+                    // auditRefund 在独立事务里更新订单，入参 order 是执行前的快照，
+                    // 必须回查才能拿到本次退款单号（否则工单 refund_no 为空，售后通知/详情缺单号）
+                    Order refundedOrder = orderMapper.selectById(order.getId());
+                    refundNo = refundedOrder == null ? null : refundedOrder.getRefundNo();
+                    if (refundedOrder != null && nz(refundedOrder.getRefundAmount()).signum() > 0) {
+                        actualAmount = refundedOrder.getRefundAmount();
+                    }
                     okRemark = "凭证齐全，系统自动审核通过并原路退款";
                     notifyTitle = "售后已自动退款";
                     notifyBody = "工单 " + ticket.getTicketNo() + " 已通过极速赔自动审核，退款 ¥"
-                            + estimate.toPlainString() + " 原路退回，请注意查收。";
+                            + actualAmount.toPlainString() + " 原路退回，请注意查收。";
                 }
                 ticketMapper.update(null, new LambdaUpdateWrapper<AfterSaleTicket>()
                         .eq(AfterSaleTicket::getId, ticket.getId())
@@ -452,7 +495,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                         .set(AfterSaleTicket::getStatus, "REFUNDED")
                         .set(AfterSaleTicket::getAutoApproved, 1)
                         .set(AfterSaleTicket::getRefundNo, refundNo)
-                        .set(AfterSaleTicket::getRefundDiff, estimate)
+                        .set(AfterSaleTicket::getRefundDiff, actualAmount)
                         .set(AfterSaleTicket::getHandledAt, LocalDateTime.now())
                         .set(AfterSaleTicket::getHandleRemark, okRemark));
                 notificationService.create(userId, "AFTER_SALE", notifyTitle, notifyBody,
@@ -461,6 +504,11 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                 // 自动通道失败不丢单：保持 PENDING 转人工，记录回退原因
                 log.warn("售后极速赔自动通道失败，转人工: ticketNo={}, err={}",
                         ticket.getTicketNo(), e.getMessage());
+                // 钱可能已经出去了（audit 已提交但后续更新失败），也可能卡在 APPLIED 等 48h 自动同意：
+                // 两种都要在这里收口，否则同一张凭证会被赔两次、或订单被系统二次退款
+                if (settleAutoChannelFailure(order, ticket, autoRefundNo)) {
+                    return toVO(ticketMapper.selectById(ticket.getId()));
+                }
                 ticketMapper.update(null, new LambdaUpdateWrapper<AfterSaleTicket>()
                         .eq(AfterSaleTicket::getId, ticket.getId())
                         .eq(AfterSaleTicket::getStatus, "PENDING")
@@ -474,6 +522,63 @@ public class AfterSaleServiceImpl implements AfterSaleService {
 
         AfterSaleTicket saved = ticketMapper.selectById(ticket.getId());
         return toVO(saved);
+    }
+
+    /**
+     * 极速赔自动通道异常后的收口。
+     *
+     * <p>applyRefund 与 auditRefund 分属两个事务：audit 抛错时退款单会残留在 APPLIED，
+     * 48 小时后「商家审核超时自动同意」会拿同一张凭证再赔一次；而如果 audit 已提交、
+     * 只是后面的工单更新失败，钱其实已经出去了。两种状态必须分别处理：</p>
+     * <ul>
+     *   <li>退款单仍 APPLIED：静默驳回，释放订单的退款通道，工单转人工；</li>
+     *   <li>退款已出金（REFUNDED/PARTIAL_REFUNDED）：工单按已退款收口，杜绝二次赔付；</li>
+     *   <li>其余：不做处理，保持 PENDING 转人工。</li>
+     * </ul>
+     *
+     * @return true 表示已按「退款成功」收口，调用方应直接返回
+     */
+    private boolean settleAutoChannelFailure(Order order, AfterSaleTicket ticket, String refundNo) {
+        if (refundNo == null) {
+            return false;
+        }
+        Order latest = orderMapper.selectById(order.getId());
+        if (latest == null || !refundNo.equals(latest.getRefundNo())) {
+            return false;
+        }
+        String rs = latest.getRefundStatus() == null ? "NONE" : latest.getRefundStatus();
+        if ("APPLIED".equals(rs)) {
+            try {
+                refundService.auditRefund(latest.getMerchantId(), latest.getOrderNo(), false,
+                        "售后极速赔自动审核异常，退款申请已撤回", false);
+            } catch (Exception ex) {
+                // 撤回失败就交给超时任务兜底，但至少要留下可追踪的日志
+                log.warn("售后极速赔撤回退款申请失败: orderNo={}, err={}",
+                        latest.getOrderNo(), ex.getMessage());
+            }
+            return false;
+        }
+        if (!Set.of("REFUNDED", "PARTIAL_REFUNDED").contains(rs)) {
+            return false;
+        }
+        BigDecimal amount = nz(latest.getRefundAmount());
+        int updated = ticketMapper.update(null, new LambdaUpdateWrapper<AfterSaleTicket>()
+                .eq(AfterSaleTicket::getId, ticket.getId())
+                .eq(AfterSaleTicket::getStatus, "PENDING")
+                .set(AfterSaleTicket::getStatus, "REFUNDED")
+                .set(AfterSaleTicket::getAutoApproved, 1)
+                .set(AfterSaleTicket::getRefundNo, refundNo)
+                .set(AfterSaleTicket::getRefundDiff, amount)
+                .set(AfterSaleTicket::getHandledAt, LocalDateTime.now())
+                .set(AfterSaleTicket::getHandleRemark, "退款已到账，工单自动收口"));
+        if (updated <= 0) {
+            return false;
+        }
+        notificationService.create(ticket.getUserId(), "AFTER_SALE", "售后已自动退款",
+                "工单 " + ticket.getTicketNo() + " 退款 ¥" + amount.toPlainString()
+                        + " 已原路退回，请注意查收。",
+                "AFTER_SALE_AUTO:" + ticket.getTicketNo(), "/order/" + order.getOrderNo());
+        return true;
     }
 
     @Override
@@ -657,6 +762,45 @@ public class AfterSaleServiceImpl implements AfterSaleService {
     /** 工单已占用的赔付额度：优先 refundDiff（实际赔付额），缺省回落到申请额 */
     private static BigDecimal ticketOccupiedAmount(AfterSaleTicket t) {
         return nz(t.getRefundDiff() != null ? t.getRefundDiff() : t.getApplyAmount());
+    }
+
+    /** 该明细已退款件数：只统计真正到账（REFUNDED）的退款单，驳回/在审不占用件数 */
+    private int refundedQuantity(Long orderId, Long orderItemId) {
+        List<OrderRefund> refunded = orderRefundMapper.selectList(new LambdaQueryWrapper<OrderRefund>()
+                .eq(OrderRefund::getOrderId, orderId)
+                .eq(OrderRefund::getStatus, "REFUNDED"));
+        if (refunded.isEmpty()) {
+            return 0;
+        }
+        List<Long> refundIds = refunded.stream().map(OrderRefund::getId).collect(Collectors.toList());
+        return orderRefundItemMapper.selectList(new LambdaQueryWrapper<OrderRefundItem>()
+                        .in(OrderRefundItem::getRefundId, refundIds)
+                        .eq(OrderRefundItem::getOrderItemId, orderItemId))
+                .stream().mapToInt(i -> nzInt(i.getQuantity())).sum();
+    }
+
+    /** 该明细被在审/已赔售后工单占用的件数（缺重补差不退货，不占用件数） */
+    private int occupiedAfterSaleQuantity(Long orderId, Long orderItemId) {
+        // 走「行退款」通道的工单其件数已经算在 refundedQuantity 里，这里必须排除，
+        // 否则同一件会被「已退」和「工单占用」各扣一次，可退件数被算成 0。
+        Set<String> refundedNos = refundedRefundNos(orderId);
+        return ticketMapper.selectList(new LambdaQueryWrapper<AfterSaleTicket>()
+                        .eq(AfterSaleTicket::getOrderId, orderId)
+                        .eq(AfterSaleTicket::getOrderItemId, orderItemId)
+                        .in(AfterSaleTicket::getStatus, "PENDING", "REFUNDING", "REFUNDED")
+                        .ne(AfterSaleTicket::getType, "WEIGHT"))
+                .stream()
+                .filter(t -> t.getRefundNo() == null || !refundedNos.contains(t.getRefundNo()))
+                .mapToInt(t -> nzInt(t.getQuantity())).sum();
+    }
+
+    /** 该订单已到账的退款单号集合（用于区分「已退款件数」与「工单占用件数」） */
+    private Set<String> refundedRefundNos(Long orderId) {
+        return orderRefundMapper.selectList(new LambdaQueryWrapper<OrderRefund>()
+                        .eq(OrderRefund::getOrderId, orderId)
+                        .eq(OrderRefund::getStatus, "REFUNDED"))
+                .stream().map(OrderRefund::getRefundNo)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
     }
 
     private static int nzInt(Integer v) {

@@ -10,14 +10,12 @@ import com.fresh.entity.AfterSaleTicket;
 import com.fresh.entity.Merchant;
 import com.fresh.entity.Order;
 import com.fresh.entity.OrderRefund;
-import com.fresh.entity.Payment;
 import com.fresh.entity.PlatformTicket;
 import com.fresh.entity.User;
 import com.fresh.mapper.AfterSaleTicketMapper;
 import com.fresh.mapper.MerchantMapper;
 import com.fresh.mapper.OrderMapper;
 import com.fresh.mapper.OrderRefundMapper;
-import com.fresh.mapper.PaymentMapper;
 import com.fresh.mapper.PlatformTicketMapper;
 import com.fresh.mapper.UserMapper;
 import com.fresh.service.NotificationService;
@@ -65,14 +63,6 @@ public class PlatformTicketServiceImpl implements PlatformTicketService {
             "USER_APPLY", "用户申请",
             "SYSTEM_DETECTED", "系统识别"
     );
-    private static final Map<String, String> ORDER_STATUS_TEXT = Map.of(
-            "CREATED", "待支付",
-            "PAID", "待发货",
-            "SHIPPED", "配送中",
-            "DELIVERED", "已送达",
-            "COMPLETED", "已完成",
-            "CANCELLED", "已取消"
-    );
     private static final int SEVERE_DELAY_MINUTES = 60;
     private static final DateTimeFormatter NO_FMT = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
 
@@ -85,8 +75,6 @@ public class PlatformTicketServiceImpl implements PlatformTicketService {
     @Autowired
     private AfterSaleTicketMapper afterSaleTicketMapper;
     @Autowired
-    private PaymentMapper paymentMapper;
-    @Autowired
     private MerchantMapper merchantMapper;
     @Autowired
     private UserMapper userMapper;
@@ -94,6 +82,9 @@ public class PlatformTicketServiceImpl implements PlatformTicketService {
     private NotificationService notificationService;
     @Autowired
     private OrderService orderService;
+    /** 平台判退静默执行：退款内核不再单独发「退款已完成」，由本工单发一条合并结果，避免同一事件两条消息 */
+    @Autowired
+    private RefundService refundService;
 
     @Override
     @Transactional
@@ -288,8 +279,9 @@ public class PlatformTicketServiceImpl implements PlatformTicketService {
             if (nz(refund.getAmount()).compareTo(remaining) > 0) {
                 throw new BizException("该退款金额已超出剩余可退额度（¥" + remaining + "），请改为责令商家处理");
             }
-            refundNo = orderService.platformApproveRefund(order.getOrderNo(), refund.getRefundNo(),
-                    remark.isEmpty() ? "平台介入判定商家退款" : remark);
+            // notifyUser=false：下方「平台介入处理完成：已退款」已统一触达，避免同一事件两条通知
+            refundNo = refundService.platformApproveRefund(order.getOrderNo(), refund.getRefundNo(),
+                    remark.isEmpty() ? "平台介入判定商家退款" : remark, false);
             amount = nz(refund.getAmount());
         } else if ("AFTERSALE_REJECTED".equals(ticket.getType())) {
             AfterSaleTicket aftersale = latestRejectedAftersale(order);
@@ -409,17 +401,9 @@ public class PlatformTicketServiceImpl implements PlatformTicketService {
                 .last("limit 1"));
     }
 
-    /** 剩余可退/可赔：实付 − 已部分退款 − 已精准赔付 */
+    /** 剩余可退/可赔：统一委托 RefundService.compensableRemaining，禁止工单侧另立口径 */
     private BigDecimal remainingRefundable(Order order) {
-        BigDecimal pay = nz(order.getPayAmount());
-        BigDecimal partial = nz(order.getPartialRefundAmount());
-        List<Payment> compensations = paymentMapper.selectList(new LambdaQueryWrapper<Payment>()
-                .eq(Payment::getOrderId, order.getId())
-                .likeRight(Payment::getPayNo, "COMP"));
-        BigDecimal compensated = compensations.stream()
-                .map(p -> nz(p.getAmount()))
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        return pay.subtract(partial).subtract(compensated).max(BigDecimal.ZERO);
+        return refundService.compensableRemaining(order.getId());
     }
 
     private BigDecimal nz(BigDecimal v) {
@@ -494,10 +478,10 @@ public class PlatformTicketServiceImpl implements PlatformTicketService {
         if (order != null) {
             vo.setOrderStatus(order.getStatus());
             String st = order.getStatus();
-            // 不可变表（Map.of）查 null 键会直接 NPE，历史订单状态为空时不得打挂工单列表
-            vo.setOrderStatusText(st == null ? "未知" : ORDER_STATUS_TEXT.getOrDefault(st, st));
+            // 统一走运营词典（待发货/配送中/已送达），与 SLA 告警、运力风险同源
+            vo.setOrderStatusText(com.fresh.common.OrderStatusText.opsText(st));
             vo.setOrderPayAmount(order.getPayAmount());
-            vo.setReceiverName(order.getReceiverName());
+            vo.setReceiverName(com.fresh.common.PrivacyMask.maskName(order.getReceiverName()));
             vo.setReceiverPhone(maskPhone(order.getReceiverPhone()));
         }
         LocalDateTime deadline = t.getSlaDeadline();

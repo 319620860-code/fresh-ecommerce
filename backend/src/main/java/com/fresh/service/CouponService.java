@@ -32,7 +32,31 @@ public interface CouponService {
     List<CouponTemplateVO> listAllTemplates();
 
     /** 平台端：新建券模板（支持会员等级定向，memberLevelId 0/2/3） */
-    void createTemplate(com.fresh.dto.AdminCouponForm form);
+    void createTemplate(com.fresh.dto.AdminCouponForm form, Long operatorId);
+
+    /**
+     * 平台端：编辑券模板（名称/金额/门槛/折扣/适用范围/限领/总量/有效期/会员定向）。
+     * 券类型创建后不可修改；发放总量不得小于已领取数量（按 user_coupon 非 VOID 实际行数）。
+     */
+    void updateTemplate(Long id, com.fresh.dto.AdminCouponForm form, Long operatorId);
+
+    /** 平台端：券模板上下架（1-启用 0-停用）；停用不影响已领取券的可用性 */
+    void updateTemplateStatus(Long id, Integer status, Long operatorId);
+
+    /**
+     * 平台端：失效删除。无领取记录时物理删除；有领取记录时转作废（模板停用 + 未使用券置 VOID），
+     * 保留已使用/已过期的历史行以便追溯。
+     */
+    com.fresh.dto.CouponTemplateDeleteVO deleteTemplate(Long id, Long operatorId);
+
+    /** 平台端：券核销统计（全部口径由 user_coupon 实际行数派生，领取只计非 VOID） */
+    com.fresh.dto.CouponStatsVO templateStats(Long id);
+
+    /**
+     * 平台端：按用户发放（批量/定向同一入口）。受模板 totalCount 与 perLimit 约束：
+     * 余额不足整批拒绝；单用户超限在明细里明确报错，不静默跳过。
+     */
+    com.fresh.dto.CouponGrantResultVO grantToUsers(Long templateId, java.util.List<Long> userIds, Long operatorId);
 
     /**
      * 平台主动补偿发券（P1-2 SLA 硬超时）：绕过频控/限领/库存/等级校验（补偿不是营销），
@@ -54,4 +78,10 @@ public interface CouponService {
      * 任何失败都不影响注册主流程。返回本次实际发放张数。
      */
     int grantNewbieCoupons(Long userId);
+
+    /**
+     * 冷启动发券（带设备标识）：新人券要求设备号非空，注册链路从请求上下文注入，
+     * 避免固定传 null 绕过「同设备限领一次」风控。
+     */
+    int grantNewbieCoupons(Long userId, String deviceId);
 }

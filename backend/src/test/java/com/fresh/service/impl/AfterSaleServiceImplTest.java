@@ -11,6 +11,9 @@ import com.fresh.mapper.AfterSaleTicketMapper;
 import com.fresh.mapper.MerchantMapper;
 import com.fresh.mapper.OrderItemMapper;
 import com.fresh.mapper.OrderMapper;
+import com.fresh.mapper.OrderRefundItemMapper;
+import com.fresh.mapper.OrderRefundMapper;
+import com.fresh.mapper.ProductMapper;
 import com.fresh.service.NotificationService;
 import com.fresh.service.OrderService;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,7 +45,11 @@ class AfterSaleServiceImplTest {
     @Mock private OrderItemMapper orderItemMapper;
     @Mock private MerchantMapper merchantMapper;
     @Mock private OrderService orderService;
+    @Mock private RefundService refundService;
     @Mock private NotificationService notificationService;
+    @Mock private ProductMapper productMapper;
+    @Mock private OrderRefundMapper orderRefundMapper;
+    @Mock private OrderRefundItemMapper orderRefundItemMapper;
 
     private AfterSaleServiceImpl service;
 
@@ -59,7 +66,14 @@ class AfterSaleServiceImplTest {
         inject(service, "orderItemMapper", orderItemMapper);
         inject(service, "merchantMapper", merchantMapper);
         inject(service, "orderService", orderService);
+        inject(service, "refundService", refundService);
         inject(service, "notificationService", notificationService);
+        inject(service, "productMapper", productMapper);
+        inject(service, "orderRefundMapper", orderRefundMapper);
+        inject(service, "orderRefundItemMapper", orderRefundItemMapper);
+        // 可退件数/已退金额统计依赖退款单查询：本组用例无历史退款
+        when(orderRefundMapper.selectList(any())).thenReturn(List.of());
+        when(orderRefundItemMapper.selectList(any())).thenReturn(List.of());
         inject(service, "afterSaleDays", 7);
         inject(service, "fastMaxAmount", new BigDecimal("50"));
         inject(service, "fastMaxCount7d", 3);
@@ -176,8 +190,9 @@ class AfterSaleServiceImplTest {
         assertTrue(vo.getAutoApproved());
         assertEquals(new BigDecimal("30.00"), vo.getApplyAmount());
         // 复用了既有原子退款链路：applyRefund + auditRefund 各一次
-        verify(orderService).applyRefund(eq(1L), eq("O20261024001"), anyString(), any());
-        verify(orderService).auditRefund(eq(2L), eq("O20261024001"), eq(true), anyString());
+        verify(orderService).applyRefund(eq(1L), eq("O20261024001"), anyString(), any(), any());
+        // 审核走退款内核（notifyUser=false，工单侧统一发通知，避免两条站内信）
+        verify(refundService).auditRefund(eq(2L), eq("O20261024001"), eq(true), anyString(), eq(false));
         // 用户收到「已自动退款」通知
         verify(notificationService).create(eq(1L), eq("AFTER_SALE"),
                 eq("售后已自动退款"), anyString(), anyString(), anyString());
@@ -201,7 +216,7 @@ class AfterSaleServiceImplTest {
         assertEquals("PENDING", vo.getStatus());
         assertFalse(vo.getAutoApproved());
         assertTrue(vo.getRiskFlag());
-        verify(orderService, never()).applyRefund(any(), anyString(), anyString(), any());
+        verify(orderService, never()).applyRefund(any(), anyString(), anyString(), any(), any());
         verify(notificationService).create(eq(9L), eq("AFTER_SALE"),
                 eq("新的售后工单待处理"), anyString(), anyString(), anyString());
     }
@@ -217,7 +232,7 @@ class AfterSaleServiceImplTest {
 
         assertEquals("PENDING", vo.getStatus());
         assertTrue(vo.getRiskFlag());
-        verify(orderService, never()).applyRefund(any(), anyString(), anyString(), any());
+        verify(orderService, never()).applyRefund(any(), anyString(), anyString(), any(), any());
     }
 
     /** 自动通道失败（如退款状态冲突）→ 工单不丢，回落人工并记录原因。 */
@@ -227,7 +242,7 @@ class AfterSaleServiceImplTest {
         stubBase(o, item());
         when(ticketMapper.selectList(any())).thenReturn(List.of());
         doThrow(new BizException("退款状态已变更，请刷新后重试"))
-                .when(orderService).auditRefund(any(), anyString(), anyBoolean(), anyString());
+                .when(refundService).auditRefund(any(), anyString(), anyBoolean(), anyString(), anyBoolean());
 
         AfterSaleTicketVO vo = service.apply(1L,
                 form("QUALITY", "收到的紫薯大面积发霉，无法食用", List.of("/evidence/e_c.jpg")));
@@ -273,7 +288,7 @@ class AfterSaleServiceImplTest {
         assertTrue(ex.getMessage().contains("尚未发货"));
         // 不应创建工单、不应触发任何退款
         verify(ticketMapper, never()).insert(any(AfterSaleTicket.class));
-        verify(orderService, never()).applyRefund(any(), any(), any(), any());
+        verify(orderService, never()).applyRefund(any(), any(), any(), any(), any());
     }
 
     // ---------- 商家处理工单（D1 人工链路） ----------

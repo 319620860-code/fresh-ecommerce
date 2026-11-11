@@ -52,22 +52,27 @@ public class AuthController {
     @Autowired
     private com.fresh.common.LoginAttemptGuard loginAttemptGuard;
 
-    /** 短信通道：mock=演示模式（回显验证码）；其它=真实短信 */
+    /** 短信通道：mock=演示模式（可配置是否回显验证码）；其它=真实短信 */
     @Value("${sms.provider:mock}")
     private String smsProvider;
 
+    /**
+     * 演示模式是否把验证码回显到响应体。默认 false：mock 通道的响应里不再出现验证码，
+     * 避免「知道手机号即可登录/重置」的默认暴露面；本地演示/回归需要时显式设 SMS_ECHO_CODE=true。
+     */
+    @Value("${sms.echo-code:false}")
+    private boolean smsEchoCode;
+
+    /** 客户端 IP：只信反代覆写的 X-Real-IP，绝不取 XFF 首段（客户端可伪造，绕过全部 IP 维度防护） */
     private static String clientIp(jakarta.servlet.http.HttpServletRequest request) {
-        String xff = request.getHeader("X-Forwarded-For");
-        if (xff != null && !xff.isBlank()) {
-            return xff.split(",")[0].trim();
-        }
-        return request.getRemoteAddr();
+        return com.fresh.common.ClientIpResolver.resolve(request);
     }
 
     /** 注册 */
     /** 注册（支持消费者 / 商家入驻；商家入驻自动创建待审核店铺档案） */
     @PostMapping("/register")
-    public Result<Long> register(@RequestBody @Valid RegisterForm form) {
+    public Result<Long> register(@RequestBody @Valid RegisterForm form,
+                                 jakarta.servlet.http.HttpServletRequest request) {
         // 邀请码先校验（非法邀请码直接拒绝注册），注册成功后绑定并发双向积分
         Long inviterId = null;
         if (form.getInviteCode() != null && !form.getInviteCode().trim().isEmpty()) {
@@ -80,8 +85,18 @@ public class AuthController {
             inviteService.bind(inviterId, userId, form.getInviteCode());
         }
         // 冷启动：注册即自动发放新人券（幂等，失败不影响注册结果）
+        // 新人券要求设备号非空：优先取请求头 X-Device-Id / 表单值，缺失时用 UA+IP 派生，
+        // 避免固定传 null 导致「同设备限领一次」风控被整体绕过。
         try {
-            couponService.grantNewbieCoupons(userId);
+            String deviceId = form.getDeviceId();
+            if (deviceId == null || deviceId.isBlank()) {
+                deviceId = request.getHeader("X-Device-Id");
+            }
+            if (deviceId == null || deviceId.isBlank()) {
+                deviceId = "web-" + Integer.toHexString((String.valueOf(request.getHeader("User-Agent"))
+                        + "|" + clientIp(request)).hashCode());
+            }
+            couponService.grantNewbieCoupons(userId, deviceId);
         } catch (Exception ignore) {
             // 新人营销失败不阻断注册
         }
@@ -290,9 +305,9 @@ public class AuthController {
         data.put("mock", mock);
         data.put("expireSeconds", 300);
         data.put("phone", maskPhone(phone)); // 仅回显脱敏手机号，便于演示确认
-        // P0-1：仅演示模式回显明文验证码；真实短信模式下验证码只经短信下发，绝不出现在响应体，
-        // 否则攻击者可直接从响应读取 OTP 重置他人密码（账户接管）。
-        if (mock) {
+        // P0-1：默认不回显验证码（sms.echo-code=false）。真实短信模式下验证码只经短信下发；
+        // mock 通道只有显式打开开关才回显，否则攻击者可从响应体直接读 OTP 重置他人密码（账户接管）。
+        if (mock && smsEchoCode) {
             data.put("code", code);
         }
         return Result.success(data);
@@ -647,7 +662,9 @@ public class AuthController {
         private String code;
 
         @NotBlank(message = "新密码不能为空")
-        @Size(min = 6, max = 20, message = "密码长度需为 6-20 个字符")
+        @Size(min = 8, max = 20, message = "密码长度需为 8-20 个字符")
+        @Pattern(regexp = "^(?=.*[A-Za-z])(?=.*\\d).{8,20}$",
+                message = "密码需同时包含字母和数字，长度 8-20 位")
         private String newPassword;
     }
 
@@ -663,7 +680,9 @@ public class AuthController {
         private Long userId;
 
         @NotBlank(message = "新密码不能为空")
-        @Size(min = 6, max = 20, message = "密码长度需为 6-20 个字符")
+        @Size(min = 8, max = 20, message = "密码长度需为 8-20 个字符")
+        @Pattern(regexp = "^(?=.*[A-Za-z])(?=.*\\d).{8,20}$",
+                message = "密码需同时包含字母和数字，长度 8-20 位")
         private String newPassword;
     }
 
@@ -683,7 +702,9 @@ public class AuthController {
         private String code;
 
         @NotBlank(message = "新密码不能为空")
-        @Size(min = 6, max = 20, message = "密码长度需为 6-20 个字符")
+        @Size(min = 8, max = 20, message = "密码长度需为 8-20 个字符")
+        @Pattern(regexp = "^(?=.*[A-Za-z])(?=.*\\d).{8,20}$",
+                message = "密码需同时包含字母和数字，长度 8-20 位")
         private String newPassword;
     }
 
@@ -695,7 +716,9 @@ public class AuthController {
         private String username;
 
         @NotBlank(message = "密码不能为空")
-        @Size(min = 6, max = 20, message = "密码长度需为 6-20 个字符")
+        @Size(min = 8, max = 20, message = "密码长度需为 8-20 个字符")
+        @Pattern(regexp = "^(?=.*[A-Za-z])(?=.*\\d).{8,20}$",
+                message = "密码需同时包含字母和数字，长度 8-20 位")
         private String password;
 
         private String nickname;
@@ -712,6 +735,10 @@ public class AuthController {
         /** 邀请码（选填，消费者邀请新用户时填写，双方各得积分） */
         @Size(max = 16, message = "邀请码过长")
         private String inviteCode;
+
+        /** 设备标识（选填；未提供时服务端按请求头/UA+IP 派生，用于新人券设备风控） */
+        @Size(max = 64, message = "设备标识过长")
+        private String deviceId;
     }
 
     @Data

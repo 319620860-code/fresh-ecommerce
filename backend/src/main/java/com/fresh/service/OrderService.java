@@ -8,7 +8,9 @@ import com.fresh.dto.OrderLine;
 import com.fresh.dto.OrderVO;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 订单服务：下单（购物车结算/直接购买）、查询、取消、确认收货。
@@ -116,6 +118,16 @@ public interface OrderService {
     void applyRefund(Long userId, String orderNo, String reason, java.util.List<com.fresh.dto.RefundLine> lines);
 
     /**
+     * 申请退款（可排除指定售后工单的占用量）。
+     *
+     * <p>售后极速赔链路会先落 PENDING 工单再复用本方法发起退款；若件数/金额校验把
+     * 这张「正在处理」的工单也算作占用，退款会被自己挡住。调用方通过
+     * {@code excludeTicketId} 排除当前工单，其余工单仍按占用口径校验。</p>
+     */
+    void applyRefund(Long userId, String orderNo, String reason, java.util.List<com.fresh.dto.RefundLine> lines,
+                     Long excludeTicketId);
+
+    /**
      * 商家审核退款：approve=true 同意（原子执行退款：支付单置 REFUNDED、订单取消、
      * 库存回补、优惠券释放、积分回退、销量回退，全程 CAS 幂等）；
      * approve=false 驳回（可再次申请）。订单须属于本店。
@@ -172,6 +184,28 @@ public interface OrderService {
 
     /** 商家视角：订单详情（须属于本店） */
     OrderVO merchantDetail(Long merchantId, String orderNo);
+
+    /**
+     * 平台管理端：全平台订单分页（默认 created_at desc, id desc）。
+     * 列表同样只出脱敏值，明文须走 {@link #adminRevealReceiver} 并写操作审计。
+     *
+     * @param status     订单状态（可选）
+     * @param orderNo    订单号精确匹配（可选）
+     * @param merchantId 商家过滤（可选）
+     * @param startTime  下单时间起（含，可选）
+     * @param endTime    下单时间止（含，可选）
+     */
+    Page<OrderVO> adminPage(String status, String orderNo, Long merchantId,
+                            LocalDateTime startTime, LocalDateTime endTime, long page, long size);
+
+    /** 平台管理端：订单详情（不限商家归属，默认脱敏） */
+    OrderVO adminDetail(String orderNo);
+
+    /**
+     * 平台管理端：查看收货人明文。每次调用写 ops_audit_log（scene=ADMIN_ORDER_RECEIVER_REVEAL），
+     * 审计只记字段名不落明文；返回值为数据库中的真实值（不再二次脱敏）。
+     */
+    Map<String, Object> adminRevealReceiver(Long operatorId, String orderNo, String reason);
 
     /**
      * 商家端「重新派单」：下单瞬间调度未命中（如运力满载/骑手离线）的自有渠道订单，

@@ -170,10 +170,33 @@ public class LoginAttemptGuard {
                 return c.lockedUntil <= now && now - c.lastAt > windowMs;
             }
         });
-        if (map.size() > maxEntries) {
-            // 极端刷量（随机账号）下保内存不保计数：清空后重新累计
-            map.clear();
+        if (map.size() <= maxEntries) {
+            return;
         }
+        // 超过上限时按「最久未失败」有界淘汰，但跳过仍在锁定期的条目：
+        // 旧实现 map.clear() 会把整表清空——攻击者刷满 1 万条随机账号就能顺手解掉目标账号的锁定，
+        // 锁定防护等于失效。这里只淘汰必要数量，且优先淘汰无锁定、最久未活动的条目。
+        int need = map.size() - maxEntries;
+        java.util.List<Map.Entry<String, Counter>> candidates = new java.util.ArrayList<>();
+        for (Map.Entry<String, Counter> e : map.entrySet()) {
+            Counter c = e.getValue();
+            synchronized (c) {
+                if (c.lockedUntil <= now) {
+                    candidates.add(e);
+                }
+            }
+        }
+        candidates.sort(java.util.Comparator.comparingLong(e -> {
+            Counter c = e.getValue();
+            synchronized (c) {
+                return c.lastAt;
+            }
+        }));
+        for (int i = 0; i < candidates.size() && need > 0; i++, need--) {
+            map.remove(candidates.get(i).getKey(), candidates.get(i).getValue());
+        }
+        // 极端情况：全部条目都在锁定期（同时刷 1 万+ 账号并全部触锁），
+        // 此时宁可超出上限也不清空整表，避免把已生效的锁定一并解除。
     }
 
     private static String normalizeAccount(String account) {

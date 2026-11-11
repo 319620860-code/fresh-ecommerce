@@ -72,6 +72,9 @@ public class DeliveryService {
         if (order == null || !order.getMerchantId().equals(merchantId)) {
             throw new BizException("订单不存在或无权操作");
         }
+        if ("DROPSHIP".equals(order.getFulfillmentMode())) {
+            throw new BizException("产地直发订单由供应商履约，不参与本地骑手/平台派单");
+        }
         if ("PLATFORM".equals(order.getDeliveryChannel())) {
             throw new BizException("平台运力单由平台派送，无需重新派单");
         }
@@ -116,6 +119,9 @@ public class DeliveryService {
         if (order == null || !order.getMerchantId().equals(merchantId)) {
             throw new BizException("订单不存在或无权操作");
         }
+        if ("DROPSHIP".equals(order.getFulfillmentMode())) {
+            throw new BizException("产地直发订单由供应商履约，不参与本地骑手/平台派单");
+        }
         if ("PLATFORM".equals(order.getDeliveryChannel()) || order.getPlatformShipNo() != null) {
             throw new BizException("该订单已转平台运力，无需重复操作");
         }
@@ -156,6 +162,12 @@ public class DeliveryService {
         List<Order> pending = orderMapper.selectList(new LambdaQueryWrapper<Order>()
                 .isNull(Order::getRiderId)
                 .and(w -> w.ne(Order::getDeliveryChannel, "PLATFORM").or().isNull(Order::getDeliveryChannel))
+                // 不可派发类型在 SQL 内排除：产地直发不占用本地运力，留在窗口里只会占满
+                // limit 50 让后面的可派单永远轮不到（队首饥饿）。
+                .and(w -> w.ne(Order::getFulfillmentMode, "DROPSHIP").or().isNull(Order::getFulfillmentMode))
+                // 无坐标单同样在 SQL 内排除，避免固定窗口被永久不可派的单占住
+                .inSql(Order::getAddressId,
+                        "select id from address where latitude is not null and longitude is not null")
                 .in(Order::getStatus, "CREATED", "PAID")
                 .orderByAsc(Order::getId)
                 .last("limit 50"));
@@ -166,6 +178,7 @@ public class DeliveryService {
         for (Order order : pending) {
             Address address = order.getAddressId() == null ? null : addressMapper.selectById(order.getAddressId());
             if (address == null || address.getLatitude() == null || address.getLongitude() == null) {
+                // SQL 已过滤；地址在查询后被删除时兜底跳过
                 skipped++;
                 continue;
             }

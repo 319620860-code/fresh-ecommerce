@@ -66,68 +66,103 @@ public class SlaAlertServiceImpl implements SlaAlertService {
     @Value("${sla.auto-compensate:true}")
     private boolean autoCompensate;
 
+    /** 单轮最多扫描订单数，避免积压时一轮跑超锁 TTL 或长事务 */
+    @Value("${sla.alert.batch-size:500}")
+    private int batchSize;
+
+    @Autowired
+    private org.springframework.transaction.PlatformTransactionManager transactionManager;
+
     @Override
-    @Transactional
     public int scan() {
         LocalDateTime now = LocalDateTime.now();
         List<Order> atRisk = orderMapper.selectList(new LambdaQueryWrapper<Order>()
                 .eq(Order::getStatus, "SHIPPED")
                 .isNotNull(Order::getExpectedArrivalTime)
-                .lt(Order::getExpectedArrivalTime, now));
+                .lt(Order::getExpectedArrivalTime, now)
+                .orderByAsc(Order::getExpectedArrivalTime)
+                .last("limit " + Math.max(1, batchSize)));
+        // 逐单独立事务（REQUIRES_NEW）：单条订单的告警/赔付失败只回滚该单，
+        // 不再把整轮扫描一起回滚——否则一条脏数据会永久卡住所有超时单的赔付。
+        org.springframework.transaction.support.TransactionTemplate perOrder = null;
+        if (transactionManager != null) {
+            perOrder = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+            perOrder.setPropagationBehavior(
+                    org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        }
         int created = 0;
         for (Order o : atRisk) {
-            long overdue = Duration.between(o.getExpectedArrivalTime(), now).toMinutes();
-            // 一单一条告警：已存在（无论是否已处理）则本轮不再新建
-            Long existed = slaAlertMapper.selectCount(new LambdaQueryWrapper<SlaAlert>()
-                    .eq(SlaAlert::getOrderId, o.getId()));
-            if (existed == null || existed == 0) {
-                SlaAlert alert = new SlaAlert();
-                alert.setOrderId(o.getId());
-                alert.setOrderNo(o.getOrderNo());
-                alert.setMerchantId(o.getMerchantId());
-                alert.setExpectedArrivalTime(o.getExpectedArrivalTime());
-                alert.setOverdueMinutes(overdue);
-                alert.setStatus("PENDING");
-                try {
-                    slaAlertMapper.insert(alert);
+            try {
+                final org.springframework.transaction.support.TransactionTemplate tx = perOrder;
+                Integer c = tx == null
+                        ? (handleOrder(o, now) ? 1 : 0)
+                        : tx.execute(status -> handleOrder(o, now) ? 1 : 0);
+                if (c != null && c == 1) {
                     created++;
-                    // 经告警派发器扇出（站内信为底座；短信/邮件通道启用后随白名单扇出，联系方式取自账号档案）
-                    // 旁路能力：任何异常都不影响告警生成
-                    try {
-                        Merchant m = merchantMapper.selectById(o.getMerchantId());
-                        if (m != null && m.getUserId() != null) {
-                            User owner = userMapper.selectById(m.getUserId());
-                            alertDispatcher.dispatch(AlertMessage.builder()
-                                    .eventKey("SLA_ALERT:" + o.getId())
-                                    .eventType("SLA_ALERT")
-                                    .targetUserId(m.getUserId())
-                                    .merchantId(o.getMerchantId())
-                                    .phone(owner == null ? null : owner.getPhone())
-                                    .email(owner == null ? null : owner.getEmail())
-                                    .title("订单履约超时提醒")
-                                    .content("订单 " + o.getOrderNo() + " 已超预计送达 "
-                                            + overdue + " 分钟，请及时跟进配送")
-                                    .link("/merchant/orders")
-                                    .build());
-                        }
-                    } catch (Exception ignored) {
-                        // 通知失败不影响告警
-                    }
-                } catch (DuplicateKeyException ignored) {
-                    // 并发扫描（多实例定时任务 + 管理员手动 scan）下唯一键兜底：他实例已生成告警。
-                    // 赔付不再挂在这个分支上，改由 compensateFreight 自己的幂等闸门把关。
                 }
+            } catch (Exception e) {
+                org.slf4j.LoggerFactory.getLogger(SlaAlertServiceImpl.class)
+                        .warn("SLA 单订单处理失败（已回滚该单，不影响其余订单）: orderId={}, orderNo={}",
+                                o.getId(), o.getOrderNo(), e);
             }
-            // D4 超时主动赔：赔付与告警解耦。以前只有「本次新建告警」才赔，于是告警已存在的单
-            // （播种锚点单、上一轮已告警的单）永远拿不到「超时必赔」承诺的配送费；
-            // 现在按赔付通知 bizNo 独立判存，重复扫描不会二次退钱。
-            if (autoCompensate) {
-                compensateFreight(o, overdue);
-                // 满额免运费的单没有配送费可退，「超时必赔」不能就此落空：改发同额补偿券
-                compensateFreeFreightCoupon(o, overdue);
-                // P1-2 履约承诺分层：超过品类承诺时效（叶菜12h/冰鲜水果24h/冻品48h）的「硬超时」追加补偿券
-                compensateCoupon(o, overdue);
+        }
+        return created;
+    }
+
+    /** 单订单的告警生成与超时赔付（在独立事务内执行）。返回是否新建了告警。 */
+    private boolean handleOrder(Order o, LocalDateTime now) {
+        boolean created = false;
+        long overdue = Duration.between(o.getExpectedArrivalTime(), now).toMinutes();
+        // 一单一条告警：已存在（无论是否已处理）则本轮不再新建
+        Long existed = slaAlertMapper.selectCount(new LambdaQueryWrapper<SlaAlert>()
+                .eq(SlaAlert::getOrderId, o.getId()));
+        if (existed == null || existed == 0) {
+            SlaAlert alert = new SlaAlert();
+            alert.setOrderId(o.getId());
+            alert.setOrderNo(o.getOrderNo());
+            alert.setMerchantId(o.getMerchantId());
+            alert.setExpectedArrivalTime(o.getExpectedArrivalTime());
+            alert.setOverdueMinutes(overdue);
+            alert.setStatus("PENDING");
+            try {
+                slaAlertMapper.insert(alert);
+                created = true;
+                // 经告警派发器扇出（站内信为底座；短信/邮件通道启用后随白名单扇出，联系方式取自账号档案）
+                // 旁路能力：任何异常都不影响告警生成
+                try {
+                    Merchant m = merchantMapper.selectById(o.getMerchantId());
+                    if (m != null && m.getUserId() != null) {
+                        User owner = userMapper.selectById(m.getUserId());
+                        alertDispatcher.dispatch(AlertMessage.builder()
+                                .eventKey("SLA_ALERT:" + o.getId())
+                                .eventType("SLA_ALERT")
+                                .targetUserId(m.getUserId())
+                                .merchantId(o.getMerchantId())
+                                .phone(owner == null ? null : owner.getPhone())
+                                .email(owner == null ? null : owner.getEmail())
+                                .title("订单履约超时提醒")
+                                .content("订单 " + o.getOrderNo() + " 已超预计送达 "
+                                        + overdue + " 分钟，请及时跟进配送")
+                                .link("/merchant/orders")
+                                .build());
+                    }
+                } catch (Exception ignored) {
+                    // 通知失败不影响告警
+                }
+            } catch (DuplicateKeyException ignored) {
+                // 并发扫描（多实例定时任务 + 管理员手动 scan）下唯一键兜底：他实例已生成告警。
+                // 赔付不再挂在这个分支上，改由 compensateFreight 自己的幂等闸门把关。
             }
+        }
+        // D4 超时主动赔：赔付与告警解耦。以前只有「本次新建告警」才赔，于是告警已存在的单
+        // （播种锚点单、上一轮已告警的单）永远拿不到「超时必赔」承诺的配送费；
+        // 现在按赔付通知 bizNo 独立判存，重复扫描不会二次退钱。
+        if (autoCompensate) {
+            compensateFreight(o, overdue);
+            // 满额免运费的单没有配送费可退，「超时必赔」不能就此落空：改发同额补偿券
+            compensateFreeFreightCoupon(o, overdue);
+            // P1-2 履约承诺分层：超过品类承诺时效（叶菜12h/冰鲜水果24h/冻品48h）的「硬超时」追加补偿券
+            compensateCoupon(o, overdue);
         }
         return created;
     }
@@ -458,8 +493,8 @@ public class SlaAlertServiceImpl implements SlaAlertService {
         vo.setHandleRemark(a.getHandleRemark());
         vo.setHandledBy(a.getHandledBy());
         if (order != null) {
-            vo.setReceiverName(order.getReceiverName());
-            vo.setReceiverPhone(order.getReceiverPhone());
+            vo.setReceiverName(com.fresh.common.PrivacyMask.maskName(order.getReceiverName()));
+            vo.setReceiverPhone(com.fresh.common.PrivacyMask.maskPhone(order.getReceiverPhone()));
             vo.setOrderStatus(order.getStatus());
             vo.setOrderStatusText(orderStatusText(order.getStatus()));
         }
@@ -471,18 +506,9 @@ public class SlaAlertServiceImpl implements SlaAlertService {
         return vo;
     }
 
-    private static final java.util.Map<String, String> ORDER_STATUS_TEXT = java.util.Map.of(
-            "CREATED", "待支付",
-            "PAID", "待发货",
-            "SHIPPED", "配送中",
-            "DELIVERED", "已送达",
-            "COMPLETED", "已完成",
-            "CANCELLED", "已取消"
-    );
-
-    /** 状态文案取值：null 安全（不可变表查 null 键会直接 NPE） */
+    /** 状态文案取值：统一走运营词典（待发货/配送中/已送达），与管理端其他视图同源 */
     private static String orderStatusText(String status) {
-        return status == null ? "未知" : ORDER_STATUS_TEXT.getOrDefault(status, status);
+        return com.fresh.common.OrderStatusText.opsText(status);
     }
 
     private Long merchantIdOf(Long userId) {
