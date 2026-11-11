@@ -92,6 +92,10 @@ jobs:
       SUPPLIER_QUALIFICATION_SCAN_INTERVAL_MS: 10000
       # 冷链在途采样加速，便于验证温度记录按订单/运单绑定
       COLD_CHAIN_IOT_INTERVAL_MS: 5000
+      # 仅测试环境：mock 通道回显验证码，e2e 才能从响应体拿到 OTP；生产部署必须保持默认 false
+      SMS_ECHO_CODE: "true"
+      # 演示账号统一初始口令：不设则首启随机生成，e2e 用固定口令登录会全部失败（仅 CI 使用）
+      SEED_DEFAULT_PASSWORD: "123456"
     steps:
       - uses: actions/checkout@v4
 

@@ -46,7 +46,7 @@ echo [3/3] 打开浏览器 ...
 start http://localhost:8081
 echo   已打开 http://localhost:8081 （默认消费者首页）
 echo.
-echo   演示账号: 消费者 user / 商家 shop / 管理员 admin （密码 123456）
+echo   演示账号: 消费者 user / 商家 shop / 管理员 admin
 echo.
 
 pause

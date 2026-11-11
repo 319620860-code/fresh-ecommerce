@@ -17,7 +17,8 @@ description: 鲜达生鲜 e2e 回归的环境准备与残留清理手册。要�
 
 1. **MySQL**：Windows 服务 `MySQL80`（或 `MySQL`），库名默认 `fresh_ecommerce`。
    首次建库：`mysql -uroot -p123456 < sql/schema.sql`；演示账号与商品由启动时的
-   `DataInitializer` / `DemoDataInitializer` 自动补齐（`user/shop/admin`，密码均 `123456`）。
+   `DataInitializer` / `DemoDataInitializer` 自动补齐（`user/shop/admin`）。初始口令不再固定为 123456：
+   启动前设 `SEED_DEFAULT_PASSWORD`，否则各账号随机生成并在首次启动日志打印一次（检索 `[初始化] 账号 admin`）。
 2. **后端 8081**：必须保持 `spring.main.allow-circular-references: false`（application.yml 已是 false）。
    不要为绕过启动失败而加 `--spring.main.allow-circular-references=true`——那会掩盖真实的循环依赖，
    应按报错拆依赖。

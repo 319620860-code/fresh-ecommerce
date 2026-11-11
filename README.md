@@ -198,8 +198,15 @@ npm install
 npm run dev                  # 端口 5173
 ```
 
-演示账号（密码均为 123456，首次启动自动创建）：
+演示账号（**不再内置固定口令**，首次启动自动创建）：
 - `user` 消费者 / `shop` 商家 / `admin` 平台管理员
+
+> 初始口令初始化方式（二选一）：
+> 1. 启动前设置环境变量 `SEED_DEFAULT_PASSWORD`（强口令，8-20 位且含字母和数字），四个演示账号统一使用该口令；
+> 2. 不设置时，每个账号各自随机生成一条 14 位口令，**只在首次创建那一次启动日志里打印**
+>    （检索 `[初始化] 账号 admin 未配置初始口令`），登录后请立即修改。
+>
+> 已有账号不会被覆盖口令；需要重置请直接改库中 `user.password`（BCrypt）或走「忘记密码」短信流程。
 
 > 与原「超市信息管理系统」（8080 / supermarket 库）完全隔离，可同时运行。
 
@@ -214,7 +221,8 @@ npm run dev                  # 端口 5173
 | `DB_PASSWORD` | **是** | 无（缺失即启动失败） | 数据库口令 |
 | `JWT_SECRET` | **是** | 无（缺失即启动失败；HS256 ≥32 字节） | 登录令牌签名密钥 |
 | `JWT_EXPIRATION` | 否 | `86400000`（24h） | 令牌有效期（毫秒） |
-| `SMS_PROVIDER` | 否 | `mock` | `mock` 直接回显验证码（演示与 e2e 必需）；`tencent` / `cloud` 走真实短信 |
+| `SMS_PROVIDER` | 否 | `mock` | `mock` 只把验证码写入内存（不落日志）；`tencent` / `cloud` 走真实短信 |
+| `SMS_ECHO_CODE` | 否 | `false` | 仅 mock 通道有效：设为 `true` 才在发码接口响应里回显验证码（本地演示 / e2e 需要时显式打开） |
 | `ALIPAY_APP_ID` / `ALIPAY_PRIVATE_KEY` / `ALIPAY_PUBLIC_KEY` | 否 | 空 | 支付宝网页收款；未配置齐全时通道保持「未开通」 |
 | `ALIPAY_GATEWAY` / `ALIPAY_NOTIFY_URL` / `ALIPAY_RETURN_URL` | 否 | 沙箱网关 / 空 / 本机回跳 | 网关地址与回调地址（本地无公网 HTTPS 时 notify 可留空，以查询兜底） |
 | `BACKEND_BASE_URL` | 否（仅 web-preview） | `http://127.0.0.1:8081` | 薄代理把 `/api/**` 转发到的 Java 后端地址 |
@@ -237,6 +245,18 @@ cd web-preview && node server.js           # 默认 3000；PORT=3121 PERSIST=0 �
 
 > **线上站点 = web-preview（薄代理）+ 后端**，不是静态 Mock。后端接口改动不需要再镜像第二套路由；`web-preview/server.js` 只负责静态托管与转发。`tests/preview_phase24_regression.cjs`、`tests/mock_api_e2e.cjs` 等旧版 Mock 专项脚本仍保留在 `tests/`，其断言面向旧 Mock 实现，跑前请确认目标实例；旧实现已归档在 `web-preview-legacy/`，仅作备查。
 > 经 WorkBuddy/EdgeOne 分享网关访问时：网关按 `?sharecode=` 逐请求鉴权，首个带码请求会写入 `__wb_rsc` cookie 供后续 XHR 使用；网关会覆盖 `Authorization` 头，所以登录态要用 `token=` cookie，不能用 Bearer。
+
+#### 当前分支的 Mock 演示后端与「源 → 产物」同步
+
+本分支的 `web-preview/` 除静态托管外还带一套零依赖 Mock 实现（`server.js` + `lib/` + `routes/` + `data/seed.js`），是**唯一源**；`web-online/` 由 `scripts/publish_preprocess.cjs` **单向镜像**生成（`lib/`、`routes/` 全量覆盖并删除多余文件，`data/` 只点名同步 `seed.js`，`state.json` 这类运行数据不会被碰）。因此**只改 `web-online/` 会被下次同步静默回退**；脚本已加漂移守卫：产物侧手改与上次同步留痕（`web-online/data/sync-manifest.json`）不符时直接失败，确认丢弃才加 `--force-sync`（会写 `web-online/data/sync-drift.log`）。
+
+Mock 侧频控相关环境变量：
+
+| 变量 | 默认 | 用途 |
+|---|---|---|
+| `WRITE_RATE_LIMIT` | `120` | 全局写接口窗口内最大次数（POST/PUT/DELETE/PATCH） |
+| `WRITE_RATE_WINDOW_MS` | `60000` | 频控滑动窗口（毫秒） |
+| `TRUST_PROXY` | 未设 | **只有设为 `1` 才读 `X-Forwarded-For` 第一跳**作为频控维度。直连部署不要开，否则伪造该头即可换桶绕过；WorkBuddy/EdgeOne 等反代后面才开启 |
 
 ## 七、当前进度
 

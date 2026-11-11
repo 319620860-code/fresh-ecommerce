@@ -22,6 +22,10 @@ echo "[2/3] 启动后端（端口 8081）..."
 [ -n "$DB_PASSWORD" ] || export DB_PASSWORD=123456
 # 同步注入 JWT_SECRET（yml 无默认值，缺失即启动失败）：本地随机生成，重启即轮换；生产必须用强随机密钥。
 [ -n "$JWT_SECRET" ] || export JWT_SECRET="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+# 本地演示：mock 短信通道回显验证码（生产部署必须不设，保持 application.yml 默认 false）
+[ -n "$SMS_ECHO_CODE" ] || export SMS_ECHO_CODE=true
+# 本地演示：种子账号固定口令，便于直接登录；生产部署必须不设（首启随机生成并打印一次）
+[ -n "$SEED_DEFAULT_PASSWORD" ] || export SEED_DEFAULT_PASSWORD=123456
 BACKEND_DIR="$(pwd)/backend"
 if [ -f "$BACKEND_DIR/target/fresh-ecommerce-backend-0.0.1-SNAPSHOT.jar" ]; then
   ( cd "$BACKEND_DIR" && java -jar target/fresh-ecommerce-backend-0.0.1-SNAPSHOT.jar ) &
@@ -50,6 +54,6 @@ if command -v xdg-open >/dev/null 2>&1; then xdg-open "http://localhost:5173"
 elif command -v open >/dev/null 2>&1; then open "http://localhost:5173"; fi
 
 echo "启动完成！前端 http://localhost:5173   后端 http://localhost:8081"
-echo "演示账号: user / shop / admin （密码均为 123456）"
+echo "演示账号: user / shop / admin （初始口令见启动日志或 SEED_DEFAULT_PASSWORD）"
 echo "按 Ctrl+C 结束；后端 PID=$BACKEND_PID 前端 PID=$FRONTEND_PID"
 wait

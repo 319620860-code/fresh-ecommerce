@@ -45,6 +45,12 @@ if defined REAL_INTEGRATIONS (
   echo   [secrets] env injected from .secrets
 )
 echo   [hint] default launch keeps sms/email/alipay/amap/ai in mock; use REAL_INTEGRATIONS=1 for real channels
+REM 本地演示：mock 短信通道把验证码回显到发码接口，前端"获取验证码"才能直接看到；
+REM 生产部署必须不设此变量（application.yml 默认 sms.echo-code=false）。
+if not defined SMS_ECHO_CODE set "SMS_ECHO_CODE=true"
+REM 本地演示：给首启种子账号一个固定口令，便于直接用 README 里的账号登录；
+REM 生产部署必须不设此变量（DataInitializer 会改为逐账号随机生成并只在首启日志打印一次）。
+if not defined SEED_DEFAULT_PASSWORD set "SEED_DEFAULT_PASSWORD=123456"
 
 set "BACKEND_DIR=%~dp0backend"
 if exist "%BACKEND_DIR%\target\fresh-ecommerce-backend-0.0.1-SNAPSHOT.jar" (
@@ -91,7 +97,7 @@ echo ============================================================
 echo   启动完成！
 echo   前端: http://localhost:5173
 echo   后端: http://localhost:8081
-echo   演示账号: user / shop / admin  （密码均为 123456）
+echo   演示账号: user / shop / admin  （初始口令见启动日志或 SEED_DEFAULT_PASSWORD）
 echo   关闭「鲜达-后端 / 鲜达-前端」窗口即可停止对应服务。
 echo ============================================================
 goto :eof
