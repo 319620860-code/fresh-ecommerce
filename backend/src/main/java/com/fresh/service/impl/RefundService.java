@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.fresh.common.BizException;
 import com.fresh.dto.RefundLine;
+import com.fresh.entity.AfterSaleTicket;
 import com.fresh.entity.Invoice;
 import com.fresh.entity.Order;
 import com.fresh.entity.OrderItem;
@@ -12,6 +13,7 @@ import com.fresh.entity.OrderRefundItem;
 import com.fresh.entity.Payment;
 import com.fresh.entity.Product;
 import com.fresh.entity.SalesDaily;
+import com.fresh.mapper.AfterSaleTicketMapper;
 import com.fresh.mapper.InvoiceMapper;
 import com.fresh.mapper.OrderItemMapper;
 import com.fresh.mapper.OrderMapper;
@@ -31,6 +33,7 @@ import com.fresh.service.OrderStateMachine;
 import com.fresh.service.ParticipationCleaner;
 import com.fresh.service.RiderCapacityService;
 import com.fresh.service.StockLogService;
+import com.fresh.service.WechatPayGatewayService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -41,9 +44,13 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -76,6 +83,9 @@ public class RefundService {
     private OrderRefundItemMapper orderRefundItemMapper;
 
     @Autowired
+    private AfterSaleTicketMapper afterSaleTicketMapper;
+
+    @Autowired
     private PaymentMapper paymentMapper;
 
     @Autowired
@@ -92,6 +102,9 @@ public class RefundService {
 
     @Autowired
     private AlipayGatewayService alipayGatewayService;
+
+    @Autowired
+    private WechatPayGatewayService wechatPayGatewayService;
 
     @Autowired
     private StockLogService stockLogService;
@@ -142,8 +155,9 @@ public class RefundService {
         String refundNo = genRefundNo();
         // R-01：取消即退款的金额按「剩余可退」计算——同一订单可能先做过部分退款，
         // 按全量实付再退一次会超出累计实付额（资损）。无剩余可退时拒绝取消。
-        BigDecimal refundAmount = nz(order.getPayAmount())
-                .subtract(nz(order.getPartialRefundAmount())).max(BigDecimal.ZERO);
+        // 售后赔付（COMP 支付单）同样占用实付额度：补偿过再取消时只退赔付之外的剩余额，
+        // 否则同一笔钱会被「赔一次 + 退一次」重复支出（平台多付）。
+        BigDecimal refundAmount = compensableRemaining(order);
         if (refundAmount.signum() <= 0) {
             throw new BizException("该订单已无可退金额，无需取消");
         }
@@ -154,7 +168,7 @@ public class RefundService {
             throw new BizException("订单状态已变更（可能已发货或已退款），请刷新后重试");
         }
         // 复用退款执行核心：支付单置已退款 + 库存/名额/券/积分/销量回退
-        executeRefundCore(order, refundNo, refundAmount, now, reason);
+        executeRefundCore(order, refundNo, refundAmount, now, reason, true);
     }
 
     /** 回补订单预占的库存（取消/超时调用，全额回补） */
@@ -287,10 +301,18 @@ public class RefundService {
                     || "REFUNDING".equals(latest.getStatus()));
         }
 
-        // 支付宝真实退款：outRequestNo 复用 refundNo，网络异常/重试可幂等重放。
-        // 演示渠道或未配置支付宝时直接按本地已退款处理（该渠道本来就没有真实出金）。
-        boolean refunded = !"ALIPAY".equals(payment.getChannel()) || !alipayGatewayService.enabled();
-        if (!refunded) {
+        // 真实渠道退款：outRequestNo 复用 refundNo，网络异常/重试可幂等重放。
+        // 演示渠道 / mock 单 / 未配置渠道时直接按本地已退款处理（本来就没有真实出金）。
+        boolean refunded = true;
+        WechatPayGatewayService.RefundResult wxResult =
+                wechatRefund(payment, payment.getAmount(), refundNo, reason);
+        if (wxResult != null) {
+            refunded = wechatRefundConfirmed(wxResult, refundNo);
+            if (!refunded) {
+                notifyAdminsRefundReview(orderNo, payment.getAmount(), refundNo,
+                        "微信网关未受理：" + (wxResult.subMsg() == null ? wxResult.subCode() : wxResult.subMsg()));
+            }
+        } else if ("ALIPAY".equals(payment.getChannel()) && alipayGatewayService.enabled()) {
             AlipayGatewayService.RefundResult result = alipayGatewayService.refund(
                     payNo, payment.getAmount(), refundNo, reason);
             if (result.success() && "Y".equals(result.fundChange())) {
@@ -298,6 +320,8 @@ public class RefundService {
             } else if (result.success()) {
                 // fund_change 非 Y 时必须用退款查询确认，不能推断退款成功
                 refunded = alipayGatewayService.refundQuery(payNo, refundNo).refundSucceeded();
+            } else {
+                refunded = false;
             }
             if (!refunded) {
                 notifyAdminsRefundReview(orderNo, payment.getAmount(), refundNo,
@@ -335,8 +359,126 @@ public class RefundService {
         return true;
     }
 
+    /**
+     * P1-2 重复支付自动退款：同一订单/合单已存在另一笔 SUCCESS 支付单时，本笔必须原路退回，
+     * 不能再补记为成功（否则用户被重复扣款且账上多一笔收入）。
+     *
+     * <p>幂等：REFUNDED/REFUNDING 直接返回；只有「确实存在其它成功支付单」才退款，
+     * 避免把正常的单笔支付误退。REQUIRES_NEW 保证调用方随后抛业务异常时退款已落库。</p>
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean refundDuplicatePayment(String payNo, String reason) {
+        Payment payment = paymentMapper.selectOne(new LambdaQueryWrapper<Payment>()
+                .eq(Payment::getPayNo, payNo).last("limit 1"));
+        if (payment == null) {
+            return false;
+        }
+        if ("REFUNDED".equals(payment.getStatus()) || "REFUNDING".equals(payment.getStatus())) {
+            return true; // 已发起/已完成，幂等
+        }
+        // 重复判定：同一合单（group_no）或同一订单（order_id）下存在其它成功支付单
+        LambdaQueryWrapper<Payment> others = new LambdaQueryWrapper<Payment>()
+                .eq(Payment::getStatus, "SUCCESS")
+                .ne(Payment::getPayNo, payNo);
+        String groupNo = payment.getGroupNo();
+        if (groupNo != null && !groupNo.isBlank()) {
+            others.eq(Payment::getGroupNo, groupNo);
+        } else {
+            others.eq(Payment::getOrderId, payment.getOrderId());
+        }
+        if (paymentMapper.selectList(others).isEmpty()) {
+            return false; // 不是重复支付，绝不误退
+        }
+
+        String refundNo = "DUP" + payNo;
+        String why = reason == null || reason.isBlank() ? "重复支付原路退回" : reason;
+        LocalDateTime now = LocalDateTime.now();
+        int rows = paymentMapper.update(null, new LambdaUpdateWrapper<Payment>()
+                .eq(Payment::getPayNo, payNo)
+                .in(Payment::getStatus, "PENDING", "FAILED", "SUCCESS")
+                .set(Payment::getStatus, "REFUNDING")
+                .set(Payment::getRefundNo, refundNo)
+                .set(Payment::getRefundAmount, payment.getAmount())
+                .set(Payment::getRefundTime, now));
+        if (rows == 0) {
+            Payment latest = paymentMapper.selectOne(new LambdaQueryWrapper<Payment>()
+                    .eq(Payment::getPayNo, payNo).last("limit 1"));
+            return latest != null && ("REFUNDED".equals(latest.getStatus())
+                    || "REFUNDING".equals(latest.getStatus()));
+        }
+
+        boolean refunded = true;
+        WechatPayGatewayService.RefundResult wxResult =
+                wechatRefund(payment, payment.getAmount(), refundNo, why);
+        if (wxResult != null) {
+            refunded = wechatRefundConfirmed(wxResult, refundNo);
+            if (!refunded) {
+                notifyAdminsDuplicatePayment(payNo, payment.getAmount(), refundNo, false,
+                        "微信网关未受理：" + (wxResult.subMsg() == null ? wxResult.subCode() : wxResult.subMsg()));
+            }
+        } else if ("ALIPAY".equals(payment.getChannel()) && alipayGatewayService.enabled()) {
+            AlipayGatewayService.RefundResult result = alipayGatewayService.refund(
+                    payNo, payment.getAmount(), refundNo, why);
+            if (result.success() && "Y".equals(result.fundChange())) {
+                refunded = true;
+            } else if (result.success()) {
+                refunded = alipayGatewayService.refundQuery(payNo, refundNo).refundSucceeded();
+            } else {
+                refunded = false;
+            }
+            if (!refunded) {
+                notifyAdminsDuplicatePayment(payNo, payment.getAmount(), refundNo, false,
+                        "网关未受理：" + (result.subMsg() == null ? result.subCode() : result.subMsg()));
+            }
+        }
+        if (refunded) {
+            paymentMapper.update(null, new LambdaUpdateWrapper<Payment>()
+                    .eq(Payment::getPayNo, payNo)
+                    .eq(Payment::getStatus, "REFUNDING")
+                    .set(Payment::getStatus, "REFUNDED"));
+            notifyAdminsDuplicatePayment(payNo, payment.getAmount(), refundNo, true, "重复支付自动退款完成");
+        } else {
+            log.error("重复支付退款未确认，保持 REFUNDING 待人工核对 payNo={}", payNo);
+        }
+        try {
+            notificationService.create(payment.getUserId(), "PAYMENT", "重复支付已退款",
+                    "检测到同一订单/合单重复支付 ¥" + payment.getAmount().toPlainString()
+                            + "，本笔已" + (refunded ? "原路退回" : "发起退款待渠道确认")
+                            + "（退款单 " + refundNo + "），请勿重复付款。",
+                    "DUP_REFUND:" + refundNo, "/order");
+        } catch (Exception e) {
+            log.warn("重复支付用户通知发送失败 payNo={}: {}", payNo, e.getMessage());
+        }
+        return true;
+    }
+
+    /** 重复支付告警：无论自动退款是否成功都要让管理员看到资金链路 */
+    private void notifyAdminsDuplicatePayment(String payNo, BigDecimal amount, String refundNo,
+                                              boolean refunded, String detail) {
+        try {
+            for (com.fresh.entity.User admin : userMapper.selectList(
+                    new LambdaQueryWrapper<com.fresh.entity.User>()
+                            .eq(com.fresh.entity.User::getRole, "ADMIN"))) {
+                notificationService.create(admin.getId(), "SYSTEM",
+                        refunded ? "重复支付已自动退款" : "重复支付退款待人工核对",
+                        String.format("支付单 %s 检测为重复支付 ¥%s，退款单 %s，当前状态：%s。%s",
+                                payNo, amount.toPlainString(), refundNo, refunded ? "已退款" : "退款中",
+                                detail == null ? "" : detail),
+                        "DUP_PAY_ALERT:" + payNo + ":" + admin.getId(), "/admin/finance");
+            }
+        } catch (Exception e) {
+            log.warn("重复支付告警发送失败 payNo={}: {}", payNo, e.getMessage());
+        }
+    }
+
     @Transactional
     public void applyRefund(Long userId, String orderNo, String reason, List<RefundLine> lines) {
+        applyRefund(userId, orderNo, reason, lines, null);
+    }
+
+    @Transactional
+    public void applyRefund(Long userId, String orderNo, String reason, List<RefundLine> lines,
+                            Long excludeTicketId) {
         Order order = getOwned(userId, orderNo);
         // 准入：已支付未完结（PAID/SHIPPED/DELIVERED）可直接申请；
         // P1-2：已完成订单在售后窗口内（默认 7 天，自收货时间起）也允许申请，
@@ -384,6 +526,30 @@ public class RefundService {
                         .multiply(BigDecimal.valueOf(nzInt(ri.getQuantity()))));
                 refundedQty.merge(ri.getOrderItemId(), nzInt(ri.getQuantity()), Integer::sum);
             }
+        }
+        // 售后工单占用：PENDING/REFUNDING/REFUNDED 且命中同一明细的工单，既占件数也占金额。
+        // 已走「行退款」并到账的工单（refundNo 对应 REFUNDED 退款单）已计入上面的 refundedQty/
+        // alreadyPaid，这里必须排除，否则同一笔退款会被算两次；当前正在处理的工单由调用方排除。
+        Set<String> refundedNos = history.stream().map(OrderRefund::getRefundNo)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, BigDecimal> compensatedByItem = new HashMap<>();
+        List<AfterSaleTicket> occupiedTickets = afterSaleTicketMapper.selectList(
+                new LambdaQueryWrapper<AfterSaleTicket>()
+                        .eq(AfterSaleTicket::getOrderId, order.getId())
+                        .in(AfterSaleTicket::getStatus, "PENDING", "REFUNDING", "REFUNDED")
+                        .isNotNull(AfterSaleTicket::getOrderItemId));
+        for (AfterSaleTicket t : occupiedTickets) {
+            if (excludeTicketId != null && excludeTicketId.equals(t.getId())) {
+                continue;
+            }
+            if (t.getRefundNo() != null && refundedNos.contains(t.getRefundNo())) {
+                continue;
+            }
+            // 缺重补差（WEIGHT）不涉及退货，不占用可退件数；但赔付金额要占该行可退额度
+            if (!"WEIGHT".equals(t.getType())) {
+                refundedQty.merge(t.getOrderItemId(), nzInt(t.getQuantity()), Integer::sum);
+            }
+            compensatedByItem.merge(t.getOrderItemId(), ticketOccupiedAmount(t), BigDecimal::add);
         }
         BigDecimal payAmount = nz(order.getPayAmount());
         BigDecimal goodsTotal = BigDecimal.ZERO;
@@ -444,25 +610,55 @@ public class RefundService {
             throw new BizException("该订单已无可退商品");
         }
 
+        // 行可退上限 = 行货值 - 该行已赔额（售后赔付同一明细后，退款不得让用户合计超过货值）；
+        // 退款总额再与各行上限合计取 min，避免「先赔 50 再退 50」双通道重复出金。
+        Map<Long, BigDecimal> lineCaps = new HashMap<>();
+        BigDecimal capTotal = BigDecimal.ZERO;
+        for (OrderRefundItem ri : refundItems) {
+            BigDecimal rowGoods = nz(ri.getPrice()).multiply(BigDecimal.valueOf(nzInt(ri.getQuantity())));
+            BigDecimal compensated = compensatedByItem.getOrDefault(ri.getOrderItemId(), BigDecimal.ZERO);
+            BigDecimal cap = rowGoods.subtract(compensated).max(BigDecimal.ZERO)
+                    .setScale(2, RoundingMode.DOWN);
+            lineCaps.put(ri.getOrderItemId(), cap);
+            capTotal = capTotal.add(cap);
+        }
+        if (capTotal.signum() <= 0) {
+            throw new BizException("选中的商品金额已被售后退款/赔付占用，无可退金额");
+        }
         // 全额判定：本次退完所有剩余商品 → 退剩余实付（含运费），走原「退款即取消订单」链路；
         // 否则按实付比例分摊（运费不退——配送成本已实际发生，符合生鲜即时零售惯例）。
         boolean full = remainingGoods.signum() <= 0 || lineGoods.compareTo(remainingGoods) >= 0;
         String kind = full ? "FULL" : "PARTIAL";
-        BigDecimal refundAmount = full ? remainingPay
-                : lineGoods.multiply(remainingPay).divide(remainingGoods, 2, RoundingMode.DOWN);
+        BigDecimal refundAmount = (full ? remainingPay
+                : lineGoods.multiply(remainingPay).divide(remainingGoods, 2, RoundingMode.DOWN))
+                .min(capTotal);
         if (refundAmount.signum() <= 0) {
             throw new BizException("退款金额计算异常，请联系客服");
         }
-        // 分摊到行（末行补差，保证明细合计严格等于退款总额，不产生分位误差）
+        // 分摊到行（末行补差，保证明细合计严格等于退款总额，不产生分位误差），
+        // 再逐行按「行货值 - 已赔额」封顶；封顶后以明细合计回写总额。
         BigDecimal allocated = BigDecimal.ZERO;
+        BigDecimal allocatedTotal = BigDecimal.ZERO;
         for (int i = 0; i < refundItems.size(); i++) {
             OrderRefundItem ri = refundItems.get(i);
             BigDecimal row = ri.getPrice().multiply(BigDecimal.valueOf(ri.getQuantity()));
             BigDecimal part = (i == refundItems.size() - 1)
                     ? refundAmount.subtract(allocated)
                     : row.multiply(refundAmount).divide(lineGoods, 2, RoundingMode.DOWN);
+            BigDecimal cap = lineCaps.getOrDefault(ri.getOrderItemId(), BigDecimal.ZERO);
+            if (part.signum() < 0) {
+                part = BigDecimal.ZERO;
+            }
+            if (part.compareTo(cap) > 0) {
+                part = cap;
+            }
             ri.setAmount(part);
             allocated = allocated.add(part);
+            allocatedTotal = allocatedTotal.add(part);
+        }
+        refundAmount = allocatedTotal;
+        if (refundAmount.signum() <= 0) {
+            throw new BizException("选中的商品金额已被售后退款/赔付占用，无可退金额");
         }
 
         String refundNo = genRefundNo();
@@ -496,6 +692,11 @@ public class RefundService {
         return v == null ? BigDecimal.ZERO : v;
     }
 
+    /** 工单已占用的赔付额度：优先 refundDiff（实际赔付额），缺省回落到申请额 */
+    private static BigDecimal ticketOccupiedAmount(AfterSaleTicket t) {
+        return nz(t.getRefundDiff() != null ? t.getRefundDiff() : t.getApplyAmount());
+    }
+
     private static int nzInt(Integer v) {
         return v == null ? 0 : v;
     }
@@ -513,6 +714,16 @@ public class RefundService {
 
     @Transactional
     public void auditRefund(Long merchantId, String orderNo, boolean approve, String remark) {
+        auditRefund(merchantId, orderNo, approve, remark, true);
+    }
+
+    /**
+     * 审核退款（notifyUser=false 时由调用方自行发送更精确的业务通知）。
+     * 售后极速赔与平台判退都复用了退款内核，若不静默会与工单通知重复触达同一事件。
+     */
+    @Transactional
+    public void auditRefund(Long merchantId, String orderNo, boolean approve, String remark,
+                            boolean notifyUser) {
         // 商家数据隔离：订单须属于本店（与 OrderServiceImpl.merchantDetail 的校验口径一致）
         Order owned = orderMapper.selectOne(new LambdaQueryWrapper<Order>()
                 .eq(Order::getOrderNo, orderNo).last("limit 1"));
@@ -553,11 +764,13 @@ public class RefundService {
             // P2-3：驳回结果主动触达，用户才知道可以补充原因后重新申请
             // R-15（口径已确认）：同订单多次驳回只留最新一条——固定 bizNo + 替换式发送，
             // 不再拼时间戳导致每次驳回各留一条刷屏。
-            notificationService.replaceByBizNo(order.getUserId(), "ORDER", "退款申请被驳回",
-                    "订单 " + order.getOrderNo() + " 的退款申请未通过，商家备注：" + auditRemark
-                            + "。您可修改退款原因后重新提交，或申请平台介入。",
-                    "REFUND_REJECT:" + order.getOrderNo(),
-                    "/order/" + order.getOrderNo() + "?escalate=1");
+            if (notifyUser) {
+                notificationService.replaceByBizNo(order.getUserId(), "ORDER", "退款申请被驳回",
+                        "订单 " + order.getOrderNo() + " 的退款申请未通过，商家备注：" + auditRemark
+                                + "。您可修改退款原因后重新提交，或申请平台介入。",
+                        "REFUND_REJECT:" + order.getOrderNo(),
+                        "/order/" + order.getOrderNo() + "?escalate=1");
+            }
             return;
         }
         // 同意：先 CAS 抢占 APPLIED → APPROVED（防商家重复点击/两人同时审核双倍退款）
@@ -591,14 +804,22 @@ public class RefundService {
             order.setRefundAmount(remaining);
         }
         if (currentRefund != null && "PARTIAL".equals(currentRefund.getKind())) {
-            executePartialRefund(order, currentRefund, auditRemark);
+            executePartialRefund(order, currentRefund, auditRemark, notifyUser);
         } else {
-            executeRefund(order, auditRemark);
+            executeRefund(order, auditRemark, notifyUser);
         }
     }
 
     @Transactional
     public String platformApproveRefund(String orderNo, String refundNo, String remark) {
+        return platformApproveRefund(orderNo, refundNo, remark, true);
+    }
+
+    /**
+     * 平台判退（notifyUser=false 时由平台工单发一条合并结果，避免同一事件两条通知）。
+     */
+    @Transactional
+    public String platformApproveRefund(String orderNo, String refundNo, String remark, boolean notifyUser) {
         Order order = orderMapper.selectOne(new LambdaQueryWrapper<Order>()
                 .eq(Order::getOrderNo, orderNo).last("limit 1"));
         if (order == null) {
@@ -638,12 +859,16 @@ public class RefundService {
                         .set(OrderRefund::getAmount, capped));
                 refund.setAmount(capped);
             }
-            executePartialRefund(order, refund, remark);
+            executePartialRefund(order, refund, remark, notifyUser);
         } else {
             BigDecimal amount = nz(refund.getAmount()).compareTo(BigDecimal.ZERO) > 0
                     ? nz(refund.getAmount()) : nz(order.getPayAmount());
             amount = amount.min(remaining);
-            executeRefundCore(order, refund.getRefundNo(), amount, LocalDateTime.now(), null);
+            // 判退金额被二次封顶时同步回写：订单退款额是「用户端已退款」与「组子单可退额度」的计算基数
+            orderMapper.update(null, new LambdaUpdateWrapper<Order>()
+                    .eq(Order::getId, order.getId())
+                    .set(Order::getRefundAmount, amount));
+            executeRefundCore(order, refund.getRefundNo(), amount, LocalDateTime.now(), null, notifyUser);
         }
         return refund.getRefundNo();
     }
@@ -652,10 +877,10 @@ public class RefundService {
      * 退款执行（商家审核同意后调用，与 CAS 抢占同事务）。
      * 委托 {@link #executeRefundCore}，取消原因默认记为「退款：+退款原因」。
      */
-    private void executeRefund(Order order, String auditRemark) {
+    private void executeRefund(Order order, String auditRemark, boolean notifyUser) {
         String refundNo = order.getRefundNo();
         BigDecimal refundAmount = order.getRefundAmount() != null ? order.getRefundAmount() : order.getPayAmount();
-        executeRefundCore(order, refundNo, refundAmount, LocalDateTime.now(), null);
+        executeRefundCore(order, refundNo, refundAmount, LocalDateTime.now(), null, notifyUser);
     }
 
     /**
@@ -669,7 +894,7 @@ public class RefundService {
      * （支持同一订单多次部分退款），累计达到实付额才置 {@code REFUNDED}，否则
      * {@code PARTIALLY_REFUNDED}。</p>
      */
-    private void executePartialRefund(Order order, OrderRefund refund, String auditRemark) {
+    private void executePartialRefund(Order order, OrderRefund refund, String auditRemark, boolean notifyUser) {
         LocalDateTime now = LocalDateTime.now();
         int claimed = orderRefundMapper.update(null, new LambdaUpdateWrapper<OrderRefund>()
                 .eq(OrderRefund::getId, refund.getId())
@@ -686,10 +911,8 @@ public class RefundService {
                 new LambdaQueryWrapper<OrderRefundItem>().eq(OrderRefundItem::getRefundId, refund.getId()));
 
         // 1. 支付单：退款额在 SQL 内自增（并发两笔部分退款各自基于旧值时，读改写会丢一笔）
-        Payment pay = paymentMapper.selectOne(new LambdaQueryWrapper<Payment>()
-                .eq(Payment::getOrderId, order.getId())
-                .in(Payment::getStatus, "SUCCESS", "PARTIALLY_REFUNDED")
-                .last("limit 1"));
+        // 合单子单按 group_no 定位组支付单，避免非首子单查不到支付记录
+        Payment pay = locateRefundPayment(order);
         if (pay == null) {
             throw new BizException("未找到该订单的成功支付记录，无法退款");
         }
@@ -766,12 +989,62 @@ public class RefundService {
         // 6. 发票红冲：部分退款后原票金额失真，红冲后可按剩余额重开
         cancelInvoicesOnRefund(order.getId(), "部分退款 ¥" + amount.toPlainString());
 
-        // 7. 站内信（bizNo 带退款单号，多次部分退款各通知一次）
-        notificationService.create(order.getUserId(), "ORDER", "部分退款已完成",
-                "订单 " + order.getOrderNo() + " 已部分退款 ¥" + amount.toPlainString()
-                        + "（共 " + items.stream().mapToInt(r -> nzInt(r.getQuantity())).sum()
-                        + " 件商品），订单其余商品不受影响。退款单号：" + refund.getRefundNo(),
-                "REFUND_PART_DONE:" + refund.getRefundNo(), "/order/" + order.getOrderNo());
+        // 7. 真实渠道退款：此前部分退款只改本地台账、从不调网关，用户却收到「已退款」
+        //    通知——真实支付场景属于「说退了、钱没退」。outRequestNo 复用退款单号，重试幂等。
+        boolean gatewayConfirmed = true;
+        WechatPayGatewayService.RefundResult wxPartial =
+                wechatRefund(pay, amount, refund.getRefundNo(), auditRemark);
+        if (wxPartial != null) {
+            gatewayConfirmed = wechatRefundConfirmed(wxPartial, refund.getRefundNo());
+            if (!gatewayConfirmed) {
+                log.error("微信部分退款失败，本地已标记退款，需人工核对 payNo={} outRefundNo={} status={}",
+                        pay.getPayNo(), refund.getRefundNo(), wxPartial.status());
+                notifyAdminsRefundReview(order.getOrderNo(), amount, refund.getRefundNo(),
+                        "微信网关未受理：" + (wxPartial.subMsg() == null ? wxPartial.subCode() : wxPartial.subMsg()));
+            }
+        } else if ("ALIPAY".equals(pay.getChannel()) && alipayGatewayService.enabled()) {
+            AlipayGatewayService.RefundResult result = alipayGatewayService.refund(
+                    pay.getPayNo(), amount, refund.getRefundNo(), auditRemark);
+            if (!result.success()) {
+                gatewayConfirmed = false;
+                log.error("支付宝部分退款失败，本地已标记退款，需人工核对 payNo={} outRequestNo={} subCode={}",
+                        pay.getPayNo(), refund.getRefundNo(), result.subCode());
+                notifyAdminsRefundReview(order.getOrderNo(), amount, refund.getRefundNo(),
+                        "网关未受理：" + (result.subMsg() == null ? result.subCode() : result.subMsg()));
+            } else if (!"Y".equals(result.fundChange())) {
+                AlipayGatewayService.RefundQueryResult query =
+                        alipayGatewayService.refundQuery(pay.getPayNo(), refund.getRefundNo());
+                if (query.refundSucceeded()) {
+                    log.info("支付宝部分退款查询确认成功 payNo={} outRequestNo={}",
+                            pay.getPayNo(), refund.getRefundNo());
+                } else {
+                    gatewayConfirmed = false;
+                    log.warn("支付宝部分退款受理但资金未确认变化，需人工核对 payNo={} outRequestNo={} refundStatus={}",
+                            pay.getPayNo(), refund.getRefundNo(), query.refundStatus());
+                    notifyAdminsRefundReview(order.getOrderNo(), amount, refund.getRefundNo(),
+                            "受理但资金未确认（refundStatus=" + query.refundStatus() + "）");
+                }
+            }
+        }
+
+        // 8. 站内信（bizNo 带退款单号，多次部分退款各通知一次）
+        if (notifyUser) {
+            String amountText = amount.toPlainString();
+            int qty = items.stream().mapToInt(r -> nzInt(r.getQuantity())).sum();
+            if (gatewayConfirmed) {
+                notificationService.create(order.getUserId(), "ORDER", "部分退款已完成",
+                        "订单 " + order.getOrderNo() + " 已部分退款 ¥" + amountText
+                                + "（共 " + qty + " 件商品），款项已原路退回，订单其余商品不受影响。退款单号："
+                                + refund.getRefundNo(),
+                        "REFUND_PART_DONE:" + refund.getRefundNo(), "/order/" + order.getOrderNo());
+            } else {
+                notificationService.create(order.getUserId(), "ORDER", "部分退款处理中",
+                        "订单 " + order.getOrderNo() + " 的部分退款 ¥" + amountText
+                                + "（共 " + qty + " 件商品）已提交支付渠道处理，到账时间以渠道为准，"
+                                + "订单其余商品不受影响。退款单号：" + refund.getRefundNo(),
+                        "REFUND_PART_DONE:" + refund.getRefundNo(), "/order/" + order.getOrderNo());
+            }
+        }
     }
 
     /** 退款/赔付后作废该订单的发票（一单一票，作废后按新净额重开）。
@@ -797,22 +1070,19 @@ public class RefundService {
      *                             审核场景传 null，默认「退款：+退款原因」）
      */
     private void executeRefundCore(Order order, String refundNo, BigDecimal refundAmount,
-                                   LocalDateTime now, String cancelReasonOverride) {
-        // 先定位真实渠道支付单（后续会把支付单置 REFUNDED，必须在更新前取渠道）
-        Payment alipayPaid = paymentMapper.selectOne(new LambdaQueryWrapper<Payment>()
-                .eq(Payment::getOrderId, order.getId())
-                .eq(Payment::getChannel, "ALIPAY")
-                .in(Payment::getStatus, "SUCCESS", "PARTIALLY_REFUNDED")
-                .last("limit 1"));
-        // 1. 支付单置已退款（仅 SUCCESS → REFUNDED 成功才继续，保证退款只执行一次）
+                                   LocalDateTime now, String cancelReasonOverride, boolean notifyUser) {
+        // 先定位可退款支付单（后续会改写支付单状态，必须在更新前取渠道）：
+        // 合单支付的支付单只挂在首子单的 order_id 上，其余子单必须按 group_no 命中，
+        // 否则非首子单退款会查不到支付记录、永久卡在 APPLIED。
+        Payment pay = locateRefundPayment(order);
+        Payment alipayPaid = pay != null && "ALIPAY".equals(pay.getChannel()) ? pay : null;
+        // 1. 支付单退款额累加（同一合单可能被多个子单先后退款，refund_amount 必须是实际累加值）
         // P3-1 兼容：同一订单可能先做过部分退款（支付单已是 PARTIALLY_REFUNDED），
-        // 此时剩余金额的全额退款仍须能执行，故 CAS 同时接受两种前态；
-        // 退款额按「已退 + 本次」累加，支付单上始终是累计退款总额。
+        // 此时剩余金额的全额退款仍须能执行，故 CAS 同时接受两种前态。
         // 退款额按「已退 + 本次」在 SQL 内累加：并发部分退款先提交时，读到的旧值不能覆盖其增量
-        int refunded = paymentMapper.update(null, new LambdaUpdateWrapper<Payment>()
-                .eq(Payment::getOrderId, order.getId())
+        int refunded = pay == null ? 0 : paymentMapper.update(null, new LambdaUpdateWrapper<Payment>()
+                .eq(Payment::getId, pay.getId())
                 .in(Payment::getStatus, "SUCCESS", "PARTIALLY_REFUNDED")
-                .set(Payment::getStatus, "REFUNDED")
                 .set(Payment::getRefundNo, refundNo)
                 .set(Payment::getRefundTime, now)
                 .setSql("refund_amount = COALESCE(refund_amount, 0) + " + refundAmount.toPlainString()));
@@ -825,6 +1095,17 @@ public class RefundService {
                     .set(Order::getRefundAuditRemark, "未找到成功的支付单，无法退款"));
             throw new BizException("未找到该订单的成功支付记录，无法退款");
         }
+
+        // 1.1 终态判定：合单支付单被整组共享，单个子单全额退款只让累计额增加该子单金额。
+        // 只有整笔支付（整组合单）全部退完才置 REFUNDED，否则中间态 PARTIALLY_REFUNDED。
+        // 以「刚写入的累计额」为 CAS 条件：并发退款期间累计额再变动时，由后一笔决定终态。
+        Payment paidAfter = paymentMapper.selectById(pay.getId());
+        BigDecimal totalRefunded = nz(paidAfter == null ? null : paidAfter.getRefundAmount());
+        paymentMapper.update(null, new LambdaUpdateWrapper<Payment>()
+                .eq(Payment::getId, pay.getId())
+                .eq(Payment::getRefundAmount, totalRefunded)
+                .set(Payment::getStatus,
+                        totalRefunded.compareTo(nz(pay.getAmount())) >= 0 ? "REFUNDED" : "PARTIALLY_REFUNDED"));
 
         // 2. 订单置已取消（原状态可能是 PAID/SHIPPED/DELIVERED/COMPLETED，均允许退款后取消）
         String cancelReason = cancelReasonOverride != null ? cancelReasonOverride
@@ -878,21 +1159,28 @@ public class RefundService {
                 .set(OrderRefund::getStatus, "REFUNDED")
                 .set(OrderRefund::getRefundTime, now));
         merchantFundService.reverseOnRefund(order.getMerchantId(), order.getOrderNo(), refundAmount,
-                order.getRefundNo());
+                refundNo);
         cancelInvoicesOnRefund(order.getId(), "全额退款 ¥" + refundAmount.toPlainString());
 
-        // 6. 站内信：退款结果主动触达（P2-3）。三条退款入口（用户取消 / 商家审核同意 /
-        //    商家主动关单）都汇聚到这里，bizNo 以订单号幂等，重复执行不会重复通知。
-        notificationService.create(order.getUserId(), "ORDER", "退款已完成",
-                "订单 " + order.getOrderNo() + " 已退款 ¥" + refundAmount
-                        + "，款项将原路退回支付账户。取消原因：" + cancelReason,
-                "REFUND_DONE:" + order.getOrderNo(), "/order/" + order.getOrderNo());
-
-        // 支付宝真实退款：outRequestNo 复用本地 refundNo，网络异常/重试可幂等重放
-        if (alipayPaid != null && alipayGatewayService.enabled()) {
+        // 6. 支付宝真实退款：outRequestNo 复用本地 refundNo，网络异常/重试可幂等重放。
+        //    必须先拿到渠道结果再发站内信——此前先发「退款已完成」再调网关，
+        //    网关失败时用户已被告知退款成功（消息与资金状态不同步）。
+        boolean gatewayConfirmed = true;
+        WechatPayGatewayService.RefundResult wxFull =
+                wechatRefund(pay, refundAmount, refundNo, cancelReason);
+        if (wxFull != null) {
+            gatewayConfirmed = wechatRefundConfirmed(wxFull, refundNo);
+            if (!gatewayConfirmed) {
+                log.error("微信退款失败，本地已标记退款，需人工核对 payNo={} outRefundNo={} status={}",
+                        pay.getPayNo(), refundNo, wxFull.status());
+                notifyAdminsRefundReview(order.getOrderNo(), refundAmount, refundNo,
+                        "微信网关未受理：" + (wxFull.subMsg() == null ? wxFull.subCode() : wxFull.subMsg()));
+            }
+        } else if (alipayPaid != null && alipayGatewayService.enabled()) {
             AlipayGatewayService.RefundResult result = alipayGatewayService.refund(
                     alipayPaid.getPayNo(), refundAmount, refundNo, cancelReason);
             if (!result.success()) {
+                gatewayConfirmed = false;
                 log.error("支付宝退款失败，本地已标记退款，需人工核对 payNo={} outRequestNo={} subCode={}",
                         alipayPaid.getPayNo(), refundNo, result.subCode());
                 notifyAdminsRefundReview(order.getOrderNo(), refundAmount, refundNo,
@@ -904,11 +1192,31 @@ public class RefundService {
                 if (query.refundSucceeded()) {
                     log.info("支付宝退款查询确认成功 payNo={} outRequestNo={}", alipayPaid.getPayNo(), refundNo);
                 } else {
+                    gatewayConfirmed = false;
                     log.warn("支付宝退款受理但资金未确认变化，需人工核对 payNo={} outRequestNo={} refundStatus={}",
                             alipayPaid.getPayNo(), refundNo, query.refundStatus());
                     notifyAdminsRefundReview(order.getOrderNo(), refundAmount, refundNo,
                             "受理但资金未确认（refundStatus=" + query.refundStatus() + "）");
                 }
+            }
+        }
+
+        // 7. 站内信：退款结果主动触达（P2-3）。三条退款入口（用户取消 / 商家审核同意 /
+        //    商家主动关单）都汇聚到这里，bizNo 以订单号幂等，重复执行不会重复通知。
+        //    文案按渠道结果区分：未确认出金时只能说「处理中」，不能宣称已完成。
+        if (notifyUser) {
+            String amountText = refundAmount == null ? "0" : refundAmount.toPlainString();
+            if (gatewayConfirmed) {
+                notificationService.create(order.getUserId(), "ORDER", "退款已完成",
+                        "订单 " + order.getOrderNo() + " 已退款 ¥" + amountText
+                                + "，款项已原路退回支付账户。取消原因：" + cancelReason,
+                        "REFUND_DONE:" + order.getOrderNo(), "/order/" + order.getOrderNo());
+            } else {
+                notificationService.create(order.getUserId(), "ORDER", "退款处理中",
+                        "订单 " + order.getOrderNo() + " 的退款 ¥" + amountText
+                                + " 已提交支付渠道处理，到账时间以渠道为准（退款单号 " + refundNo
+                                + "）。取消原因：" + cancelReason,
+                        "REFUND_DONE:" + order.getOrderNo(), "/order/" + order.getOrderNo());
             }
         }
     }
@@ -924,7 +1232,7 @@ public class RefundService {
                 notificationService.create(admin.getId(), "SYSTEM", "退款需人工核对",
                         String.format("订单 %s 业务侧已退款 ¥%s（退款单 %s），但支付宝未确认出金：%s。"
                                 + "请到支付宝商户平台核对后手工退款。", orderNo, amount.toPlainString(), refundNo, why),
-                        "REFUND_REVIEW:" + refundNo, "/admin/finance");
+                        "REFUND_REVIEW:" + refundNo + ":" + admin.getId(), "/admin/finance");
             }
         } catch (Exception e) {
             log.warn("退款人工核对通知发送失败 orderNo={}: {}", orderNo, e.getMessage());
@@ -944,7 +1252,7 @@ public class RefundService {
                         String.format("订单 %s 已关闭但收到支付 ¥%s，系统已发起原路退款（退款单 %s，当前状态：%s）。"
                                         + "请关注资金是否到账。",
                                 orderNo, amount.toPlainString(), refundNo, refunded ? "已退款" : "退款中/待人工核对"),
-                        "CLOSED_PAID_ALERT:" + orderNo, "/admin/finance");
+                        "CLOSED_PAID_ALERT:" + orderNo + ":" + admin.getId(), "/admin/finance");
             }
         } catch (Exception e) {
             log.warn("已关闭订单支付告警发送失败 orderNo={}: {}", orderNo, e.getMessage());
@@ -970,10 +1278,8 @@ public class RefundService {
                     + remaining.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString());
         }
         // 取原支付单渠道作为回款渠道（MOCK 下仅作记录），无则回退 MOCK
-        Payment src = paymentMapper.selectOne(new LambdaQueryWrapper<Payment>()
-                .eq(Payment::getOrderId, order.getId())
-                .in(Payment::getStatus, "SUCCESS", "PARTIALLY_REFUNDED", "REFUNDED")
-                .last("limit 1"));
+        // 合单子单同样按 group_no 兜底，非首子单也能沿用真实渠道
+        Payment src = locateRefundPayment(order, true);
         String channel = src == null ? "MOCK" : (src.getChannel() == null ? "MOCK" : src.getChannel());
         String refundNo = genRefundNo();
         Payment comp = new Payment();
@@ -984,14 +1290,63 @@ public class RefundService {
         comp.setChannel(channel);
         comp.setAmount(amount);
         comp.setStatus("REFUNDED");
-        comp.setMock(1);
+        boolean realAlipay = src != null && "ALIPAY".equals(channel) && alipayGatewayService.enabled();
+        boolean realWechat = src != null && isRealWechatPayment(src);
+        comp.setMock(realAlipay || realWechat ? 0 : 1);
         comp.setRefundNo(refundNo);
         comp.setRefundAmount(amount);
         comp.setRefundTime(LocalDateTime.now());
         comp.setCreatedAt(LocalDateTime.now());
         paymentMapper.insert(comp);
+        // 真实支付宝赔付：此前只插一条本地 REFUNDED 流水、从不调网关，用户却被通知
+        // 「已原路退回」——真实支付场景属于「说赔了、钱没退」。outRequestNo 复用赔付单号，可幂等重放。
+        if (realAlipay) {
+            AlipayGatewayService.RefundResult result = alipayGatewayService.refund(
+                    src.getPayNo(), amount, refundNo, reason);
+            boolean confirmed = true;
+            if (!result.success()) {
+                confirmed = false;
+                log.error("支付宝赔付失败，本地已记账，需人工核对 payNo={} outRequestNo={} subCode={}",
+                        src.getPayNo(), refundNo, result.subCode());
+                notifyAdminsRefundReview(order.getOrderNo(), amount, refundNo,
+                        "网关未受理：" + (result.subMsg() == null ? result.subCode() : result.subMsg()));
+            } else if (!"Y".equals(result.fundChange())) {
+                AlipayGatewayService.RefundQueryResult query =
+                        alipayGatewayService.refundQuery(src.getPayNo(), refundNo);
+                if (!query.refundSucceeded()) {
+                    confirmed = false;
+                    log.warn("支付宝赔付受理但资金未确认变化，需人工核对 payNo={} outRequestNo={} refundStatus={}",
+                            src.getPayNo(), refundNo, query.refundStatus());
+                    notifyAdminsRefundReview(order.getOrderNo(), amount, refundNo,
+                            "受理但资金未确认（refundStatus=" + query.refundStatus() + "）");
+                }
+            }
+            if (!confirmed) {
+                // 渠道未确认出金：本地流水保持「退款中」，等人工核对后再落 REFUNDED
+                paymentMapper.update(null, new LambdaUpdateWrapper<Payment>()
+                        .eq(Payment::getId, comp.getId())
+                        .set(Payment::getStatus, "REFUNDING"));
+            }
+        } else if (realWechat) {
+            WechatPayGatewayService.RefundResult result =
+                    wechatPayGatewayService.refund(src.getPayNo(), src.getAmount(), amount, refundNo, reason);
+            boolean confirmed = wechatRefundConfirmed(result, refundNo);
+            if (!confirmed) {
+                log.error("微信赔付失败，本地已记账，需人工核对 payNo={} outRefundNo={} status={}",
+                        src.getPayNo(), refundNo, result.status());
+                notifyAdminsRefundReview(order.getOrderNo(), amount, refundNo,
+                        "微信网关未受理：" + (result.subMsg() == null ? result.subCode() : result.subMsg()));
+                paymentMapper.update(null, new LambdaUpdateWrapper<Payment>()
+                        .eq(Payment::getId, comp.getId())
+                        .set(Payment::getStatus, "REFUNDING"));
+            }
+        }
         // 赔付改变净支付额：待开/已开的发票金额随之失真，作废后按新净额重开（T14）
         cancelInvoicesOnRefund(order.getId(), "赔付 ¥" + amount.toPlainString());
+        // 赔付由商家承担：已结算订单要同步扣减商家结算；未结算订单由 settleOrder
+        // 在结算时按「实付 - 部分退款 - 赔付」扣减，这里调用对未结算订单是幂等空操作。
+        merchantFundService.reverseOnCompensation(order.getMerchantId(), order.getOrderNo(),
+                amount, comp.getPayNo());
         // 注意：不修改订单状态/不回补库存/不释放券与积分——这是「商品还在、只赔瑕疵部分」的精准补偿，
         // 与 executeRefundCore 整单退款路径严格区分，避免把正常订单误取消。
         return refundNo;
@@ -1002,14 +1357,171 @@ public class RefundService {
         return order == null ? BigDecimal.ZERO : compensableRemaining(order);
     }
 
-    /** 实付 - 已退款/已补偿累计；所有赔付出口（售后、平台介入、SLA 超时赔）共用的硬天花板 */
-    private BigDecimal compensableRemaining(Order order) {
-        BigDecimal refunded = paymentMapper.selectList(new LambdaQueryWrapper<Payment>()
-                        .eq(Payment::getOrderId, order.getId()))
-                .stream()
+    /**
+     * 定位订单对应的可退款支付单。
+     * 跨店合单的支付单只挂在首子单的 order_id 上，其余子单必须按 group_no 命中；
+     * 非合单订单（groupNo 为空或等于自身订单号）仍按 order_id 查询，行为不变。
+     */
+    /** 真实微信退款：非微信渠道 / mock 单 / 未配置渠道时返回 null（表示无需真实出金） */
+    private WechatPayGatewayService.RefundResult wechatRefund(Payment pay, BigDecimal amount,
+                                                              String refundNo, String reason) {
+        if (!isRealWechatPayment(pay)) {
+            return null;
+        }
+        return wechatPayGatewayService.refund(pay.getPayNo(), pay.getAmount(), amount, refundNo, reason);
+    }
+
+    /** 微信退款确认：SUCCESS 直接确认；PROCESSING 必须再查一次，不能推断成功 */
+    private boolean wechatRefundConfirmed(WechatPayGatewayService.RefundResult result, String refundNo) {
+        if (result == null) {
+            return true;
+        }
+        if (result.success() && "SUCCESS".equals(result.status())) {
+            return true;
+        }
+        if (result.success() && "PROCESSING".equals(result.status())) {
+            return wechatPayGatewayService.refundQuery(refundNo).refundSucceeded();
+        }
+        return false;
+    }
+
+    /** 真实微信支付单（mock=0 且渠道为 WECHAT/WECHAT_H5 且网关已配置） */
+    private boolean isRealWechatPayment(Payment pay) {
+        if (pay == null || Integer.valueOf(1).equals(pay.getMock())
+                || !wechatPayGatewayService.enabled()) {
+            return false;
+        }
+        return "WECHAT".equals(pay.getChannel()) || "WECHAT_H5".equals(pay.getChannel());
+    }
+
+    private Payment locateRefundPayment(Order order) {
+        return locateRefundPayment(order, false);
+    }
+
+    /**
+     * @param includeRefunded true 表示同时接受已退款完的支付单（仅用于取回款渠道等只读场景）
+     */
+    private Payment locateRefundPayment(Order order, boolean includeRefunded) {
+        String groupNo = order.getGroupNo();
+        if (groupNo != null && !groupNo.isBlank() && !groupNo.equals(order.getOrderNo())) {
+            Payment p = paymentMapper.selectOne(new LambdaQueryWrapper<Payment>()
+                    .eq(Payment::getGroupNo, groupNo)
+                    .in(Payment::getStatus, includeRefunded
+                            ? List.of("SUCCESS", "PARTIALLY_REFUNDED", "REFUNDED")
+                            : List.of("SUCCESS", "PARTIALLY_REFUNDED"))
+                    .last("limit 1"));
+            if (p != null) {
+                return p;
+            }
+        }
+        return paymentMapper.selectOne(new LambdaQueryWrapper<Payment>()
+                .eq(Payment::getOrderId, order.getId())
+                .in(Payment::getStatus, includeRefunded
+                        ? List.of("SUCCESS", "PARTIALLY_REFUNDED", "REFUNDED")
+                        : List.of("SUCCESS", "PARTIALLY_REFUNDED"))
+                .last("limit 1"));
+    }
+
+    /** 是否为跨店合单子单（单店订单 groupNo 为空或等于自身订单号） */
+    private boolean isGroupChild(Order order) {
+        String groupNo = order.getGroupNo();
+        return groupNo != null && !groupNo.isBlank() && !groupNo.equals(order.getOrderNo());
+    }
+
+    /**
+     * 单订单累计出金（退款 + 赔付）——全站净销售额/日出金统计的唯一口径入口。
+     *
+     * <p>非合单：Σ payment.refund_amount（含 COMP 赔付行，排除 DUP 冲销行）。
+     * 合单子单：组支付单被整组共享，不能按流水汇总，取「本单部分退款 + 本单整单退款 + 本单 COMP 赔付」。</p>
+     */
+    public BigDecimal outflowOf(Long orderId) {
+        Order order = orderMapper.selectById(orderId);
+        return order == null ? BigDecimal.ZERO : outflowOf(order);
+    }
+
+    public BigDecimal outflowOf(Order order) {
+        if (order == null || order.getId() == null) {
+            return BigDecimal.ZERO;
+        }
+        return outflowOf(order, paymentsOf(order.getId()));
+    }
+
+    /** 批量口径：报表一次取完流水后内存分组，公式与单笔完全一致，避免逐单查询。 */
+    public Map<Long, BigDecimal> outflowByOrderId(Collection<Order> orders) {
+        if (orders == null || orders.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<Long> ids = orders.stream().map(Order::getId).filter(Objects::nonNull).distinct().toList();
+        if (ids.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<Long, List<Payment>> byOrder = paymentMapper.selectList(
+                        new LambdaQueryWrapper<Payment>().in(Payment::getOrderId, ids))
+                .stream().collect(Collectors.groupingBy(Payment::getOrderId));
+        Map<Long, BigDecimal> result = new HashMap<>();
+        for (Order order : orders) {
+            if (order.getId() != null) {
+                result.put(order.getId(),
+                        outflowOf(order, byOrder.getOrDefault(order.getId(), Collections.emptyList())));
+            }
+        }
+        return result;
+    }
+
+    /** 单订单累计赔付（COMP 行，排除 DUP）：展示/审计用，不含普通退款。 */
+    public BigDecimal compensationOf(Order order) {
+        if (order == null || order.getId() == null) {
+            return BigDecimal.ZERO;
+        }
+        return paymentsOf(order.getId()).stream()
+                .filter(this::isCompensation)
+                .filter(p -> !isDuplicateRefund(p))
                 .map(p -> nz(p.getRefundAmount()))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        return nz(order.getPayAmount()).subtract(refunded).max(BigDecimal.ZERO);
+    }
+
+    private List<Payment> paymentsOf(Long orderId) {
+        return paymentMapper.selectList(new LambdaQueryWrapper<Payment>().eq(Payment::getOrderId, orderId));
+    }
+
+    private BigDecimal outflowOf(Order order, List<Payment> payments) {
+        if (isGroupChild(order)) {
+            BigDecimal refunded = nz(order.getPartialRefundAmount());
+            if ("REFUNDED".equals(order.getRefundStatus())) {
+                refunded = refunded.add(nz(order.getRefundAmount()));
+            }
+            return refunded.add(payments.stream()
+                    .filter(this::isCompensation)
+                    .filter(p -> !isDuplicateRefund(p))
+                    .map(p -> nz(p.getRefundAmount()))
+                    .reduce(BigDecimal.ZERO, BigDecimal::add));
+        }
+        return payments.stream()
+                .filter(p -> !isDuplicateRefund(p))
+                .map(p -> nz(p.getRefundAmount()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private boolean isCompensation(Payment payment) {
+        String no = payment.getPayNo();
+        return no != null && no.startsWith("COMP");
+    }
+
+    /**
+     * 实付 - 已退款/已补偿累计；所有赔付出口（售后、平台介入、SLA 超时赔）共用的硬天花板。
+     */
+    private BigDecimal compensableRemaining(Order order) {
+        return nz(order.getPayAmount()).subtract(outflowOf(order)).max(BigDecimal.ZERO);
+    }
+
+    /**
+     * 重复支付的自动退款（退款单号 "DUP"+payNo）是本笔多扣钱的冲销，不属于本单退款。
+     * 计入可退/可开票额度会让仍然有效的订单（PAID）被误判为「已退满」，
+     * 开票时直接报「无可开票金额」。判定按退款单号前缀，不依赖支付单状态。
+     */
+    private boolean isDuplicateRefund(Payment payment) {
+        String no = payment.getRefundNo();
+        return no != null && no.startsWith("DUP");
     }
 
     private String genRefundNo() {

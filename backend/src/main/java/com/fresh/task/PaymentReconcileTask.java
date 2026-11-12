@@ -27,14 +27,20 @@ public class PaymentReconcileTask {
 
     @Scheduled(fixedDelayString = "${payment.reconcile.scan-interval-ms:300000}",
             initialDelayString = "60000")
-    @ScheduledLocked(key = "alipay-reconcile", ttlSeconds = 240)
+    @ScheduledLocked(key = "alipay-reconcile", ttlSeconds = 240, fundCritical = true)
     public void reconcile() {
         try {
             Map<String, Object> result = paymentService.reconcilePendingAlipay();
             int settled = ((Number) result.getOrDefault("settled", 0)).intValue();
             if (settled > 0) {
-                log.info("支付对账入账 {} 笔（本轮查询 {} 笔）",
+                log.info("支付宝对账入账 {} 笔（本轮查询 {} 笔）",
                         settled, result.getOrDefault("checked", 0));
+            }
+            Map<String, Object> wx = paymentService.reconcilePendingWechat();
+            int wxSettled = ((Number) wx.getOrDefault("settled", 0)).intValue();
+            if (wxSettled > 0) {
+                log.info("微信对账入账 {} 笔（本轮查询 {} 笔）",
+                        wxSettled, wx.getOrDefault("checked", 0));
             }
         } catch (Exception e) {
             // 单轮失败不抛出，下一轮继续；避免异常打断调度线程

@@ -29,17 +29,22 @@ public class PaymentController {
     private PaymentService paymentService;
     @Autowired
     private com.fresh.service.AlipayGatewayService alipayGatewayService;
+    @Autowired
+    private com.fresh.service.WechatPayGatewayService wechatPayGatewayService;
 
     /** 创建支付单：ALIPAY 返回网页支付表单 HTML；演示渠道返回模拟二维码 */
     @PostMapping("/create")
-    public Result<PaymentVO> create(@RequestBody @Valid CreatePayForm form) {
-        return Result.success(paymentService.create(currentUserId(), form.getOrderId(), form.getChannel()));
+    public Result<PaymentVO> create(@RequestBody @Valid CreatePayForm form, jakarta.servlet.http.HttpServletRequest request) {
+        return Result.success(paymentService.create(currentUserId(), form.getOrderId(),
+                form.getChannel(), com.fresh.common.ClientIpResolver.resolve(request)));
     }
 
     /** 创建组支付单（跨店合单）：out_trade_no = 组号，成功/失败均按整组确认 */
     @PostMapping("/group/create")
-    public Result<PaymentVO> createGroup(@RequestBody @Valid CreateGroupPayForm form) {
-        return Result.success(paymentService.createForGroup(currentUserId(), form.getGroupNo(), form.getChannel()));
+    public Result<PaymentVO> createGroup(@RequestBody @Valid CreateGroupPayForm form,
+                                         jakarta.servlet.http.HttpServletRequest request) {
+        return Result.success(paymentService.createForGroup(currentUserId(), form.getGroupNo(),
+                form.getChannel(), com.fresh.common.ClientIpResolver.resolve(request)));
     }
 
     /** 模拟支付成功确认（演示用：置成功、订单已支付、扣库存） */
@@ -63,22 +68,29 @@ public class PaymentController {
 
     private List<Map<String, Object>> buildChannels() {
         boolean alipayEnabled = alipayGatewayService.enabled();
+        boolean wechatEnabled = wechatPayGatewayService.enabled();
         List<Map<String, Object>> list = new ArrayList<>();
         list.add(channel("ALIPAY", "支付宝", alipayEnabled
                 ? "支付宝网页支付（AI 网页应用收款）"
-                : "需配置支付宝应用 APPID / 私钥 / 支付宝公钥", alipayEnabled));
-        list.add(channel("WECHAT", "微信支付（演示）", "演示通道：不发起真实扣款，仅用于流程展示", true));
-        list.add(channel("UNIONPAY", "云闪付（演示）", "演示通道：不发起真实扣款，仅用于流程展示", true));
+                : "需配置支付宝应用 APPID / 私钥 / 支付宝公钥", alipayEnabled, !alipayEnabled));
+        list.add(channel("WECHAT", wechatEnabled ? "微信支付" : "微信支付（演示）", wechatEnabled
+                ? "微信 Native 扫码支付（APIv3，已配置商户凭证）"
+                : "演示通道：配置 WECHATPAY_* 后自动切换真实扫码，当前不发起真实扣款", true, !wechatEnabled));
+        list.add(channel("WECHAT_H5", wechatEnabled ? "微信 H5 支付" : "微信 H5（演示）", wechatEnabled
+                ? "移动浏览器拉起微信支付（需在商户平台配置 H5 支付域名）"
+                : "演示通道：配置 WECHATPAY_* 后自动切换真实 H5，当前不发起真实扣款", true, !wechatEnabled));
+        list.add(channel("UNIONPAY", "云闪付（演示）", "演示通道：不发起真实扣款，仅用于流程展示", true, true));
         return list;
     }
 
-    private static Map<String, Object> channel(String code, String name, String desc, boolean enabled) {
+    private static Map<String, Object> channel(String code, String name, String desc,
+                                               boolean enabled, boolean demo) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("code", code);
         m.put("name", name);
         m.put("desc", desc);
         m.put("enabled", enabled);
-        m.put("demo", !"ALIPAY".equals(code));
+        m.put("demo", demo);
         return m;
     }
 
@@ -122,7 +134,12 @@ public class PaymentController {
         String storedChannel = user == null ? null : user.getPaymentChannel();
         boolean storedEnabled = storedChannel != null && buildChannels().stream()
                 .anyMatch(c -> storedChannel.equals(c.get("code")) && Boolean.TRUE.equals(c.get("enabled")));
-        pref.put("channel", storedEnabled ? storedChannel : buildChannels().get(0).get("code"));
+        // 默认取第一个已开通渠道（此前固定取第一位，支付宝未配置时会默认到不可用通道）
+        String defaultChannel = buildChannels().stream()
+                .filter(c -> Boolean.TRUE.equals(c.get("enabled")))
+                .map(c -> String.valueOf(c.get("code")))
+                .findFirst().orElse("WECHAT");
+        pref.put("channel", storedEnabled ? storedChannel : defaultChannel);
         pref.put("autoPay", user != null && Integer.valueOf(1).equals(user.getPaymentAutoPay()));
         return pref;
     }

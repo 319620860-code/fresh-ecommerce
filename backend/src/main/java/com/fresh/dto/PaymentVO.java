@@ -36,6 +36,9 @@ public class PaymentVO {
     /** 支付宝网页支付表单 HTML（前端渲染并提交，不是 URL） */
     private String paymentHtml;
 
+    /** 微信 H5 支付跳转链接（WECHAT_H5 真实渠道时返回） */
+    private String mwebUrl;
+
     private LocalDateTime createdAt;
 
     private LocalDateTime paidAt;
