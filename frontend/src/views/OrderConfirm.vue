@@ -2,6 +2,36 @@
   <div class="confirm-page page-container" v-loading="loading">
     <div class="page-head"><span class="page-title">确认订单</span></div>
 
+    <!-- 结算信息加载失败（链接里的商品已下架/ID 失效等）：只在本页友好降级，
+         不再把异常冒泡成 App.vue 的全局「页面出现异常」兜底。地址区仍可查看与新增，
+         并明确告知已保存的收货地址不受影响。 -->
+    <el-alert
+      v-if="loadError"
+      class="load-error-alert"
+      type="warning"
+      show-icon
+      :closable="false"
+      title="暂时无法继续结算"
+      :description="loadError"
+    />
+    <div v-if="loadError" class="load-error-actions">
+      <el-button size="small" type="primary" plain @click="router.push('/products')"
+        >去挑选商品</el-button
+      >
+      <el-button size="small" plain @click="router.push('/cart')">返回购物车</el-button>
+    </div>
+
+    <!-- 规格失效：进入页面即拦截，避免按基础价给出错误金额 -->
+    <el-alert
+      v-if="specInvalid"
+      class="spec-invalid-alert"
+      type="error"
+      show-icon
+      :closable="false"
+      title="所选规格已下架，无法按当前价格结算"
+      description="请返回商品详情重新选择在售规格后再下单。为避免按错误价格成交，已禁用提交。"
+    />
+
     <!-- 收货地址 -->
     <el-card class="section custom-card">
       <template #header>
@@ -56,9 +86,9 @@
         <div class="dt-tip" v-if="deliveryDateType !== 'asap'">
           您期望 <b>{{ deliveryDateText }} {{ deliverySlot || '任意时段' }}</b> 送达
         </div>
-        <div class="dt-eta" v-else>
+        <div class="dt-eta" :class="{ 'is-blocked': eligibility && !eligibility.orderable }" v-else>
           <el-icon><Van /></el-icon>
-          <span>冷链直送 · 预计 30 分钟内送达</span>
+          <span>{{ etaSummary }}</span>
         </div>
       </div>
     </el-card>
@@ -100,6 +130,7 @@
             </div>
             <div class="goods-info">
               <div class="goods-name">{{ item.name }}<span class="goods-qty-inline">×{{ item.quantity }}</span></div>
+              <div v-if="item.specName" class="goods-spec">规格：{{ item.specName }}<template v-if="item.specWeight"> · {{ item.specWeight }}g</template></div>
               <div class="goods-tags">
                 <el-tag :type="freshnessType(item.freshnessLevel)" size="small" round>{{
                   freshnessText(item.freshnessLevel)
@@ -116,9 +147,9 @@
                 {{ coldIssueOf(item).min }}~{{ coldIssueOf(item).max }}℃ · 门店复检中
               </div>
             </div>
-            <div class="goods-price">¥{{ format(item.price) }}</div>
+            <div class="goods-price">{{ item.price == null ? '—' : '¥' + format(item.price) }}</div>
             <div class="goods-qty">x{{ item.quantity }}</div>
-            <div class="goods-subtotal">¥{{ format(item.subtotal) }}</div>
+            <div class="goods-subtotal">{{ item.subtotal == null ? '—' : '¥' + format(item.subtotal) }}</div>
           </div>
         </template>
       </div>
@@ -131,15 +162,16 @@
     <!-- 金额与提交 -->
     <el-card class="section custom-card">
       <div class="amount-panel">
+        <template v-if="!specInvalid">
         <div class="amount-row">
           <span>商品总额</span>
           <span>¥{{ format(totalAmount) }}</span>
         </div>
 
-        <!-- 会员价提示 -->
+        <!-- 会员价提示：会员价已直接体现在商品单价/总额里，不属于可再减的优惠行 -->
         <div v-if="memberData && memberRateLabel" class="member-hint">
           <span class="member-badge">{{ memberData.levelName }}</span>
-          <span>会员 {{ memberRateLabel }}，已省 <b>¥{{ format(memberDiscount) }}</b></span>
+          <span>会员 {{ memberRateLabel }}，已省 <b>¥{{ format(memberDiscount) }}</b>（已含在商品价内）</span>
         </div>
 
         <!-- 优惠券选择 -->
@@ -181,11 +213,8 @@
           <span class="promo-tip">可用 {{ memberPoints }} 积分（100 积分 = 1 元，最高抵 50%）</span>
         </div>
 
-        <!-- 优惠明细 -->
-        <div class="amount-row discount" v-if="memberDiscount > 0">
-          <span>会员折扣</span>
-          <span class="discount-val">-¥{{ format(memberDiscount) }}</span>
-        </div>
+        <!-- 优惠明细：只有真正从商品总额里扣减的券/积分才作为减项；
+             会员折扣已含在成交单价里，不再重复减一次（否则页面算式对不上实付） -->
         <div class="amount-row discount" v-if="couponDiscount > 0">
           <span>优惠券</span>
           <span class="discount-val">-¥{{ format(couponDiscount) }}</span>
@@ -212,16 +241,31 @@
           <template v-if="freeFreightReached"><el-icon><Present /></el-icon> 已享满 ¥{{ format(freeFreightThreshold) }} 免运费</template>
           <template v-else>再买 <b>¥{{ format(freeFreightThreshold - totalAmount) }}</b> 即可免运费（满 ¥{{ format(freeFreightThreshold) }}）</template>
         </div>
-        <!-- 配送时效预判（半小时达：门店覆盖区 + 营业时段内） -->
-        <div v-if="halfHourPreview" class="arrival-hint half-hour">
-          <el-icon><Zap /></el-icon> 预计 30 分钟内送达（{{ arrivalPreviewTime }} 前）
-        </div>
-        <div v-else-if="matchedZone" class="arrival-hint">
-          标准配送{{ outOfHours ? '（当前为非营业时段，商家将于恢复营业后尽快发货）' : '，下单后尽快发出' }}
-        </div>
+        <!-- 配送时效（后端配送资格判定：半小时达 / 标准配送 / 不可下单 + 配送距离） -->
+        <div v-if="eligibilityLoading" class="arrival-hint">正在计算配送时效…</div>
+        <template v-else-if="eligibility">
+          <div v-if="!eligibility.orderable" class="arrival-hint unavailable">
+            <el-icon><WarningFilled /></el-icon>
+            {{ eligibility.message }}
+          </div>
+          <div v-else-if="eligibility.mode === 'HALF_HOUR'" class="arrival-hint half-hour">
+            <el-icon><Zap /></el-icon> 预计 30 分钟内送达（{{ arrivalPreviewTime }} 前）<span v-if="distanceText"
+              > · {{ distanceText }}</span
+            >
+          </div>
+          <div v-else class="arrival-hint">
+            标准配送<span v-if="reasonSummary"> · {{ reasonSummary }}</span
+            ><span v-if="distanceText"> · {{ distanceText }}</span>
+          </div>
+        </template>
         <div class="amount-row total">
           <span>实付款</span>
           <span class="total-price">¥{{ format(payAmount) }}</span>
+        </div>
+        </template>
+        <div v-else class="amount-invalid">
+          <el-icon><WarningFilled /></el-icon>
+          所选规格已下架，金额与优惠暂不可计算，请返回商品详情重新选择规格
         </div>
       </div>
       <div class="remark-row">
@@ -229,7 +273,18 @@
       </div>
       <div class="submit-row">
         <el-button size="large" round @click="$router.back()">返回</el-button>
+        <!-- 订单已建成（支付单可能没建成）：不再允许再次建单，按钮直接转为去支付 -->
         <el-button
+          v-if="createdOrder"
+          size="large"
+          round
+          type="success"
+          class="submit-btn"
+          @click="openCreatedPayment"
+          >去支付（订单 {{ createdOrder.orderNo }}）</el-button
+        >
+        <el-button
+          v-else
           size="large"
           round
           class="submit-btn"
@@ -262,8 +317,26 @@
             >
               <el-option v-for="p in PROVINCES" :key="p" :label="p" :value="p" />
             </el-select>
-            <el-input v-model="addressForm.city" placeholder="市" style="flex: 1" />
-            <el-input v-model="addressForm.district" placeholder="区/县" style="flex: 1" />
+            <el-select
+              v-model="addressForm.city"
+              placeholder="市"
+              filterable
+              allow-create
+              default-first-option
+              style="flex: 1"
+            >
+              <el-option v-for="c in cityOptions" :key="c" :label="c" :value="c" />
+            </el-select>
+            <el-select
+              v-model="addressForm.district"
+              placeholder="区/县"
+              filterable
+              allow-create
+              default-first-option
+              style="flex: 1"
+            >
+              <el-option v-for="d in districtOptions" :key="d" :label="d" :value="d" />
+            </el-select>
           </div>
         </el-form-item>
         <el-form-item label="详细地址" prop="detail">
@@ -321,14 +394,14 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { PROVINCES } from '@/utils/regions'
+import { PROVINCES, citiesFor, districtsFor, regionMismatch } from '@/utils/regions'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useUserStore } from '@/stores/user'
 import { addressList, addressAdd, deliveryZoneList, coldChainCheck } from '@/api/address'
 import { cartList } from '@/api/cart'
 import { productDetail, productColdChain, productArrivalReminder } from '@/api/product'
-import { orderCreate, configFreight } from '@/api/order'
+import { orderCreate, configFreight, orderEligibility } from '@/api/order'
 import { memberInfo } from '@/api/member'
 import { promotionCalculate } from '@/api/promotion'
 import PaymentDialog from '@/components/PaymentDialog.vue'
@@ -348,6 +421,7 @@ const cartItemIds = computed(() =>
   route.query.cartItemIds ? String(route.query.cartItemIds).split(',') : []
 )
 const directProductId = computed(() => (route.query.productId ? Number(route.query.productId) : null))
+const directSpecId = computed(() => (route.query.specId ? Number(route.query.specId) : null))
 // 数量只信任 1~999 的整数：URL 可被手工改成 0/-5/1e9/abc，未经限幅会造出 0 价单或 NaN 单
 const directQuantity = computed(() => {
   const n = Math.floor(Number(route.query.quantity))
@@ -357,6 +431,10 @@ const directQuantity = computed(() => {
 const addresses = ref([])
 const selectedAddressId = ref(null)
 const items = ref([])
+// 规格失效标记：URL 带 specId 但该规格已下架/不属于该商品时置 true，整页禁用提交
+const specInvalid = ref(false)
+// 结算信息加载失败（商品不存在/接口异常）：本页友好降级，不冒泡成全局渲染异常兜底
+const loadError = ref('')
 
 const remark = ref('')
 const totalAmount = computed(() => items.value.reduce((s, i) => s + Number(i.subtotal || 0), 0))
@@ -384,9 +462,13 @@ const groupedItems = computed(() => {
 })
 const merchantCount = computed(() => groupedItems.value.length)
 const submitText = computed(() =>
-  merchantCount.value > 1
-    ? `合并支付 ¥${format(payAmount.value)}（${merchantCount.value} 家店铺）`
-    : '提交订单'
+  specInvalid.value
+    ? '所选规格已下架'
+    : eligibility.value && !eligibility.value.orderable
+      ? '当前地址暂不可下单'
+      : merchantCount.value > 1
+        ? `合并支付 ¥${format(payAmount.value)}（${merchantCount.value} 家店铺）`
+        : '提交订单'
 )
 
 // 配送时间选择
@@ -534,36 +616,161 @@ const groupShares = computed(() => {
 })
 
 const canSubmit = computed(() => {
+  // 商品已失效：禁止提交，避免用空商品清单建出 0 元单
+  if (loadError.value) return false
   if (!selectedAddressId.value || !items.value.length) return false
+  // 规格已下架：金额无法按正确口径计算，禁止提交
+  if (specInvalid.value) return false
+  // 配送资格判定未完成/判定中不放开提交，避免在未知时效下下单
+  if (eligibilityLoading.value) return false
+  // 后端判定该收货城市不可配送（唯一拒单原因）：直接禁用下单
+  if (eligibility.value && !eligibility.value.orderable) return false
   // 跨店合单：每店单独校验起送价（后端逐子单校验，不能只看整单合计）
   if (merchantCount.value > 1 && Object.values(groupShares.value).some((s) => s.belowMin)) return false
   return true
 })
 
-// 商家自设营业时间（随优惠试算返回，不同店铺不同；未配置时 08:00-22:00 兜底，与后端一致）
-const merchantHours = computed(() => ({
-  start: promotion.value?.merchantBusinessStart || '08:00',
-  end: promotion.value?.merchantBusinessEnd || '22:00'
-}))
-function clockNow() {
-  const d = new Date()
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-}
-// 半小时达预判：收货地址在门店覆盖区（half_hour_supported）且当前处于商家自设营业时段内
-const halfHourPreview = computed(() => {
-  if (!matchedZone.value || matchedZone.value.halfHourSupported !== 1) return false
-  const clock = clockNow()
-  return clock >= merchantHours.value.start && clock <= merchantHours.value.end
-})
-// R-14：非营业时段提示（与后端标准单 ETA 顺延到营业开始的口径一致，营业时间取商家自设值）
-const outOfHours = computed(() => {
-  const clock = clockNow()
-  return clock < merchantHours.value.start || clock > merchantHours.value.end
-})
+// ===== 配送资格判定（后端统一口径：半小时达 / 标准配送 / 不可达原因 / 配送距离）=====
+// 旧实现按配送区域 halfHourSupported 本地预判，无坐标地址也会误承诺半小时达；
+// 现改为逐店铺调用 GET /orders/eligibility，聚合为整单时效（任一店降级则整单按标准配送）。
+const eligibility = ref(null)
+const eligibilityLoading = ref(false)
+
 const arrivalPreviewTime = computed(() => {
   const t = new Date(Date.now() + 30 * 60 * 1000)
   const pad = (n) => String(n).padStart(2, '0')
   return `${pad(t.getHours())}:${pad(t.getMinutes())}`
+})
+
+/** 配送距离文案：单店「距门店 x km」，多店「距各门店 x–y km」 */
+const distanceText = computed(() => {
+  const list = eligibility.value?.distances || []
+  if (!list.length) return ''
+  const min = Math.min(...list)
+  const max = Math.max(...list)
+  const range = min === max ? `${max.toFixed(2)} km` : `${min.toFixed(2)}–${max.toFixed(2)} km`
+  return merchantCount.value > 1 ? `距各门店 ${range}` : `距门店 ${range}`
+})
+
+/** 标准配送的降级原因（后端 reasonText 优先；商家未开半小时达时无原因码，取 message） */
+const reasonSummary = computed(() => {
+  const e = eligibility.value
+  if (!e) return ''
+  const text = e.reasonText || e.message || ''
+  return String(text)
+    .replace(/，?已按标准配送/g, '')
+    .replace(/，?标准配送$/g, '')
+    .trim()
+})
+
+/** 顶部时效条：与下方 arrival-hint 同源，不出现本地推断的时效承诺 */
+const etaSummary = computed(() => {
+  const e = eligibility.value
+  if (eligibilityLoading.value) return '正在计算配送时效…'
+  if (!e) return '配送时效待确认'
+  if (!e.orderable) return `${e.message}，暂不可下单`
+  if (e.mode === 'HALF_HOUR') {
+    return `冷链直送 · 预计 30 分钟内送达（${arrivalPreviewTime.value} 前）${
+      distanceText.value ? ' · ' + distanceText.value : ''
+    }`
+  }
+  return `标准配送${reasonSummary.value ? ' · ' + reasonSummary.value : ''}${
+    distanceText.value ? ' · ' + distanceText.value : ''
+  }`
+})
+
+/** 逐店铺查询配送资格；接口不可用时按标准配送降级放行（不冒充半小时达、不误拦下单） */
+async function loadEligibility() {
+  const addr = selectedAddress.value
+  const groups = groupedItems.value
+  if (!addr || !groups.length) {
+    eligibility.value = null
+    return
+  }
+  eligibilityLoading.value = true
+  try {
+    const results = await Promise.all(
+      groups.map(async (g) => {
+        if (g.merchantId == null) return { failed: true }
+        const params = { merchantId: g.merchantId }
+        if (addr.latitude != null && addr.longitude != null) {
+          params.lat = Number(addr.latitude)
+          params.lng = Number(addr.longitude)
+        }
+        if (addr.city) params.city = addr.city
+        if (addr.district) params.district = addr.district
+        // 与下单主链路同口径：该店含冷链商品时才纳入区县冷链覆盖判定
+        if (g.items.some((i) => i.coldChainRequired === 1)) params.coldChain = true
+        try {
+          const res = await orderEligibility(params)
+          return res?.data || { failed: true }
+        } catch (e) {
+          return { failed: true }
+        }
+      })
+    )
+    const ok = results.filter((r) => r && !r.failed)
+    if (!ok.length) {
+      eligibility.value = {
+        mode: 'STANDARD',
+        orderable: true,
+        reasonCode: null,
+        reasonText: '',
+        distanceKm: null,
+        distances: [],
+        message: '配送时效暂无法确认'
+      }
+      return
+    }
+    const distances = ok
+      .filter((r) => r.distanceKm != null && Number.isFinite(Number(r.distanceKm)))
+      .map((r) => Number(r.distanceKm))
+    // 任一店铺不可下单 → 整单不可下单，并给出该店的原因说明
+    const blocked = ok.find((r) => r.orderable === false)
+    if (blocked) {
+      eligibility.value = {
+        mode: 'STANDARD',
+        orderable: false,
+        reasonCode: blocked.reasonCode || 'CITY_UNSUPPORTED',
+        reasonText: blocked.reasonText || '',
+        distanceKm: null,
+        distances,
+        message: blocked.message || '该收货地址暂不支持配送'
+      }
+      return
+    }
+    // 任一店铺未达半小时达（或该店判定接口失败）→ 整单只承诺标准配送，其余原因不拦下单
+    const degraded = ok.find((r) => r.mode !== 'HALF_HOUR')
+    const hasFailed = results.some((r) => r && r.failed)
+    if (degraded || hasFailed) {
+      eligibility.value = {
+        mode: 'STANDARD',
+        orderable: true,
+        reasonCode: degraded?.reasonCode || null,
+        reasonText: degraded?.reasonText || '',
+        distanceKm: degraded?.distanceKm ?? null,
+        distances,
+        message: degraded?.message || '部分店铺配送时效暂无法确认，按标准配送'
+      }
+      return
+    }
+    eligibility.value = {
+      mode: 'HALF_HOUR',
+      orderable: true,
+      reasonCode: null,
+      reasonText: '',
+      distanceKm: ok[0].distanceKm ?? null,
+      distances,
+      message: '预计 30 分钟内送达'
+    }
+  } finally {
+    eligibilityLoading.value = false
+  }
+}
+
+// 切换收货地址后重新判定（坐标/城市/区县变化会改变时效与可达性）
+watch(selectedAddressId, () => {
+  loadEligibility()
 })
 
 // 新增地址
@@ -580,16 +787,25 @@ const addressForm = reactive({
   inColdZone: 0,
   isDefault: 0
 })
+// 省 / 市 / 区联动：市随省变、区随市变，已收录城市之外仍可自由填写
+const cityOptions = computed(() => citiesFor(addressForm.province))
+const districtOptions = computed(() => districtsFor(addressForm.city))
+
 const regionValidator = (rule, value, cb) => {
   if (!addressForm.province) return cb(new Error('请选择省份'))
   if (!addressForm.city) return cb(new Error('请填写城市'))
   if (!addressForm.district) return cb(new Error('请填写区/县'))
+  const mismatch = regionMismatch(addressForm.province, addressForm.city)
+  if (mismatch) {
+    return cb(new Error(`「${mismatch.city}」不属于「${mismatch.actual}」，省份应为${mismatch.expected}`))
+  }
   cb()
 }
 
-// 冷链覆盖由系统判定（城市 + 区县对照配送区域表），用户不再自己勾
-const coldInfo = reactive({ checked: false, covered: false, zoneName: '', reason: '' })
+// 冷链覆盖由系统判定（省 / 市 / 区县对照配送区域表），用户不再自己勾；省与市矛盾时先提示核对
+const coldInfo = reactive({ checked: false, covered: false, zoneName: '', reason: '', mismatch: '' })
 const coldText = computed(() => {
+  if (coldInfo.mismatch) return coldInfo.mismatch
   if (!coldInfo.checked) return '填写城市与区/县后自动判定'
   return coldInfo.covered ? `在冷链配送范围内（${coldInfo.zoneName}）` : `不在冷链配送范围内：${coldInfo.reason}`
 })
@@ -597,6 +813,7 @@ let coldTimer = null
 async function refreshColdChain() {
   clearTimeout(coldTimer)
   coldTimer = setTimeout(async () => {
+    const province = (addressForm.province || '').trim()
     const city = (addressForm.city || '').trim()
     const district = (addressForm.district || '').trim()
     if (!city || !district) {
@@ -604,11 +821,23 @@ async function refreshColdChain() {
       coldInfo.covered = false
       coldInfo.zoneName = ''
       coldInfo.reason = ''
+      coldInfo.mismatch = ''
       addressForm.inColdZone = 0
       return
     }
+    const mismatch = regionMismatch(province, city)
+    if (mismatch) {
+      coldInfo.checked = true
+      coldInfo.covered = false
+      coldInfo.zoneName = ''
+      coldInfo.reason = ''
+      coldInfo.mismatch = `所在地区不一致：${mismatch.city}属于${mismatch.expected}，不是${mismatch.actual}`
+      addressForm.inColdZone = 0
+      return
+    }
+    coldInfo.mismatch = ''
     try {
-      const res = await coldChainCheck(city, district)
+      const res = await coldChainCheck(city, district, province)
       const d = res.data || {}
       coldInfo.checked = true
       coldInfo.covered = !!d.covered
@@ -621,7 +850,7 @@ async function refreshColdChain() {
     }
   }, 250)
 }
-watch(() => [addressForm.city, addressForm.district], refreshColdChain)
+watch(() => [addressForm.province, addressForm.city, addressForm.district], refreshColdChain)
 
 const addressRules = {
   receiver: [{ required: true, message: '请填写收货人', trigger: 'blur' }],
@@ -699,6 +928,7 @@ function onRemoveColdItems() {
     return
   }
   recalculate()
+  loadEligibility()
   ElMessage.success('已移除温控异常商品，请确认金额后继续提交')
 }
 
@@ -734,18 +964,48 @@ async function loadAddresses() {
 async function loadItems() {
   if (directProductId.value) {
     // 直接购买
-    const res = await productDetail(directProductId.value)
+    let res
+    try {
+      // silent：商品已下架/ID 失效时由本页给出可执行出口，不再额外弹全局错误 toast
+      res = await productDetail(directProductId.value, undefined, { silent: true })
+    } catch (e) {
+      loadError.value = '本次结算的商品不存在或已下架，请重新挑选商品后再下单。已保存的收货地址不受影响。'
+      items.value = []
+      return
+    }
     const p = res.data
+    if (!p) {
+      loadError.value = '本次结算的商品不存在或已下架，请重新挑选商品后再下单。已保存的收货地址不受影响。'
+      items.value = []
+      return
+    }
+    // P2-C2 轻量规格：有 specId 时按规格价成交，库存仍由商品共享。
+    // 规格可能已下架：详情接口只返回启用中的规格，带 specId 却查不到即视为失效，
+    // 此时绝不能回落商品基础价结算（否则用户看到的是错价，提交后才被后端拒绝）。
+    const hasSpecParam = route.query.specId != null && String(route.query.specId).trim() !== ''
+    const wantedSpecId = directSpecId.value
+    const spec = hasSpecParam
+      ? (p.specs || []).find((s) => s.id === wantedSpecId && s.status === 1) || null
+      : null
+    specInvalid.value = hasSpecParam && !spec
+    const unitPrice = specInvalid.value
+      ? null
+      : spec
+        ? Number(spec.price)
+        : Number(p.price)
     items.value = [
       {
         key: 'direct',
         productId: p.id,
+        specId: spec ? spec.id : null,
+        specName: spec ? spec.specName : '',
+        specWeight: spec ? spec.specWeight : null,
         name: p.name,
         mainImage: p.mainImage,
-        price: p.price,
-        discountPrice: p.discountPrice,
+        price: unitPrice,
+        discountPrice: spec ? null : p.discountPrice,
         quantity: directQuantity.value,
-        subtotal: Number(p.price) * directQuantity.value,
+        subtotal: unitPrice == null ? null : unitPrice * directQuantity.value,
         freshnessLevel: p.freshnessLevel,
         coldChainRequired: p.coldChainRequired,
         merchantId: p.merchantId,
@@ -791,17 +1051,24 @@ async function loadMember() {
 /** 调优惠引擎试算（会员价 + 券 + 积分），并用会员价回填清单单价，保证清单与总额一致 */
 async function recalculate() {
   if (!items.value.length) return
+  // 规格已下架时不发起试算：既不展示错价，也避免把失效 specId 送进引擎报错
+  if (specInvalid.value) return
   promoLoading.value = true
   try {
     const res = await promotionCalculate({
-      lines: items.value.map((i) => ({ productId: i.productId, quantity: i.quantity })),
+      lines: items.value.map((i) => ({
+        productId: i.productId,
+        specId: i.specId || undefined,
+        quantity: i.quantity
+      })),
       couponIds: selectedCouponIds.value && selectedCouponIds.value.length ? selectedCouponIds.value : undefined,
       usePoints: usePoints.value
     })
     promotion.value = res.data
     const priceMap = res.data?.perItemPrice || {}
+    const specPriceMap = res.data?.perSpecPrice || {}
     items.value = items.value.map((i) => {
-      const mp = priceMap[i.productId]
+      const mp = i.specId ? specPriceMap[i.specId] : priceMap[i.productId]
       const price = mp != null ? Number(mp) : Number(i.price)
       return { ...i, price, subtotal: price * i.quantity }
     })
@@ -830,10 +1097,34 @@ function openCouponMenu() {
   couponSelectRef.value?.toggleMenu?.()
 }
 
+/** 订单已建成：直接打开支付弹窗，不再重复建单（支付单创建失败时用户可从这里重试） */
+function openCreatedPayment() {
+  if (!createdOrder.value) return
+  payDialogVisible.value = true
+}
+
 async function onSubmit() {
   // 防重入：双击/回车连发时只允许一次下单
   if (submitting.value) return
+  // 已建成订单不再走建单流程，避免弹出通用失败文案后用户重复点击产生第二张单
+  if (createdOrder.value) {
+    openCreatedPayment()
+    return
+  }
+  if (loadError.value) {
+    ElMessage.error('商品不存在或已下架，请重新挑选商品后再下单')
+    return
+  }
+  if (specInvalid.value) {
+    ElMessage.error('所选规格已下架，请返回商品详情重新选择规格')
+    return
+  }
   if (!canSubmit.value) return
+  // 配送资格兜底：后端判定该地址不可配送时不发起建单
+  if (eligibility.value && !eligibility.value.orderable) {
+    ElMessage.error(eligibility.value.message || '当前收货地址暂不支持配送')
+    return
+  }
   submitting.value = true
   try {
     // 提交前刷新温控采样，异常给出可执行的出口而不是通用报错
@@ -842,24 +1133,18 @@ async function onSubmit() {
       coldDialogVisible.value = true
       return
     }
-  } finally {
-    submitting.value = false
-  }
-  if (couponReminderVisible.value) {
-    try {
-      await ElMessageBox.confirm(
-        `当前有 ${availableCoupons.value.length} 张可用优惠券未使用，确认不使用优惠券提交订单？`,
-        '有可用优惠券',
-        { type: 'warning', confirmButtonText: '仍要提交', cancelButtonText: '去使用' }
-      )
-    } catch (e) {
-      openCouponMenu()
-      return
+    if (couponReminderVisible.value) {
+      try {
+        await ElMessageBox.confirm(
+          `当前有 ${availableCoupons.value.length} 张可用优惠券未使用，确认不使用优惠券提交订单？`,
+          '有可用优惠券',
+          { type: 'warning', confirmButtonText: '仍要提交', cancelButtonText: '去使用' }
+        )
+      } catch (e) {
+        openCouponMenu()
+        return
+      }
     }
-  }
-  if (submitting.value) return
-  submitting.value = true
-  try {
     const payload = {
       addressId: selectedAddressId.value,
       remark: remark.value || undefined,
@@ -870,6 +1155,7 @@ async function onSubmit() {
     }
     if (directProductId.value) {
       payload.productId = directProductId.value
+      if (directSpecId.value) payload.specId = directSpecId.value
       payload.quantity = directQuantity.value
     } else {
       payload.cartItemIds = items.value.map((i) => i.key)
@@ -925,7 +1211,13 @@ function onPaid() {
 
 async function onSaveAddress() {
   if (!formRef.value) return
-  await formRef.value.validate()
+  try {
+    await formRef.value.validate()
+  } catch {
+    // 省/市/区等校验未通过：Element Plus 已把红字标在字段上，保持弹窗打开，
+    // 不能让 validate() 的 rejection 冒泡成全局「页面出现异常」兜底
+    return
+  }
   savingAddress.value = true
   try {
     await addressAdd(addressForm)
@@ -967,9 +1259,13 @@ onMounted(async () => {
   try {
     await loadAddresses()
     await loadItems()
+    // 商品已失效：后续算价/温控/配送资格判定都无意义，且可能连锁抛错，直接短路
+    if (loadError.value) return
     await checkColdChain()
     await loadMember()
     await recalculate()
+    // 配送资格判定（依赖收货地址坐标 + 各店铺 merchantId）
+    await loadEligibility()
     // 拉取配送区域（运费/起送价展示）
     try {
       const zr = await deliveryZoneList()
@@ -985,6 +1281,12 @@ onMounted(async () => {
     } catch (e) {
       freeFreightEnabled.value = false
     }
+  } catch (e) {
+    // 加载链上任何异常都只在本页降级：不冒泡到 App.vue 的 onErrorCaptured。
+    // 典型场景：从个人中心保存地址后回跳到旧的/失效的结算链接，地址其实已落库，
+    // 若整页变成「页面出现异常」，用户会误以为地址没保存成功。
+    if (!loadError.value) loadError.value = '结算信息加载失败，请稍后重试。已保存的收货地址不受影响。'
+    console.warn('[order-confirm] 加载降级:', e)
   } finally {
     loading.value = false
   }
@@ -1026,7 +1328,7 @@ onMounted(async () => {
   border-radius: 2px;
   margin-right: 8px;
   vertical-align: -2px;
-  background: linear-gradient(180deg, var(--green-mid), var(--brand-green-deep));
+  background: linear-gradient(180deg, var(--green-mid), var(--el-color-primary-dark-2));
 }
 
 .section-header {
@@ -1134,6 +1436,12 @@ onMounted(async () => {
 .goods-name {
   font-size: var(--fs-base);
   color: var(--text-1);
+}
+
+.goods-spec {
+  margin-top: 2px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
 }
 
 /* 窄屏时数量并入商品名一行，避免单价/数量/小计三列把商品名挤成竖排 */
@@ -1290,6 +1598,17 @@ onMounted(async () => {
   font-weight: 600;
 }
 
+/* 配送资格判定为不可下单（如城市不在配送范围）：用警示色与提示区分 */
+.arrival-hint.unavailable {
+  color: var(--el-color-danger);
+  font-weight: 600;
+}
+.dt-eta.is-blocked {
+  color: var(--el-color-danger);
+  background: var(--el-color-danger-light-9);
+  border-color: var(--el-color-danger-light-5);
+}
+
 .amount-row.total {
   font-size: var(--fs-base);
   color: var(--text-1);
@@ -1302,7 +1621,7 @@ onMounted(async () => {
   font-variant-numeric: tabular-nums;
 }
 
-/* 提交订单：暖橙渐变强引导 */
+/* 提交订单：品牌橙实底强引导 */
 .submit-btn {
   background: linear-gradient(120deg, var(--brand-accent), var(--brand-accent-deep));
   border: none;
@@ -1435,6 +1754,27 @@ onMounted(async () => {
 .amount-row.discount .discount-val {
   color: var(--brand-price);
   font-weight: 600;
+}
+
+/* 规格已下架：金额区改为明确的不可算提示，不再展示任何推算价 */
+.spec-invalid-alert {
+  margin-bottom: 12px;
+}
+.load-error-alert {
+  margin-bottom: 8px;
+}
+.load-error-actions {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.amount-invalid {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 0;
+  font-size: var(--fs-sm);
+  color: var(--el-color-danger);
 }
 
 /* 冷链温控异常 */
