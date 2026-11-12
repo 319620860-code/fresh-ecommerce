@@ -22,6 +22,15 @@
         </div>
       </div>
 
+      <el-alert
+        v-if="errorText"
+        type="error"
+        :closable="false"
+        show-icon
+        :title="errorText"
+        class="result-alert"
+      />
+
       <div class="table-grow">
         <el-table
           ref="tableRef"
@@ -31,13 +40,14 @@
           border
           stripe
           max-height="100%"
+          empty-text="暂无符合条件的商品"
         >
         <el-table-column prop="id" label="ID" width="70" />
         <el-table-column label="商品" min-width="200">
           <template #default="{ row }">
             <div class="prod-cell">
-              <img v-if="isImageRef(row.mainImage)" :src="row.mainImage" class="prod-img" alt="" />
-              <img v-else src="/products/placeholder.svg" class="prod-img prod-img--ph" alt="暂无图片" />
+              <img v-if="isImageRef(row.mainImage)" :src="withImageVersion(row.mainImage)" class="prod-img" alt="" />
+              <img v-else :src="PRODUCT_PLACEHOLDER" class="prod-img prod-img--ph" alt="暂无图片" />
               <div>
                 <div class="prod-name">{{ row.name }}</div>
                 <div class="prod-sub">{{ row.categoryName }}</div>
@@ -62,23 +72,24 @@
           <template #default="{ row }">
             <el-tooltip
               :content="row.fulfillmentMode === 'DROPSHIP'
-                ? '产地直发：下单跳过平台库存，自动向供应商下发采购单；不支持半小时达'
-                : '平台持库：本地现货发货，可享半小时达'"
+                ? '产地直发：下单跳过门店仓库存，自动向供应商下发采购单；不支持半小时达'
+                : '门店现货（店仓）：本地现货发货，可享半小时达'"
               placement="top"
             >
               <el-switch
                 :model-value="row.fulfillmentMode === 'DROPSHIP'"
                 inline-prompt
                 active-text="直发"
-                inactive-text="持库"
+                inactive-text="现货"
                 @change="toggleFulfillmentMode(row)"
               />
             </el-tooltip>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="220" fixed="right">
+        <el-table-column label="操作" width="280" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
+            <el-button link type="primary" @click="openSpecs(row)">规格</el-button>
             <el-button link :type="row.status === 1 ? 'warning' : 'success'" @click="toggleStatus(row)">
               {{ row.status === 1 ? '下架' : '上架' }}
             </el-button>
@@ -94,7 +105,7 @@
         :total="total"
         layout="total, prev, pager, next"
         style="margin-top: 16px; justify-content: flex-end"
-        @current-change="load"
+        @current-change="() => load()"
       />
     </el-card>
 
@@ -267,7 +278,7 @@
               @dragleave="dragover = false"
               @drop.prevent="onDrop"
             >
-              <img v-if="form.mainImage && isImageRef(form.mainImage) && !isPdf(form.mainImage)" :src="form.mainImage" alt="商品主图" />
+              <img v-if="form.mainImage && isImageRef(form.mainImage) && !isPdf(form.mainImage)" :src="withImageVersion(form.mainImage)" alt="商品主图" />
               <div v-else-if="form.mainImage && isPdf(form.mainImage)" class="tile-pdf">
                 <span class="pdf-badge">PDF</span>
                 <a :href="form.mainImage" target="_blank" class="tile-pdf-link">预览主图文档</a>
@@ -282,7 +293,7 @@
               <p class="img-req"><span class="req-badge">上传要求</span> JPG / PNG / WebP / <b>PDF</b>，单张 ≤5MB；<b>图片</b>短边 ≥600px（建议 ≥800×800，1:1 最佳），低于门槛会被自动跳过；<b>PDF</b> 以文档形式展示，不进入裁剪编辑器</p>
               <p>图片上传后进入 <b>图片编辑器</b>：1:1 裁剪 + 生鲜预设调色，自动压缩转码，符合平台主图规范</p>
               <p>建议：白底或浅色背景、主体居中占比 ≥70%，突出鲜活色泽；白底图可点「AI 去背景」一键抠成透明底</p>
-              <el-button v-if="isImageRef(form.mainImage)" link type="danger" @click.stop="form.mainImage = ''">
+              <el-button v-if="isImageRef(form.mainImage)" link type="danger" @click.stop="clearMainImage">
                 移除主图
               </el-button>
               <el-button
@@ -293,6 +304,23 @@
                 @click.stop="removeMainBg"
               >
                 AI 去背景
+              </el-button>
+              <el-button
+                v-if="isImageRef(form.mainImage) && !isPdf(form.mainImage)"
+                link
+                type="primary"
+                :loading="mainEnhancing"
+                :disabled="mainEnhancing"
+                @click.stop="enhanceMainImage"
+              >
+                一键修图
+              </el-button>
+              <el-button
+                v-if="mainEnhancedFrom && form.mainImage !== mainEnhancedFrom"
+                link
+                @click.stop="revertMainImage"
+              >
+                还原修图
               </el-button>
             </div>
           </div>
@@ -324,7 +352,7 @@
                 :class="{ 'is-done': item.status === 'done', 'is-uploading': item.status === 'uploading' }"
                 @click="editGalleryItem(item)"
               >
-                <img v-if="!item.isPdf" :src="item.url" alt="图集图片" />
+                <img v-if="!item.isPdf" :src="withImageVersion(item.url)" alt="图集图片" />
                 <div v-else class="gi-pdf">
                   <span class="pdf-badge">PDF</span>
                   <a
@@ -335,10 +363,18 @@
                   >{{ item.file?.name || '查看文档' }}</a>
                 </div>
                 <div class="gi-mask" @click.stop>
+                  <el-button
+                    v-if="!item.isPdf && item.status !== 'uploading'"
+                    link
+                    type="primary"
+                    :disabled="item.enhancing"
+                    @click="enhanceGalleryItem(item)"
+                  >{{ item.enhancing ? '修图中…' : '一键修图' }}</el-button>
                   <el-button v-if="!item.isPdf" link type="primary" @click="editGalleryItem(item)">编辑</el-button>
+                  <el-button v-if="item.enhancedFrom" link @click="revertGalleryItem(item)">还原</el-button>
                   <el-button link type="danger" @click="removeGalleryItem(item)">移除</el-button>
                 </div>
-                <span v-if="item.status === 'uploading'" class="gi-spin" />
+                <span v-if="item.status === 'uploading' || item.enhancing" class="gi-spin" />
                 <span v-else-if="item.status === 'done'" class="gi-ok"><el-icon><Check /></el-icon></span>
                 <span v-else-if="item.adjusted" class="gi-flag">已调色</span>
               </div>
@@ -399,8 +435,8 @@
           <div class="report-upload">
             <el-image
               v-if="form.qualityReportUrl && !isPdf(form.qualityReportUrl)"
-              :src="form.qualityReportUrl"
-              :preview-src-list="[form.qualityReportUrl]"
+              :src="withImageVersion(form.qualityReportUrl)"
+              :preview-src-list="[withImageVersion(form.qualityReportUrl)]"
               fit="cover"
               class="report-thumb"
             />
@@ -446,6 +482,92 @@
       </template>
     </el-dialog>
 
+    <!-- P2-C2 轻量规格：规格名/属性/规格价；库存仍由商品共享，不按规格拆分 -->
+    <el-dialog v-model="specDialogVisible" :title="`规格管理 · ${specProduct?.name || ''}`" width="760px">
+      <div class="spec-head">
+        <span class="spec-head-tip">规格只承载名称、属性与价格；库存仍按商品共享，销量与库存均按商品统计。</span>
+        <el-button type="primary" plain @click="startCreateSpec">新增规格</el-button>
+      </div>
+      <el-table v-loading="specLoading" :data="specRows" size="small" empty-text="暂无规格，当前按商品默认价售卖">
+        <el-table-column prop="specName" label="规格名" min-width="110" />
+        <el-table-column prop="specAttrs" label="规格属性" min-width="150" show-overflow-tooltip />
+        <el-table-column label="标重" width="80">
+          <template #default="{ row }">{{ row.specWeight != null ? `${row.specWeight}g` : '--' }}</template>
+        </el-table-column>
+        <el-table-column label="售价" width="100">
+          <template #default="{ row }">¥{{ Number(row.price || 0).toFixed(2) }}</template>
+        </el-table-column>
+        <el-table-column label="状态" width="80">
+          <template #default="{ row }">
+            <el-tag :type="row.status === 1 ? 'success' : 'info'" size="small" effect="plain">
+              {{ row.status === 1 ? '启用' : '停用' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="110" fixed="right">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="startEditSpec(row)">编辑</el-button>
+            <el-button link type="danger" @click="removeSpec(row)">删除</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <el-form v-if="specFormVisible" :model="specForm" label-width="90px" class="spec-form">
+        <el-row :gutter="12">
+          <el-col :span="12">
+            <el-form-item label="规格名" required>
+              <el-input v-model="specForm.specName" maxlength="40" placeholder="如：5斤装 / 大果" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="规格属性">
+              <el-input v-model="specForm.specAttrs" maxlength="200" placeholder="如：净重2500g；果径75-80mm" />
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-row :gutter="12">
+          <el-col :span="8">
+            <el-form-item label="售价" required>
+              <el-input-number v-model="specForm.price" :min="0.01" :precision="2" style="width: 100%" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="8">
+            <el-form-item label="划线价">
+              <el-input-number v-model="specForm.originalPrice" :min="0" :precision="2" style="width: 100%" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="8">
+            <el-form-item label="标重(g)">
+              <el-input-number v-model="specForm.specWeight" :min="0" :step="1" style="width: 100%" />
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-row :gutter="12">
+          <el-col :span="8">
+            <el-form-item label="排序">
+              <el-input-number v-model="specForm.sort" :min="0" :step="1" style="width: 100%" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="8">
+            <el-form-item label="状态">
+              <el-select v-model="specForm.status" style="width: 100%">
+                <el-option label="启用" :value="1" />
+                <el-option label="停用" :value="0" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="8" class="spec-form-actions">
+            <el-button @click="cancelSpecForm">取消</el-button>
+            <el-button type="primary" :loading="specSaving" @click="saveSpec">保存</el-button>
+          </el-col>
+        </el-row>
+      </el-form>
+
+      <template #footer>
+        <el-button @click="specDialogVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
+
     <!-- 商品图片编辑器：1:1 裁剪 + 生鲜预设 + 精细调色 + 锐化，WYSIWYG 后压缩上传 -->
     <ImageEditorDialog
       v-model="editorVisible"
@@ -466,17 +588,24 @@ import {
   updateProduct,
   setProductStatus,
   deleteProduct,
+  productSpecs,
+  createProductSpec,
+  updateProductSpec,
+  deleteProductSpec,
   merchantSetFulfillmentMode
 } from '@/api/merchant'
 import { categoryTree } from '@/api/category'
 import { exportCsv } from '@/utils/exportCsv'
-import { isImageRef } from '@/utils/productImage'
-import { uploadImage, uploadReport, removeImageBackground } from '@/api/upload'
+import { isImageRef, withImageVersion, PRODUCT_PLACEHOLDER } from '@/utils/productImage'
+import { uploadImage, uploadReport, removeImageBackground, enhanceProductImage } from '@/api/upload'
 import { loadImage, renderToBlob, ADJ_PRESETS, DEFAULT_ADJUSTMENTS } from '@/utils/imageProcess'
 import ImageEditorDialog from '@/components/ImageEditorDialog.vue'
+import { scrollToResult } from '@/utils/scrollToResult'
+import { humanError } from '@/utils/error'
 
 const rows = ref([])
 const loading = ref(false)
+const errorText = ref('')
 const total = ref(0)
 const page = ref(1)
 const size = ref(10)
@@ -487,6 +616,24 @@ const statusFilter = ref('')
 const route = useRoute()
 const tableRef = ref(null)
 const highlightId = ref(null)
+
+// P2-C2 轻量规格管理：规格只改价格/名称/属性，库存仍在商品编辑里维护
+const specDialogVisible = ref(false)
+const specProduct = ref(null)
+const specRows = ref([])
+const specLoading = ref(false)
+const specSaving = ref(false)
+const specFormVisible = ref(false)
+const specEditingId = ref(null)
+const specForm = reactive({
+  specName: '',
+  specAttrs: '',
+  specWeight: null,
+  price: null,
+  originalPrice: null,
+  sort: 0,
+  status: 1
+})
 
 function rowClassName({ row }) {
   return row.id === highlightId.value ? 'ia-hl-row' : ''
@@ -517,11 +664,12 @@ async function applyHighlight() {
   })
 }
 
-/** 手动查询/筛选：退出巡检高亮态，恢复常规分页 */
+/** 手动查询/筛选：退出巡检高亮态，恢复常规分页，并滚动到商品表 */
 function manualLoad() {
   highlightId.value = null
+  page.value = 1
   size.value = 10
-  load()
+  load({ scroll: true })
 }
 
 /** 导出当前筛选条件下的本店商品（Excel 可直接打开） */
@@ -660,6 +808,7 @@ async function uploadMainPdf(file) {
   mainUploading.value = true
   try {
     form.mainImage = await uploadReport(file)
+    mainEnhancedFrom.value = ''
     ElMessage.success('主图（PDF）已上传')
   } catch {
     // 请求层已统一提示，这里仅收尾
@@ -742,6 +891,7 @@ async function removeMainBg() {
     const png = await toMattedPng(await resp.blob())
     if (!png) throw localFail('主图过大，请换一张更小的图再试')
     form.mainImage = await removeImageBackground(png)
+    mainEnhancedFrom.value = '' // 换了新图，之前的「还原修图」备份失效
     ElMessage.success('已去除背景，点击「保存」生效')
   } catch (e) {
     // 接口失败已由请求层统一提示（如「图片解析失败」），这里只补本地读取/转码的提示
@@ -751,12 +901,114 @@ async function removeMainBg() {
   }
 }
 
+/* ---------- 一键修图（主图 / 图集单张，结果只回填表单，点保存才入库） ---------- */
+const mainEnhancing = ref(false)
+/** 修图前的原图路径；有值时展示「还原修图」 */
+const mainEnhancedFrom = ref('')
+
+function isBlobUrl(url) {
+  return typeof url === 'string' && url.startsWith('blob:')
+}
+
+/** 把已上传/本地预览图取回 File，供 enhance 以 multipart 上传 */
+async function imageFileFromUrl(url, baseName = 'image') {
+  let blob
+  try {
+    const resp = await fetch(url)
+    if (!resp.ok) throw new Error('read failed')
+    blob = await resp.blob()
+  } catch {
+    throw Object.assign(new Error('图片读取失败，请重新上传后再试'), { local: true })
+  }
+  const type = blob.type || 'image/jpeg'
+  const ext = type === 'image/png' ? 'png' : type === 'image/webp' ? 'webp' : 'jpg'
+  return new File([blob], `${baseName}.${ext}`, { type })
+}
+
+/** 统一修图失败文案：明确原因，并强调原图未被改动 */
+function enhanceFailText(e, fallback = '修图失败，请稍后重试') {
+  const raw = e?.local ? e.message : e?.bizMessage || e?.message || ''
+  const reason = raw && !/Network Error|status code|timeout of/i.test(raw) ? `${fallback}：${raw}` : fallback
+  return `${reason}（原图未受影响）`
+}
+
+async function enhanceMainImage() {
+  if (mainEnhancing.value || !isImageRef(form.mainImage) || isPdf(form.mainImage)) return
+  mainEnhancing.value = true
+  const original = form.mainImage
+  try {
+    const file = await imageFileFromUrl(original, 'main')
+    const r = await enhanceProductImage(file, { category: currentCategoryName.value })
+    if (!r || !r.mainImage) throw new Error('接口未返回修图结果')
+    if (!mainEnhancedFrom.value) mainEnhancedFrom.value = original
+    form.mainImage = r.mainImage
+    ElMessage.success(
+      `已生成修图结果（${((r.elapsedMs || 0) / 1000).toFixed(1)}s），点「保存」生效；可点「还原修图」回到原图`
+    )
+  } catch (e) {
+    ElMessage.error(enhanceFailText(e))
+  } finally {
+    mainEnhancing.value = false
+  }
+}
+
+function revertMainImage() {
+  if (!mainEnhancedFrom.value) return
+  form.mainImage = mainEnhancedFrom.value
+  mainEnhancedFrom.value = ''
+  ElMessage.info('已还原为原图，尚未保存')
+}
+
+function clearMainImage() {
+  form.mainImage = ''
+  mainEnhancedFrom.value = ''
+}
+
+/** 图集单张修图：待上传图与已上传图都支持；成功后就地替换预览并标记已上传 */
+async function enhanceGalleryItem(item) {
+  if (!item || item.isPdf || item.enhancing || item.status === 'uploading') return
+  item.enhancing = true
+  try {
+    const file = item.file || (await imageFileFromUrl(item.path || item.url, `gallery-${item.id}`))
+    const r = await enhanceProductImage(file, { category: currentCategoryName.value })
+    if (!r || !r.mainImage) throw new Error('接口未返回修图结果')
+    if (!item.enhancedFrom) {
+      item.enhancedFrom = { url: item.url, path: item.path, status: item.status, file: item.file }
+    }
+    item.url = r.mainImage
+    item.path = r.mainImage
+    item.file = null
+    item.status = 'done'
+    item.adjusted = false
+    syncImagesField()
+    const idx = gallery.value.indexOf(item) + 1
+    ElMessage.success(`第 ${idx} 张已修图（${((r.elapsedMs || 0) / 1000).toFixed(1)}s），点「保存」生效`)
+  } catch (e) {
+    ElMessage.error(enhanceFailText(e))
+  } finally {
+    item.enhancing = false
+  }
+}
+
+function revertGalleryItem(item) {
+  if (!item?.enhancedFrom) return
+  const prev = item.enhancedFrom
+  item.url = prev.url
+  item.path = prev.path
+  item.status = prev.status
+  item.file = prev.file
+  item.enhancedFrom = null
+  syncImagesField()
+  ElMessage.info('已还原该图为原图，尚未保存')
+}
+
 /** 编辑器确认：主图立即上传回写；图集项仅记录参数（批量上传时统一渲染，避免重复上传产生孤儿文件） */
 async function onEditorConfirm({ blob, adjustments, crop }) {
   if (editorTarget === 'main') {
     try {
       const file = new File([blob], 'product.webp', { type: blob.type })
       form.mainImage = await uploadImage(file)
+      mainEnhancedFrom.value = ''
       ElMessage.success('主图已更新')
       editorVisible.value = false
     } catch (e) {
@@ -866,17 +1118,23 @@ function editGalleryItem(item) {
   editorVisible.value = true
 }
 
+function releaseBlobUrl(url) {
+  if (isBlobUrl(url)) URL.revokeObjectURL(url)
+}
+
 function removeGalleryItem(item) {
   const i = gallery.value.indexOf(item)
   if (i > -1) {
-    URL.revokeObjectURL(item.url)
+    releaseBlobUrl(item.url)
+    if (item.enhancedFrom && item.enhancedFrom.url !== item.url) releaseBlobUrl(item.enhancedFrom.url)
     gallery.value.splice(i, 1)
   }
 }
 
 function clearGallery() {
   gallery.value.forEach((g) => {
-    if (g.kind !== 'remote') URL.revokeObjectURL(g.url)
+    releaseBlobUrl(g.url)
+    if (g.enhancedFrom && g.enhancedFrom.url !== g.url) releaseBlobUrl(g.enhancedFrom.url)
   })
   gallery.value = []
 }
@@ -1055,8 +1313,9 @@ const form = reactive({
   qualityReportName: '',
   servingTag: null})
 
-async function load() {
+async function load({ scroll = false } = {}) {
   loading.value = true
+  errorText.value = ''
   try {
     const res = await merchantProducts({
       keyword: keyword.value,
@@ -1067,12 +1326,14 @@ async function load() {
     rows.value = res.data?.records || []
     total.value = res.data?.total || 0
   } catch (e) {
-    console.warn('[merchant/Products] 商品列表加载失败', e)
+    errorText.value = humanError(e, '商品列表加载失败，请稍后重试')
     rows.value = []
     total.value = 0
   } finally {
     loading.value = false
   }
+  // 仅用户主动查询/筛选时滚动到商品表
+  if (scroll) await scrollToResult(tableRef)
 }
 
 function resetForm() {
@@ -1100,6 +1361,7 @@ function resetForm() {
     qualityReportName: '',
     servingTag: null
   })
+  mainEnhancedFrom.value = ''
   clearGallery()
 }
 
@@ -1137,6 +1399,7 @@ function openEdit(row) {
     qualityReportName: row.qualityReportName || '',
     servingTag: row.servingTag || null
   })
+  mainEnhancedFrom.value = ''
   seedGallery(row.images)
   dialogVisible.value = true
 }
@@ -1175,8 +1438,8 @@ async function toggleFulfillmentMode(row) {
   try {
     await ElMessageBox.confirm(
       toDropship
-        ? `确认把「${row.name}」切换为产地直发？切换后该商品下单将跳过平台库存、自动向供应商下发采购单，且不支持半小时达。`
-        : `确认把「${row.name}」切换回平台持库？切换后恢复本地现货发货与半小时达资格。`,
+        ? `确认把「${row.name}」切换为产地直发？切换后该商品下单将跳过门店仓库存、自动向供应商下发采购单，且不支持半小时达。`
+        : `确认把「${row.name}」切换回门店现货（店仓）？切换后恢复本地现货发货与半小时达资格。`,
       '切换履约模式',
       { type: 'warning' }
     )
@@ -1184,7 +1447,7 @@ async function toggleFulfillmentMode(row) {
     return // 用户取消
   }
   await merchantSetFulfillmentMode(row.id, toDropship ? 'DROPSHIP' : 'HOLD')
-  ElMessage.success(toDropship ? '已切换为产地直发' : '已切换为平台持库')
+  ElMessage.success(toDropship ? '已切换为产地直发' : '已切换为门店现货（店仓）')
   load()
 }
 
@@ -1193,6 +1456,97 @@ async function remove(row) {
   await deleteProduct(row.id)
   ElMessage.success('已删除')
   load()
+}
+
+async function openSpecs(row) {
+  specProduct.value = row
+  specDialogVisible.value = true
+  specFormVisible.value = false
+  await loadSpecs()
+}
+
+async function loadSpecs() {
+  if (!specProduct.value) return
+  specLoading.value = true
+  try {
+    const res = await productSpecs(specProduct.value.id)
+    specRows.value = res.data || []
+  } finally {
+    specLoading.value = false
+  }
+}
+
+function resetSpecForm() {
+  Object.assign(specForm, {
+    specName: '',
+    specAttrs: '',
+    specWeight: null,
+    price: null,
+    originalPrice: null,
+    sort: 0,
+    status: 1
+  })
+}
+
+function startCreateSpec() {
+  specEditingId.value = null
+  resetSpecForm()
+  specFormVisible.value = true
+}
+
+function startEditSpec(row) {
+  specEditingId.value = row.id
+  Object.assign(specForm, {
+    specName: row.specName || '',
+    specAttrs: row.specAttrs || '',
+    specWeight: row.specWeight,
+    price: Number(row.price || 0),
+    originalPrice: row.originalPrice != null ? Number(row.originalPrice) : null,
+    sort: row.sort || 0,
+    status: row.status === 0 ? 0 : 1
+  })
+  specFormVisible.value = true
+}
+
+function cancelSpecForm() {
+  specFormVisible.value = false
+  specEditingId.value = null
+}
+
+async function saveSpec() {
+  if (!specForm.specName || !specForm.specName.trim()) return ElMessage.warning('请输入规格名')
+  if (!specForm.price || Number(specForm.price) <= 0) return ElMessage.warning('请输入大于 0 的规格售价')
+  specSaving.value = true
+  try {
+    const payload = {
+      specName: specForm.specName.trim(),
+      specAttrs: specForm.specAttrs || null,
+      specWeight: specForm.specWeight,
+      price: specForm.price,
+      originalPrice: specForm.originalPrice,
+      sort: specForm.sort || 0,
+      status: specForm.status
+    }
+    if (specEditingId.value) await updateProductSpec(specEditingId.value, payload)
+    else await createProductSpec(specProduct.value.id, payload)
+    ElMessage.success('规格已保存')
+    specFormVisible.value = false
+    specEditingId.value = null
+    await loadSpecs()
+  } finally {
+    specSaving.value = false
+  }
+}
+
+async function removeSpec(row) {
+  await ElMessageBox.confirm(
+    `确认删除规格「${row.specName}」？历史订单已保留规格快照，不受影响。`,
+    '删除规格',
+    { type: 'warning' }
+  )
+  await deleteProductSpec(row.id)
+  ElMessage.success('规格已删除')
+  await loadSpecs()
 }
 
 onMounted(async () => {
@@ -1251,6 +1605,9 @@ watch(
 .filters {
   display: flex;
   gap: 10px;
+}
+.result-alert {
+  margin-bottom: 10px;
 }
 /* 移动端：筛选栏换行，输入框占满整行 */
 @media (max-width: 560px) {
@@ -1478,5 +1835,30 @@ watch(
 }
 .merchant-products :deep(.el-table__row.ia-hl-flash > td) {
   animation: iaHlFlash 0.7s ease-in-out 3 !important;
+}
+
+/* P2-C2 轻量规格管理弹窗 */
+.spec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.spec-head-tip {
+  font-size: 12px;
+  color: var(--text-3, #8a9099);
+  line-height: 1.5;
+}
+.spec-form {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--line-soft, #eceff3);
+}
+.spec-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-start;
+  padding-top: 2px;
 }
 </style>

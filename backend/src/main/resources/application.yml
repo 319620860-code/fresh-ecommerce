@@ -59,16 +59,39 @@ jwt.expiration: ${JWT_EXPIRATION:86400000}
 #                                  同时给「确实忘了密码」的用户留足重试余地
 #   lock-minutes=15                锁定时长：业界通行值，足够抬高撞库成本，又不至于让真实用户长期无法登录
 #   fail-window-minutes=30         30 分钟无新失败自动清零，用户午休/换网络后不会被旧计数拖累
-#   max-entries=10000              单维度计数条目上限，防随机账号刷爆内存（超限清空并重新累计）
+#   max-entries=10000              单维度计数条目上限，防随机账号刷爆内存（超限按最久未失败有界淘汰，
+#                                  不清整表——清表会顺手解掉目标账号的锁定状态）
 security.login.captcha-threshold: ${LOGIN_CAPTCHA_THRESHOLD:3}
 security.login.lock-threshold: ${LOGIN_LOCK_THRESHOLD:10}
 security.login.lock-minutes: ${LOGIN_LOCK_MINUTES:15}
 security.login.fail-window-minutes: ${LOGIN_FAIL_WINDOW_MINUTES:30}
 security.login.max-entries: ${LOGIN_FAIL_MAX_ENTRIES:10000}
 
-# 短信验证码：provider=mock（默认，直接返回验证码）| tencent（真实腾讯云短信，需企业资质+下方凭证）
+# ---------------- 本轮安全整改新增开关（默认值即生产口径） ----------------
+# security.audit.strict=true          审计写失败策略：true=PII/资金类场景（提现/开票/退款/支付/明细分发等）
+#                                     写审计失败即抛错让业务失败；false=只记错误日志不阻断（仅限本地演示/联调）
+security.audit.strict: ${SECURITY_AUDIT_STRICT:true}
+# seed.default-password=（空）        演示账号初始口令：设置后 admin/shop/user/shop2 统一使用；
+#                                     留空则每账号随机生成 14 位并在首次创建时打印一次启动日志
+seed.default-password: ${SEED_DEFAULT_PASSWORD:}
+# delivery.report.address-mask=true   骑手上报页收货地址脱敏：true=门牌/单元/房号数字打码；
+#                                     false=返回完整地址（仅确有履约需要时按实例打开）
+delivery.report.address-mask: ${DELIVERY_REPORT_ADDRESS_MASK:true}
+# device.token.ttl-hours=24           骑手上报令牌时间窗（小时）。令牌签名绑定时间窗，
+#                                     校验接受「当前 + 上一」窗口，即单枚令牌最长存活 2×TTL；
+#                                     商家重新获取 report-link 即续期
+device.token.ttl-hours: ${DEVICE_TOKEN_TTL_HOURS:24}
+# TRUSTED_PROXY_IPS=（空，环境变量）   追加信任的反代地址（IP 或 CIDR 前缀写法，逗号分隔）。
+#                                     默认只信 127.0.0.1/::1、10/8、172.16-31、192.168/16；
+#                                     直连方不在信任范围时一律用 RemoteAddr，
+#                                     永远不会采信客户端可伪造的 X-Forwarded-For 首段
+
+# 短信验证码：provider=mock（默认，验证码只进内存、不落日志、默认不回显）| tencent（真实腾讯云短信，需企业资质+下方凭证）
 #              | cloud（cloud-service 云端 OTP，免资质：云端生成/校验，配置 sms.cloud.* 即可）
 sms.provider: ${SMS_PROVIDER:mock}
+# 仅 mock 通道：是否把验证码回显到发码接口响应体。默认 false（否则任何人可读响应直接拿 OTP 重置他人密码）；
+# 本地演示 / e2e 需要时设 SMS_ECHO_CODE=true。
+sms.echo-code: ${SMS_ECHO_CODE:false}
 # cloud-service 云端短信（sms.provider=cloud 时生效）：endpoint 与 publishableKey 来自本应用
 # cloud-service publicConfig（公开值，可入库；勿写入日志）。验证码由云端生成，服务端不见明文。
 sms.cloud.endpoint: ${SMS_CLOUD_ENDPOINT:https://fresh-ecommerce.app.workbuddy.host}
@@ -207,6 +230,13 @@ withdraw.reconcile-days: ${WITHDRAW_RECONCILE_DAYS:7}
 # 商品列表/推荐 VO 携带 newMerchant=true 供前端渲染「新店」角标。0 表示关闭扶持。
 merchant.new-boost.days: ${MERCHANT_NEW_BOOST_DAYS:7}
 
+# ---------- 毛利护栏（P0-3 价格变更审计） ----------
+# 毛利率下限：0.15 表示新售价不得低于「成本价 × 1.15」。
+#   新价 < 成本价                         → 直接拒绝，接口返回业务错误（PRICE_BELOW_COST），价格不变、不写审计；
+#   成本价 ≤ 新价 < 成本×(1+margin-floor)  → 保存成功并返回告警（MARGIN_BELOW_FLOOR），审计照常落库；
+#   成本价为空（未采购入库）时护栏不生效；<=0 表示只拦「低于成本」。
+pricing.margin-floor: ${PRICING_MARGIN_FLOOR:0.15}
+
 # ---------- 会员资产约束半程（P2-4） ----------
 # 积分有效期（天）：发放即写入 expire_at，到期由 PointsExpireTask 逐笔核销；<=0 表示永久有效。
 member.points.expire-days: ${MEMBER_POINTS_EXPIRE_DAYS:365}
@@ -296,6 +326,141 @@ forecast.weather.factors:
 upload.dir: ${UPLOAD_DIR:./uploads}
 # 静态资源位置：保留 Spring 默认四处 + file:./uploads/（上传图片的对外访问根，URL 形如 /products/xxx.jpg）
 spring.web.resources.static-locations: classpath:/META-INF/resources/,classpath:/resources/,classpath:/static/,classpath:/public/,file:./uploads/
-# 上传大小限制（与 FileUploadController 的 5MB 校验保持一致）
-spring.servlet.multipart.max-file-size: 5MB
-spring.servlet.multipart.max-request-size: 10MB
+# 上传大小限制：普通商品图 5MB；一键修图接口按 12MB 校验，故容器上限放宽到 12MB
+spring.servlet.multipart.max-file-size: 12MB
+spring.servlet.multipart.max-request-size: 14MB
+# 上传频控：默认每账号 60 秒 20 次；可按场景覆盖次数（窗口共用）
+upload.guard.limit: ${UPLOAD_GUARD_LIMIT:20}
+upload.guard.window-ms: ${UPLOAD_GUARD_WINDOW_MS:60000}
+# 一键修图要支持连续出图：默认 12 次/分钟（约 5 秒一张），超限仍提示「操作过于频繁」
+upload.guard.scope-overrides.product-image-enhance: ${UPLOAD_GUARD_ENHANCE_LIMIT:12}
+
+# ---------- 微信支付（APIv3：Native 扫码为主，H5 为辅） ----------
+# 全部通过环境变量注入；任一必填项缺失时自动进入 mock 模式（返回 mockwechat:// 假二维码，
+# 日志标注 [mock]，绝不发起真实请求）。密钥/证书只从文件或环境变量读取，不写日志。
+wechatpay:
+  mch-id: ${WECHATPAY_MCH_ID:}
+  app-id: ${WECHATPAY_APP_ID:}
+  api-v3-key: ${WECHATPAY_API_V3_KEY:}
+  merchant-serial: ${WECHATPAY_MERCHANT_SERIAL:}
+  # 商户 API 私钥（PKCS8，-----BEGIN PRIVATE KEY-----）；二选一
+  private-key: ${WECHATPAY_PRIVATE_KEY:}
+  private-key-path: ${WECHATPAY_PRIVATE_KEY_PATH:}
+  # 微信支付平台证书或平台公钥（回调验签必需）；二选一
+  platform-public-key: ${WECHATPAY_PLATFORM_PUBLIC_KEY:}
+  platform-cert-path: ${WECHATPAY_PLATFORM_CERT_PATH:}
+  notify-url: ${WECHATPAY_NOTIFY_URL:}
+  refund-notify-url: ${WECHATPAY_REFUND_NOTIFY_URL:}
+  api-base: ${WECHATPAY_API_BASE:https://api.mch.weixin.qq.com}
+  h5-app-name: ${WECHATPAY_H5_APP_NAME:鲜达生鲜}
+  h5-app-url: ${WECHATPAY_H5_APP_URL:}
+  # H5 支付完成后回跳地址（微信要求 h5_url 追加 redirect_url）
+  h5-redirect-url: ${WECHATPAY_H5_REDIRECT_URL:}
+  timeout-ms: ${WECHATPAY_TIMEOUT_MS:10000}
+  force-mock: ${WECHATPAY_FORCE_MOCK:false}
+
+# ---------- 商品图一键修图（Provider 可替换） ----------
+# provider=local（默认，零云依赖）| dashscope（云端，需配置 Key 与 capabilities）
+image:
+  provider: ${IMAGE_PROVIDER:local}
+  output:
+    # 验收目标：4:3 2400×1800、3:2 1800×1200、1:1 1600×1600
+    ratios: ${IMAGE_OUTPUT_RATIOS:4x3:2400x1800,3x2:1800x1200,1x1:1600x1600}
+    widths: ${IMAGE_OUTPUT_WIDTHS:1200,600}
+  local:
+    # 本地抠图：优先 rembg（U2Net/BiRefNet ONNX），不可用回退纯 JDK 经典算法
+    rembg:
+      enabled: ${IMAGE_REMBG_ENABLED:true}
+      python: ${IMAGE_REMBG_PYTHON:python}
+      model: ${IMAGE_REMBG_MODEL:u2net}
+      timeout-ms: ${IMAGE_REMBG_TIMEOUT_MS:120000}
+      check-timeout-ms: ${IMAGE_REMBG_CHECK_TIMEOUT_MS:20000}
+    # 场景合成：单张模板 / 按品类模板目录（plate-produce.jpg、plate-meat.jpg ...）
+    template-path: ${IMAGE_TEMPLATE_PATH:}
+    template-dir: ${IMAGE_TEMPLATE_DIR:../_img_work/plates}
+    # 合成预设：落点/接触阴影/投影/羽化/环境色全部显式配置，禁止随机
+    # 光向约定：主光在左上 → 投影一律朝右下（cast-offset-x/y 恒为正，不做随机）
+    presets:
+      # 海鲜案板（实测预设）：深色湿石板 + 低机位，主体落在 0.92；接触阴影紧而深
+      seafood:
+        surface-y: ${IMAGE_SEAFOOD_SURFACE_Y:0.92}
+        subject-width-scale: ${IMAGE_SEAFOOD_WIDTH_SCALE:0.76}
+        subject-height-scale: ${IMAGE_SEAFOOD_HEIGHT_SCALE:0.60}
+        perspective-bottom-gain: ${IMAGE_SEAFOOD_PERSPECTIVE:1.04}
+        cast-offset-x: ${IMAGE_SEAFOOD_CAST_OFFSET_X:0.050}
+        cast-offset-y: ${IMAGE_SEAFOOD_CAST_OFFSET_Y:0.008}
+        cast-blur: ${IMAGE_SEAFOOD_CAST_BLUR:26}
+        cast-opacity: ${IMAGE_SEAFOOD_CAST_OPACITY:0.32}
+        cast-height: ${IMAGE_SEAFOOD_CAST_HEIGHT:0.20}
+        contact-height: ${IMAGE_SEAFOOD_CONTACT_HEIGHT:0.05}
+        contact-blur: ${IMAGE_SEAFOOD_CONTACT_BLUR:6}
+        contact-opacity: ${IMAGE_SEAFOOD_CONTACT_OPACITY:0.56}
+        feather-px: ${IMAGE_SEAFOOD_FEATHER_PX:1.6}
+        ambient-color: "${IMAGE_SEAFOOD_AMBIENT_COLOR:#E9DCC6}"
+        ambient-opacity: ${IMAGE_SEAFOOD_AMBIENT_OPACITY:0.16}
+        keep-largest-only: ${IMAGE_SEAFOOD_KEEP_LARGEST:true}
+        min-component-ratio: ${IMAGE_SEAFOOD_MIN_COMPONENT:0.10}
+        alpha-floor: ${IMAGE_SEAFOOD_ALPHA_FLOOR:60}
+        alpha-ceil: ${IMAGE_SEAFOOD_ALPHA_CEIL:180}
+        trim-bottom-bright: ${IMAGE_SEAFOOD_TRIM_BOTTOM:true}
+      # 通用木桌/亚麻场景
+      default:
+        surface-y: ${IMAGE_DEFAULT_SURFACE_Y:0.82}
+        subject-width-scale: ${IMAGE_DEFAULT_WIDTH_SCALE:0.72}
+        subject-height-scale: ${IMAGE_DEFAULT_HEIGHT_SCALE:0.68}
+        perspective-bottom-gain: ${IMAGE_DEFAULT_PERSPECTIVE:1.03}
+        cast-offset-x: ${IMAGE_DEFAULT_CAST_OFFSET_X:0.055}
+        cast-offset-y: ${IMAGE_DEFAULT_CAST_OFFSET_Y:0.012}
+        cast-blur: ${IMAGE_DEFAULT_CAST_BLUR:20}
+        cast-opacity: ${IMAGE_DEFAULT_CAST_OPACITY:0.22}
+        cast-height: ${IMAGE_DEFAULT_CAST_HEIGHT:0.32}
+        contact-height: ${IMAGE_DEFAULT_CONTACT_HEIGHT:0.07}
+        contact-blur: ${IMAGE_DEFAULT_CONTACT_BLUR:6}
+        contact-opacity: ${IMAGE_DEFAULT_CONTACT_OPACITY:0.46}
+        feather-px: ${IMAGE_DEFAULT_FEATHER_PX:1.5}
+        ambient-color: "${IMAGE_DEFAULT_AMBIENT_COLOR:#E8DCC8}"
+        ambient-opacity: ${IMAGE_DEFAULT_AMBIENT_OPACITY:0.14}
+        keep-largest-only: ${IMAGE_DEFAULT_KEEP_LARGEST:true}
+        min-component-ratio: ${IMAGE_DEFAULT_MIN_COMPONENT:0.10}
+        alpha-floor: ${IMAGE_DEFAULT_ALPHA_FLOOR:60}
+        alpha-ceil: ${IMAGE_DEFAULT_ALPHA_CEIL:180}
+        trim-bottom-bright: ${IMAGE_DEFAULT_TRIM_BOTTOM:true}
+      # 白底图：接触阴影更轻，不做透视夸张
+      white:
+        surface-y: ${IMAGE_WHITE_SURFACE_Y:0.90}
+        subject-width-scale: ${IMAGE_WHITE_WIDTH_SCALE:0.70}
+        subject-height-scale: ${IMAGE_WHITE_HEIGHT_SCALE:0.78}
+        perspective-bottom-gain: ${IMAGE_WHITE_PERSPECTIVE:1.00}
+        cast-offset-x: ${IMAGE_WHITE_CAST_OFFSET_X:0.020}
+        cast-offset-y: ${IMAGE_WHITE_CAST_OFFSET_Y:0.008}
+        cast-blur: ${IMAGE_WHITE_CAST_BLUR:10}
+        cast-opacity: ${IMAGE_WHITE_CAST_OPACITY:0.12}
+        cast-height: ${IMAGE_WHITE_CAST_HEIGHT:0.22}
+        contact-height: ${IMAGE_WHITE_CONTACT_HEIGHT:0.04}
+        contact-blur: ${IMAGE_WHITE_CONTACT_BLUR:4}
+        contact-opacity: ${IMAGE_WHITE_CONTACT_OPACITY:0.28}
+        feather-px: ${IMAGE_WHITE_FEATHER_PX:1.2}
+        ambient-color: "${IMAGE_WHITE_AMBIENT_COLOR:#FFFFFF}"
+        ambient-opacity: ${IMAGE_WHITE_AMBIENT_OPACITY:0.04}
+        keep-largest-only: ${IMAGE_WHITE_KEEP_LARGEST:true}
+        min-component-ratio: ${IMAGE_WHITE_MIN_COMPONENT:0.10}
+        alpha-floor: ${IMAGE_WHITE_ALPHA_FLOOR:60}
+        alpha-ceil: ${IMAGE_WHITE_ALPHA_CEIL:180}
+        trim-bottom-bright: ${IMAGE_WHITE_TRIM_BOTTOM:true}
+    # WebP/AVIF 交付（用本机 Python Pillow 批量转码；不可用则仅 JPEG，不影响出图）
+    modern-formats: ${IMAGE_MODERN_FORMATS:true}
+    modern-formats-python: ${IMAGE_MODERN_FORMATS_PYTHON:python}
+    modern-formats-timeout-ms: ${IMAGE_MODERN_FORMATS_TIMEOUT_MS:120000}
+  cloud:
+    # 仅 image.provider=dashscope 时加载；模型/能力全部可配，不写死厂商
+    api-key: ${DASHSCOPE_API_KEY:}
+    api-base: ${DASHSCOPE_API_BASE:https://dashscope.aliyuncs.com}
+    image-edit-model: ${DASHSCOPE_IMAGE_EDIT_MODEL:wanx2.1-imageedit}
+    image-edit-function: ${DASHSCOPE_IMAGE_EDIT_FUNCTION:description_edit}
+    text-model: ${DASHSCOPE_TEXT_MODEL:wanx2.1-t2i-turbo}
+    # matte,background,color,text2image 的任意组合
+    capabilities: ${DASHSCOPE_CAPABILITIES:background,color,text2image}
+    strength: ${DASHSCOPE_STRENGTH:0.45}
+    timeout-ms: ${DASHSCOPE_TIMEOUT_MS:20000}
+    poll-interval-ms: ${DASHSCOPE_POLL_INTERVAL_MS:1500}
+    poll-max-times: ${DASHSCOPE_POLL_MAX_TIMES:40}
