@@ -5,6 +5,9 @@
       <el-breadcrumb-item>扫码购</el-breadcrumb-item>
     </el-breadcrumb>
 
+    <!-- SEO：页面唯一 h1，视觉上隐藏 -->
+    <h1 class="sr-only">扫码购</h1>
+
     <el-card class="custom-card scan-card">
       <template #header><span>扫码购</span></template>
       <div class="scan-row">
@@ -54,7 +57,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useRoute } from 'vue-router'
 import { productScan } from '@/api/product'

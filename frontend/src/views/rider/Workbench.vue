@@ -91,15 +91,14 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Location, User, Van } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
+import { humanError } from '@/utils/error'
 import {
   riderProfile, riderSetStatus, riderOrders, riderAccept, riderPickup, riderDeliver, riderLocation
 } from '@/api/rider'
 
-const router = useRouter()
 const userStore = useUserStore()
 const ready = computed(() => userStore.isLoggedIn && userStore.role === 'RIDER')
 
@@ -213,7 +212,7 @@ async function reportLocation() {
     ElMessage.success('位置已上报，将参与下一次就近派单')
     await refresh()
   } catch (e) {
-    ElMessage.warning(e?.message || '位置上报失败')
+    ElMessage.warning(humanError(e, '位置上报失败，请稍后重试'))
   } finally {
     locating.value = false
   }

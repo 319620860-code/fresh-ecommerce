@@ -137,8 +137,8 @@
         <el-table-column label="商品" min-width="220">
           <template #default="{ row }">
             <div class="prod">
-              <img v-if="isImageRef(row.productImage)" :src="row.productImage" class="prod-img" alt="" />
-              <img v-else src="/products/placeholder.svg" class="ph-img" alt="暂无图片" />
+              <img v-if="isImageRef(row.productImage)" :src="withImageVersion(row.productImage)" class="prod-img" alt="" />
+              <img v-else :src="PRODUCT_PLACEHOLDER" class="ph-img" alt="暂无图片" />
               <span>{{ row.productName }}</span>
             </div>
           </template>
@@ -340,7 +340,6 @@ import { ref, onMounted, reactive, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   purchaseList,
-  purchaseCreate,
   purchaseBatchCreate,
   purchaseReceive,
   purchaseCancel,
@@ -353,7 +352,7 @@ import {
 } from '@/api/merchant'
 import { restockPurchase, restockSuggestions } from '@/api/stockAlert'
 import { formatTime } from '@/utils/formatTime'
-import { isImageRef } from '@/utils/productImage'
+import { isImageRef, withImageVersion, PRODUCT_PLACEHOLDER } from '@/utils/productImage'
 
 const rows = ref([])
 const loading = ref(false)
