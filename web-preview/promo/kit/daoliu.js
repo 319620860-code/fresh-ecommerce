@@ -9,8 +9,9 @@
   var s = document.currentScript, d = s.dataset;
   var params = new URLSearchParams(location.search);
   var poster = params.get('mode') === 'poster';
-  // 商家未配置进店链接时的回落目标：按 data-shop-id 进该店的商品列表（购买页），没有店 id 则回商城首页；保留分享码，点击与扫码都能进店
-  var shopId = d.shopId && /^\d+$/.test(d.shopId) ? d.shopId : '';
+  // 商家未配置进店链接时的回落目标：优先取脚本 data-shop-id，其次取分享页 URL 的 ?shop=；进该店商品列表
+  var qsShop = params.get('shop');
+  var shopId = d.shopId && /^\d+$/.test(d.shopId) ? d.shopId : (/^\d+$/.test(qsShop || '') ? qsShop : '');
   var fallbackPath = shopId ? '/products?merchant=' + shopId : '/home';
   var shareCode = params.get('sharecode');
   var fallbackLink = location.origin + fallbackPath + (shareCode ? (fallbackPath.indexOf('?') >= 0 ? '&' : '?') + 'sharecode=' + encodeURIComponent(shareCode) : '');

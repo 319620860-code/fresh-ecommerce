@@ -110,9 +110,9 @@ section{padding:88px 0}
 
 <!-- 首屏：一个刻度 -->
 <section class="hero">
-  <div class="hero-img"><img src="hero-dumpling.webp" alt="鲜达生鲜的饺子"></div>
+  <div class="hero-img"><img src="hero-dumpling.webp" data-slot="hero" alt="鲜达生鲜的饺子"></div>
   <div class="hero-inner">
-    <div class="topbar"><div class="brand"><b>鲜达生鲜</b><span>优选生鲜旗舰店</span></div></div>
+    <div class="topbar"><div class="brand"><b>鲜达生鲜</b><span data-shop-sub>优选生鲜旗舰店</span></div></div>
     <div class="hero-main">
       <div class="readout">
         <div class="num">-18<small>℃</small></div>
@@ -221,12 +221,12 @@ section{padding:88px 0}
     <h2 class="sec-title">冷柜里都装着什么</h2>
     <p class="sec-sub">六大品类 · 按新鲜度分级管货</p>
     <div class="grid-items">
-      <div class="item"><div class="box"><img src="cat-fruit.webp" alt="时令水果"></div><p class="tag">时令水果</p><p class="tier">生鲜</p></div>
-      <div class="item"><div class="box"><img src="cat-egg.webp" alt="肉禽蛋品"></div><p class="tag">肉禽蛋品</p><p class="tier">生鲜</p></div>
-      <div class="item"><div class="box"><img src="cat-veg.webp" alt="蔬菜豆制品"></div><p class="tag">蔬菜豆制品</p><p class="tier">生鲜</p></div>
-      <div class="item"><div class="box"><img src="cat-seafood.webp" alt="海鲜水产"></div><p class="tag">海鲜水产</p><p class="tier">冰鲜</p></div>
-      <div class="item"><div class="box"><img src="cat-dumpling.webp" alt="冷冻面点"></div><p class="tag">冷冻面点</p><p class="tier">冷冻 · ≤ -18℃</p></div>
-      <div class="item"><div class="box"><img src="cat-milk.webp" alt="乳品烘焙"></div><p class="tag">乳品烘焙</p><p class="tier">冰鲜</p></div>
+      <div class="item"><div class="box"><img src="cat-fruit.webp" data-slot="cat-fruit" alt="时令水果"></div><p class="tag">时令水果</p><p class="tier">生鲜</p></div>
+      <div class="item"><div class="box"><img src="cat-egg.webp" data-slot="cat-egg" alt="肉禽蛋品"></div><p class="tag">肉禽蛋品</p><p class="tier">生鲜</p></div>
+      <div class="item"><div class="box"><img src="cat-veg.webp" data-slot="cat-veg" alt="蔬菜豆制品"></div><p class="tag">蔬菜豆制品</p><p class="tier">生鲜</p></div>
+      <div class="item"><div class="box"><img src="cat-seafood.webp" data-slot="cat-seafood" alt="海鲜水产"></div><p class="tag">海鲜水产</p><p class="tier">冰鲜</p></div>
+      <div class="item"><div class="box"><img src="cat-dumpling.webp" data-slot="cat-dumpling" alt="冷冻面点"></div><p class="tag">冷冻面点</p><p class="tier">冷冻 · ≤ -18℃</p></div>
+      <div class="item"><div class="box"><img src="cat-milk.webp" data-slot="cat-milk" alt="乳品烘焙"></div><p class="tag">乳品烘焙</p><p class="tier">冰鲜</p></div>
     </div>
   </div>
 </section>
@@ -242,13 +242,14 @@ section{padding:88px 0}
     <div class="dl-qr"></div>
   </div>
   <div class="wrap fine">
-    <p class="fine-brand">鲜达生鲜 · 优选生鲜旗舰店</p>
+    <p class="fine-brand">鲜达生鲜 · <span data-shop-sub>优选生鲜旗舰店</span></p>
     <p>本页仅作品牌展示，下单请前往店铺</p>
   </div>
 </footer>
 
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+<script src="kit/shop.js?v=20261112"></script>
 <script src="kit/qrcode.min.js?v=20261024c"></script>
 <script src="kit/daoliu.js?v=20261024c" data-shop="鲜达生鲜"></script>
 <script>

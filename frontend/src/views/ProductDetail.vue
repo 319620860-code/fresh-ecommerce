@@ -10,6 +10,27 @@
         <el-breadcrumb-item>{{ product.name }}</el-breadcrumb-item>
       </el-breadcrumb>
 
+      <!-- 可见性提示：下架商品 / 未过审店铺 → 保留只读展示但关闭购买入口 -->
+      <el-alert
+        v-if="!product.purchasable"
+        class="unavailable-alert"
+        type="warning"
+        show-icon
+        :closable="false"
+        :title="product.unavailableReason || '该商品暂不可购买'"
+        description="页面信息仅供查看，购买入口已关闭；历史订单仍可在订单列表中查看。"
+      />
+      <!-- 规格失效：URL 带 ?specId= 指向已下架规格，明确提示而不是按基础价结算 -->
+      <el-alert
+        v-if="specInvalid"
+        class="spec-invalid-alert"
+        type="warning"
+        show-icon
+        :closable="false"
+        :title="specInvalid"
+        description="已为你展示在售规格，请重新选择后再下单。"
+      />
+
       <div class="detail-layout">
         <!-- 左：图片区 -->
         <div class="gallery custom-card">
@@ -35,23 +56,25 @@
             <div class="price-row">
               <span class="price-label">到手价</span>
               <span class="price-symbol">¥</span>
-              <span class="price">{{ formatPrice(product.price) }}</span>
-              <del v-if="product.originalPrice" class="original-price"
-                >¥{{ formatPrice(product.originalPrice) }}</del
+              <span class="price">{{ formatPrice(displayPrice) }}</span>
+              <del v-if="displayOriginalPrice" class="original-price"
+                >¥{{ formatPrice(displayOriginalPrice) }}</del
               >
-              <el-tag v-if="product.discountPrice" type="danger" size="small" effect="dark" round
+              <el-tag v-if="product.discountPrice && !specs.length" type="danger" size="small" effect="dark" round
                 >临期特惠</el-tag
               >
             </div>
             <div class="price-meta">
-              <span v-if="product.discountPrice"
+              <span v-if="product.discountPrice && !specs.length"
                 >原价 ¥{{ formatPrice(product.originalPrice) }} · 折扣
                 {{ formatRate(product.discountRate) }} 折</span
               >
+              <span v-else-if="specs.length && !selectedSpec">请选择在售规格以查看价格</span>
+              <span v-else-if="specs.length">规格价已选定 · 库存共享</span>
               <span v-else>产地直发 · 现货速发</span>
             </div>
             <!-- 会员价透明：折扣率来自会员中心，结算时会按同一口径自动抵扣 -->
-            <div v-if="memberRate < 1" class="member-price-hint">
+            <div v-if="memberRate < 1 && displayPrice != null" class="member-price-hint">
               <el-icon><Medal /></el-icon>
               <span
                 >{{ memberLevelName }}会员价 ¥{{ formatPrice(memberPrice) }}（{{ memberRateLabel }} 折，结算自动抵扣）</span
@@ -59,12 +82,31 @@
             </div>
           </div>
 
+          <!-- 配送时效：按商品所属门店 + 默认收货地址调用配送资格接口，与结算页同一口径 -->
+          <div v-if="deliveryEta.state !== 'idle'" class="eta-strip" :class="'eta-' + deliveryEta.state">
+            <el-icon class="eta-icon"><Van /></el-icon>
+            <div class="eta-body">
+              <span class="eta-title">{{ deliveryEta.title }}</span>
+              <span class="eta-sub">{{ deliveryEta.sub }}</span>
+            </div>
+          </div>
+
+          <!-- 半小时达履约细则：只渲染已填真值的条目，占位项整条不出现（含标签），见 config/siteInfo.js -->
+          <ul v-if="deliveryPolicyItems.length" class="delivery-policy">
+            <li v-for="item in deliveryPolicyItems" :key="item.label">
+              <span class="dp-k">{{ item.label }}</span>{{ item.text }}
+            </li>
+          </ul>
+
           <div class="meta-grid">
             <div class="meta-item">
               <span class="meta-label">新鲜度</span>
-              <el-tag :type="freshnessTagType(product.freshnessLevel)" size="small" round>{{
-                freshnessText(product.freshnessLevel)
-              }}</el-tag>
+              <el-tooltip :content="freshnessDesc(product.freshnessLevel)" placement="top">
+                <el-tag :type="freshnessTagType(product.freshnessLevel)" size="small" round class="fresh-tag">{{
+                  freshnessText(product.freshnessLevel)
+                }}</el-tag>
+              </el-tooltip>
+              <span class="fresh-explain">{{ freshnessExplain(product.freshnessLevel) }}</span>
             </div>
             <div class="meta-item">
               <span class="meta-label">配送</span>
@@ -97,10 +139,10 @@
               </el-tag>
             </div>
             <!-- D2 规格透明：按重量售卖的生鲜公示标重与允许偏差，缺重自动补差的比对依据 -->
-            <div v-if="product.specWeight" class="meta-item">
+            <div v-if="displaySpecWeight" class="meta-item">
               <span class="meta-label">标重</span>
               <span class="meta-value"
-                >{{ product.specWeight }}g<template v-if="product.weightTolerance"
+                >{{ displaySpecWeight }}g<template v-if="product.weightTolerance"
                   >（允许偏差 ±{{ (product.weightTolerance * 100).toFixed(0) }}%，缺重自动补差）</template
                 ></span
               >
@@ -125,7 +167,7 @@
           </div>
 
           <div class="shop-bar">
-            <img v-if="isImageRef(product.merchantLogo)" :src="product.merchantLogo" class="shop-logo" alt="" />
+            <img v-if="isImageRef(product.merchantLogo)" :src="withImageVersion(product.merchantLogo)" class="shop-logo" alt="" aria-hidden="true" />
             <span v-else class="shop-logo"><el-icon><Shop /></el-icon></span>
             <div class="shop-info">
               <div class="shop-name">
@@ -148,7 +190,46 @@
                 >
               </div>
               <div class="shop-desc">平台认证商家 · 产地直供</div>
+              <div class="shop-hours">
+                <span>线上配送 {{ shopHours?.onlineHoursText || '以门店公告为准' }}</span>
+                <span class="shop-hours-dot">·</span>
+                <span>
+                  到店 {{ shopHours?.offlineHoursText || '以门店公告为准' }}
+                  <el-tag
+                    v-if="shopHours && shopHours.offlineOpen !== 'UNKNOWN'"
+                    size="small"
+                    :type="shopHours.offlineOpen === 'OPEN' ? 'success' : 'info'"
+                    effect="plain"
+                    round
+                    >{{ shopHours.offlineOpen === 'OPEN' ? '营业中' : '已打烊' }}</el-tag
+                  >
+                </span>
+              </div>
             </div>
+          </div>
+
+          <!-- P2-C2 轻量规格：规格价随选随变；库存仍为商品层共享，不按规格拆分 -->
+          <div v-if="specs.length" class="spec-picker">
+            <span class="meta-label">规格</span>
+            <div class="spec-options">
+              <button
+                v-for="s in specs"
+                :key="s.id"
+                type="button"
+                class="spec-option"
+                :class="{ active: s.id === selectedSpecId, 'spec-off': s.status !== 1 }"
+                :disabled="s.status !== 1"
+                @click="selectSpec(s)"
+              >
+                <span
+                  >{{ s.specName
+                  }}<em v-if="s.status !== 1" class="spec-off-tag">已下架</em></span
+                >
+                <b>¥{{ formatPrice(s.price) }}</b>
+              </button>
+            </div>
+            <div v-if="selectedSpec?.specAttrs" class="spec-attrs">{{ selectedSpec.specAttrs }}</div>
+            <div v-if="hasOffSpec" class="spec-attrs">已下架规格不可购买，请选择在售规格</div>
           </div>
 
           <div class="actions">
@@ -156,20 +237,31 @@
               <span class="meta-label">数量</span>
               <el-input-number v-model="quantity" :min="1" :max="Math.max(product.stock, 1)" size="default" />
             </div>
-            <template v-if="inPresale">
+            <template v-if="inPresale && product.purchasable">
               <div class="presale-guide">
                 <div class="presale-guide-text">
                   该商品正在<b>预售中</b>：预售价更低、到期统一发货，暂不支持直接购买
                 </div>
-                <el-button type="warning" size="large" round @click="$router.push('/promotion?type=presale')">
+                <el-button type="warning" size="large" round @click="goPresale()">
                   去预售预约
                 </el-button>
               </div>
             </template>
             <template v-else>
-              <el-button type="primary" plain size="large" round @click="onAddCart">加入购物车</el-button>
-              <el-button size="large" round class="buy-btn" @click="onBuyNow">立即购买</el-button>
+              <el-button
+                type="primary"
+                plain
+                size="large"
+                round
+                :disabled="!product.purchasable || specs.length > 0"
+                @click="onAddCart"
+                >加入购物车</el-button
+              >
+              <el-button size="large" round class="buy-btn" :disabled="!product.purchasable" @click="onBuyNow"
+                >立即购买</el-button
+              >
             </template>
+            <span v-if="specs.length" class="spec-cart-hint">多规格商品请选规格后直接购买</span>
             <el-button size="large" round class="ai-btn" @click="openAi">问问 AI</el-button>
             <el-button
               size="large"
@@ -188,7 +280,7 @@
 
       <!-- D3 品质溯源：产地/标重/效期/质检报告/冷链温控曲线，一处看全 -->
       <el-card
-        v-if="product.originPlace || product.specWeight || product.qualityReportUrl || product.coldChainRequired === 1"
+        v-if="product.originPlace || displaySpecWeight || hasQualityReport || product.coldChainRequired === 1"
         class="desc-card custom-card"
       >
         <template #header><span class="desc-title">品质溯源</span></template>
@@ -197,10 +289,10 @@
             <span class="trace-label">产地溯源</span>
             <span class="trace-value">{{ product.originPlace }}</span>
           </div>
-          <div v-if="product.specWeight" class="trace-item">
+          <div v-if="displaySpecWeight" class="trace-item">
             <span class="trace-label">标重承诺</span>
             <span class="trace-value"
-              >{{ product.specWeight }}g<template v-if="product.weightTolerance"
+              >{{ displaySpecWeight }}g<template v-if="product.weightTolerance"
                 >（允许 ±{{ (product.weightTolerance * 100).toFixed(0) }}%，缺重自动补差）</template
               ></span
             >
@@ -215,7 +307,7 @@
               >{{ formatDate(product.productionDate) }} ~ {{ formatDate(product.expiryDate) }}</span
             >
           </div>
-          <div v-if="product.qualityReportUrl" class="trace-item">
+          <div v-if="hasQualityReport" class="trace-item">
             <span class="trace-label">质检报告</span>
             <span class="trace-value">
               <template v-if="isPdf(product.qualityReportUrl)">
@@ -225,8 +317,8 @@
               </template>
               <template v-else>
                 <el-image
-                  :src="product.qualityReportUrl"
-                  :preview-src-list="[product.qualityReportUrl]"
+                  :src="withImageVersion(product.qualityReportUrl)"
+                  :preview-src-list="[withImageVersion(product.qualityReportUrl)]"
                   fit="cover"
                   class="report-img"
                 />
@@ -292,7 +384,11 @@
             </span>
           </div>
         </template>
-        <div v-if="reviewSummary.totalCount" class="review-body">
+        <div v-if="reviewsError" class="review-error" role="alert">
+          <span>{{ reviewsError }}</span>
+          <el-button size="small" @click="loadReviews">重试</el-button>
+        </div>
+        <div v-else-if="reviewSummary.totalCount" class="review-body">
           <div class="review-summary">
             <div class="review-score">
               <span class="score">{{ reviewSummary.avgRating }}</span>
@@ -366,7 +462,11 @@
             />
           </div>
         </div>
-        <el-empty v-else description="暂无评价，购买后可发表第一条评价" :image-size="60" />
+        <el-empty
+          v-else-if="!reviewsLoading"
+          description="暂无评价，购买后可发表第一条评价"
+          :image-size="60"
+        />
       </el-card>
 
       <!-- 相似推荐（智能推荐：同分类 + 同新鲜度 + 价格相近 + 热销加权） -->
@@ -396,6 +496,16 @@
         </el-row>
       </div>
     </template>
+
+    <div v-else-if="!loading && loadErrorText" class="detail-error" role="alert">
+      <div class="de-icon" aria-hidden="true">!</div>
+      <h3 class="de-title">{{ loadErrorTitle }}</h3>
+      <p class="de-desc">{{ loadErrorText }}</p>
+      <div class="de-actions">
+        <el-button type="primary" @click="load">重试</el-button>
+        <el-button @click="$router.push('/products')">去逛逛</el-button>
+      </div>
+    </div>
 
     <el-empty v-else-if="!loading" description="商品不存在或已下架">
       <el-button type="primary" @click="$router.push('/products')">去逛逛</el-button>
@@ -449,7 +559,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { productDetail, productRecommend, productColdChain } from '@/api/product'
@@ -459,18 +569,41 @@ import { recordBehavior } from '@/api/behavior'
 import { aiAsk } from '@/api/ai'
 import { getCompareIds, addCompare, removeCompare, clearCompare } from '@/utils/compare'
 import { pageUrl, shareLink } from '@/utils/shareLink'
+import { humanError, errorKind } from '@/utils/error'
 import { productReviews } from '@/api/review'
 import { useUserStore } from '@/stores/user'
 import { formatTime } from '@/utils/formatTime'
 import { memberInfo } from '@/api/member'
-import { publicPromoShops } from '@/api/promo'
+import { publicPromoShops, publicShopHours } from '@/api/promo'
+import { addressList } from '@/api/address'
+import { orderEligibility } from '@/api/order'
 import LazyImg from '@/components/LazyImg.vue'
 import { STAR_RAMP } from '@/utils/brandPalette'
-import { isImageRef } from '@/utils/productImage'
+import { isImageRef, withImageVersion } from '@/utils/productImage'
+import { DELIVERY_POLICY, isFilled, SITE_NAME, SITE_URL } from '@/config/siteInfo'
+import { absoluteUrl, applyJsonLd, breadcrumbNode, organizationNode, removeJsonLd } from '@/seo/jsonLd'
 
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
+
+/**
+ * 半小时达履约细则：只输出已填真值的条目。
+ * alertThreshold 目前仍是占位，整条「运力预警」不渲染，避免页面上出现方括号占位。
+ */
+const deliveryPolicyItems = computed(() => {
+  const items = []
+  if (isFilled(DELIVERY_POLICY.compensationRule)) {
+    items.push({ label: '超时补偿', text: String(DELIVERY_POLICY.compensationRule).trim() })
+  }
+  if (isFilled(DELIVERY_POLICY.alertThreshold)) {
+    items.push({ label: '运力预警', text: String(DELIVERY_POLICY.alertThreshold).trim() })
+  }
+  if (isFilled(DELIVERY_POLICY.slotPolicy)) {
+    items.push({ label: '配送时段', text: String(DELIVERY_POLICY.slotPolicy).trim() })
+  }
+  return items
+})
 
 // 行为埋点（旁路能力）：仅登录用户上报，失败静默
 function track(type, source) {
@@ -578,6 +711,20 @@ function clearCompareIds() {
 
 const product = ref(null)
 
+// 到店场景：门店详情（商品详情页店铺信息栏）展示线上/线下双时段与到店营业状态；
+// 接口未返回或门店不存在时静默降级为「以门店公告为准」，不阻断商品浏览
+const shopHours = ref(null)
+async function loadShopHours() {
+  shopHours.value = null
+  if (!product.value?.merchantId) return
+  try {
+    const res = await publicShopHours(product.value.merchantId)
+    shopHours.value = res.data || null
+  } catch (e) {
+    shopHours.value = null
+  }
+}
+
 // 店铺故事：本商品所属商家若已配置宣传页（/promo/?shop=商家id），店铺信息栏露出入口
 const promoShop = ref(null)
 async function loadPromoShop() {
@@ -594,7 +741,48 @@ function openShopStory() {
 }
 const loading = ref(true)
 const inPresale = ref(false)
+/** 当前商品命中的预售活动：用于「去预售预约」带上它所属场次，而不是落到默认预订中场 */
+const presaleTarget = ref(null)
 const quantity = ref(1)
+
+// P2-C2 轻量规格：规格价优先于商品价；有规格但未选中在售规格时不再回落基础价（显示「-」）
+const specs = computed(() => product.value?.specs || [])
+const selectedSpecId = ref(null)
+const selectedSpec = computed(() => specs.value.find((s) => s.id === selectedSpecId.value) || null)
+const hasOffSpec = computed(() => specs.value.some((s) => s.status !== 1))
+const displayPrice = computed(() => {
+  if (selectedSpec.value) return Number(selectedSpec.value.price || 0)
+  return specs.value.length ? null : Number(product.value?.price || 0)
+})
+const displayOriginalPrice = computed(() => {
+  if (selectedSpec.value) return selectedSpec.value.originalPrice
+  return specs.value.length ? null : product.value?.originalPrice
+})
+const displaySpecWeight = computed(() => {
+  if (selectedSpec.value) return selectedSpec.value.specWeight
+  return specs.value.length ? null : product.value?.specWeight
+})
+
+/** 规格失效提示：?specId= 指向已下架/不存在的规格时展示，避免按基础价结算 */
+const specInvalid = ref('')
+
+/** 详情请求失败（非 404）：与「商品不存在或已下架」的真正空态区分 */
+const loadErrorText = ref('')
+const loadErrorKind = ref('')
+const DETAIL_ERROR_TITLE = {
+  offline: '网络已断开',
+  timeout: '请求超时',
+  server: '服务暂时不可用',
+  network: '网络异常',
+  unauthorized: '登录已过期',
+  forbidden: '没有访问权限'
+}
+const loadErrorTitle = computed(() => DETAIL_ERROR_TITLE[loadErrorKind.value] || '商品加载失败')
+
+function selectSpec(s) {
+  if (s.status !== 1) return
+  selectedSpecId.value = s.id
+}
 
 // 相似推荐：走智能推荐接口（带推荐理由），无结果时回退到详情接口的相关推荐
 const recommends = ref([])
@@ -615,6 +803,7 @@ async function loadRelated() {
 const reviewSummary = ref({})
 const reviews = ref([])
 const reviewsLoading = ref(false)
+const reviewsError = ref('')
 const reviewPage = ref(1)
 const reviewSize = ref(10)
 const reviewTotal = ref(0)
@@ -622,11 +811,18 @@ const reviewTotal = ref(0)
 async function loadReviews() {
   if (!product.value) return
   reviewsLoading.value = true
+  reviewsError.value = ''
   try {
     const res = await productReviews(product.value.id, { page: reviewPage.value, size: reviewSize.value })
     reviewSummary.value = res.data?.summary || {}
     reviews.value = res.data?.records || []
     reviewTotal.value = Number(res.data?.total || 0)
+  } catch (e) {
+    // 评价加载失败要单独提示，不能落到「暂无评价」
+    reviewSummary.value = {}
+    reviews.value = []
+    reviewTotal.value = 0
+    reviewsError.value = humanError(e, '评价加载失败，请稍后重试')
   } finally {
     reviewsLoading.value = false
   }
@@ -643,21 +839,185 @@ function distPercent(count) {
   return Math.round((Number(count) / total) * 100)
 }
 
+/** 商品页结构化数据：Product + Offer + BreadcrumbList（纯静态注入，无第三方依赖） */
+function applyProductJsonLd(data) {
+  if (!data?.id) {
+    removeJsonLd('product')
+    return
+  }
+  const images = [
+    ...new Set(
+      [data.mainImage, ...(Array.isArray(data.images) ? data.images : [])]
+        .filter(Boolean)
+        .map((u) => absoluteUrl(withImageVersion(u)))
+    )
+  ]
+  const price = Number(data.price || 0).toFixed(2)
+  const inStock =
+    data.purchasable !== false && ((data.specs?.length || 0) > 0 || Number(data.stock || 0) > 0)
+  applyJsonLd('product', {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'Product',
+        '@id': `${SITE_URL}/product/${data.id}#product`,
+        name: data.name,
+        image: images,
+        description: data.subtitle || '',
+        sku: data.sku || `XD-${data.id}`,
+        brand: { '@type': 'Brand', name: organizationNode().name },
+        offers: {
+          '@type': 'Offer',
+          url: absoluteUrl(route.path),
+          price,
+          priceCurrency: 'CNY',
+          availability: inStock
+            ? 'https://schema.org/InStock'
+            : 'https://schema.org/OutOfStock',
+          seller: organizationNode()
+        }
+      },
+      breadcrumbNode([
+        { name: '首页', path: '/' },
+        {
+          name: data.categoryName || '全部商品',
+          path: data.categoryId ? `/products?categoryId=${data.categoryId}` : '/products'
+        },
+        { name: data.name, path: route.path }
+      ])
+    ]
+  })
+}
+
+/** 应用详情数据：标题、数量与规格默认选中（优先 URL 指定的在售规格，否则首个在售规格） */
+function applyProduct(data, wantedSpecId) {
+  product.value = data
+  applyProductJsonLd(data)
+  // 服务端已按 /product/:id 注入 og:*，这里把标签页标题也换成商品名：
+  // 从聊天里点进来、或收藏回去的人，靠标题就能认出是哪件货
+  if (data?.name) document.title = `${data.name} - ${SITE_NAME}`
+  quantity.value = 1
+  const list = data?.specs || []
+  const wanted =
+    wantedSpecId != null ? list.find((s) => s.id === wantedSpecId && s.status === 1) || null : null
+  const firstOnShelf = list.find((s) => s.status === 1) || null
+  selectedSpecId.value = wanted ? wanted.id : firstOnShelf ? firstOnShelf.id : null
+}
+
+/** 详情失败落盘：只有 404 才展示「不存在」，网络/5xx 展示可重试的错误面板 */
+function handleDetailFailure(e) {
+  product.value = null
+  removeJsonLd('product')
+  const kind = errorKind(e)
+  loadErrorKind.value = kind
+  loadErrorText.value = kind === 'notfound' ? '' : humanError(e, '商品详情加载失败，请稍后重试')
+}
+
+/**
+ * 配送时效：复用结算页的配送资格接口（GET /orders/eligibility），按商品所属门店 + 默认收货地址判定。
+ * 只有拿到 HALF_HOUR 才写「30 分钟内送达」；其余一律按标准配送口径展示，拿不到数据就整条不显示。
+ */
+const deliveryEta = ref({ state: 'idle', title: '', sub: '' })
+
+/** 半小时达预计送达时刻（与结算页 arrivalPreviewTime 同口径：now + 30 分钟） */
+function arrivalClock() {
+  const t = new Date(Date.now() + 30 * 60 * 1000)
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${pad(t.getHours())}:${pad(t.getMinutes())}`
+}
+
+/** 降级原因：去掉「已按标准配送」这类与标题重复的尾句 */
+function etaReason(e) {
+  return String(e?.message || e?.reasonText || '')
+    .replace(/，?已按标准配送/g, '')
+    .replace(/，?标准配送$/g, '')
+    .trim()
+}
+
+async function loadDeliveryEta() {
+  deliveryEta.value = { state: 'idle', title: '', sub: '' }
+  if (!userStore.isLoggedIn || !product.value?.merchantId) return
+  try {
+    const res = await addressList()
+    const list = res.data || []
+    const addr = list.find((a) => a.isDefault === 1) || list[0]
+    if (!addr) return
+    const params = { merchantId: product.value.merchantId, addressId: addr.id }
+    // 与下单主链路同口径：冷链商品才参与区县冷链覆盖判定
+    if (product.value.coldChainRequired === 1) params.coldChain = true
+    const r = await orderEligibility(params)
+    const e = r?.data
+    if (!e) return
+    const place = `${addr.city || ''}${addr.district || ''}`
+    if (e.orderable === false) {
+      deliveryEta.value = {
+        state: 'blocked',
+        title: '该收货地址暂不支持配送',
+        sub: `${place || '当前地址'} · 可在「我的地址」切换其他地址查看时效`
+      }
+      return
+    }
+    if (e.mode === 'HALF_HOUR') {
+      const dist = e.distanceKm != null ? ` · 距门店 ${Number(e.distanceKm).toFixed(2)} km` : ''
+      deliveryEta.value = {
+        state: 'halfhour',
+        title: `预计 30 分钟内送达（${arrivalClock()} 前）`,
+        sub: `半小时达 · 配送至 ${place}${dist}`
+      }
+      return
+    }
+    const reason = etaReason(e)
+    deliveryEta.value = {
+      state: 'standard',
+      title: '标准配送',
+      sub: `配送至 ${place}${reason ? ' · ' + reason : ''} · 预计送达时间以结算页为准`
+    }
+  } catch (err) {
+    // 地址或资格接口不可用：不展示任何时效承诺
+    deliveryEta.value = { state: 'idle', title: '', sub: '' }
+  }
+}
+
 async function load() {
   loading.value = true
+  specInvalid.value = ''
+  loadErrorText.value = ''
+  loadErrorKind.value = ''
+  product.value = null
+  const wantedSpecId = route.query.specId ? Number(route.query.specId) : null
   try {
-    const res = await productDetail(route.params.id)
-    product.value = res.data
-    // 服务端已按 /product/:id 注入 og:*，这里把标签页标题也换成商品名：
-    // 从聊天里点进来、或收藏回去的人，靠标题就能认出是哪件货
-    if (product.value?.name) document.title = `${product.value.name} - 鲜达生鲜`
-    quantity.value = 1
-    await Promise.all([loadReviews(), loadRelated(), checkPresale(), loadColdChain()])
+    // 直接把 URL 上的 specId 交给后端校验：失效规格返回 code=409，而不是静默回落基础价
+    const res = await productDetail(route.params.id, wantedSpecId)
+    applyProduct(res.data, wantedSpecId)
   } catch (e) {
-    product.value = null
+    const msg = e?.message || ''
+    // specId 被 409 拒绝：可能是规格失效，也可能是商品已下架/店铺未过审。
+    // 两种情况都要回退到不带 specId 的详情，保留只读展示；只有规格问题才额外提示重选。
+    const specRejected = wantedSpecId != null && msg.includes('规格')
+    const unavailable = wantedSpecId != null && (msg.includes('已下架') || msg.includes('审核'))
+    if (specRejected) specInvalid.value = msg
+    if (specRejected || unavailable) {
+      try {
+        const res = await productDetail(route.params.id)
+        applyProduct(res.data, null)
+      } catch (e2) {
+        handleDetailFailure(e2)
+      }
+    } else {
+      handleDetailFailure(e)
+    }
   } finally {
     loading.value = false
   }
+  if (!product.value) return
+  await Promise.allSettled([
+    loadReviews(),
+    loadRelated(),
+    checkPresale(),
+    loadColdChain(),
+    loadShopHours(),
+    loadDeliveryEta()
+  ])
 }
 
 /** 商品级深链出口：/product/:id 本身就是可寻址地址，复制后粘出去带标题/价格/主图 */
@@ -735,20 +1095,52 @@ const tempZoneBand = computed(() => {
 /** 预售判定：当前商品是否处于未结束的预售活动（UPCOMING/ONGOING）→ 隐藏普通购买按钮 */
 async function checkPresale() {
   inPresale.value = false
+  presaleTarget.value = null
   try {
     const res = await presaleList()
     const now = new Date()
-    inPresale.value = (res.data || []).some(
+    const matched = (res.data || []).find(
       (a) =>
         Number(a.productId) === Number(route.params.id) &&
         new Date(a.endTime).getTime() > now.getTime()
     )
+    inPresale.value = !!matched
+    presaleTarget.value = matched || null
   } catch (e) {
     inPresale.value = false
+    presaleTarget.value = null
   }
 }
 
+/**
+ * 去预售预约：带上该商品所属预售活动的场次令牌与商品定位。
+ * 不带 session 时活动页会按「预订中」优先落到别的商品的场次（点清远鸡却看到西红柿/榴莲）。
+ * 令牌口径与 Promotions.vue 的 sessionToken 一致：YYYYMMDD-HH（本地时区场次整点）。
+ */
+function goPresale() {
+  const a = presaleTarget.value
+  if (!a || !a.startTime) {
+    router.push('/promotion?type=presale')
+    return
+  }
+  const d = new Date(String(a.startTime).replace(' ', 'T'))
+  const pad = (n) => String(n).padStart(2, '0')
+  const token = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}`
+  router.push({
+    path: '/promotion',
+    query: { type: 'presale', session: token, focus: String(a.productId) }
+  })
+}
+
 async function onAddCart() {
+  if (!product.value?.purchasable) {
+    ElMessage.warning(product.value?.unavailableReason || '该商品暂不可购买')
+    return
+  }
+  if (specs.value.length) {
+    ElMessage.warning('多规格商品请选择规格后直接购买')
+    return
+  }
   if (!userStore.isLoggedIn) {
     ElMessage.warning('请先登录')
     router.push('/login')
@@ -764,15 +1156,22 @@ async function onAddCart() {
 }
 
 function onBuyNow() {
+  if (!product.value?.purchasable) {
+    ElMessage.warning(product.value?.unavailableReason || '该商品暂不可购买')
+    return
+  }
+  if (specs.value.length && !selectedSpec.value) {
+    ElMessage.warning('请选择在售规格后再购买')
+    return
+  }
   if (!userStore.isLoggedIn) {
     ElMessage.warning('请先登录')
     router.push('/login')
     return
   }
-  router.push({
-    path: '/order/confirm',
-    query: { productId: product.value.id, quantity: quantity.value }
-  })
+  const query = { productId: product.value.id, quantity: quantity.value }
+  if (selectedSpecId.value) query.specId = selectedSpecId.value
+  router.push({ path: '/order/confirm', query })
 }
 
 function imageClass(item) {
@@ -787,6 +1186,25 @@ function freshnessText(level) {
 }
 function freshnessTagType(level) {
   return { FRESH: 'success', COLD: 'primary', FROZEN: 'info' }[level] || 'success'
+}
+/** 等级后的一句话释义：比 tooltip 更直白，扫一眼就知道差别 */
+function freshnessExplain(level) {
+  return (
+    {
+      FRESH: '当日到店短保鲜品',
+      COLD: '0–4℃ 冷链锁鲜',
+      FROZEN: '-18℃ 冻品，解冻后当日食用'
+    }[level] || '按温区与保质期分级'
+  )
+}
+function freshnessDesc(level) {
+  return (
+    {
+      FRESH: '生鲜等级：短保鲜品，建议尽快食用',
+      COLD: '冰鲜等级：0–4℃ 冷链运输，锁住鲜度',
+      FROZEN: '冷冻等级：-18℃ 冻品，解冻后请当日食用'
+    }[level] || '按温区与保质期划分的新鲜度等级'
+  )
 }
 function formatPrice(v) {
   return v == null ? '-' : Number(v).toFixed(2)
@@ -805,12 +1223,41 @@ function formatDate(d) {
 function isPdf(url) {
   return /\.pdf$/i.test(url || '')
 }
+/**
+ * 质检报告是否展示：部分商品把商品图本身填进了 quality_report_url，
+ * 详情页会重复出现同一张商品照片；为空或与主图相同时整块不渲染。
+ */
+const hasQualityReport = computed(() => {
+  const report = product.value?.qualityReportUrl
+  if (!report) return false
+  const main = product.value?.mainImage
+  if (!main) return true
+  const normalize = (url) =>
+    String(url)
+      .split('?')[0]
+      .split('#')[0]
+      .replace(/^https?:\/\/[^/]+/i, '')
+  return normalize(report) !== normalize(main)
+})
 
 const memberData = ref(null)
 const memberRate = computed(() => Number(memberData.value?.discountRate || 1))
 const memberLevelName = computed(() => memberData.value?.levelName || '')
 const memberRateLabel = computed(() => (memberRate.value * 10).toFixed(1).replace(/\.0$/, ''))
-const memberPrice = computed(() => Number(product.value.price || 0) * memberRate.value)
+/**
+ * 会员价取整与后端 PromotionServiceImpl 完全一致：BigDecimal base×rate 后 HALF_UP 到 2 位。
+ * 直接 base×rate 再用 toFixed(2) 会受二进制浮点影响（如 39.90×0.95 显示 37.90 而结算是 37.91），
+ * 这里用「分」为单位的整数运算复刻 HALF_UP，保证详情页与结算页同一口径。
+ */
+function memberPriceRounded(base, rate) {
+  const cents = Math.round(Number(base) * 100)
+  const rateStr = String(Number(rate))
+  const decimals = (rateStr.split('.')[1] || '').length
+  const den = 10 ** decimals
+  const num = Math.round(Number(rate) * den)
+  return Math.floor((cents * num + den / 2) / den) / 100
+}
+const memberPrice = computed(() => memberPriceRounded(displayPrice.value, memberRate.value))
 
 async function loadMember() {
   if (!userStore.isLoggedIn) return
@@ -823,15 +1270,87 @@ async function loadMember() {
   }
 }
 
-onMounted(async () => {
-  await load()
-  track('CLICK', 'detail')
-  loadPromoShop()
+// 同路由切换商品（相似推荐、对比栏跳转）不会重建组件，必须在参数变化时重新加载；
+// 用 watch 而不是给 router-view 加 key，避免整棵组件树销毁重建的性能开销。
+watch(
+  () => route.params.id,
+  async () => {
+    await load()
+    track('CLICK', 'detail')
+  },
+  { immediate: true }
+)
+
+onMounted(() => {
   loadMember()
+})
+
+// 商品数据异步到达后再匹配宣传页：首屏 onMounted 时 product 可能还是空，直接调用会永久漏掉入口
+watch(
+  () => product.value?.merchantId,
+  (mid) => {
+    if (mid) loadPromoShop()
+  },
+  { immediate: true }
+)
+
+onUnmounted(() => {
+  removeJsonLd('product')
 })
 </script>
 
 <style scoped>
+/* 详情请求失败：与「商品不存在或已下架」空态区分，提供重试入口 */
+.detail-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 56px 20px;
+  border: 1px solid #f3d6c6;
+  border-radius: 12px;
+  background: #fdf6f0;
+  text-align: center;
+}
+.de-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #fbe3d3;
+  color: #b45309;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 44px;
+}
+.de-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: #b45309;
+}
+.de-desc {
+  max-width: 460px;
+  font-size: 14px;
+  line-height: 1.7;
+  color: #7c5b42;
+  word-break: break-all;
+}
+.de-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 8px;
+}
+.review-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid #f3d6c6;
+  border-radius: 8px;
+  background: #fdf6f0;
+  font-size: 13px;
+  color: #7c5b42;
+}
 .breadcrumb {
   margin-bottom: 16px;
 }
@@ -977,6 +1496,93 @@ onMounted(async () => {
   margin-bottom: 16px;
 }
 
+/* 配送时效条：半小时达 / 标准配送 / 不可配送三态，同一行高不撑版面 */
+.eta-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  margin-bottom: 4px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-1);
+  background: var(--green-tint-soft);
+}
+
+.eta-strip.eta-standard {
+  background: var(--bg-soft, #f7f9f8);
+}
+
+.eta-strip.eta-blocked {
+  background: var(--amber-tint-soft, #fff7e6);
+  border-color: var(--accent-border-warm, rgba(245, 158, 11, 0.28));
+}
+
+.eta-icon {
+  flex: none;
+  font-size: 18px;
+  color: var(--brand-green);
+}
+
+.eta-strip.eta-blocked .eta-icon {
+  color: var(--brand-accent-text);
+}
+
+.eta-body {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.eta-title {
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: var(--text-1);
+  white-space: nowrap;
+}
+
+.eta-sub {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  min-width: 0;
+}
+
+/* 履约细则：一行一条，视觉克制，不抢价格与主图 */
+.delivery-policy {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 2px 0 6px;
+  padding: 0;
+  list-style: none;
+}
+
+.delivery-policy li {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  color: var(--text-3);
+}
+
+.delivery-policy .dp-k {
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.delivery-policy .dp-k::after {
+  content: '：';
+}
+
+/* 新鲜度释义：跟在等级标签后，窄屏自动换行 */
+.fresh-explain {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  line-height: 1.4;
+}
+
 .price-row {
   display: flex;
   align-items: baseline;
@@ -1091,6 +1697,21 @@ onMounted(async () => {
   margin-top: 2px;
 }
 
+/* 到店营业时段：线上/线下两组独立展示，不打乱店铺信息栏 */
+.shop-hours {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.shop-hours-dot {
+  color: var(--text-4);
+}
+
 .actions {
   display: flex;
   align-items: center;
@@ -1105,7 +1726,73 @@ onMounted(async () => {
   gap: 8px;
 }
 
-/* 立即购买：暖橙→价格红渐变强引导 */
+/* P2-C2 轻量规格：可点选规格块，选中态跟随品牌色；库存仍按商品共享 */
+.spec-picker {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--bg-soft, #f7f8fa);
+  border: 1px solid var(--line-soft, #eceff3);
+}
+.spec-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 8px;
+}
+.spec-option {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line, #dfe3e8);
+  background: var(--bg-card, #fff);
+  color: var(--text-main, #333);
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+.spec-option b {
+  color: var(--brand-price);
+  font-weight: 700;
+}
+.spec-option.active {
+  border-color: var(--brand-price);
+  background: #ff6b4a14;
+  box-shadow: 0 0 0 1px var(--brand-price) inset;
+}
+.spec-attrs {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--text-muted, #8a9099);
+}
+/* 失效规格：标灰、禁止点击，避免误选后按基础价成交 */
+.spec-option:disabled,
+.spec-option.spec-off {
+  opacity: 0.55;
+  cursor: not-allowed;
+  background: var(--bg-soft, #f7f8fa);
+}
+.spec-option.spec-off b {
+  text-decoration: line-through;
+}
+.spec-off-tag {
+  margin-left: 6px;
+  font-style: normal;
+  font-size: 11px;
+  color: var(--text-muted, #8a9099);
+}
+/* 可见性/规格失效提示：与页头留白，不打断购买动线 */
+.unavailable-alert,
+.spec-invalid-alert {
+  margin-bottom: 16px;
+}
+.spec-cart-hint {
+  font-size: 12px;
+  color: var(--text-muted, #8a9099);
+}
+
+/* 立即购买：价格红实底强引导 */
 .buy-btn {
   background: linear-gradient(120deg, var(--brand-accent), var(--brand-price));
   border: none;
@@ -1501,6 +2188,13 @@ onMounted(async () => {
   }
   .presale-guide {
     padding: 8px 12px;
+  }
+  /* 窄屏：等级 + 释义占两列会挤，改成单列逐行；时效标题允许换行 */
+  .meta-grid {
+    grid-template-columns: 1fr;
+  }
+  .eta-title {
+    white-space: normal;
   }
 }
 </style>

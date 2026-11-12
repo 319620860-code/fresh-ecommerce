@@ -21,7 +21,9 @@ import java.io.InputStream;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -55,11 +57,13 @@ public class SpaMetaController {
     }
 
     /** 分享卡片要覆盖的页面路由：商品详情、活动/场次、节气专场、盲盒、商品列表、品牌馆、扫码购 */
-    @GetMapping(value = {"/product/*", "/promotion", "/products", "/solar-term", "/blind-box", "/brand-hall", "/scan"},
+    @GetMapping(value = {"/product/*", "/promotion", "/products", "/solar-term", "/blind-box", "/brand-hall", "/scan",
+            "/promo", "/promo/"},
             produces = MediaType.TEXT_HTML_VALUE + ";charset=UTF-8")
     public ResponseEntity<String> page(HttpServletRequest request) {
         String path = request.getRequestURI();
-        String html = readIndex();
+        // 优先读预渲染产物 static/<route>/index.html，没有才退回 SPA 空壳
+        String html = readIndex(path);
         if (html == null) {
             // 前端产物没打进 static（纯后端跑法）：明确 404，不假装渲染成功
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
@@ -105,10 +109,28 @@ public class SpaMetaController {
         } catch (Exception e) {
             log.warn("sitemap 取在售商品失败: {}", e.getMessage());
         }
+        // lastmod：商品优先用 updated_at，栏目页用当天（即本次发版的构建日期）
+        Map<String, String> lastmod = new HashMap<>();
+        String buildDate = LocalDate.now().toString();
+        for (String p : paths) lastmod.put(p, buildDate);
+        try {
+            List<Product> ps = productMapper.selectList(
+                    new LambdaQueryWrapper<Product>().select(Product::getId, Product::getUpdatedAt)
+                            .eq(Product::getStatus, 1));
+            for (Product p : ps) {
+                if (p.getUpdatedAt() != null) {
+                    lastmod.put("/product/" + p.getId(), p.getUpdatedAt().toLocalDate().toString());
+                }
+            }
+        } catch (Exception e) {
+            log.warn("sitemap 取商品更新时间失败: {}", e.getMessage());
+        }
         StringBuilder sb = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
                 .append("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n");
         for (String p : paths) {
-            sb.append("  <url><loc>").append(escAttr(base + p)).append("</loc></url>\n");
+            sb.append("  <url><loc>").append(escAttr(base + p)).append("</loc>")
+                    .append("<lastmod>").append(lastmod.getOrDefault(p, buildDate))
+                    .append("</lastmod></url>\n");
         }
         sb.append("</urlset>\n");
         return ResponseEntity.ok()
@@ -160,7 +182,7 @@ public class SpaMetaController {
             String query = request.getQueryString();
             return new Meta("website",
                     kw.isEmpty() ? "全部商品 · 时令果蔬肉禽蛋水产" : "搜索「" + kw + "」 - 鲜达生鲜",
-                    kw.isEmpty() ? "时令果蔬、肉禽蛋品、海鲜水产，产地直采冷链直达"
+                    kw.isEmpty() ? "时令果蔬、肉禽蛋品、海鲜水产，产地直采、冷链直达"
                             : kw + " 的在售生鲜商品，产地直采、冷链直达",
                     null, "/products" + (query == null ? "" : "?" + query));
         }
@@ -340,12 +362,26 @@ public class SpaMetaController {
         return notBlank(s) ? s : def;
     }
 
-    private String readIndex() {
-        try (InputStream in = getClass().getResourceAsStream("/static/index.html")) {
+    /** 读取路由对应的预渲染 HTML；不存在时退回根 index.html（SPA 空壳） */
+    private String readIndex(String path) {
+        String normalized = path == null ? "/" : path;
+        if (!"/".equals(normalized)) {
+            String route = normalized.replaceAll("/+$", "");
+            // 只允许静态路由字符，避免把请求 URI 当任意资源路径
+            if (route.matches("^/[A-Za-z0-9/_-]+$")) {
+                String prerendered = readResource("/static" + route + "/index.html");
+                if (prerendered != null) return prerendered;
+            }
+        }
+        return readResource("/static/index.html");
+    }
+
+    private String readResource(String resource) {
+        try (InputStream in = getClass().getResourceAsStream(resource)) {
             if (in == null) return null;
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException e) {
-            log.warn("读取 static/index.html 失败: {}", e.getMessage());
+            log.warn("读取 {} 失败: {}", resource, e.getMessage());
             return null;
         }
     }
