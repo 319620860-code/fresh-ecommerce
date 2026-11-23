@@ -395,19 +395,10 @@ onBeforeUnmount(() => {
 .probe-card.probe-active {
   border-color: var(--teal-600);
 }
+/* 超温：由加深的红色描边 + 红底 + 温度红字 + 「超温」文字标签共同传达，不再叠加左侧色条 */
 .probe-card.probe-warn {
-  border-color: var(--red-border);
+  border-color: var(--brand-price);
   background: var(--red-tint);
-}
-/* 超温：左侧色条 + 文字标签（不只靠颜色传达状态） */
-.probe-card.probe-warn::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 3px;
-  background: var(--brand-price);
 }
 .probe-top {
   display: flex;
