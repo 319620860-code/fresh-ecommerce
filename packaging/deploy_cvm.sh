@@ -104,6 +104,11 @@ WorkingDirectory=$(dirname "$JAR")
 # 清空可能误带入的 SERVER__PORT 环境变量，避免覆盖 server.port
 Environment=SERVER__PORT=
 Environment=SERVER__HOST=
+Environment=AI_ENABLED=${AI_ENABLED:-true}
+Environment=AI_API_KEY=${AI_API_KEY:-}
+Environment=AI_API_BASE=${AI_API_BASE:-https://open.bigmodel.cn/api/paas/v4}
+Environment=AI_MODEL=${AI_MODEL:-glm-4-flash}
+Environment=AI_TIMEOUT_MS=${AI_TIMEOUT_MS:-8000}
 ExecStart=/usr/bin/java -jar $JAR --server.port=$PORT
 SuccessExitStatus=143
 Restart=on-failure
