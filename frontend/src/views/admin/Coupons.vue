@@ -8,7 +8,7 @@
     </header>
 
     <el-card shadow="never" v-loading="loading">
-      <el-table :data="list" size="default">
+      <el-table :data="list" size="default" empty-text="暂无优惠券：可切换状态筛选，或点「新建优惠券」创建">
         <el-table-column prop="name" label="券名称" min-width="170" show-overflow-tooltip />
         <el-table-column label="面额 / 折扣" width="110">
           <template #default="{ row }">
@@ -242,7 +242,7 @@ function openCreate() {
 }
 
 async function onSave() {
-  if (formRef.value) await formRef.value.validate()
+  if (formRef.value) { try { await formRef.value.validate() } catch { return } }
   saving.value = true
   try {
     const payload = {

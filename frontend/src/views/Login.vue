@@ -25,7 +25,7 @@
 
         <div class="brand-big">鲜达<br /><span>生鲜</span></div>
         <ul class="brand-points">
-          <li><el-icon><Clock /></el-icon>最快 30 分钟送达</li>
+          <li><el-icon><Clock /></el-icon>半小时达履约保障：承诺时效内送达，超时按规则补偿</li>
           <li><el-icon><Van /></el-icon>全程冷链温控可追溯</li>
           <li><el-icon><Medal /></el-icon>新鲜度分级 · 临期折扣</li>
         </ul>
@@ -408,7 +408,7 @@ const registerRules = {
 }
 
 async function handleLogin() {
-  await loginFormRef.value.validate()
+  try { await loginFormRef.value.validate() } catch { return }
   if (loginCaptchaRequired.value && !captcha.input) {
     ElMessage.warning('请先输入图形验证码')
     return
@@ -439,7 +439,7 @@ async function handleLogin() {
 }
 
 async function handleRegister() {
-  await registerFormRef.value.validate()
+  try { await registerFormRef.value.validate() } catch { return }
   loading.value = true
   try {
     await userStore.register({
@@ -448,7 +448,10 @@ async function handleRegister() {
       phone: registerForm.phone,
       password: registerForm.password,
       role: registerForm.role,
-      shopName: registerForm.role === 'MERCHANT' ? registerForm.shopName : undefined
+      shopName: registerForm.role === 'MERCHANT' ? registerForm.shopName : undefined,
+      // 仅消费者角色提交邀请码，让后端「非法/已用尽邀请码」校验真正生效
+      inviteCode:
+        registerForm.role === 'USER' ? registerForm.inviteCode?.trim() || undefined : undefined
     })
     ElMessage.success('注册成功，请登录')
     activeTab.value = 'login'
@@ -605,7 +608,7 @@ async function sendEmailCode() {
 }
 
 async function handleEmailLogin() {
-  await emailFormRef.value.validate()
+  try { await emailFormRef.value.validate() } catch { return }
   loading.value = true
   try {
     const res = await emailLogin({ email: emailForm.email, code: emailForm.code })
@@ -714,7 +717,7 @@ function afterLogin(user) {
 }
 
 async function handleSmsLogin() {
-  await smsFormRef.value.validate()
+  try { await smsFormRef.value.validate() } catch { return }
   loading.value = true
   try {
     const res = await smsLogin({ phone: smsForm.phone, code: smsForm.code })
@@ -743,7 +746,7 @@ function openReset() {
 }
 
 async function handleReset() {
-  await resetFormRef.value.validate()
+  try { await resetFormRef.value.validate() } catch { return }
   loading.value = true
   try {
     const res = await smsReset({
@@ -1009,7 +1012,7 @@ async function handleCandidateConfirm() {
   font-size: var(--fs-xs);
   font-weight: 500;
   letter-spacing: 3px;
-  color: rgba(13, 128, 54, 0.72);
+  color: #2f7d4f;
 }
 
 /* 下划线式输入框（白底）：透明底、绿色下边框 */

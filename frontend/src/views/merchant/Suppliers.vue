@@ -6,7 +6,7 @@
         <el-button type="primary" @click="openCreate">新增供应商</el-button>
       </div>
 
-      <el-table :data="displayRows" v-loading="loading" border stripe>
+      <el-table :data="displayRows" v-loading="loading" border stripe empty-text="还没有供应商：点右上角「新增供应商」录入，或清除筛选">
         <el-table-column prop="name" label="供应商名称" min-width="150" show-overflow-tooltip />
         <el-table-column label="资质状态" width="90">
           <template #default="{ row }">
@@ -215,7 +215,7 @@ function openEdit(row) {
 
 async function onSave() {
   if (!formRef.value) return
-  await formRef.value.validate()
+  try { await formRef.value.validate() } catch { return }
   saving.value = true
   try {
     if (editingId.value) {

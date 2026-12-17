@@ -69,7 +69,7 @@ watch(
 
 async function onSubmit() {
   if (!formRef.value) return
-  await formRef.value.validate()
+  try { await formRef.value.validate() } catch { return }
   submitting.value = true
   try {
     await createReview({

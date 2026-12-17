@@ -122,12 +122,12 @@
           <BrandLogo variant="light" :size="46" stacked slogan />
           <p class="footer-desc">
             鲜达生鲜 —— 专注产地直采与全程冷链的生鲜电商平台。<br />
-            从产地到餐桌，新鲜不隔夜，最快 30 分钟送达。
+            从产地到餐桌，新鲜不隔夜，半小时达履约保障，超时按规则补偿。
           </p>
         </div>
         <div class="footer-cols">
           <div class="footer-col" v-for="col in footerCols" :key="col.title">
-            <h4>{{ col.title }}</h4>
+            <h2>{{ col.title }}</h2>
             <router-link
               v-for="item in col.items"
               :key="item.label"
@@ -140,8 +140,10 @@
         </div>
       </div>
       <div class="footer-bottom">
-        <p>© 2026 鲜达生鲜 · B2C 生鲜电商平台 —— 毕业设计项目</p>
+        <p>© {{ currentYear }} 鲜达生鲜</p>
         <p class="footer-bottom-sub">时效配送 · 冷链直达 · 新鲜度分级 · 临期折扣提醒</p>
+        <!-- 主体信息逐项判定：占位/空值整项不渲染，填了真值自动出现 -->
+        <p v-if="complianceItems.length" class="footer-compliance">{{ complianceItems.join(' · ') }}</p>
       </div>
     </el-footer>
 
@@ -179,10 +181,26 @@ import { useUserStore } from '@/stores/user'
 import { categoryTree } from '@/api/category'
 import BrandLogo from '@/components/BrandLogo.vue'
 import NotificationBell from '@/components/NotificationBell.vue'
+import { COMPLIANCE, isFilled } from '@/config/siteInfo'
 
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
+
+/** 版权年份取当前年：构建/访问时自动跟随系统年份，不写死 */
+const currentYear = new Date().getFullYear()
+
+/** 主体信息：只有填了真值的字段才出现，标签前缀随字段一起省略 */
+const complianceItems = computed(() => {
+  const items = []
+  if (isFilled(COMPLIANCE.company)) items.push(String(COMPLIANCE.company).trim())
+  if (isFilled(COMPLIANCE.licenseNo)) items.push(`营业执照 ${COMPLIANCE.licenseNo}`)
+  if (isFilled(COMPLIANCE.foodLicenseNo)) items.push(`食品经营许可证 ${COMPLIANCE.foodLicenseNo}`)
+  if (isFilled(COMPLIANCE.address)) items.push(String(COMPLIANCE.address).trim())
+  if (isFilled(COMPLIANCE.phone)) items.push(`客服电话 ${COMPLIANCE.phone}`)
+  if (isFilled(COMPLIANCE.icp)) items.push(String(COMPLIANCE.icp).trim())
+  return items
+})
 
 // ===== D6 银发适配：大字版 =====
 const largeFont = ref(localStorage.getItem('fresh-large-font') === '1')
@@ -331,7 +349,8 @@ function onFooterLinkClick(item, event) {
 }
 
 .layout-header {
-  background: rgba(255, 255, 255, 0.96);
+  background: #fffffff5;
+  -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--border-1);
   padding: 0 24px;
@@ -487,6 +506,7 @@ function onFooterLinkClick(item, event) {
   color: var(--text-2);
   border-radius: var(--radius-full);
   padding: 3px 12px;
+  min-height: 28px;
   font-size: var(--fs-sm);
   cursor: pointer;
   line-height: 1.5;
@@ -538,7 +558,7 @@ html.large-font .font-toggle {
   /* el-footer 默认 60px 固定高，会把多列页脚内容裁掉，这里改为自适应 */
   height: auto;
   background: linear-gradient(160deg, var(--brand-green) 0%, var(--brand-green-deep) 55%, var(--brand-green-dark) 100%);
-  color: rgba(255, 255, 255, 0.82);
+  color: #ffffffd1;
   font-size: var(--fs-sm);
   line-height: 1.8;
   padding: 0;
@@ -576,7 +596,7 @@ html.large-font .font-toggle {
 .footer-desc {
   margin-top: 16px;
   font-size: var(--fs-sm);
-  color: rgba(255, 255, 255, 0.62);
+  color: #ffffff9e;
   line-height: 1.9;
 }
 
@@ -593,7 +613,7 @@ html.large-font .font-toggle {
   min-width: 96px;
 }
 
-.footer-col h4 {
+.footer-col h2 {
   font-size: var(--fs-base);
   font-weight: 700;
   color: var(--text-invert);
@@ -623,6 +643,12 @@ html.large-font .font-toggle {
 .footer-bottom-sub {
   color: rgba(255, 255, 255, 0.4);
   letter-spacing: 1px;
+}
+
+.footer-compliance {
+  margin-top: 6px;
+  line-height: 1.8;
+  color: rgba(255, 255, 255, 0.32);
 }
 
 /* ============================================================
@@ -693,10 +719,11 @@ html.large-font .font-toggle {
     align-items: stretch;
     height: 58px;
     padding-bottom: env(safe-area-inset-bottom, 0);
-    background: rgba(255, 255, 255, 0.96);
+    background: #fffffff5;
+    -webkit-backdrop-filter: saturate(180%) blur(12px);
     backdrop-filter: saturate(180%) blur(12px);
     border-top: 1px solid var(--border-1);
-    box-shadow: 0 -4px 16px rgba(16, 24, 20, 0.06);
+    box-shadow: 0 -4px 16px #1018140f;
   }
   .mt-item {
     flex: 1;
@@ -725,6 +752,18 @@ html.large-font .font-toggle {
   /* 避免内容被底部栏遮挡 */
   .layout-footer {
     margin-bottom: 58px;
+  }
+  /* 375px 等窄屏：收紧头部辅助控件，保证品牌名完整 */
+  .logo {
+    margin-right: 4px;
+  }
+  .font-toggle {
+    padding: 3px 8px;
+    font-size: var(--fs-xs);
+  }
+  .header-right {
+    margin-left: 8px;
+    padding-left: 8px;
   }
 }
 </style>

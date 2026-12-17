@@ -544,7 +544,7 @@ function openReturn(row) {
 
 async function onReturn() {
   if (!returnFormRef.value) return
-  await returnFormRef.value.validate()
+  try { await returnFormRef.value.validate() } catch { return }
   returning.value = true
   try {
     await purchaseReturn(returnRow.value.id, { ...returnForm })
