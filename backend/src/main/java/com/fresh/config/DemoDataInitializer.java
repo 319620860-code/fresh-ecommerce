@@ -74,6 +74,7 @@ import com.fresh.mapper.StockAlertMapper;
 import com.fresh.mapper.TemperatureRecordMapper;
 import com.fresh.mapper.UserMapper;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
 
@@ -159,6 +160,24 @@ public class DemoDataInitializer implements CommandLineRunner {
     @Autowired
     private TemperatureRecordMapper tempRecordMapper;
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(DemoDataInitializer.class);
+
+    /** 种子账号初始口令：设置后统一使用；留空则逐账号随机生成，仅创建时打印一次 */
+    @Value("${seed.default-password:}")
+    private String seedPassword;
+
+    /** 取种子账号初始口令：环境配置优先，否则随机 14 位并只在首启创建时打印一次 */
+    private String seedRawPassword(String username) {
+        if (seedPassword != null && !seedPassword.isBlank()) {
+            return seedPassword.trim();
+        }
+        StringBuilder sb = new StringBuilder(14);
+        String alphabet = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        for (int i = 0; i < 14; i++) {
+            sb.append(alphabet.charAt(new Random().nextInt(alphabet.length())));
+        }
+        log.warn("[初始化] 账号 {} 未配置初始口令，已随机生成：{} （仅本次打印，登录后请立即修改）", username, sb);
+        return sb.toString();
+    }
 
     @Autowired
     private RiderMapper riderMapper;
@@ -735,6 +754,10 @@ public class DemoDataInitializer implements CommandLineRunner {
         List<Address> addresses = addressMapper.selectList(
                 new LambdaQueryWrapper<Address>().isNull(Address::getLatitude));
         for (Address a : addresses) {
+            // 演示用「无坐标」地址：保持空坐标，供结算页演示 NO_COORD 降级，不参与老库回填
+            if (a.getDetail() != null && a.getDetail().contains("无坐标演示")) {
+                continue;
+            }
             if ("双流区".equals(a.getDistrict())) {
                 a.setLatitude(new BigDecimal("30.5789"));
                 a.setLongitude(new BigDecimal("103.9476"));
@@ -780,7 +803,7 @@ public class DemoDataInitializer implements CommandLineRunner {
             if (account == null) {
                 account = new User();
                 account.setUsername(username);
-                account.setPassword(bCryptPasswordEncoder.encode("123456"));
+                account.setPassword(bCryptPasswordEncoder.encode(seedRawPassword(username)));
                 account.setNickname(r.getName());
                 // 手机号只在没被别的账号占用时才带上：同号会让「按手机号找人」的
                 // 验证码登录与告警收件人解析出现二义性，宁可留空（骑手端按用户名登录）
@@ -874,7 +897,13 @@ public class DemoDataInitializer implements CommandLineRunner {
                 sd.setMerchantId(p.getMerchantId());
                 sd.setQuantity(qty);
                 sd.setAmount(price.multiply(BigDecimal.valueOf(qty)));
-                salesDailyMapper.insert(sd);
+                try {
+                    salesDailyMapper.insert(sd);
+                } catch (org.springframework.dao.DuplicateKeyException race) {
+                    // 多实例并发启动：两个 JVM 同时看到同一 (stat_date, product_id) 缺口并各自 INSERT，
+                    // 后到的必撞 uk_date_product。历史销量按天幂等，跳过即可，不能让启动初始化失败把实例带停。
+                    continue;
+                }
                 total++;
             }
         }
@@ -2252,10 +2281,11 @@ public class DemoDataInitializer implements CommandLineRunner {
                 new LambdaQueryWrapper<User>().eq(User::getUsername, "shop2"));
         if (shop2User == null) {
             // 自愈：存量演示库没有 shop2 账号（DataInitializer 只在空库时建号），这里补建，
-            // 与 DataInitializer 的演示账号口径一致（手机号唯一、密码 123456）
+            // 与 DataInitializer 的演示账号口径一致（手机号唯一；口令取 SEED_DEFAULT_PASSWORD，
+            // 未配置时随机生成并仅首启打印，本地演示脚本默认设为 123456）
             User u = new User();
             u.setUsername("shop2");
-            u.setPassword(bCryptPasswordEncoder.encode("123456"));
+            u.setPassword(bCryptPasswordEncoder.encode(seedRawPassword("shop2")));
             u.setNickname("山语鲜果新店");
             u.setPhone("13800000004");
             u.setEmail("shop2@fresh.local");
@@ -2657,18 +2687,26 @@ public class DemoDataInitializer implements CommandLineRunner {
 
     /** 配送区域：含冷链/非冷链各一（按区域名逐行判存） */
     private void initDeliveryZones() {
-        zone("成都市主城区（五城区+高新）", "成都", 1, "0.00", "29.00");
-        zone("成都市近郊（双流/温江/郫都）", "成都", 1, "6.00", "39.00");
-        zone("北京市朝阳区", "北京", 1, "8.00", "49.00");
+        zone("成都市主城区（五城区+高新）", "成都", 1, 1, "0.00", "29.00");
+        zone("成都市近郊（双流/温江/郫都）", "成都", 1, 0, "6.00", "39.00");
+        zone("北京市朝阳区", "北京", 1, 0, "8.00", "49.00");
     }
 
-    private void zone(String name, String city, int coldChain, String fee, String min) {
+    private void zone(String name, String city, int coldChain, int halfHour, String fee, String min) {
         DeliveryZone exist = deliveryZoneMapper.selectOne(new LambdaQueryWrapper<DeliveryZone>()
                 .eq(DeliveryZone::getZoneName, name).last("limit 1"));
         if (exist != null) {
-            // 存量行按种子校正冷链支持：门店本身就在近郊区（双流/郫都），旧种子标 0 是矛盾数据
+            // 存量行按种子校正：冷链支持 + 半小时达开关都要回正，否则老库首页永远落在「标准配送」分支
+            boolean dirty = false;
             if (!Integer.valueOf(coldChain).equals(exist.getColdChainSupported())) {
                 exist.setColdChainSupported(coldChain);
+                dirty = true;
+            }
+            if (!Integer.valueOf(halfHour).equals(exist.getHalfHourSupported())) {
+                exist.setHalfHourSupported(halfHour);
+                dirty = true;
+            }
+            if (dirty) {
                 deliveryZoneMapper.updateById(exist);
             }
             return;
@@ -2677,6 +2715,7 @@ public class DemoDataInitializer implements CommandLineRunner {
         z.setZoneName(name);
         z.setCity(city);
         z.setColdChainSupported(coldChain);
+        z.setHalfHourSupported(halfHour);
         z.setDeliveryFee(new BigDecimal(fee));
         z.setMinOrderAmount(new BigDecimal(min));
         deliveryZoneMapper.insert(z);

@@ -23,7 +23,19 @@
 --         第 2 节 UNION 派生表处撞 ERROR 1267 并半途而废，前面几节已写进库里。）
 -- ============================================================
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- 本次播种的流水/批次标识：微秒级时间戳，重复执行时增量恒为 0，不会重复补货或重复造流水
+SET @seed_stock_run = DATE_FORMAT(NOW(6), '%Y%m%d%H%i%s%f');
+
+-- 补货前快照：后续每段补库存都按「当前库存 - 本段前库存」算增量，并同步写 PURCHASE_IN 流水
+-- 临时表只在本次连接内有效，gate 的 run_sql_file 与 mysql 客户端都是单连接顺序执行
+DROP TEMPORARY TABLE IF EXISTS tmp_seed_stock_snap;
+CREATE TEMPORARY TABLE tmp_seed_stock_snap (
+  product_id INT PRIMARY KEY,
+  stock_before INT NOT NULL
+) ENGINE=InnoDB;
+INSERT INTO tmp_seed_stock_snap SELECT id, COALESCE(stock, 0) FROM product;
 
 -- ---------- 1. 补货缺货商品（让「加购/下单」演示可全流程走通） ----------
 -- 注意：系统有「到期商品自动报废」定时任务（每5分钟扫描），过期商品库存会被清零。
@@ -65,6 +77,69 @@ UPDATE product
        expiry_date     = DATE_ADD(CURDATE(), INTERVAL shelf_life_days DAY),
        stock           = 60
  WHERE stock <= 5;
+
+-- 1.5 批次到期日跟随商品顺延：上面只刷新了 product.expiry_date，历史 product_batch.expires_at
+--     仍停在旧日期时，下单批次校验会报「可售批次库存不足（过期批次不可出库）」。
+--     把已过期但仍有可用量的批次到期日同步为商品的新到期日（已清零的报废批次不动）。
+UPDATE product_batch b JOIN product p ON p.id = b.product_id
+   SET b.expires_at = p.expiry_date,
+       b.produced_at = p.production_date,
+       b.status = 1
+ WHERE b.expires_at < CURDATE()
+   AND b.available_qty > 0
+   AND p.expiry_date >= CURDATE();
+
+-- 1.6 播种补货记账：把第 1 段产生的库存增量写成 PURCHASE_IN 流水，并同步补出对应批次可售量
+--     口径：before_stock = 本段开始前的快照，after_stock = 当前商品库存，change_qty = 两者差额；
+--     bizNo 前缀 SEEDSTOCK 可识别；已有库存充足时增量为 0，天然幂等（不补货也不造流水）。
+DROP TEMPORARY TABLE IF EXISTS tmp_seed_stock_delta;
+CREATE TEMPORARY TABLE tmp_seed_stock_delta (
+  product_id INT PRIMARY KEY, before_stock INT NOT NULL, delta INT NOT NULL, batch_id INT NULL
+) ENGINE=InnoDB;
+INSERT INTO tmp_seed_stock_delta (product_id, before_stock, delta)
+SELECT p.id, s.stock_before, p.stock - s.stock_before
+  FROM product p JOIN tmp_seed_stock_snap s ON s.product_id = p.id
+ WHERE p.stock > s.stock_before;
+
+-- 每个补货商品建一条 SEEDSTOCK 批次（数量先置 0，统一由下一步累加），到期日跟随商品刷新后的日期，
+-- 避免把新补的货挂到已过期批次上、5 分钟后又被报废任务清掉。
+INSERT INTO product_batch
+  (merchant_id, product_id, batch_no, quantity, available_qty, produced_at, expires_at, unit_cost, status)
+SELECT p.merchant_id, p.id, CONCAT('SEEDSTOCK-', @seed_stock_run, '-', p.id), 0, 0,
+       COALESCE(p.production_date, CURDATE()),
+       COALESCE(p.expiry_date, DATE_ADD(CURDATE(), INTERVAL 30 DAY)),
+       p.cost_price, 1
+  FROM product p JOIN tmp_seed_stock_delta d ON d.product_id = p.id
+ WHERE NOT EXISTS (
+     SELECT 1 FROM product_batch b
+      WHERE b.product_id = p.id
+        AND b.batch_no = CONCAT('SEEDSTOCK-', @seed_stock_run, '-', p.id));
+
+-- 流水挂批次：优先挂本次新建的 SEEDSTOCK 批次；没有则挂现有 ACTIVE 中到期最早的一批
+UPDATE tmp_seed_stock_delta d
+   SET d.batch_id = (
+       SELECT b.id FROM product_batch b
+        WHERE b.product_id = d.product_id AND b.status = 1
+        ORDER BY (b.batch_no = CONCAT('SEEDSTOCK-', @seed_stock_run, '-', d.product_id)) DESC,
+                 b.expires_at ASC, b.id ASC
+        LIMIT 1);
+
+UPDATE product_batch b JOIN tmp_seed_stock_delta d ON d.batch_id = b.id
+   SET b.quantity = b.quantity + d.delta,
+       b.available_qty = b.available_qty + d.delta;
+
+INSERT INTO stock_log
+  (merchant_id, product_id, batch_id, change_qty, before_stock, after_stock,
+   biz_type, biz_no, remark, reason_code, operator_id, created_at)
+SELECT p.merchant_id, d.product_id, d.batch_id, d.delta, d.before_stock, d.before_stock + d.delta,
+       'PURCHASE_IN', CONCAT('SEEDSTOCK-', @seed_stock_run, '-', d.product_id),
+       '播种补货（演示种子脚本自动回填，非真实采购）：售罄商品补回演示库存，同步批次可售量，保证库存=流水累计',
+       NULL, NULL, NOW()
+  FROM tmp_seed_stock_delta d JOIN product p ON p.id = d.product_id;
+
+-- 快照刷新到当前值，后续补货段只记新增量
+UPDATE tmp_seed_stock_snap s JOIN product p ON p.id = s.product_id SET s.stock_before = p.stock;
+DROP TEMPORARY TABLE IF EXISTS tmp_seed_stock_delta;
 
 -- ---------- 1.5 演示消费者账号 user01 ~ user05（活动参与类种子的落点） ----------
 -- 为什么要单独建账号：预售/秒杀的「每人限购」是按用户已参与数判定的，且订单号留空的参与记录
@@ -620,6 +695,53 @@ UPDATE banner SET status = 1;
 -- ---------- 13. 全量在售商品补货（历史测试下单会把库存打到 0，演示时变成「无货」） ----------
 UPDATE product SET stock = 80 WHERE status = 1 AND stock < 10;
 
+-- 13.1 第二段播种补货记账：与 1.6 同口径，只记本段新增量（6~9 件的商品补到 80）
+DROP TEMPORARY TABLE IF EXISTS tmp_seed_stock_delta;
+CREATE TEMPORARY TABLE tmp_seed_stock_delta (
+  product_id INT PRIMARY KEY, before_stock INT NOT NULL, delta INT NOT NULL, batch_id INT NULL
+) ENGINE=InnoDB;
+INSERT INTO tmp_seed_stock_delta (product_id, before_stock, delta)
+SELECT p.id, s.stock_before, p.stock - s.stock_before
+  FROM product p JOIN tmp_seed_stock_snap s ON s.product_id = p.id
+ WHERE p.stock > s.stock_before;
+
+INSERT INTO product_batch
+  (merchant_id, product_id, batch_no, quantity, available_qty, produced_at, expires_at, unit_cost, status)
+SELECT p.merchant_id, p.id, CONCAT('SEEDSTOCK-', @seed_stock_run, '-', p.id), 0, 0,
+       COALESCE(p.production_date, CURDATE()),
+       COALESCE(p.expiry_date, DATE_ADD(CURDATE(), INTERVAL 30 DAY)),
+       p.cost_price, 1
+  FROM product p JOIN tmp_seed_stock_delta d ON d.product_id = p.id
+ WHERE NOT EXISTS (
+     SELECT 1 FROM product_batch b
+      WHERE b.product_id = p.id
+        AND b.batch_no = CONCAT('SEEDSTOCK-', @seed_stock_run, '-', p.id));
+
+UPDATE tmp_seed_stock_delta d
+   SET d.batch_id = (
+       SELECT b.id FROM product_batch b
+        WHERE b.product_id = d.product_id AND b.status = 1
+        ORDER BY (b.batch_no = CONCAT('SEEDSTOCK-', @seed_stock_run, '-', d.product_id)) DESC,
+                 b.expires_at ASC, b.id ASC
+        LIMIT 1);
+
+UPDATE product_batch b JOIN tmp_seed_stock_delta d ON d.batch_id = b.id
+   SET b.quantity = b.quantity + d.delta,
+       b.available_qty = b.available_qty + d.delta;
+
+INSERT INTO stock_log
+  (merchant_id, product_id, batch_id, change_qty, before_stock, after_stock,
+   biz_type, biz_no, remark, reason_code, operator_id, created_at)
+SELECT p.merchant_id, d.product_id, d.batch_id, d.delta, d.before_stock, d.before_stock + d.delta,
+       'PURCHASE_IN', CONCAT('SEEDSTOCK-', @seed_stock_run, '-', d.product_id),
+       '播种补货（演示种子脚本自动回填，非真实采购）：售罄商品补回演示库存，同步批次可售量，保证库存=流水累计',
+       NULL, NULL, NOW()
+  FROM tmp_seed_stock_delta d JOIN product p ON p.id = d.product_id;
+
+UPDATE tmp_seed_stock_snap s JOIN product p ON p.id = s.product_id SET s.stock_before = p.stock;
+DROP TEMPORARY TABLE IF EXISTS tmp_seed_stock_delta;
+DROP TEMPORARY TABLE IF EXISTS tmp_seed_stock_snap;
+
 -- ---------- 14. 领券中心保留可领券（否则演示账号把券全领完，领券流程无从演示） ----------
 INSERT INTO coupon_template
   (template_code, name, type, threshold, amount, discount_rate, discount_cap,
@@ -757,11 +879,13 @@ SELECT r.id, oi.id, oi.product_id, oi.product_name, oi.price, oi.quantity, r.amo
 -- ---------- 18. 店铺宣传页配置（merchant_promo）----------
 -- 只播「进店链接」：二维码与分槽宣传图是商家上传件（落 uploads/promo/ 磁盘目录），
 -- 库里单播一行 JSON 而磁盘没有文件，/api/public/promo-img 会 404，把品牌馆打成碎图。
--- 链接取本站宣传页路由（前端 /promo?shop=商家id），不编造外部域名。
+-- 链接取消费者端品牌馆深链（/brand-hall?shop=商家id），不写 localhost、不指向不存在的 /promo 路由。
+-- 历史坑：早期种的是 http://localhost:8081/promo?shop=N，前端没有 /promo 这条路由 → 线上 404。
+-- 域名固定为当前线上站点；换域名部署时同步替换这一处。
 -- 可见面：品牌馆去掉「通用版」标签、商家中心「店铺宣传页」链接框有值。
 -- 幂等：uk_merchant_promo_merchant(merchant_id) 一店一行。
 INSERT INTO merchant_promo (merchant_id, link, updated_at)
-SELECT m.id, CONCAT('http://localhost:8081/promo?shop=', m.id), NOW()
+SELECT m.id, CONCAT('https://www.xianda.me/brand-hall?shop=', m.id), NOW()
   FROM merchant m
  WHERE m.audit_status = 'APPROVED'
    AND NOT EXISTS (SELECT 1 FROM merchant_promo p WHERE p.merchant_id = m.id);

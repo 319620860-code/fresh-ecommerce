@@ -240,10 +240,11 @@ public class AlipayGatewayService {
             model.setSubject(subject);
             request.setBizModel(model);
             ensureCertParams(request);
-            AlipayTradePrecreateResponse response = client().execute(request);
+            AlipayTradePrecreateResponse response = execute(request);
             if (!response.isSuccess() || !StringUtils.hasText(response.getQrCode())) {
-                log.info("支付宝当面付预下单未成功 outTradeNo={} subCode={} subMsg={}",
-                        outTradeNo, response.getSubCode(), response.getSubMsg());
+                // 日志只记录业务码，不落上游原始报文/明细（可能含买家账号、金额明细等 PII）
+                log.info("支付宝当面付预下单未成功 outTradeNo={} subCode={}",
+                        outTradeNo, response.getSubCode());
                 return "";
             }
             return response.getQrCode();
@@ -316,7 +317,7 @@ public class AlipayGatewayService {
             model.setOutTradeNo(outTradeNo);
             request.setBizModel(model);
             ensureCertParams(request);
-            AlipayTradeQueryResponse response = client().execute(request);
+            AlipayTradeQueryResponse response = execute(request);
             if (!response.isSuccess()) {
                 return new QueryResult(null, null, null, response.getSubCode(), response.getSubMsg());
             }
@@ -341,7 +342,7 @@ public class AlipayGatewayService {
             }
             request.setBizModel(model);
             ensureCertParams(request);
-            AlipayTradeRefundResponse response = client().execute(request);
+            AlipayTradeRefundResponse response = execute(request);
             return new RefundResult(response.isSuccess(), response.getFundChange(),
                     decimal(response.getRefundFee()), response.getTradeNo(),
                     response.getSubCode(), response.getSubMsg());
@@ -360,7 +361,7 @@ public class AlipayGatewayService {
             model.setOutRequestNo(outRequestNo);
             request.setBizModel(model);
             ensureCertParams(request);
-            AlipayTradeFastpayRefundQueryResponse response = client().execute(request);
+            AlipayTradeFastpayRefundQueryResponse response = execute(request);
             return new RefundQueryResult(response.isSuccess(), response.getRefundStatus(),
                     decimal(response.getRefundAmount()), response.getSubCode(), response.getSubMsg());
         } catch (Exception e) {
@@ -377,10 +378,10 @@ public class AlipayGatewayService {
             model.setOutTradeNo(outTradeNo);
             request.setBizModel(model);
             ensureCertParams(request);
-            AlipayTradeCloseResponse response = client().execute(request);
+            AlipayTradeCloseResponse response = execute(request);
             if (!response.isSuccess()) {
-                log.warn("支付宝关单未成功 outTradeNo={} subCode={} subMsg={}", outTradeNo,
-                        response.getSubCode(), response.getSubMsg());
+                log.warn("支付宝关单未成功 outTradeNo={} subCode={}", outTradeNo,
+                        response.getSubCode());
             }
             return response.isSuccess();
         } catch (Exception e) {
@@ -432,8 +433,8 @@ public class AlipayGatewayService {
                     ? client().certificateExecute(request)
                     : client().execute(request);
             if (!response.isSuccess()) {
-                log.warn("支付宝转账未成功 outBizNo={} subCode={} subMsg={}", outBizNo,
-                        response.getSubCode(), response.getSubMsg());
+                log.warn("支付宝转账未成功 outBizNo={} subCode={}", outBizNo,
+                        response.getSubCode());
                 return new TransferResult(false, null, null, response.getSubCode(), response.getSubMsg());
             }
             return new TransferResult(true, response.getOrderId(), response.getStatus(), null, null);
@@ -467,8 +468,8 @@ public class AlipayGatewayService {
                     ? client().certificateExecute(request)
                     : client().execute(request);
             if (!response.isSuccess()) {
-                log.warn("支付宝转账查询未成功 outBizNo={} orderId={} subCode={} subMsg={}",
-                        outBizNo, orderId, response.getSubCode(), response.getSubMsg());
+                log.warn("支付宝转账查询未成功 outBizNo={} orderId={} subCode={}",
+                        outBizNo, orderId, response.getSubCode());
                 return new TransferQueryResult(false, null, null, null,
                         response.getSubCode(), response.getSubMsg());
             }
@@ -554,6 +555,16 @@ public class AlipayGatewayService {
             }
         }
         return local;
+    }
+
+    /**
+     * 统一执行入口：公钥证书模式必须走 SDK 的 certificateExecute（execute 会直接报
+     * "证书模式下请改为调用 certificateExecute"），普通公钥模式仍走 execute。
+     * ensureCertParams 已在调用前注入 app_cert_sn / alipay_root_cert_sn。
+     */
+    private <T extends com.alipay.api.AlipayResponse> T execute(
+            com.alipay.api.AlipayRequest<T> request) throws AlipayApiException {
+        return certMode() ? client().certificateExecute(request) : client().execute(request);
     }
 
     /** 公钥证书模式（应用公钥证书 + 支付宝根证书均已配置为存在的文件路径） */

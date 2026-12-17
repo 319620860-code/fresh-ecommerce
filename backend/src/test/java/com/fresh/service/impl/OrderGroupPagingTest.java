@@ -42,6 +42,8 @@ class OrderGroupPagingTest {
     private OrderMapper orderMapper;
     @Mock
     private OrderItemMapper orderItemMapper;
+    @Mock
+    private RefundService refundService;
     @InjectMocks
     private OrderServiceImpl orderService;
 
