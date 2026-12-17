@@ -1,0 +1,44 @@
+{
+  "tier": "L0",
+  "started_at": "2026-12-17T22:50:51",
+  "finished_at": "2026-12-17T22:52:04",
+  "duration_sec": 73.2,
+  "base": "http://localhost:8081",
+  "throttle_seconds": 10,
+  "suites": [
+    {
+      "name": "api_e2e",
+      "path": "tests/api_e2e.py",
+      "kind": "python",
+      "exit_code": 1,
+      "pass_count": 46,
+      "fail_count": 1,
+      "extra": {},
+      "verdict": "FAIL",
+      "duration_sec": 3.0,
+      "log": "api_e2e.log"
+    },
+    {
+      "name": "ui_flows",
+      "path": "tests/ui_flows.cjs",
+      "kind": "node",
+      "exit_code": 0,
+      "pass_count": 16,
+      "fail_count": 1,
+      "extra": {
+        "console_errors": 8
+      },
+      "verdict": "FAIL",
+      "duration_sec": 70.2,
+      "log": "ui_flows.log"
+    }
+  ],
+  "total_pass": 62,
+  "total_fail": 2,
+  "failed_suites": [
+    "api_e2e",
+    "ui_flows"
+  ],
+  "verdict": "FAIL",
+  "report_dir": "docs\\test-report\\runs\\20261217-225041-L0"
+}

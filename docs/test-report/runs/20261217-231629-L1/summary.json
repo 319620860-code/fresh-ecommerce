@@ -1,0 +1,29 @@
+{
+  "tier": "L1",
+  "started_at": "2026-12-17T23:16:52",
+  "finished_at": "2026-12-17T23:17:22",
+  "duration_sec": 30.7,
+  "base": "http://localhost:8081",
+  "throttle_seconds": 10,
+  "suites": [
+    {
+      "name": "scenario_business",
+      "path": "tests/scenario_business.py",
+      "kind": "python",
+      "exit_code": 2,
+      "pass_count": 74,
+      "fail_count": 1,
+      "extra": {},
+      "verdict": "FAIL",
+      "duration_sec": 30.7,
+      "log": "scenario_business.log"
+    }
+  ],
+  "total_pass": 74,
+  "total_fail": 1,
+  "failed_suites": [
+    "scenario_business"
+  ],
+  "verdict": "FAIL",
+  "report_dir": "docs\\test-report\\runs\\20261217-231629-L1"
+}
