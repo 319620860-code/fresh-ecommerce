@@ -45,6 +45,7 @@ CREATED_ORDERS = []    # 本套件造的订单号（只登记，不删：删单�
 CREATED_PAYMENTS = [] # 为「额度耗尽」前置插入的已退流水，收尾删除
 CREATED_FIXTURE_PRODUCTS = []  # C 组自备的断货商品，收尾交给 fixture_product.dispose
 CREATED_REMINDERS = [] # 本套件挂的临期折扣记录，收尾删除避免影响别的套件定价
+CREATED_SUPPLIERS = [] # 自建的一次性供应商夹具（种子库无供应商时兜底），收尾删除
 
 
 def req(method, path, token=None, body=None):
@@ -117,17 +118,17 @@ def tmp_user():
     表现成 C/D 组偶发红。每轮自注册一个，窗口互不影响。"""
     stamp = int(time.time() * 100) % 100000000
     uname = "rtz%08d" % stamp
-    r = req("POST", "/auth/register", body={"username": uname, "password": "123456",
+    r = req("POST", "/auth/register", body={"username": uname, "password": "test123456",
                                             "nickname": "回归一次性账号",
                                             "phone": "189%08d" % (stamp % 100000000)})
     uid_new = r.get("data")
     if not isinstance(uid_new, int):
         return None, None, str(r.get("message") or r)[:60]
-    tok = login(uname, "123456")
+    tok = login(uname, "test123456")
     addr = req("POST", "/addresses", tok, {
         "receiver": "回归一次性收件人", "phone": "188%08d" % (stamp % 100000000),
         "province": "四川省", "city": "成都市", "district": "武侯区",
-        "detail": "一次性回归地址 %d" % stamp, "inColdZone": 0})
+        "detail": "一次性回归地址 %d" % stamp, "inColdZone": 0, "unlocatable": 1})
     if addr.get("code") != 200:
         return tok, {}, uid_new, str(addr.get("message"))
     return tok, {"id": addr.get("data")}, uid_new, ""
@@ -382,6 +383,18 @@ def main():
     sup = scalar("SELECT id FROM supplier WHERE merchant_id=%s ORDER BY id LIMIT 1" % mid)
     if not sup.isdigit():
         sup = scalar("SELECT id FROM supplier ORDER BY id LIMIT 1")
+    if not sup.isdigit():
+        # 种子库不预置供应商（supplier 表初始为空），而上游套件会回收自建供应商：
+        # 本套件自建一次性夹具并在收尾删除，避免 int('') 崩溃。
+        _sname = "到货提醒夹具供应商 %d" % (int(time.time() * 1000) % 100000000)
+        db("INSERT INTO supplier (merchant_id, name, contact, phone, remark) "
+           "VALUES (%s, '%s', '回归联系人', '13700000000', 'arrival e2e 夹具')" % (mid, _sname))
+        sup = scalar("SELECT id FROM supplier WHERE name='%s'" % _sname)
+        if sup.isdigit():
+            CREATED_SUPPLIERS.append(int(sup))
+    if not sup.isdigit():
+        SKIPPED.append("采购入库/到货提醒组（无可用供应商夹具）")
+        return
     pc = req("POST", "/merchant/purchases", shop_tok,
              {"productId": pid, "quantity": 5, "supplierId": int(sup), "unitPrice": 12.00,
               "remark": "到货提醒回归入库"})
@@ -488,6 +501,12 @@ if __name__ == "__main__":
         if CREATED_PAYMENTS:
             check("夹具已退流水已回收", int(scalar("SELECT COUNT(*) FROM payment WHERE pay_no IN (%s)"
                   % ",".join("'%s'" % x for x in CREATED_PAYMENTS), "0")) == 0)
+        for sid in CREATED_SUPPLIERS:
+            db("DELETE FROM supplier WHERE id=%d" % sid)
+        if CREATED_SUPPLIERS:
+            left_s = int(scalar("SELECT COUNT(*) FROM supplier WHERE id IN (%s)"
+                                % ",".join(str(x) for x in CREATED_SUPPLIERS), "0"))
+            check("夹具供应商已回收", left_s == 0, "残留 %d" % left_s)
         for pid in CREATED_REMINDERS:
             db("DELETE FROM discount_reminder WHERE product_id=%d" % pid)
         if CREATED_REMINDERS:

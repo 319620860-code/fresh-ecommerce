@@ -52,7 +52,7 @@ def main():
     tok = r[1]['data']['token']
     req('POST', '/api/addresses', tok, {'receiver': '频控测试', 'phone': '1' + '38' + '00000003',
                                         'province': '四川省', 'city': '成都市', 'district': '武侯区',
-                                        'detail': '测试路 2 号', 'inColdZone': 1})
+                                        'detail': '测试路 2 号', 'inColdZone': 1, 'unlocatable': 1})
     addr = req('GET', '/api/addresses', tok)[1]['data'][0]['id']
     p = req('GET', '/api/products?page=1&size=20')[1]['data']['records']
     presales = req('GET', '/api/presales')[1].get('data') or []

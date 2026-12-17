@@ -27,6 +27,25 @@ async function get(base, path) {
   return { status: r.status, html: await r.text() }
 }
 
+/** 需要伪造 Host 头时用原生 http：undici/fetch 会忽略调用方设置的 Host（一律按 URL 生成） */
+const http = require('http')
+function getWithHost(url, headers) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(url)
+    const req = http.request({
+      hostname: u.hostname, port: u.port, path: u.pathname + u.search, method: 'GET',
+      headers, setHost: false
+    }, (res) => {
+      let body = ''
+      res.setEncoding('utf8')
+      res.on('data', (c) => { body += c })
+      res.on('end', () => resolve({ status: res.statusCode, html: body }))
+    })
+    req.on('error', reject)
+    req.end()
+  })
+}
+
 /** 从商品接口取一个真实在架商品，判据不依赖硬编码商品名 */
 async function pickProduct(base) {
   const r = await fetch(base + '/api/products?limit=60').then((x) => x.json()).catch(() => null)
@@ -78,7 +97,8 @@ async function main() {
   // ---------- 3) 不认识的深链不得被改写（兜底不能坏） ----------
   const orders = await get(BASE, '/orders')
   const oTitle = grab(orders.html, /<title>([^<]*)<\/title>/)
-  log('未覆盖路径保持通用标题', oTitle === '鲜达生鲜 - 产地直采 · 冷链直达 · 新鲜不隔夜', oTitle)
+  // 通用标题随站点升级补了「半小时达」（frontend/index.html），期望串同步更新
+  log('未覆盖路径保持通用标题', oTitle === '鲜达生鲜 - 半小时达 · 产地直采 · 冷链直达 · 新鲜不隔夜', oTitle)
   log('未覆盖路径也是 200（SPA 兜底仍在）', orders.status === 200)
 
   // ---------- 4) 注入面：可变内容进属性必须转义 ----------
@@ -96,9 +116,9 @@ async function main() {
   const fwdImg = (/og:image" content="([^"]*)"/.exec(fwd) || [])[1] || ''
   log('转发头生效：og:image 用公网域名而不是沙箱内网名（外部爬虫抓得到图）',
     fwdImg.startsWith('https://public.example.com/'), fwdImg)
-  const poison = await fetch(`${BASE}/product/${p.id}`, {
-    headers: { 'X-Forwarded-Host': 'evil.com/steal', Host: '127.0.0.1:3121' }
-  }).then((r) => r.text())
+  const poison = (await getWithHost(`${BASE}/product/${p.id}`, {
+    'X-Forwarded-Host': 'evil.com/steal', Host: '127.0.0.1:3121'
+  })).html
   const poisonUrl = (/og:url" content="([^"]*)"/.exec(poison) || [])[1] || ''
   log('投毒的转发头被整段弃用（退回 Host，绝不拼出可控绝对地址）',
     poisonUrl.startsWith('http://127.0.0.1:3121/'), poisonUrl)

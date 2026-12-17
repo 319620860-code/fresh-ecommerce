@@ -127,7 +127,7 @@ def main():
         r2, _ = req("POST", "/addresses", user_tok, {
             "receiver": "退款测试", "phone": "13800000003",
             "province": "浙江省", "city": "杭州市", "district": "西湖区",
-            "detail": "文一西路 100 号", "isDefault": 0})
+            "detail": "文一西路 100 号", "isDefault": 0, "unlocatable": 1})
         addr_id = (r2.get("data") or {}).get("id")
     else:
         addr_id = addrs[0]["id"]
@@ -288,17 +288,17 @@ def main():
     # 修复前该链路不过滤已退行：库存多回补 1 件、销量重复回退、积分扣回超过原发放量。
     group("R-01 专项：部分退款 1 件 → 退剩余 2 件（增量核算）")
     r01 = "rg_r01_%d" % os.getpid()
-    r01_tok = login(r01, "123456")
+    r01_tok = login(r01, "test123456")
     if not r01_tok:
-        rr, _ = req("POST", "/auth/register", body={"username": r01, "password": "123456",
+        rr, _ = req("POST", "/auth/register", body={"username": r01, "password": "test123456",
                                                     "nickname": "R01 增量核算小号"})
-        r01_tok = login(r01, "123456") if rr.get("code") == 200 else None
+        r01_tok = login(r01, "test123456") if rr.get("code") == 200 else None
     check("注册 R01 专项小号", bool(r01_tok), r01)
     if r01_tok:
         ra, _ = req("POST", "/addresses", r01_tok, {
             "receiver": "R01 小号", "phone": "13800000003",
             "province": "四川省", "city": "成都市", "district": "武侯区",
-            "detail": "测试路 10 号", "isDefault": 1, "inColdZone": 1})
+            "detail": "测试路 10 号", "isDefault": 1, "inColdZone": 1, "unlocatable": 1})
         r01_addr = ra.get("data") if isinstance(ra.get("data"), int) else (ra.get("data") or {}).get("id")
         r01_uid = db("SELECT id FROM user WHERE username='%s'" % r01)
         stock0 = db("SELECT stock FROM product WHERE id=%d" % pid)
@@ -392,14 +392,14 @@ def main():
     # 待支付订单不可退款（用一个小号下单：小号无下单记录，不触发 10s 频控窗口）
     other = "rg_refund_%d" % os.getpid()
     other_tok = None
-    rr, _ = req("POST", "/auth/register", body={"username": other, "password": "123456",
+    rr, _ = req("POST", "/auth/register", body={"username": other, "password": "test123456",
                                                 "nickname": "退款测试小号"})
     if rr.get("code") == 200:
-        other_tok = login(other, "123456")
+        other_tok = login(other, "test123456")
         ra, _ = req("POST", "/addresses", other_tok, {
             "receiver": "退款小号", "phone": "13800000003",
             "province": "浙江省", "city": "杭州市", "district": "西湖区",
-            "detail": "文一西路 200 号", "isDefault": 1, "inColdZone": 1})
+            "detail": "文一西路 200 号", "isDefault": 1, "inColdZone": 1, "unlocatable": 1})
         oa_id = ra.get("data") if isinstance(ra.get("data"), int) else (ra.get("data") or {}).get("id")
         if oa_id:
             ro = create_order_with_retry(other_tok, {"addressId": oa_id, "productId": pid,
@@ -426,11 +426,11 @@ def main():
         check("他人订单不可越权查看", r.get("code") != 200, r.get("message") or "")
         # 越权：小号审核他人店铺的退款（注册一个 MERCHANT 小号，其店铺不含该订单，
         # 应被「订单不存在/不属于本店」拒绝；同时验证 /merchant 角色网关）
-        rshop, _ = req("POST", "/auth/register", body={"username": other + "_shop", "password": "123456",
+        rshop, _ = req("POST", "/auth/register", body={"username": other + "_shop", "password": "test123456",
                                                        "nickname": "退款审核越权测试店", "role": "MERCHANT",
                                                        "shopName": "越权测试店铺"})
         if rshop.get("code") == 200:
-            shop2_tok = login(other + "_shop", "123456", "MERCHANT")
+            shop2_tok = login(other + "_shop", "test123456", "MERCHANT")
             r, _ = req("POST", "/merchant/orders/%s/refund/audit" % order_no, shop2_tok,
                        {"approve": True, "remark": "越权审核"})
             check("非本店商家不可越权审核退款", r.get("code") != 200, r.get("message") or "")

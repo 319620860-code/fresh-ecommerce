@@ -274,8 +274,8 @@ def main():
     FIXTURE_PIDS.append(pid2)
     db("UPDATE product SET expiry_date=CURDATE() WHERE id=%d" % pid2)
     CLEAN_SQL.append("DELETE FROM stock_alert WHERE product_id=%d" % pid2)
-    CLEAN_SQL.append("DELETE FROM notification WHERE biz_no IN "
-                     "('STOCK_URGENT:%d','STOCK_URGENT_ADMIN:%d')" % (pid2, pid2))
+    CLEAN_SQL.append("DELETE FROM notification WHERE biz_no='STOCK_URGENT:%d' "
+                     "OR biz_no LIKE 'STOCK_URGENT_ADMIN:%d:%%'" % (pid2, pid2))
     scan1 = req("POST", "/admin/stock-scan/run", admin_tok)
     d1 = scan1.get("data") or {}
     check("手动巡检接口返回三档计数", scan1.get("code") == 200
@@ -289,9 +289,12 @@ def main():
           int(scalar("SELECT COUNT(*) FROM stock_alert WHERE product_id=%d "
                      "AND alert_type='EXPIRING'" % pid2, "0")) >= 1)
     check("店长收到最后提醒站内信", notify_count("STOCK_URGENT:%d" % pid2) == 1)
+    # 管理员通知 bizNo 现为 STOCK_URGENT_ADMIN:<商品>:<管理员>（StockScanTask.notifyUrgent），
+    # 兼容旧格式 STOCK_URGENT_ADMIN:<商品>
     check("平台管理员同时收到提醒",
           int(scalar("SELECT COUNT(*) FROM notification n JOIN user u ON u.id=n.user_id "
-                     "WHERE n.biz_no='STOCK_URGENT_ADMIN:%d' AND u.role='ADMIN'" % pid2, "0")) >= 1)
+                     "WHERE (n.biz_no='STOCK_URGENT_ADMIN:%d' OR n.biz_no LIKE 'STOCK_URGENT_ADMIN:%d:%%') "
+                     "AND u.role='ADMIN'" % (pid2, pid2), "0")) >= 1)
     scan2 = req("POST", "/admin/stock-scan/run", admin_tok)
     d2 = scan2.get("data") or {}
     check("重复巡检不二次建档（幂等）",

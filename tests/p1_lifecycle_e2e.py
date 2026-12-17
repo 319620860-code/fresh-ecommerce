@@ -159,9 +159,9 @@ def main():
     admin_tok = login("admin", "123456", "ADMIN")
     shop_tok = login("shop", "123456", "MERCHANT")
     uname = "rg_p1_%d" % os.getpid()
-    rr, _ = req("POST", "/auth/register", body={"username": uname, "password": "123456",
+    rr, _ = req("POST", "/auth/register", body={"username": uname, "password": "test123456",
                                                 "nickname": "P1生命周期测试小号"})
-    user_tok = login(uname, "123456") if rr.get("code") == 200 else None
+    user_tok = login(uname, "test123456") if rr.get("code") == 200 else None
     check("登录 admin / shop + 注册测试小号", bool(admin_tok and shop_tok and user_tok))
     if not (admin_tok and shop_tok and user_tok):
         return
@@ -172,7 +172,7 @@ def main():
     ra, _ = req("POST", "/addresses", user_tok, {
         "receiver": "P1测试", "phone": "13800000009",
         "province": "四川省", "city": "成都市", "district": "武侯区",
-        "detail": "测试地址 1 号", "inColdZone": 1, "isDefault": 1})
+        "detail": "测试地址 1 号", "inColdZone": 1, "isDefault": 1, "unlocatable": 1})
     addr_id = ra.get("data") if isinstance(ra.get("data"), int) else (ra.get("data") or {}).get("id")
     check("创建收货地址（区域内、半小时达未开通→标准配送）", bool(addr_id), "addressId=%s" % addr_id)
 
@@ -189,6 +189,14 @@ def main():
     check("取得或自建 shop 店铺测试商品", bool(pid), "productId=%s 同店候选=%s" % (pid or "", near))
     if not (addr_id and pid):
         return
+
+    # 配送渠道夹具：种子把 shop（merchant_id=1）设为 PLATFORM 平台运力（自动履约，商家不可发货），
+    # 本套件验证的是 SELF 链路的「商家/管理员发货 → SHIPPED」；临时改为 SELF，结束时还原。
+    _orig_chan = (db("SELECT delivery_channel FROM merchant WHERE id=1;") or 'SELF').strip() or 'SELF'
+    if _orig_chan != 'SELF':
+        db("UPDATE merchant SET delivery_channel='SELF' WHERE id=1;")
+        import atexit
+        atexit.register(lambda: db("UPDATE merchant SET delivery_channel='%s' WHERE id=1;" % _orig_chan))
 
     created = []  # 记录本测试创建的订单号，供清理
 

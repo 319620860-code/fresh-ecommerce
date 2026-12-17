@@ -41,6 +41,8 @@ ADDR_FALLBACK = {
     # 成都市属冷链配送覆盖区：演示目录中高价品几乎都是冷链生鲜，
     # 地址不声明 inColdZone 会导致含冷链商品的订单被区域校验拦截。
     'inColdZone': 1,
+    # 回归夹具地址为合成文本，高德仅解析到区县（坐标不可信），走「无法定位·人工豁免」落库
+    'unlocatable': 1,
 }
 
 
@@ -142,6 +144,16 @@ def main():
     if not user_t or not shop_t or not admin_t:
         print('登录失败，请确认演示数据已灌入')
         return 1
+
+    # 配送渠道夹具：种子把 shop 商家设为 PLATFORM（平台运力自动履约，商家不可发货）；
+    # 本套件验证「商家发货 → 确认收货」的 SELF 链路，临时改 SELF 并在退出时还原。
+    _orig_chan = (db("SELECT m.delivery_channel FROM merchant m JOIN user u ON m.user_id=u.id "
+                     "WHERE u.username='shop'") or 'SELF').strip() or 'SELF'
+    if _orig_chan != 'SELF':
+        db("UPDATE merchant m JOIN user u ON m.user_id=u.id SET m.delivery_channel='SELF' "
+           "WHERE u.username='shop'")
+        atexit.register(lambda: db("UPDATE merchant m JOIN user u ON m.user_id=u.id "
+                                   "SET m.delivery_channel='%s' WHERE u.username='shop'" % _orig_chan))
 
     other_t, other, other_addr_id = new_user('qa_idor')
 
@@ -256,7 +268,10 @@ def main():
     check('正常下单成功', normal_ok, msg(r) if not normal_ok else r[1]['data']['orderNo'])
     order = r[1]['data'] if normal_ok else None
     if order:
-        unit_expect = round(float(order['items'][0]['price']), 2)
+        # POST /orders 现返回合单结构 OrderGroupVO（单店= orders 里 1 张子单），items 挂子单上
+        _sub = (order.get('orders') or [{}])[0]
+        _items = _sub.get('items') or order.get('items') or []
+        unit_expect = round(float(_items[0]['price']), 2)
         total_expect = round(unit_expect * qty, 2)
         check('订单金额按服务端单价计算', abs(float(order['totalAmount']) - total_expect) < 0.02,
               '总额=%s 期望≈%s' % (order['totalAmount'], total_expect))
@@ -266,9 +281,11 @@ def main():
     r = place_order(user_t,
                     {'addressId': addr_id, 'productId': pid, 'quantity': 1, 'price': 0.01, 'totalAmount': 0.01})
     if ok(r):
-        check('忽略客户端伪造价格', float(r[1]['data']['items'][0]['price']) > 0.01,
-              '单价=%s' % r[1]['data']['items'][0]['price'])
-        req('POST', '/api/orders/%s/cancel' % r[1]['data']['orderNo'], user_t)
+        _rd = r[1]['data'] or {}
+        _ritems = ((_rd.get('orders') or [{}])[0]).get('items') or _rd.get('items') or []
+        check('忽略客户端伪造价格', float(_ritems[0]['price']) > 0.01,
+              '单价=%s' % _ritems[0]['price'])
+        req('POST', '/api/orders/%s/cancel' % _rd['orderNo'], user_t)
     else:
         check('伪造价格请求被拒绝', True, msg(r))
 
@@ -357,10 +374,12 @@ def main():
             check('存在普通等级可领的券', False, 'claimable=%d 张全部为定向券或已抢光' % len(claimable))
         else:
             before = len(req('GET', '/api/coupons/my?status=UNUSED', claim_t)[1]['data'] or [])
-            r1 = req('POST', '/api/coupons/claim', claim_t, {'templateId': c['id']})
+            # 新人券按设备维度限领：deviceId 每轮唯一，避免上轮用过的设备触发「该设备已领取过新人券」
+            _dev = 'qa-dev-business-%d' % int(time.time() * 1000)
+            r1 = req('POST', '/api/coupons/claim', claim_t, {'templateId': c['id'], 'deviceId': _dev})
             after = len(req('GET', '/api/coupons/my?status=UNUSED', claim_t)[1]['data'] or [])
             check('新用户领券成功', ok(r1), msg(r1))
-            r2 = req('POST', '/api/coupons/claim', claim_t, {'templateId': c['id']})
+            r2 = req('POST', '/api/coupons/claim', claim_t, {'templateId': c['id'], 'deviceId': _dev})
             check('超出每人限领被拒绝', not ok(r2), msg(r2))
             check('超领未重复发券', after - before <= max(1, c.get('perLimit', 1)),
                   '券包 %s -> %s' % (before, after))

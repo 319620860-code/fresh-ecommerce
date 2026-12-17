@@ -168,7 +168,7 @@ def main():
     # ---------- C 收货地址 ----------
     section("C 收货地址：isDefault 布尔容错 + inColdZone 不采信自报")
     base_addr = {"receiver": "容错测试", "phone": "13800001111", "province": "四川省",
-                 "city": "成都市", "district": "武侯区", "detail": "天府大道 1 号 1 栋 101"}
+                 "city": "成都市", "district": "武侯区", "detail": "天府大道 1 号 1 栋 101", "unlocatable": 1}
     # 冷链覆盖是区域表判定的结果（Java AddressServiceImpl:55 / 镜像 routes/user.js:113 同口径），
     # 调用方传的 inColdZone 会被忽略；期望值取只读判定接口，顺带把「客户端伪造冷链区」钉死。
     cov, _ = req("GET", "/addresses/cold-chain?city=%s&district=%s"
