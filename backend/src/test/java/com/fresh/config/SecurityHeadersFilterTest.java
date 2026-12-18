@@ -26,8 +26,11 @@ class SecurityHeadersFilterTest {
         assertTrue(csp != null && csp.contains("default-src 'self'"), "缺少 default-src： " + csp);
         // Element Plus 运行时注入行内样式，必须允许 inline 样式，否则整站无样式
         assertTrue(csp.contains("style-src 'self' 'unsafe-inline'"), csp);
-        // 高德地图 SDK 与瓦片
-        assertTrue(csp.contains("script-src 'self' https://webapi.amap.com"), csp);
+        // 高德地图 SDK 与瓦片；AMap JS API 2.0 的 WebGL 渲染模块需要 'unsafe-eval'
+        //（缺少时底图空白、报 WebGLRender is not a constructor），但仍不放行 inline 脚本
+        assertTrue(csp.contains("script-src 'self' 'unsafe-eval' https://webapi.amap.com"), csp);
+        assertTrue(!csp.contains("script-src 'self' 'unsafe-inline'")
+                && !csp.contains("script-src 'self' 'unsafe-eval' 'unsafe-inline'"), csp);
         // 商品图/头像外链 + base64 预览
         assertTrue(csp.contains("img-src 'self' data: blob:"), csp);
         assertTrue(csp.contains("object-src 'none'"), csp);

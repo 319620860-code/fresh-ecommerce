@@ -18,8 +18,14 @@ import java.io.IOException;
  * <ul>
  *   <li><b>default-src 'self'</b>：其余未显式声明的资源一律同源；</li>
  *   <li><b>script-src</b>：Vite 打包产物全部是同源外链脚本，只额外放行高德地图 JS SDK
- *       （{@code DeliveryTrackMap} 动态插入 {@code webapi.amap.com/maps}）；不放行 inline 脚本，
- *       页面里也没有内联脚本；</li>
+ *       （{@code DeliveryTrackMap} 动态插入 {@code webapi.amap.com/maps}）。高德 JS API 2.0 的
+ *       WebGL 底图模块内部通过 eval/Function 动态编译渲染代码，必须放行 {@code 'unsafe-eval'}，
+ *       否则浏览器拦截后 AMap 报 {@code WebGLRender is not a constructor}，canvas 退化为 0×0、
+ *       底图空白（只剩 DOM 层的 Logo/标记）。仍不放行 inline 脚本，页面里也没有内联脚本。
+ *       <b>CF Web Analytics 由 CSP 拦截，勿放开</b>：Cloudflare 边缘会自动向 HTML 注入
+ *       {@code https://static.cloudflareinsights.com/beacon.min.js}，它不在 script-src 白名单内，
+ *       浏览器会直接拒绝执行。这是预期行为，不要为了统计把 script-src 放宽到 https: 或 '*'.
+ *       需要访问统计请使用同源自建埋点（{@code /api/behaviors}）；</li>
  *   <li><b>style-src 'unsafe-inline'</b>：Element Plus 运行时注入行内 {@code <style>}、高德地图同样注入样式，
  *       这是本项目无法避免的内联样式来源；</li>
  *   <li><b>img-src</b>：同源（{@code /uploads}、{@code /products}）、base64/blob 预览（图片裁剪、扫码识别）
@@ -38,7 +44,7 @@ public class SecurityHeadersFilter extends OncePerRequestFilter {
 
     static final String CSP = String.join("; ",
             "default-src 'self'",
-            "script-src 'self' https://webapi.amap.com https://*.amap.com",
+            "script-src 'self' 'unsafe-eval' https://webapi.amap.com https://*.amap.com",
             "style-src 'self' 'unsafe-inline' https://webapi.amap.com https://*.amap.com",
             "img-src 'self' data: blob: https: http:",
             "font-src 'self' data:",
