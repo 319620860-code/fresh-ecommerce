@@ -103,6 +103,10 @@ SUITES = {
     # 深链分享文案——编排器给的 BASE 是真后端时，这一条就验的是 Java SpaMetaController 那一侧
     "spa_share_meta_check": dict(path="tests/spa_share_meta_check.cjs", kind="node",
                                  parse="py_summary", timeout=300),
+    # 高德地图渲染回归：CSP 必须放行 'unsafe-eval' 且真实建图 canvas 非 0×0
+    # （2026-12-18 底图空白事故：CSP 拦 AMap 2.0 WebGL 模块，当时被“SDK 噪音过滤”掩盖）
+    "amap_csp_check": dict(path="tests/amap_csp_check.cjs", kind="node",
+                           parse="py_summary", timeout=180),
     # 渠道落库与商家读数（脚本自带隔离实例 3171，PERSIST=0，不写演示数据）
     "traffic_source_check": dict(path="tests/traffic_source_check.cjs", kind="node",
                                  parse="py_summary", timeout=300),
@@ -134,7 +138,7 @@ TIERS = {
            "aftersale_auto_approve_check", "arrival_reminder_check", "green_ledger_scope_check",
            "supplier_scorecard_check", "loss_structure_check",
            "solar_term_seckill_e2e", "solar_term_source_check", "solar_term_ui_verify",
-           "spa_share_meta_check", "traffic_source_check", "promotion_deeplink_verify", "seo_extras_check",
+           "spa_share_meta_check", "amap_csp_check", "traffic_source_check", "promotion_deeplink_verify", "seo_extras_check",
 
            "p24_boolean_coercion_e2e",
            "ui_sweep", "shots_full_sweep", "demo_multi_instance"],
@@ -244,6 +248,21 @@ class ManagedBackend:
         env = dict(os.environ)
         env["SERVER_PORT"] = str(self.port)
         env["ORDER_THROTTLE_SECONDS"] = str(self.throttle)
+        # 回归后端不继承 shell 里残留的生产支付密钥（ALIPAY_* / WECHATPAY_*）：
+        # 否则支付宝真实通道会被判定 enabled 并排第一，支付弹窗停在扫码页、无「模拟支付成功」，
+        # ui_flows 的支付→商家发货→确认收货→评价会连锁假红（2026-12-18 实测）。
+        # 线上由 systemd 独立注入密钥，不受此处影响。
+        for _k in list(env):
+            if _k.startswith(("ALIPAY_", "WECHATPAY_")):
+                env.pop(_k, None)
+        # 回归固定短信 mock + 演示回显：shell 里残留 SMS_PROVIDER=cloud 时后端会走
+        # CloudServiceSmsService（云端生成验证码，脚本拿不到码），auth_register_captcha
+        # 等整套会失败；这里强制覆盖，不受外部环境影响。
+        env["SMS_PROVIDER"] = "mock"
+        env["SMS_ECHO_CODE"] = "true"
+        # 上传目录对齐 start.bat（其工作目录是 backend/，默认 ./uploads 即 backend/uploads）：
+        # 编排器 cwd 是项目根，若不指定会解析到根 uploads/（缺 AI 修图等商品图 → /products 404）。
+        env.setdefault("UPLOAD_DIR", os.path.join(PROJECT_ROOT, "backend", "uploads"))
         env.setdefault("JWT_SECRET", RUN_JWT_SECRET)
         # F-3（2026-10-30）把 application.yml 的 spring.datasource.password 改成无默认值的
         # ${DB_PASSWORD}，start.bat / start.sh / ci.yml 都补了注入，只有这里漏了 ——
@@ -252,7 +271,7 @@ class ManagedBackend:
         os.makedirs(os.path.dirname(self.log_path), exist_ok=True)
         logf = open(self.log_path, "w", encoding="utf-8", errors="replace")
         ds = os.environ.get("SPRING_DATASOURCE_URL", "")
-        log("  · 拉起后端 %s（端口 %d，ORDER_THROTTLE_SECONDS=%d）"
+        log("  · 拉起后端 %s（端口 %d，ORDER_THROTTLE_SECONDS=%d，SMS_PROVIDER=mock + SMS_ECHO_CODE=true）"
             % (os.path.basename(jar), self.port, self.throttle))
         log("  · 该后端数据源：%s" % (ds.split("?")[0] if ds else
             "jar 默认（application.yml，即演示主库 fresh_ecommerce，跑完会在主库留测试单）"))
@@ -336,6 +355,9 @@ def run_suite(name, meta, run_dir, base, env_extra):
                     duration_sec=0.0, log=None)
     cmd = [sys.executable, script] if meta["kind"] == "python" else ["node", script]
     env = dict(os.environ)
+    # 与后端对齐：测试固定短信 mock + 回显，避免 shell 残留 SMS_PROVIDER=cloud 影响脚本
+    env["SMS_PROVIDER"] = "mock"
+    env["SMS_ECHO_CODE"] = "true"
     # 本机 Python 环境会带上 __COMPAT_LAYER=RunAsAdmin，Edge 在该兼容层下静默拒绝启动
     # （launch 直接报 "Target page, context or browser has been closed"），必须摘掉再交给 node
     env.pop("__COMPAT_LAYER", None)

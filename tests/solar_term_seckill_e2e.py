@@ -381,9 +381,12 @@ def main():
     group("N 跨商家隔离：B 店看不到也改不了 A 店的节气活动")
     uname = "solarm%d" % random.randint(100000, 999999)
     phone = "139%08d" % random.randint(0, 99999999)
+    # 注册口令须满足 RegisterForm 校验：8-20 位且同时含字母与数字（"123456" 会被拒）
+    reg_pwd = "Solar1234"
     reg = req("POST", "/auth/register",
-              body={"username": uname, "password": "123456", "phone": phone, "role": "MERCHANT"})
-    b_tok = login(uname, "123456", "MERCHANT")
+              body={"username": uname, "password": reg_pwd, "phone": phone, "role": "MERCHANT",
+                    "shopName": "节气回归 B 店"})
+    b_tok = login(uname, reg_pwd, "MERCHANT")
     check("B 店自助入驻账号建立并可登录", reg.get("code") == 200 and bool(b_tok),
           "user=%s" % uname)
     if not b_tok:
@@ -400,6 +403,11 @@ def main():
         check("后台按用户名定位到 B 店 merchant 记录", bool(bm),
               "merchantId=%s" % (bm or {}).get("id"))
         if bm:
+            # 平台审核新增「门店主数据校验」：B 店为自助注册夹具，需先补齐坐标/营业时段/配送半径
+            # （否则 COORD_MISSING 等阻断项会拒绝审核通过）。仅作用于本次一次性测试店铺。
+            db("UPDATE merchant SET latitude=30.65, longitude=104.06, half_hour_enabled=1, "
+               "business_start='08:00', business_end='22:00', delivery_radius_km=8 "
+               "WHERE id=%s" % bm.get("id"))
             aud = req("PUT", "/admin/merchants/%s/audit?action=approve&remark=%s"
                       % (bm.get("id"), urllib.parse.quote("回归放行")), admin_tok, body={})
             check("admin 放行 B 店（不放行的话下面全被审核门槛挡住，隔离判据是假的）",

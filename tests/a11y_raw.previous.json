@@ -1,0 +1,1186 @@
+{
+ "results": [
+  {
+   "role": "user",
+   "route": "/home",
+   "name": "首页",
+   "tabChain": [
+    {
+     "tag": "button",
+     "cls": "bell-btn el-tooltip__trigger el-tooltip_",
+     "desc": "2",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "span",
+     "cls": "user-entry el-tooltip__trigger el-toolti",
+     "desc": "鲜",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": "0"
+    },
+    {
+     "tag": "a",
+     "cls": "category-link",
+     "desc": "🍎\n时令水果",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "category-link",
+     "desc": "🥩\n肉禽蛋品",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "category-link",
+     "desc": "🦐\n海鲜水产",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "category-link",
+     "desc": "🥟\n冷冻面点",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "category-link",
+     "desc": "🥬\n蔬菜豆制品",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "category-link",
+     "desc": "🥛\n乳品烘焙",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "el-button el-button--primary el-button--",
+     "desc": "开始购物",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "rgba(16, 24, 20, 0.08) 0px 4px 14px 0px",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "el-button el-button--large is-round hero",
+     "desc": "去秒杀",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "el-button el-button--primary is-round we",
+     "desc": "去逛逛 →",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "footer-link",
+     "desc": "限时秒杀",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "footer-link",
+     "desc": "产地预售",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "footer-link",
+     "desc": "全部商品",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "footer-link",
+     "desc": "我的订单",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "footer-link",
+     "desc": "购物车",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "footer-link",
+     "desc": "个人中心",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "footer-link",
+     "desc": "冷链商品",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "footer-link",
+     "desc": "临期折扣",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "footer-link",
+     "desc": "商家入驻",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "footer-link",
+     "desc": "新鲜度分级",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "footer-link",
+     "desc": "冰鲜专区",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "footer-link",
+     "desc": "冷冻专区",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "mt-item active",
+     "desc": "首页",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "mt-item",
+     "desc": "分类",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    }
+   ],
+   "nameless": [],
+   "noFocusRingCount": 0,
+   "focusRingRate": "100%"
+  },
+  {
+   "role": "user",
+   "route": "/products",
+   "name": "商品列表",
+   "tabChain": [
+    {
+     "tag": "button",
+     "cls": "bell-btn el-tooltip__trigger el-tooltip_",
+     "desc": "2",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "span",
+     "cls": "user-entry el-tooltip__trigger el-toolti",
+     "desc": "鲜",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": "0"
+    },
+    {
+     "tag": "a",
+     "cls": "router-link-active router-link-exact-act",
+     "desc": "🍎\n时令水果",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "router-link-active router-link-exact-act",
+     "desc": "🥩\n肉禽蛋品",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "router-link-active router-link-exact-act",
+     "desc": "🦐\n海鲜水产",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "router-link-active router-link-exact-act",
+     "desc": "🥟\n冷冻面点",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "router-link-active router-link-exact-act",
+     "desc": "🥬\n蔬菜豆制品",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "router-link-active router-link-exact-act",
+     "desc": "🥛\n乳品烘焙",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "cat-item active",
+     "desc": "🛒\n全部商品",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "cat-item",
+     "desc": "🍐\n苹果梨",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "cat-item",
+     "desc": "🫐\n浆果类",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "cat-item",
+     "desc": "🥭\n热带水果",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "cat-item",
+     "desc": "🥩\n牛排羊肉",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "cat-item",
+     "desc": "🐔\n禽类",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "cat-item",
+     "desc": "🥚\n禽蛋",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "cat-item",
+     "desc": "🦐\n虾蟹贝类",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "cat-item",
+     "desc": "🐟\n鱼类",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "input",
+     "cls": "el-input__inner",
+     "desc": "搜索生鲜好物，如：草莓 / 白虾 / 榴莲",
+     "type": "text",
+     "outline": "",
+     "shadow": "rgb(71, 155, 103) 0px 0px 0px 1px inset",
+     "tabindex": "0"
+    },
+    {
+     "tag": "button",
+     "cls": "el-button el-button--primary",
+     "desc": "搜索",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "input",
+     "cls": "el-radio-button__original-radio",
+     "desc": "",
+     "type": "radio",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "input",
+     "cls": "el-checkbox__original",
+     "desc": "",
+     "type": "checkbox",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "input",
+     "cls": "el-checkbox__original",
+     "desc": "",
+     "type": "checkbox",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "input",
+     "cls": "el-radio-button__original-radio",
+     "desc": "",
+     "type": "radio",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "div",
+     "cls": "el-card__body",
+     "desc": "临期 7折\n云南蓝莓 12盒（中大果）\n澄江高原",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "li",
+     "cls": "is-active number",
+     "desc": "1",
+     "type": "",
+     "outline": "1px solid",
+     "shadow": "",
+     "tabindex": "0"
+    }
+   ],
+   "nameless": [],
+   "noFocusRingCount": 0,
+   "focusRingRate": "100%"
+  },
+  {
+   "role": "user",
+   "route": "/product/1",
+   "name": "商品详情",
+   "tabChain": [
+    {
+     "tag": "button",
+     "cls": "bell-btn el-tooltip__trigger el-tooltip_",
+     "desc": "2",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "span",
+     "cls": "user-entry el-tooltip__trigger el-toolti",
+     "desc": "鲜",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": "0"
+    },
+    {
+     "tag": "a",
+     "cls": "category-link",
+     "desc": "🍎\n时令水果",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "category-link",
+     "desc": "🥩\n肉禽蛋品",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "category-link",
+     "desc": "🦐\n海鲜水产",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "category-link",
+     "desc": "🥟\n冷冻面点",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "category-link",
+     "desc": "🥬\n蔬菜豆制品",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "category-link",
+     "desc": "🥛\n乳品烘焙",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "input",
+     "cls": "el-input__inner",
+     "desc": "",
+     "type": "number",
+     "outline": "",
+     "shadow": "rgb(63, 151, 96) 0px 0px 0px 1px inset",
+     "tabindex": "0"
+    },
+    {
+     "tag": "button",
+     "cls": "el-button el-button--primary el-button--",
+     "desc": "加入购物车",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "el-button el-button--large is-round buy-",
+     "desc": "立即购买",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "rgba(230, 69, 69, 0.3) 0px 6px 16px 0px",
+     "tabindex": null
+    },
+    {
+     "tag": "div",
+     "cls": "el-card__body",
+     "desc": "4.5\n综合评分\n5 星\n50%\n1\n4 星\n5",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "footer-link",
+     "desc": "限时秒杀",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "footer-link",
+     "desc": "产地预售",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "footer-link",
+     "desc": "全部商品",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "footer-link",
+     "desc": "我的订单",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "footer-link",
+     "desc": "购物车",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "footer-link",
+     "desc": "个人中心",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "footer-link",
+     "desc": "冷链商品",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "footer-link",
+     "desc": "临期折扣",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "footer-link",
+     "desc": "商家入驻",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "footer-link",
+     "desc": "新鲜度分级",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "footer-link",
+     "desc": "冰鲜专区",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "footer-link",
+     "desc": "冷冻专区",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "mt-item",
+     "desc": "首页",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    }
+   ],
+   "nameless": [],
+   "noFocusRingCount": 0,
+   "focusRingRate": "100%"
+  },
+  {
+   "role": "user",
+   "route": "/cart",
+   "name": "购物车",
+   "tabChain": [
+    {
+     "tag": "button",
+     "cls": "bell-btn el-tooltip__trigger el-tooltip_",
+     "desc": "2",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "span",
+     "cls": "user-entry el-tooltip__trigger el-toolti",
+     "desc": "鲜",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": "0"
+    },
+    {
+     "tag": "a",
+     "cls": "category-link",
+     "desc": "🍎\n时令水果",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "category-link",
+     "desc": "🥩\n肉禽蛋品",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "category-link",
+     "desc": "🦐\n海鲜水产",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "category-link",
+     "desc": "🥟\n冷冻面点",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "category-link",
+     "desc": "🥬\n蔬菜豆制品",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "category-link",
+     "desc": "🥛\n乳品烘焙",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "input",
+     "cls": "el-checkbox__original",
+     "desc": "",
+     "type": "checkbox",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "input",
+     "cls": "el-checkbox__original",
+     "desc": "",
+     "type": "checkbox",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "input",
+     "cls": "el-input__inner",
+     "desc": "",
+     "type": "number",
+     "outline": "",
+     "shadow": "rgb(63, 151, 96) 0px 0px 0px 1px inset",
+     "tabindex": "0"
+    },
+    {
+     "tag": "button",
+     "cls": "el-button el-button--danger el-button--s",
+     "desc": "删除",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "input",
+     "cls": "el-checkbox__original",
+     "desc": "",
+     "type": "checkbox",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "input",
+     "cls": "el-input__inner",
+     "desc": "",
+     "type": "number",
+     "outline": "",
+     "shadow": "rgb(62, 151, 96) 0px 0px 0px 1px inset",
+     "tabindex": "0"
+    },
+    {
+     "tag": "button",
+     "cls": "el-button el-button--danger el-button--s",
+     "desc": "删除",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "input",
+     "cls": "el-checkbox__original",
+     "desc": "",
+     "type": "checkbox",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "el-button el-button--danger el-button--s",
+     "desc": "删除选中",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "el-button el-button--large is-round chec",
+     "desc": "去结算",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "rgba(234, 88, 12, 0.3) 0px 4px 12px 0px",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "footer-link",
+     "desc": "限时秒杀",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "footer-link",
+     "desc": "产地预售",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "footer-link",
+     "desc": "全部商品",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "footer-link",
+     "desc": "我的订单",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "router-link-active router-link-exact-act",
+     "desc": "购物车",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "footer-link",
+     "desc": "个人中心",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "footer-link",
+     "desc": "冷链商品",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    }
+   ],
+   "nameless": [],
+   "noFocusRingCount": 0,
+   "focusRingRate": "100%"
+  },
+  {
+   "role": "user",
+   "route": "/profile",
+   "name": "个人中心",
+   "tabChain": [
+    {
+     "tag": "button",
+     "cls": "bell-btn el-tooltip__trigger el-tooltip_",
+     "desc": "2",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "span",
+     "cls": "user-entry el-tooltip__trigger el-toolti",
+     "desc": "鲜",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": "0"
+    },
+    {
+     "tag": "a",
+     "cls": "category-link",
+     "desc": "🍎\n时令水果",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "category-link",
+     "desc": "🥩\n肉禽蛋品",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "category-link",
+     "desc": "🦐\n海鲜水产",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "category-link",
+     "desc": "🥟\n冷冻面点",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "category-link",
+     "desc": "🥬\n蔬菜豆制品",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "category-link",
+     "desc": "🥛\n乳品烘焙",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "el-button el-button--small is-text",
+     "desc": "刷新",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "el-button el-button--primary el-button--",
+     "desc": "新增收货地址",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "el-button el-button--small is-text",
+     "desc": "编辑",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "el-button el-button--danger el-button--s",
+     "desc": "删除",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "el-button el-button--small is-text",
+     "desc": "设为默认",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "el-button el-button--small is-text",
+     "desc": "编辑",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "el-button el-button--danger el-button--s",
+     "desc": "删除",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "el-button el-button--small is-text",
+     "desc": "设为默认",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "el-button el-button--small is-text",
+     "desc": "编辑",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "el-button el-button--danger el-button--s",
+     "desc": "删除",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "el-button el-button--primary el-button--",
+     "desc": "更换手机号",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "input",
+     "cls": "el-input__inner",
+     "desc": "验证码",
+     "type": "text",
+     "outline": "",
+     "shadow": "rgb(63, 151, 96) 0px 0px 0px 1px inset",
+     "tabindex": "0"
+    },
+    {
+     "tag": "button",
+     "cls": "el-button",
+     "desc": "获取验证码",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "input",
+     "cls": "el-input__inner",
+     "desc": "新密码（6-20 位）",
+     "type": "password",
+     "outline": "",
+     "shadow": "rgb(62, 151, 96) 0px 0px 0px 1px inset",
+     "tabindex": "0"
+    },
+    {
+     "tag": "button",
+     "cls": "el-button el-button--primary",
+     "desc": "确认修改",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "el-button el-button--danger is-plain",
+     "desc": "退出登录",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "el-button el-button--danger is-plain",
+     "desc": "注销账号",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    }
+   ],
+   "nameless": [],
+   "noFocusRingCount": 0,
+   "focusRingRate": "100%"
+  }
+ ],
+ "escTests": [
+  {
+   "scene": "购物车删除确认",
+   "opened": true,
+   "closed": true
+  }
+ ]
+}

@@ -212,6 +212,23 @@ def main():
     if not all([user_tok, shop_tok, shop2_tok, admin_tok]):
         return
 
+    # 配送渠道夹具：种子把 shop/shop2 设为 PLATFORM（平台运力自动履约，商家不可发货），
+    # 本套件验证「商家发货 → 送达 → 确认收货」的 SELF 链路；临时改 SELF，退出时还原。
+    _orig_channels = {}
+    for _un in ("shop", "shop2"):
+        _cur = (db("SELECT m.delivery_channel FROM merchant m JOIN user u ON m.user_id=u.id "
+                   "WHERE u.username='%s'" % _un) or "").strip()
+        if _cur and _cur != "SELF":
+            _orig_channels[_un] = _cur
+            db("UPDATE merchant m JOIN user u ON m.user_id=u.id SET m.delivery_channel='SELF' "
+               "WHERE u.username='%s'" % _un)
+    if _orig_channels:
+        def _restore_channels(_orig=_orig_channels):
+            for _k, _v in _orig.items():
+                db("UPDATE merchant m JOIN user u ON m.user_id=u.id "
+                   "SET m.delivery_channel='%s' WHERE u.username='%s'" % (_v, _k))
+        atexit.register(_restore_channels)
+
     merchant_id = db("SELECT id FROM merchant WHERE user_id="
                      "(SELECT id FROM user WHERE username='shop')")
     check("取得商家 ID", merchant_id.isdigit(), "merchantId=%s" % merchant_id)
@@ -389,8 +406,9 @@ def main():
 
     r, _ = req("GET", "/admin/withdrawals?status=APPLIED", admin_tok)
     check("管理端可见待审核提现", any(w["id"] == wd.get("id") for w in (r.get("data") or [])))
+    # 线下打款模式必须带打款流水号（>=6 位），无流水号会被新校验拒绝
     r, _ = req("POST", "/admin/withdrawals/%s/audit" % wd.get("id"), admin_tok,
-               {"approve": True, "remark": "已打款"})
+               {"approve": True, "remark": "已打款", "bankSerialNo": "PAY202612170001"})
     check("管理端审核通过（打款）", r.get("code") == 200, r.get("message") or "")
     check("打款后冻结额扣减",
           abs(num("SELECT frozen_balance FROM merchant WHERE id=%d" % mid) - frozen0) < 0.001)
@@ -460,16 +478,16 @@ def main():
     uname = "rgp3_" + suffix
     phone = "139" + suffix.zfill(8)[-8:]
     r, _ = req("POST", "/auth/register", body={
-        "username": uname, "password": "123456", "nickname": "注销测试",
+        "username": uname, "password": "test123456", "nickname": "注销测试",
         "phone": phone, "role": "USER"})
     check("注册测试账号", r.get("code") == 200, r.get("message") or "")
     new_uid = db("SELECT id FROM user WHERE username='%s'" % uname)
-    new_tok = login(uname, "123456")
+    new_tok = login(uname, "test123456")
     check("新账号可登录", bool(new_tok) and new_uid.isdigit(), "uid=%s" % new_uid)
 
     r, _ = req("POST", "/addresses", new_tok, {
         "receiver": "注销测试", "phone": phone, "province": "四川省", "city": "成都市",
-        "district": "武侯区", "detail": "测试路 9 号", "isDefault": 1, "inColdZone": 1})
+        "district": "武侯区", "detail": "测试路 9 号", "isDefault": 1, "inColdZone": 1, "unlocatable": 1})
     new_addr = r.get("data")
     if isinstance(new_addr, dict):
         new_addr = new_addr.get("id")
@@ -479,7 +497,7 @@ def main():
     new_no = (r.get("data") or {}).get("orderNo")
     check("新账号创建进行中订单", bool(new_no), new_no or (r.get("message") or ""))
 
-    r, _ = req("POST", "/auth/deactivate", new_tok, {"password": "123456"})
+    r, _ = req("POST", "/auth/deactivate", new_tok, {"password": "test123456"})
     check("有进行中订单时拒绝注销", r.get("code") != 200, r.get("message") or "")
     if new_no:
         req("POST", "/orders/%s/cancel" % new_no, new_tok, {"reason": "注销前取消"})
@@ -487,7 +505,7 @@ def main():
     r, _ = req("POST", "/auth/deactivate", new_tok, {"password": "wrong-pass"})
     check("密码错误时拒绝注销", r.get("code") != 200, r.get("message") or "")
 
-    r, _ = req("POST", "/auth/deactivate", new_tok, {"password": "123456"})
+    r, _ = req("POST", "/auth/deactivate", new_tok, {"password": "test123456"})
     check("密码正确时注销成功", r.get("code") == 200, r.get("message") or "")
     check("状态置为已注销（status=2）",
           db("SELECT status FROM user WHERE id=%s" % new_uid) == "2")
@@ -501,7 +519,7 @@ def main():
 
     _, status = req("GET", "/auth/profile", new_tok)
     check("旧令牌立即失效（401）", status == 401, "HTTP %s" % status)
-    r, _ = req("POST", "/auth/login", body={"username": uname, "password": "123456"})
+    r, _ = req("POST", "/auth/login", body={"username": uname, "password": "test123456"})
     check("注销后无法登录", r.get("code") != 200, r.get("message") or "")
 
     # ================================================================

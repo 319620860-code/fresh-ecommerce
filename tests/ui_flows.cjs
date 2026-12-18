@@ -57,12 +57,21 @@ async function main() {
       if (d && d.data && d.data.orderNo) createdOrderNo = d.data.orderNo
     }).catch(() => {})
   })
-  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message))
+  // 仅忽略「高德地图控件点击触发的 javascript: 导航被 CSP 拦截」这一条第三方控件固有噪声。
+  // 不再忽略 WebGLRender / unsafe-eval —— 那正是 2026-12-18 底图空白事故（CSP 拦 AMap 2.0）的报错，
+  // 必须暴露为失败，否则测试会瞎。
+  const isThirdPartySdkNoise = (t) => /Running the JavaScript URL violates/i.test(t) && /amap/i.test(t)
+  page.on('pageerror', (e) => {
+    const t = e.message || ''
+    if (isThirdPartySdkNoise(t)) return
+    errors.push('pageerror: ' + t)
+  })
   page.on('console', (m) => {
     if (m.type() !== 'error') return
     const t = m.text()
     // 资源加载失败（404 等）由 response handler 精确记录 URL，console 里这条无 URL 的是重复噪声
     if (/Failed to load resource/i.test(t)) return
+    if (isThirdPartySdkNoise(t)) return
     errors.push('console: ' + t)
   })
   // 记录 404 响应及其 URL：资源缺失只表现为 "Failed to load resource: 404"，

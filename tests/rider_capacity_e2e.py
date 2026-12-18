@@ -148,7 +148,18 @@ def cleanup_addresses():
     if not tok:
         return
     for aid in TMP_ADDRESS_IDS:
+        # 地址若仍挂着本套件创建的在途夹具单，删除接口会以「有未完成的订单」拒绝；
+        # 先取消这些夹具单（并单/圈外组留下的是 CREATED），再删地址，避免残留。
+        actives = db("SELECT order_no FROM `order` WHERE address_id=%s "
+                     "AND status IN ('CREATED','PAID','SHIPPED')" % aid).split()
+        for ono in actives:
+            req("POST", "/orders/%s/cancel" % ono, tok, {"reason": "运力回归夹具收尾"})
         req("DELETE", "/addresses/%s" % aid, tok)
+        if int(num("SELECT COUNT(*) FROM address WHERE id=%s" % aid)) > 0:
+            # 兜底：仍被状态异常单占用时，把这些夹具单收尾后再删
+            db("UPDATE `order` SET status='CANCELLED' WHERE address_id=%s "
+               "AND status IN ('CREATED','PAID','SHIPPED')" % aid)
+            req("DELETE", "/addresses/%s" % aid, tok)
     if TMP_ADDRESS_IDS:
         ids = ",".join(str(i) for i in TMP_ADDRESS_IDS)
         left = int(num("SELECT COUNT(*) FROM address WHERE id IN (%s)" % ids))
@@ -267,6 +278,17 @@ def main():
         return 1
 
     mid = db("SELECT id FROM merchant WHERE user_id=(SELECT id FROM user WHERE username='shop')")
+
+    # 配送渠道夹具：种子把 shop 所在商家设为 PLATFORM（平台运力 → 订单发平台，不走自有骑手池），
+    # 本套件验证的是商家自有骑手调度（claim / 并单容量 / 服务半径围栏）；临时改 SELF，退出时还原。
+    if mid.isdigit():
+        _orig_chan = (db("SELECT delivery_channel FROM merchant WHERE id=%s" % mid) or "").strip() or "SELF"
+        if _orig_chan != "SELF":
+            db("UPDATE merchant SET delivery_channel='SELF' WHERE id=%s" % mid)
+            def _restore_chan(_mid=int(mid), _v=_orig_chan):
+                db("UPDATE merchant SET delivery_channel='%s' WHERE id=%s" % (_v, _mid))
+            atexit.register(_restore_chan)
+
     shop2_tok, mid2, why = second_merchant()
     check("取得两个商家 ID（别家商家优先用库里的 shop2，缺失则自建夹具）",
           mid.isdigit() and bool(shop2_tok) and mid2, "merchant=%s / %s %s" % (mid, mid2, why))
@@ -472,12 +494,21 @@ def main():
         check("运力视图给出未派单原因（服务半径）", "半径" in reason, reason[:56])
         check("降级原因里的最近距离不是 NaN", bool(reason) and "NaN" not in reason, reason[:40])
     restore_radius()
+    # 后台未派单重试任务会周期性把历史未派单在途单塞进刚释放的并单空位（余量 1 很容易被抢），
+    # 导致「半径恢复后」这一步偶发抢不到骑手。把 C 组剩余在途夹具单也收掉、留足余量再验。
+    for ono in nos:
+        st_cur = db("SELECT status FROM `order` WHERE order_no='%s'" % ono)
+        if st_cur in ("CREATED", "PAID", "SHIPPED"):
+            req("POST", "/orders/%s/cancel" % ono, user_tok, {"reason": "半径恢复前释放并单余量"})
     back = create_order_with_retry(user_tok, {
         "addressId": shared_addr, "productId": int(pid), "quantity": 1, "remark": "半径恢复回归"})
     back_no = (back.get("data") or {}).get("orderNo")
     if back_no:
+        cap_back = capacity(shop_tok)
         check("半径恢复后同一圈内地址重新挂到骑手", rider_id_of(back_no) is not None,
-              "rider_id=%s" % rider_id_of(back_no))
+              "rider_id=%s degrade=%s sharedRow=%s addr=%s" % (
+                  rider_id_of(back_no), (cap_back.get("degradeReason") or "")[:60],
+                  row_of(cap_back, int(shared)), shared_addr))
 
     # ================================================================
     group("E 状态位与在途订单不一致时按订单双向纠偏")
@@ -549,7 +580,9 @@ def main():
     r = add_address(user_tok, {
         "receiver": "坐标回归收件人", "phone": "137%08d" % random.randint(0, 99999999),
         "province": "四川省", "city": "成都市", "district": "锦江区",
-        "detail": "坐标回归地址 %d" % stamp})
+        "detail": "坐标回归地址 %d" % stamp,
+        # 强化地址定位校验后，合成地址无坐标须显式声明人工豁免（坐标仍保持 NULL，不参与派单）
+        "unlocatable": 1})
     plain_addr = r.get("data")
     check("不带坐标的地址可创建", bool(plain_addr), r.get("message") or ("addressId=%s" % plain_addr))
     if plain_addr:

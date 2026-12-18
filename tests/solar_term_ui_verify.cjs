@@ -32,13 +32,70 @@ async function newPage(browser, errors) {
   return page
 }
 
+// 净种子的节气场次是「当前整点起 2 小时」，跨零点跑回归时可能刚好过期（matched=0）。
+// 因此接口没有进行中场次时，用 shop 账号临时建一场 source=solar-term 的节气秒杀，结束时删除。
+let fixtureAct = null
+function fmtLocal(d) {
+  const p = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+}
+async function ensureSolarFixture() {
+  const lr = await fetch(BASE + '/api/auth/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'shop', password: '123456', role: 'MERCHANT' })
+  }).then((r) => r.json()).catch(() => null)
+  const token = lr && lr.data && lr.data.token
+  if (!token) return false
+  const pr = await fetch(BASE + '/api/products?page=1&size=30').then((r) => r.json()).catch(() => null)
+  const list = (pr && pr.data && (pr.data.records || pr.data.list || pr.data)) || []
+  const prod = (Array.isArray(list) ? list : []).find((x) => x && x.id && x.name)
+  if (!prod) return false
+  const now = new Date()
+  const body = {
+    type: 'SECKILL', productId: prod.id,
+    title: '节气回归 UI 夹具 ' + Date.now(),
+    price: Number((Number(prod.price) * 0.88).toFixed(2)),
+    stock: 30, limitPerUser: 2,
+    startTime: fmtLocal(new Date(now.getTime() - 10 * 60 * 1000)),
+    endTime: fmtLocal(new Date(now.getTime() + 2 * 3600 * 1000)),
+    source: 'solar-term'
+  }
+  const cr = await fetch(BASE + '/api/merchant/activities', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+    body: JSON.stringify(body)
+  }).then((r) => r.json()).catch(() => null)
+  const id = cr && cr.code === 200 && cr.data && cr.data.id
+  if (!id) return false
+  fixtureAct = { token, id }
+  return true
+}
+async function dropSolarFixture() {
+  if (!fixtureAct) return
+  try {
+    await fetch(`${BASE}/api/merchant/activities/${fixtureAct.id}?type=SECKILL`, {
+      method: 'DELETE', headers: { Authorization: 'Bearer ' + fixtureAct.token }
+    })
+  } catch (e) { /* 清理失败不掩盖主判据 */ }
+  fixtureAct = null
+}
+
 async function main() {
-  const api = await fetch(BASE + '/api/seckills/solar-term').then((r) => r.json())
-  const page_data = api.data || {}
-  const expectItems = (page_data.items || []).length
+  let api = await fetch(BASE + '/api/seckills/solar-term').then((r) => r.json())
+  let page_data = api.data || {}
+  let expectItems = (page_data.items || []).length
+  if (expectItems < 1) {
+    const ok = await ensureSolarFixture()
+    console.log('前置：净种子无进行中节气场次（可能跨零点过期），临时补种=' + ok)
+    if (ok) {
+      api = await fetch(BASE + '/api/seckills/solar-term').then((r) => r.json())
+      page_data = api.data || {}
+      expectItems = (page_data.items || []).length
+    }
+  }
   log('后端专场接口有进行中场次', expectItems >= 1, `matched=${page_data.matchedCount}`)
   if (expectItems < 1) {
-    console.log('\n前置不足：净种子里没有进行中的节气场次，UI 判据无从验证')
+    console.log('\n前置不足：净种子与临时补种都没有进行中的节气场次，UI 判据无从验证')
+    await dropSolarFixture()
     process.exitCode = 1
     return
   }
@@ -52,12 +109,13 @@ async function main() {
   // ---------- 1) 专场页 ----------
   const p1 = await newPage(browser, errors)
   await p1.goto(`${BASE}/solar-term`, { waitUntil: 'networkidle' })
-  const heroTitle = (await p1.locator('.hero-title').first().textContent() || '').trim()
+  // 页头已统一为 ActivityPageBanner（.ab-title / .ab-sub / .ab-kicker / .ab-count）
+  const heroTitle = (await p1.locator('.ab-title').first().textContent() || '').trim()
   log('专场页页头主标题=「节气 · 主题」且与后端读数一致',
     heroTitle === page_data.displayName, `页面=${heroTitle} 接口=${page_data.displayName}`)
-  const heroTip = (await p1.locator('.hero-tip').first().textContent() || '').trim()
+  const heroTip = (await p1.locator('.ab-sub').first().textContent() || '').trim()
   log('页头副标题用后端给的节令提示（不是写死文案）', heroTip === page_data.tip, heroTip)
-  const heroNext = (await p1.locator('.hero-season').first().textContent() || '').trim()
+  const heroNext = (await p1.locator('.ab-kicker').first().textContent() || '').trim()
   log('页头标出下一个节气', heroNext.includes(page_data.nextTermName), heroNext)
   const cardCount = await p1.locator('.solar-card').count()
   log('专场卡片数与接口一致', cardCount === expectItems, `页面 ${cardCount} / 接口 ${expectItems}`)
@@ -68,36 +126,30 @@ async function main() {
   log('卡片有秒杀价与倒计时', priced === cardCount && cd === cardCount, `价 ${priced} 倒计时 ${cd}`)
   const killBtns = await p1.locator('.solar-card button', { hasText: '立即抢购' }).count()
   log('进行中场次给出「立即抢购」按钮', killBtns >= 1, `按钮 ${killBtns} 个`)
-  const clockA = (await p1.locator('.hero-count').first().textContent() || '').trim()
+  const clockA = (await p1.locator('.ab-count').first().textContent() || '').trim()
   await p1.waitForTimeout(2200)
-  const clockB = (await p1.locator('.hero-count').first().textContent() || '').trim()
+  const clockB = (await p1.locator('.ab-count').first().textContent() || '').trim()
   log('页头倒计时在走（秒级 tick 生效）', clockA !== clockB, `${clockA} → ${clockB}`)
   await p1.screenshot({ path: path.join(OUT, '01-solar-term-page.png'), fullPage: true })
   await p1.close()
 
-  // ---------- 2) 限时促销页：角标 + 入口 ----------
-  // 促销页把同一天按「开抢时刻」切成多个场次，默认只渲染其中一组；
-  // 节气场的开抢点与草莓/蓝莓/白虾那组不同，所以要逐组点过去看角标。
+  // ---------- 2) 限时促销页：节气场次收归专场页 + 频道入口 ----------
+  // 设计已调整：节气场次统一归 /solar-term（Promotions.vue 明确过滤 source==='solar-term'），
+  // 促销页秒杀列表不再混入，避免同一活动两处重复展示；这里改为验证「不再混入」且入口可达。
   const p2 = await newPage(browser, errors)
   await p2.goto(`${BASE}/promotion?type=seckill`, { waitUntil: 'networkidle' })
   await p2.waitForTimeout(800)
   const sessionTabs = await p2.locator('.session-item').count()
   let promoSolar = 0
-  let seenOnSession = -1
   let promoCards = 0
   for (let i = 0; i < sessionTabs; i++) {
     await p2.locator('.session-item').nth(i).click()
     await p2.waitForTimeout(500)
-    const cards = await p2.locator('.seckill-card').count()
-    const tags = await p2.locator('.seckill-card .solar-tag').count()
-    if (tags > 0 && promoSolar === 0) {
-      promoSolar = tags
-      promoCards = cards
-      seenOnSession = i + 1
-    }
+    promoCards += await p2.locator('.seckill-card').count()
+    promoSolar += await p2.locator('.seckill-card .solar-tag').count()
   }
-  log('促销页某个场次里，秒杀卡片带「节气」角标（解决商城里认不出专场的问题）',
-    promoSolar >= 1, seenOnSession > 0 ? `第 ${seenOnSession} 组：角标 ${promoSolar} / 卡片 ${promoCards}` : '所有场次都没有角标')
+  log('促销页不再混入节气场次（统一归节气专场页，避免同一活动两处重复）',
+    promoSolar === 0 && promoCards > 0, `场次组 ${sessionTabs} / 卡片 ${promoCards} / 节气角标 ${promoSolar}`)
   const bannerEntry = p2.locator('.channel-bar .channel-item', { hasText: '节气专场' })
   const hasEntry = (await bannerEntry.count()) > 0
   log('活动页频道区有「节气专场」入口', hasEntry)
@@ -144,10 +196,11 @@ async function main() {
     `一级「节气专场」${navSolar} 项 / 「活动」${navAct} 项`)
   const footLink = await p3.locator('a, li', { hasText: '节气专场' }).count()
   log('页脚「特色服务」仍保留节气专场二级入口', footLink >= 1, `命中 ${footLink} 处`)
-  const railLink = p3.locator('.flash-solar')
-  log('首页秒杀楼层有「节气专场」入口', (await railLink.count()) > 0)
+  // 首页活动楼层已改为四会场轮播：节气专场是其中一页（.flash--solar），不再有单列 .flash-solar 入口
+  const railLink = p3.locator('.flash--solar .flash-side')
+  log('首页活动轮播有「节气专场」入口', (await railLink.count()) > 0)
   if ((await railLink.count()) > 0) {
-    await railLink.first().click()
+    await railLink.first().evaluate((el) => el.click())
     await p3.waitForURL('**/solar-term', { timeout: 8000 })
     log('首页入口跳进专场页', p3.url().includes('/solar-term'), p3.url())
   } else {
@@ -157,6 +210,7 @@ async function main() {
 
   log('全程无控制台报错 / 无失败请求 / 无 4xx 资源', errors.length === 0, errors.slice(0, 3).join(' | '))
   await browser.close()
+  await dropSolarFixture()
 
   console.log(`\n合计 ${pass + fail} 项，PASS ${pass}，FAIL ${fail}`)
   console.log('截图目录：', OUT)

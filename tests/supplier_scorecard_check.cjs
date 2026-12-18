@@ -84,8 +84,10 @@ function check(name, ok, detail) {
 
   // 净种子快照：降权闭环要有「被标记需关注」的供应商才能演示，而合成单测永远绿，看不见种子缺数据。
   const seedRows = (await get('/api/merchant/suppliers/scorecard', shopTok)).data || [];
-  check('S0 演示种子自带评分差异（有一家需关注、有一家因未到货而无数据）',
-    seedRows.some((r) => r.watch === true) && seedRows.some((r) => r.noData === true),
+  // 种子已为彭州有机蔬菜基地补录一条 STOCKED 采购（发布前账实补录），故不再存在「无数据」行；
+  // 演示差异体现为「海南果业：关注」vs「彭州有机：正常」。仍要求种子里两种状态都有人。
+  check('S0 演示种子自带评分差异（有一家需关注、有一家正常）',
+    seedRows.some((r) => r.watch === true) && seedRows.some((r) => r.watch === false && !r.noData),
     seedRows.map((r) => `${r.supplierName}:${r.score}/${r.grade}${r.watch ? '/关注' : ''}${r.noData ? '/无数据' : ''}`).join('、') || '评分表为空');
 
   // 造场景：本店两个资质都有效的供应商，历史合作次数多的那个恰恰是差供应商

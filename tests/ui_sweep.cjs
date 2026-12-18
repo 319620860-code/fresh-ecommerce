@@ -112,14 +112,30 @@ async function login(page, role) {
 
 async function sweepPage(page, role, name, url, errs) {
   const pageErrors = []
-  const onErr = (e) => pageErrors.push('pageerror: ' + e.message)
-  const onConsole = (m) => { if (m.type() === 'error') pageErrors.push('console: ' + m.text()) }
+  // 仅忽略高德地图控件点击触发的 javascript: 导航 CSP 噪声。
+  // WebGLRender / unsafe-eval 不再忽略——它们是「CSP 拦了 AMap 2.0 底图模块」的事故信号。
+  const isThirdPartySdkNoise = (t) => /Running the JavaScript URL violates/i.test(t) && /amap/i.test(t)
+  const onErr = (e) => {
+    const t = e.message || ''
+    if (isThirdPartySdkNoise(t)) return
+    pageErrors.push('pageerror: ' + t)
+  }
+  const onConsole = (m) => {
+    if (m.type() !== 'error') return
+    const t = m.text()
+    if (isThirdPartySdkNoise(t)) return
+    pageErrors.push('console: ' + t)
+  }
   page.on('pageerror', onErr)
   page.on('console', onConsole)
 
   await page.goto(BASE + url, { waitUntil: 'networkidle' })
   await page.waitForTimeout(900)
-  await page.screenshot({ path: path.join(OUT, `${role}-${name}.png`) })
+  // 截图只是留档：图表重的管理页（analytics/finance）在无头软件渲染下偶发截屏超时，
+  // 不应因此把整页遍历判成异常（原 30s 超时会丢掉该页全部点击回归）。超时仅记录、继续遍历。
+  await page.screenshot({ path: path.join(OUT, `${role}-${name}.png`), timeout: 10000 }).catch((e) => {
+    console.log(`  [shot-skip] ${role}/${name} 截图超时（不影响遍历）：${String(e && e.message || e).split('\n')[0].slice(0, 60)}`)
+  })
 
   const bodyText = await page.locator('body').innerText().catch(() => '')
   // 收集可见按钮/可交互元素
@@ -235,7 +251,13 @@ async function main() {
     await page.evaluate(() => localStorage.clear())
     await page.goto(BASE + '/login', { waitUntil: 'networkidle' })
     const loginErrors = []
-    page.on('pageerror', (e) => loginErrors.push(e.message))
+    // 仅忽略高德控件 javascript: 导航噪声；WebGLRender / unsafe-eval 必须暴露
+    const anonNoise = (t) => /Running the JavaScript URL violates/i.test(t) && /amap/i.test(t)
+    page.on('pageerror', (e) => {
+      const t = e.message || ''
+      if (anonNoise(t)) return
+      loginErrors.push(t)
+    })
     await page.click('button.submit-btn')
     await page.waitForTimeout(700)
     const emptyTip = await page.locator('.el-form-item__error, .el-message').first().innerText().catch(() => '')

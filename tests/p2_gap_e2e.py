@@ -192,6 +192,23 @@ def main():
     if not all([user_tok, shop_tok, shop2_tok, admin_tok]):
         return
 
+    # 配送渠道夹具：种子把 shop/shop2 设为 PLATFORM（平台运力自动履约，商家不可发货），
+    # 本套件验证「商家发货 → 送达 → 确认收货」的 SELF 链路；临时改 SELF，退出时还原。
+    _orig_channels = {}
+    for _un in ("shop", "shop2"):
+        _cur = (db("SELECT m.delivery_channel FROM merchant m JOIN user u ON m.user_id=u.id "
+                   "WHERE u.username='%s'" % _un) or "").strip()
+        if _cur and _cur != "SELF":
+            _orig_channels[_un] = _cur
+            db("UPDATE merchant m JOIN user u ON m.user_id=u.id SET m.delivery_channel='SELF' "
+               "WHERE u.username='%s'" % _un)
+    if _orig_channels:
+        def _restore_channels(_orig=_orig_channels):
+            for _k, _v in _orig.items():
+                db("UPDATE merchant m JOIN user u ON m.user_id=u.id "
+                   "SET m.delivery_channel='%s' WHERE u.username='%s'" % (_v, _k))
+        atexit.register(_restore_channels)
+
     uid = db("SELECT id FROM user WHERE username='user'")
     r, _ = req("GET", "/addresses", user_tok)
     addrs = r.get("data") or []
@@ -201,7 +218,7 @@ def main():
         r2, _ = req("POST", "/addresses", user_tok, {
             "receiver": "P2 测试", "phone": "13800000009",
             "province": "四川省", "city": "成都市", "district": "武侯区",
-            "detail": "测试路 9 号", "isDefault": 1, "inColdZone": 1})
+            "detail": "测试路 9 号", "isDefault": 1, "inColdZone": 1, "unlocatable": 1})
         addr_id = (r2.get("data") or {}).get("id")
     pid = pick_product_id()
     check("准备：收货地址 + 测试商品", bool(addr_id and pid),
@@ -620,10 +637,15 @@ def main():
 
     group("P2-9 静态资源缓存与 MIME（发版即时生效 / 哈希资源年缓存 / 图片类型正确）")
 
-    def raw_get(path):
+    def raw_get(path, token=None):
         try:
-            with urllib.request.urlopen(BASE + path, timeout=20) as x:
+            rq = urllib.request.Request(BASE + path)
+            if token:
+                rq.add_header("Authorization", "Bearer " + token)
+            with urllib.request.urlopen(rq, timeout=20) as x:
                 return x.getcode(), {k.lower(): v for k, v in x.getheaders()}, x.read()
+        except urllib.error.HTTPError as e:
+            return e.code, {k.lower(): v for k, v in e.headers.items()}, b""
         except Exception as e:
             print("  请求失败 %s：%s" % (path, e))
             return 0, {}, b""
@@ -697,7 +719,10 @@ def main():
         evr = json.loads(e.read().decode("utf-8", "ignore") or "{}")
     ev_path = (evr.get("data") or "") if evr.get("code") == 200 else ""
     check("消费者上传售后凭证（PNG）成功", bool(re.match(r"^/evidence/e_[0-9a-f]{16}\.png$", ev_path)), ev_path)
-    st, hs, _ = raw_get(ev_path) if ev_path else (0, {}, b"")
+    # 凭证受 EvidenceAccessInterceptor 保护：匿名不可读；本人凭证带令牌可回读且是 PNG
+    st0, _, _ = raw_get(ev_path) if ev_path else (0, {}, b"")
+    check("售后凭证匿名不可直读（鉴权拦截）", st0 in (401, 403), "HTTP %s" % st0)
+    st, hs, _ = raw_get(ev_path, user_tok) if ev_path else (0, {}, b"")
     check("售后凭证可回读且类型正确",
           st == 200 and (hs.get("content-type") or "").startswith("image/png"),
           "%s %s" % (st, hs.get("content-type", "")))

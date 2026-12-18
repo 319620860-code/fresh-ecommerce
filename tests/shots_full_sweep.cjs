@@ -32,7 +32,13 @@ async function login(page, role) {
 
 async function shoot(page, meta) {
   const errors = []
-  const onErr = (e) => errors.push('pageerror: ' + e.message)
+  // 仅忽略高德控件点击触发的 javascript: 导航 CSP 噪声；WebGLRender/unsafe-eval 是底图空白事故信号，不再过滤
+  const isThirdPartySdkNoise = (t) => /Running the JavaScript URL violates/i.test(t) && /amap/i.test(t)
+  const onErr = (e) => {
+    const t = e.message || ''
+    if (isThirdPartySdkNoise(t)) return
+    errors.push('pageerror: ' + t)
+  }
   page.on('pageerror', onErr)
 
   await page.goto(BASE + meta.url, { waitUntil: 'networkidle' })
@@ -129,7 +135,13 @@ async function main() {
 
   // 匿名态：登录页 + 错误提示
   const anonErrors = []
-  page.on('pageerror', (e) => anonErrors.push('pageerror: ' + e.message))
+  // 与 shoot() 同口径：仅忽略高德控件 javascript: 导航 CSP 噪声（WebGLRender/unsafe-eval 不再忽略）
+  const anonSdkNoise = (t) => /Running the JavaScript URL violates/i.test(t) && /amap/i.test(t)
+  page.on('pageerror', (e) => {
+    const t = e.message || ''
+    if (anonSdkNoise(t)) return
+    anonErrors.push('pageerror: ' + t)
+  })
   await page.goto(BASE + '/login', { waitUntil: 'networkidle' })
   await page.evaluate(() => localStorage.clear())
   await page.goto(BASE + '/login', { waitUntil: 'networkidle' })

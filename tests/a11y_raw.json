@@ -7,8 +7,17 @@
    "tabChain": [
     {
      "tag": "button",
+     "cls": "font-toggle el-tooltip__trigger el-toolt",
+     "desc": "标准",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
      "cls": "bell-btn el-tooltip__trigger el-tooltip_",
-     "desc": "2",
+     "desc": "50",
      "type": "button",
      "outline": "2px solid",
      "shadow": "",
@@ -22,60 +31,6 @@
      "outline": "2px solid",
      "shadow": "",
      "tabindex": "0"
-    },
-    {
-     "tag": "a",
-     "cls": "category-link",
-     "desc": "🍎\n时令水果",
-     "type": "",
-     "outline": "2px solid",
-     "shadow": "",
-     "tabindex": null
-    },
-    {
-     "tag": "a",
-     "cls": "category-link",
-     "desc": "🥩\n肉禽蛋品",
-     "type": "",
-     "outline": "2px solid",
-     "shadow": "",
-     "tabindex": null
-    },
-    {
-     "tag": "a",
-     "cls": "category-link",
-     "desc": "🦐\n海鲜水产",
-     "type": "",
-     "outline": "2px solid",
-     "shadow": "",
-     "tabindex": null
-    },
-    {
-     "tag": "a",
-     "cls": "category-link",
-     "desc": "🥟\n冷冻面点",
-     "type": "",
-     "outline": "2px solid",
-     "shadow": "",
-     "tabindex": null
-    },
-    {
-     "tag": "a",
-     "cls": "category-link",
-     "desc": "🥬\n蔬菜豆制品",
-     "type": "",
-     "outline": "2px solid",
-     "shadow": "",
-     "tabindex": null
-    },
-    {
-     "tag": "a",
-     "cls": "category-link",
-     "desc": "🥛\n乳品烘焙",
-     "type": "",
-     "outline": "2px solid",
-     "shadow": "",
-     "tabindex": null
     },
     {
      "tag": "button",
@@ -97,143 +52,188 @@
     },
     {
      "tag": "button",
-     "cls": "el-button el-button--primary is-round we",
-     "desc": "去逛逛 →",
+     "cls": "fresh-option",
+     "desc": "生鲜",
      "type": "button",
      "outline": "2px solid",
      "shadow": "",
      "tabindex": null
     },
     {
-     "tag": "a",
-     "cls": "footer-link",
-     "desc": "限时秒杀",
-     "type": "",
-     "outline": "2px solid",
-     "shadow": "",
-     "tabindex": null
-    },
-    {
-     "tag": "a",
-     "cls": "footer-link",
-     "desc": "产地预售",
-     "type": "",
-     "outline": "2px solid",
-     "shadow": "",
-     "tabindex": null
-    },
-    {
-     "tag": "a",
-     "cls": "footer-link",
-     "desc": "全部商品",
-     "type": "",
-     "outline": "2px solid",
-     "shadow": "",
-     "tabindex": null
-    },
-    {
-     "tag": "a",
-     "cls": "footer-link",
-     "desc": "我的订单",
-     "type": "",
-     "outline": "2px solid",
-     "shadow": "",
-     "tabindex": null
-    },
-    {
-     "tag": "a",
-     "cls": "footer-link",
-     "desc": "购物车",
-     "type": "",
-     "outline": "2px solid",
-     "shadow": "",
-     "tabindex": null
-    },
-    {
-     "tag": "a",
-     "cls": "footer-link",
-     "desc": "个人中心",
-     "type": "",
-     "outline": "2px solid",
-     "shadow": "",
-     "tabindex": null
-    },
-    {
-     "tag": "a",
-     "cls": "footer-link",
-     "desc": "冷链商品",
-     "type": "",
-     "outline": "2px solid",
-     "shadow": "",
-     "tabindex": null
-    },
-    {
-     "tag": "a",
-     "cls": "footer-link",
-     "desc": "临期折扣",
-     "type": "",
-     "outline": "2px solid",
-     "shadow": "",
-     "tabindex": null
-    },
-    {
-     "tag": "a",
-     "cls": "footer-link",
-     "desc": "商家入驻",
-     "type": "",
-     "outline": "2px solid",
-     "shadow": "",
-     "tabindex": null
-    },
-    {
-     "tag": "a",
-     "cls": "footer-link",
-     "desc": "新鲜度分级",
-     "type": "",
-     "outline": "2px solid",
-     "shadow": "",
-     "tabindex": null
-    },
-    {
-     "tag": "a",
-     "cls": "footer-link",
-     "desc": "冰鲜专区",
-     "type": "",
-     "outline": "2px solid",
-     "shadow": "",
-     "tabindex": null
-    },
-    {
-     "tag": "a",
-     "cls": "footer-link",
-     "desc": "冷冻专区",
-     "type": "",
+     "tag": "button",
+     "cls": "fresh-option",
+     "desc": "冰鲜",
+     "type": "button",
      "outline": "2px solid",
      "shadow": "",
      "tabindex": null
     },
     {
      "tag": "button",
-     "cls": "mt-item active",
-     "desc": "首页",
-     "type": "",
+     "cls": "fresh-option",
+     "desc": "冷冻",
+     "type": "button",
      "outline": "2px solid",
      "shadow": "",
      "tabindex": null
     },
     {
      "tag": "button",
-     "cls": "mt-item",
-     "desc": "分类",
+     "cls": "kk-item",
+     "desc": "🍎\n时令水果",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "kk-item",
+     "desc": "🥩\n肉禽蛋品",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "kk-item",
+     "desc": "🦐\n海鲜水产",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "kk-item",
+     "desc": "🥟\n冷冻面点",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "kk-item",
+     "desc": "🥬\n蔬菜豆制品",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "kk-item",
+     "desc": "🥛\n乳品烘焙",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "div",
+     "cls": "flash-track",
+     "desc": "秒杀\n¥49.90\n¥99.90\n已抢 4%\n秒",
      "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": "0"
+    },
+    {
+     "tag": "div",
+     "cls": "flash-track",
+     "desc": "预售\n¥49.90\n¥78\n已预约 0%\n预售\n",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": "0"
+    },
+    {
+     "tag": "div",
+     "cls": "flash-track",
+     "desc": "节气\n¥29.90\n¥59.90\n已抢 7%\n节",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": "0"
+    },
+    {
+     "tag": "div",
+     "cls": "flash-track",
+     "desc": "立省 35%\n¥29.70\n¥45.70\n剩 1",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": "0"
+    },
+    {
+     "tag": "button",
+     "cls": "el-carousel__button",
+     "desc": "幻灯片切换至索引 1",
+     "type": "",
+     "outline": "",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "el-carousel__button",
+     "desc": "幻灯片切换至索引 2",
+     "type": "",
+     "outline": "",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "el-carousel__button",
+     "desc": "幻灯片切换至索引 3",
+     "type": "",
+     "outline": "",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "el-carousel__button",
+     "desc": "幻灯片切换至索引 4",
+     "type": "",
+     "outline": "",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "el-button el-button--primary el-button--",
+     "desc": "一键复购",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "el-button el-button--small is-text",
+     "desc": "提醒我",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "el-button el-button--primary el-button--",
+     "desc": "一键复购",
+     "type": "button",
      "outline": "2px solid",
      "shadow": "",
      "tabindex": null
     }
    ],
    "nameless": [],
-   "noFocusRingCount": 0,
-   "focusRingRate": "100%"
+   "noFocusRingCount": 4,
+   "focusRingRate": "84%"
   },
   {
    "role": "user",
@@ -242,8 +242,17 @@
    "tabChain": [
     {
      "tag": "button",
+     "cls": "font-toggle el-tooltip__trigger el-toolt",
+     "desc": "标准",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
      "cls": "bell-btn el-tooltip__trigger el-tooltip_",
-     "desc": "2",
+     "desc": "50",
      "type": "button",
      "outline": "2px solid",
      "shadow": "",
@@ -315,7 +324,7 @@
     {
      "tag": "button",
      "cls": "cat-item active",
-     "desc": "🛒\n全部商品",
+     "desc": "全部商品",
      "type": "",
      "outline": "2px solid",
      "shadow": "",
@@ -399,7 +408,7 @@
      "desc": "搜索生鲜好物，如：草莓 / 白虾 / 榴莲",
      "type": "text",
      "outline": "",
-     "shadow": "rgb(71, 155, 103) 0px 0px 0px 1px inset",
+     "shadow": "rgb(74, 158, 104) 0px 0px 0px 1px inset",
      "tabindex": "0"
     },
     {
@@ -416,7 +425,7 @@
      "cls": "el-radio-button__original-radio",
      "desc": "",
      "type": "radio",
-     "outline": "2px solid",
+     "outline": "",
      "shadow": "",
      "tabindex": null
     },
@@ -425,7 +434,7 @@
      "cls": "el-checkbox__original",
      "desc": "",
      "type": "checkbox",
-     "outline": "2px solid",
+     "outline": "",
      "shadow": "",
      "tabindex": null
     },
@@ -434,7 +443,16 @@
      "cls": "el-checkbox__original",
      "desc": "",
      "type": "checkbox",
-     "outline": "2px solid",
+     "outline": "",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "input",
+     "cls": "el-checkbox__original",
+     "desc": "",
+     "type": "checkbox",
+     "outline": "",
      "shadow": "",
      "tabindex": null
     },
@@ -443,32 +461,14 @@
      "cls": "el-radio-button__original-radio",
      "desc": "",
      "type": "radio",
-     "outline": "2px solid",
+     "outline": "",
      "shadow": "",
      "tabindex": null
-    },
-    {
-     "tag": "div",
-     "cls": "el-card__body",
-     "desc": "临期 7折\n云南蓝莓 12盒（中大果）\n澄江高原",
-     "type": "",
-     "outline": "2px solid",
-     "shadow": "",
-     "tabindex": null
-    },
-    {
-     "tag": "li",
-     "cls": "is-active number",
-     "desc": "1",
-     "type": "",
-     "outline": "1px solid",
-     "shadow": "",
-     "tabindex": "0"
     }
    ],
    "nameless": [],
-   "noFocusRingCount": 0,
-   "focusRingRate": "100%"
+   "noFocusRingCount": 5,
+   "focusRingRate": "80%"
   },
   {
    "role": "user",
@@ -477,8 +477,17 @@
    "tabChain": [
     {
      "tag": "button",
+     "cls": "font-toggle el-tooltip__trigger el-toolt",
+     "desc": "标准",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
      "cls": "bell-btn el-tooltip__trigger el-tooltip_",
-     "desc": "2",
+     "desc": "50",
      "type": "button",
      "outline": "2px solid",
      "shadow": "",
@@ -548,12 +557,21 @@
      "tabindex": null
     },
     {
+     "tag": "button",
+     "cls": "shop-story",
+     "desc": "店铺故事 →",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
      "tag": "input",
      "cls": "el-input__inner",
-     "desc": "",
+     "desc": "购买数量",
      "type": "number",
      "outline": "",
-     "shadow": "rgb(63, 151, 96) 0px 0px 0px 1px inset",
+     "shadow": "rgb(83, 163, 111) 0px 0px 0px 1px inset",
      "tabindex": "0"
     },
     {
@@ -575,10 +593,28 @@
      "tabindex": null
     },
     {
-     "tag": "div",
-     "cls": "el-card__body",
-     "desc": "4.5\n综合评分\n5 星\n50%\n1\n4 星\n5",
-     "type": "",
+     "tag": "button",
+     "cls": "el-button el-button--large is-round ai-b",
+     "desc": "问问 AI",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "el-button el-button--default el-button--",
+     "desc": "加入对比",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "el-button el-button--large is-round is-t",
+     "desc": "复制链接",
+     "type": "button",
      "outline": "2px solid",
      "shadow": "",
      "tabindex": null
@@ -587,6 +623,15 @@
      "tag": "a",
      "cls": "footer-link",
      "desc": "限时秒杀",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "footer-link",
+     "desc": "节气专场",
      "type": "",
      "outline": "2px solid",
      "shadow": "",
@@ -604,16 +649,7 @@
     {
      "tag": "a",
      "cls": "footer-link",
-     "desc": "全部商品",
-     "type": "",
-     "outline": "2px solid",
-     "shadow": "",
-     "tabindex": null
-    },
-    {
-     "tag": "a",
-     "cls": "footer-link",
-     "desc": "我的订单",
+     "desc": "惜食盲盒",
      "type": "",
      "outline": "2px solid",
      "shadow": "",
@@ -640,7 +676,7 @@
     {
      "tag": "a",
      "cls": "footer-link",
-     "desc": "冷链商品",
+     "desc": "我的订单",
      "type": "",
      "outline": "2px solid",
      "shadow": "",
@@ -663,42 +699,6 @@
      "outline": "2px solid",
      "shadow": "",
      "tabindex": null
-    },
-    {
-     "tag": "a",
-     "cls": "footer-link",
-     "desc": "新鲜度分级",
-     "type": "",
-     "outline": "2px solid",
-     "shadow": "",
-     "tabindex": null
-    },
-    {
-     "tag": "a",
-     "cls": "footer-link",
-     "desc": "冰鲜专区",
-     "type": "",
-     "outline": "2px solid",
-     "shadow": "",
-     "tabindex": null
-    },
-    {
-     "tag": "a",
-     "cls": "footer-link",
-     "desc": "冷冻专区",
-     "type": "",
-     "outline": "2px solid",
-     "shadow": "",
-     "tabindex": null
-    },
-    {
-     "tag": "button",
-     "cls": "mt-item",
-     "desc": "首页",
-     "type": "",
-     "outline": "2px solid",
-     "shadow": "",
-     "tabindex": null
     }
    ],
    "nameless": [],
@@ -712,8 +712,17 @@
    "tabChain": [
     {
      "tag": "button",
+     "cls": "font-toggle el-tooltip__trigger el-toolt",
+     "desc": "标准",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
      "cls": "bell-btn el-tooltip__trigger el-tooltip_",
-     "desc": "2",
+     "desc": "50",
      "type": "button",
      "outline": "2px solid",
      "shadow": "",
@@ -787,7 +796,7 @@
      "cls": "el-checkbox__original",
      "desc": "",
      "type": "checkbox",
-     "outline": "2px solid",
+     "outline": "",
      "shadow": "",
      "tabindex": null
     },
@@ -796,7 +805,7 @@
      "cls": "el-checkbox__original",
      "desc": "",
      "type": "checkbox",
-     "outline": "2px solid",
+     "outline": "",
      "shadow": "",
      "tabindex": null
     },
@@ -806,8 +815,26 @@
      "desc": "",
      "type": "number",
      "outline": "",
-     "shadow": "rgb(63, 151, 96) 0px 0px 0px 1px inset",
+     "shadow": "rgb(73, 158, 104) 0px 0px 0px 1px inset",
      "tabindex": "0"
+    },
+    {
+     "tag": "button",
+     "cls": "el-button el-button--danger el-button--s",
+     "desc": "删除",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "el-button el-button--danger el-button--s",
+     "desc": "一键清理",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
     },
     {
      "tag": "button",
@@ -823,41 +850,14 @@
      "cls": "el-checkbox__original",
      "desc": "",
      "type": "checkbox",
-     "outline": "2px solid",
-     "shadow": "",
-     "tabindex": null
-    },
-    {
-     "tag": "input",
-     "cls": "el-input__inner",
-     "desc": "",
-     "type": "number",
      "outline": "",
-     "shadow": "rgb(62, 151, 96) 0px 0px 0px 1px inset",
-     "tabindex": "0"
-    },
-    {
-     "tag": "button",
-     "cls": "el-button el-button--danger el-button--s",
-     "desc": "删除",
-     "type": "button",
-     "outline": "2px solid",
-     "shadow": "",
-     "tabindex": null
-    },
-    {
-     "tag": "input",
-     "cls": "el-checkbox__original",
-     "desc": "",
-     "type": "checkbox",
-     "outline": "2px solid",
      "shadow": "",
      "tabindex": null
     },
     {
      "tag": "button",
-     "cls": "el-button el-button--danger el-button--s",
-     "desc": "删除选中",
+     "cls": "el-button el-button--primary el-button--",
+     "desc": "加购",
      "type": "button",
      "outline": "2px solid",
      "shadow": "",
@@ -865,17 +865,44 @@
     },
     {
      "tag": "button",
-     "cls": "el-button el-button--large is-round chec",
-     "desc": "去结算",
+     "cls": "el-button el-button--primary el-button--",
+     "desc": "加购",
      "type": "button",
      "outline": "2px solid",
-     "shadow": "rgba(234, 88, 12, 0.3) 0px 4px 12px 0px",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "el-button el-button--primary el-button--",
+     "desc": "加购",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "el-button el-button--primary el-button--",
+     "desc": "加购",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
      "tabindex": null
     },
     {
      "tag": "a",
      "cls": "footer-link",
      "desc": "限时秒杀",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "a",
+     "cls": "footer-link",
+     "desc": "节气专场",
      "type": "",
      "outline": "2px solid",
      "shadow": "",
@@ -893,16 +920,7 @@
     {
      "tag": "a",
      "cls": "footer-link",
-     "desc": "全部商品",
-     "type": "",
-     "outline": "2px solid",
-     "shadow": "",
-     "tabindex": null
-    },
-    {
-     "tag": "a",
-     "cls": "footer-link",
-     "desc": "我的订单",
+     "desc": "惜食盲盒",
      "type": "",
      "outline": "2px solid",
      "shadow": "",
@@ -916,29 +934,11 @@
      "outline": "2px solid",
      "shadow": "",
      "tabindex": null
-    },
-    {
-     "tag": "a",
-     "cls": "footer-link",
-     "desc": "个人中心",
-     "type": "",
-     "outline": "2px solid",
-     "shadow": "",
-     "tabindex": null
-    },
-    {
-     "tag": "a",
-     "cls": "footer-link",
-     "desc": "冷链商品",
-     "type": "",
-     "outline": "2px solid",
-     "shadow": "",
-     "tabindex": null
     }
    ],
    "nameless": [],
-   "noFocusRingCount": 0,
-   "focusRingRate": "100%"
+   "noFocusRingCount": 3,
+   "focusRingRate": "88%"
   },
   {
    "role": "user",
@@ -947,8 +947,17 @@
    "tabChain": [
     {
      "tag": "button",
+     "cls": "font-toggle el-tooltip__trigger el-toolt",
+     "desc": "标准",
+     "type": "",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
      "cls": "bell-btn el-tooltip__trigger el-tooltip_",
-     "desc": "2",
+     "desc": "50",
      "type": "button",
      "outline": "2px solid",
      "shadow": "",
@@ -1018,6 +1027,87 @@
      "tabindex": null
     },
     {
+     "tag": "div",
+     "cls": "el-tabs__item is-top is-active is-focus",
+     "desc": "会员与优惠券",
+     "type": "",
+     "outline": "",
+     "shadow": "rgb(13, 128, 54) 0px 0px 2px 2px inset",
+     "tabindex": "0"
+    },
+    {
+     "tag": "button",
+     "cls": "el-button el-button--primary el-button--",
+     "desc": "每日签到 +5 积分",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "el-button el-button--small is-round",
+     "desc": "会员卡",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "el-button el-button--small is-round",
+     "desc": "积分明细",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "el-button el-button--small is-round",
+     "desc": "支付方式",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "el-button el-button--small is-round",
+     "desc": "扫码购",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "el-button el-button--small is-round",
+     "desc": "绿色账本",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "el-button el-button--small is-round",
+     "desc": "邀请有礼",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
+     "tag": "button",
+     "cls": "el-button el-button--small is-round",
+     "desc": "兑换卡密",
+     "type": "button",
+     "outline": "2px solid",
+     "shadow": "",
+     "tabindex": null
+    },
+    {
      "tag": "button",
      "cls": "el-button el-button--small is-text",
      "desc": "刷新",
@@ -1029,143 +1119,53 @@
     {
      "tag": "button",
      "cls": "el-button el-button--primary el-button--",
-     "desc": "新增收货地址",
+     "desc": "领取",
      "type": "button",
      "outline": "2px solid",
      "shadow": "",
      "tabindex": null
     },
     {
-     "tag": "button",
-     "cls": "el-button el-button--small is-text",
-     "desc": "编辑",
-     "type": "button",
+     "tag": "a",
+     "cls": "footer-link",
+     "desc": "限时秒杀",
+     "type": "",
      "outline": "2px solid",
      "shadow": "",
      "tabindex": null
     },
     {
-     "tag": "button",
-     "cls": "el-button el-button--danger el-button--s",
-     "desc": "删除",
-     "type": "button",
+     "tag": "a",
+     "cls": "footer-link",
+     "desc": "节气专场",
+     "type": "",
      "outline": "2px solid",
      "shadow": "",
      "tabindex": null
     },
     {
-     "tag": "button",
-     "cls": "el-button el-button--small is-text",
-     "desc": "设为默认",
-     "type": "button",
+     "tag": "a",
+     "cls": "footer-link",
+     "desc": "产地预售",
+     "type": "",
      "outline": "2px solid",
      "shadow": "",
      "tabindex": null
     },
     {
-     "tag": "button",
-     "cls": "el-button el-button--small is-text",
-     "desc": "编辑",
-     "type": "button",
+     "tag": "a",
+     "cls": "footer-link",
+     "desc": "惜食盲盒",
+     "type": "",
      "outline": "2px solid",
      "shadow": "",
      "tabindex": null
     },
     {
-     "tag": "button",
-     "cls": "el-button el-button--danger el-button--s",
-     "desc": "删除",
-     "type": "button",
-     "outline": "2px solid",
-     "shadow": "",
-     "tabindex": null
-    },
-    {
-     "tag": "button",
-     "cls": "el-button el-button--small is-text",
-     "desc": "设为默认",
-     "type": "button",
-     "outline": "2px solid",
-     "shadow": "",
-     "tabindex": null
-    },
-    {
-     "tag": "button",
-     "cls": "el-button el-button--small is-text",
-     "desc": "编辑",
-     "type": "button",
-     "outline": "2px solid",
-     "shadow": "",
-     "tabindex": null
-    },
-    {
-     "tag": "button",
-     "cls": "el-button el-button--danger el-button--s",
-     "desc": "删除",
-     "type": "button",
-     "outline": "2px solid",
-     "shadow": "",
-     "tabindex": null
-    },
-    {
-     "tag": "button",
-     "cls": "el-button el-button--primary el-button--",
-     "desc": "更换手机号",
-     "type": "button",
-     "outline": "2px solid",
-     "shadow": "",
-     "tabindex": null
-    },
-    {
-     "tag": "input",
-     "cls": "el-input__inner",
-     "desc": "验证码",
-     "type": "text",
-     "outline": "",
-     "shadow": "rgb(63, 151, 96) 0px 0px 0px 1px inset",
-     "tabindex": "0"
-    },
-    {
-     "tag": "button",
-     "cls": "el-button",
-     "desc": "获取验证码",
-     "type": "button",
-     "outline": "2px solid",
-     "shadow": "",
-     "tabindex": null
-    },
-    {
-     "tag": "input",
-     "cls": "el-input__inner",
-     "desc": "新密码（6-20 位）",
-     "type": "password",
-     "outline": "",
-     "shadow": "rgb(62, 151, 96) 0px 0px 0px 1px inset",
-     "tabindex": "0"
-    },
-    {
-     "tag": "button",
-     "cls": "el-button el-button--primary",
-     "desc": "确认修改",
-     "type": "button",
-     "outline": "2px solid",
-     "shadow": "",
-     "tabindex": null
-    },
-    {
-     "tag": "button",
-     "cls": "el-button el-button--danger is-plain",
-     "desc": "退出登录",
-     "type": "button",
-     "outline": "2px solid",
-     "shadow": "",
-     "tabindex": null
-    },
-    {
-     "tag": "button",
-     "cls": "el-button el-button--danger is-plain",
-     "desc": "注销账号",
-     "type": "button",
+     "tag": "a",
+     "cls": "footer-link",
+     "desc": "购物车",
+     "type": "",
      "outline": "2px solid",
      "shadow": "",
      "tabindex": null
