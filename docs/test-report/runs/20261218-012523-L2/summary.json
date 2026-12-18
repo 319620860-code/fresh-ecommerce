@@ -1,0 +1,32 @@
+{
+  "tier": "L2",
+  "started_at": "2026-12-18T01:25:38",
+  "finished_at": "2026-12-18T01:33:56",
+  "duration_sec": 498.2,
+  "base": "http://localhost:8081",
+  "throttle_seconds": 10,
+  "suites": [
+    {
+      "name": "ui_sweep",
+      "path": "tests/ui_sweep.cjs",
+      "kind": "node",
+      "exit_code": 1,
+      "pass_count": 28,
+      "fail_count": 1,
+      "extra": {
+        "pages": 29,
+        "abnormal_pages": 1
+      },
+      "verdict": "FAIL",
+      "duration_sec": 498.2,
+      "log": "ui_sweep.log"
+    }
+  ],
+  "total_pass": 28,
+  "total_fail": 1,
+  "failed_suites": [
+    "ui_sweep"
+  ],
+  "verdict": "FAIL",
+  "report_dir": "docs\\test-report\\runs\\20261218-012523-L2"
+}

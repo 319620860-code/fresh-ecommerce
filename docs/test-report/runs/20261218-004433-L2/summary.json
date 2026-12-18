@@ -1,0 +1,29 @@
+{
+  "tier": "L2",
+  "started_at": "2026-12-18T00:44:51",
+  "finished_at": "2026-12-18T00:45:57",
+  "duration_sec": 65.7,
+  "base": "http://localhost:8081",
+  "throttle_seconds": 10,
+  "suites": [
+    {
+      "name": "rider_capacity_e2e",
+      "path": "tests/rider_capacity_e2e.py",
+      "kind": "python",
+      "exit_code": 1,
+      "pass_count": 64,
+      "fail_count": 1,
+      "extra": {},
+      "verdict": "FAIL",
+      "duration_sec": 65.7,
+      "log": "rider_capacity_e2e.log"
+    }
+  ],
+  "total_pass": 64,
+  "total_fail": 1,
+  "failed_suites": [
+    "rider_capacity_e2e"
+  ],
+  "verdict": "FAIL",
+  "report_dir": "docs\\test-report\\runs\\20261218-004433-L2"
+}

@@ -1,0 +1,104 @@
+{
+  "tier": "L2",
+  "started_at": "2026-12-18T00:17:50",
+  "finished_at": "2026-12-18T00:29:12",
+  "duration_sec": 681.5,
+  "base": "http://localhost:8081",
+  "throttle_seconds": 10,
+  "suites": [
+    {
+      "name": "p2_gap_e2e",
+      "path": "tests/p2_gap_e2e.py",
+      "kind": "python",
+      "exit_code": 0,
+      "pass_count": 104,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 55.9,
+      "log": "p2_gap_e2e.log"
+    },
+    {
+      "name": "p3_capability_e2e",
+      "path": "tests/p3_capability_e2e.py",
+      "kind": "python",
+      "exit_code": 0,
+      "pass_count": 87,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 23.4,
+      "log": "p3_capability_e2e.log"
+    },
+    {
+      "name": "rider_capacity_e2e",
+      "path": "tests/rider_capacity_e2e.py",
+      "kind": "python",
+      "exit_code": 1,
+      "pass_count": 64,
+      "fail_count": 1,
+      "extra": {},
+      "verdict": "FAIL",
+      "duration_sec": 61.7,
+      "log": "rider_capacity_e2e.log"
+    },
+    {
+      "name": "supplier_scorecard_check",
+      "path": "tests/supplier_scorecard_check.cjs",
+      "kind": "node",
+      "exit_code": 0,
+      "pass_count": 15,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 1.4,
+      "log": "supplier_scorecard_check.log"
+    },
+    {
+      "name": "solar_term_seckill_e2e",
+      "path": "tests/solar_term_seckill_e2e.py",
+      "kind": "python",
+      "exit_code": 0,
+      "pass_count": 61,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 1.8,
+      "log": "solar_term_seckill_e2e.log"
+    },
+    {
+      "name": "solar_term_ui_verify",
+      "path": "tests/solar_term_ui_verify.cjs",
+      "kind": "node",
+      "exit_code": 0,
+      "pass_count": 22,
+      "fail_count": 0,
+      "extra": {},
+      "verdict": "PASS",
+      "duration_sec": 13.7,
+      "log": "solar_term_ui_verify.log"
+    },
+    {
+      "name": "ui_sweep",
+      "path": "tests/ui_sweep.cjs",
+      "kind": "node",
+      "exit_code": 0,
+      "pass_count": 27,
+      "fail_count": 0,
+      "extra": {
+        "pages": 27,
+        "abnormal_pages": 0
+      },
+      "verdict": "PASS",
+      "duration_sec": 523.5,
+      "log": "ui_sweep.log"
+    }
+  ],
+  "total_pass": 380,
+  "total_fail": 1,
+  "failed_suites": [
+    "rider_capacity_e2e"
+  ],
+  "verdict": "FAIL",
+  "report_dir": "docs\\test-report\\runs\\20261218-001726-L2"
+}
