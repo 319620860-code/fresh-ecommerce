@@ -62,12 +62,13 @@
   --brand-green-dark: #044a2b; /* 墨绿（渐变终点） */
   --brand-green-mint: #dcfce7; /* 薄荷底 */
   --brand-green-tint: #eef7f0; /* 淡绿底 */
+
   --brand-accent: #f59e0b; /* 促销 / 预售 暖橙（装饰/大字场景） */
   --brand-accent-text: #b45309; /* 促销橙·文字级（浅底/白底文字，AA 5.02:1） */
   --brand-accent-deep: #ea580c; /* 橙渐变终点（装饰） */
   --brand-price: #c62f2f; /* 价格 红（文字级，白底 5.46:1） */
   --brand-price-deep: #b93434; /* 价格红加深（渐变） */
-  --brand-flash: #e2543a; /* 秒杀强调红（限时秒杀区倒计时/徽章/秒杀价，区别于日常价格红） */
+  --brand-flash: #cf4327; /* 秒杀强调红（限时秒杀区倒计时/徽章/秒杀价，区别于日常价格红）；对白字对比度 4.68:1 满足 AA */
   --alipay-blue: #1677ff; /* 支付宝品牌蓝（收银台二维码角标） */
   --amber-pulse: #ffe9a8; /* 定位脉冲中间色（通知高亮动画 50% 关键帧） */
   --brand-bg: #f4f7f4; /* 页面底 淡绿灰 */
@@ -275,6 +276,7 @@ html {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   scroll-behavior: smooth;
+  scroll-padding-top: calc(var(--header-h) + 12px);
 }
 
 /* ===== D6 银发大字版：html.large-font =====
@@ -312,6 +314,20 @@ body {
   background: var(--brand-bg);
   color: var(--text-2);
   overflow-x: hidden; /* 防个别装饰元素撑出横向滚动条 */
+}
+
+/* 表单控件继承同一套中文字体栈，避免 Element 默认回退到 Arial 造成字形跳变 */
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
+  font-optical-sizing: auto;
+}
+
+/* 图片不撑破容器，配合 LazyImg 的 width/height 与 aspect-ratio 抑制 CLS */
+img {
+  max-width: 100%;
 }
 
 /* 品牌绿文本选择 */
@@ -675,6 +691,18 @@ body {
 .el-button--large {
   border-radius: 10px;
 }
+/* 明确的按压反馈：让用户知道点击已被接收，同时不产生位移抖动 */
+.el-button:not(.is-disabled):not(.is-loading):active {
+  transform: translateY(1px) scale(0.985);
+}
+.el-button.is-disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+.el-message {
+  max-width: calc(100vw - 32px);
+}
 /* 文字按钮 / 链接按钮 */
 .el-button--text,
 .el-button.is-link {
@@ -1022,6 +1050,10 @@ body {
   border-radius: var(--radius-sm);
   box-shadow: var(--shadow-md);
 }
+/* 错误提示文字加深，满足 WCAG AA 4.5:1（原 #f56c6c 对 #fef0f0 仅 2.61） */
+.el-message--error .el-message__content {
+  color: #c22b2b;
+}
 
 /* 回到顶部 */
 .el-backtop {
@@ -1085,7 +1117,8 @@ body {
 
 /* 生鲜渐变横幅（hero 等通用） */
 .fresh-gradient {
-  background: linear-gradient(120deg, var(--brand-green-identity) 0%, #16a34a 45%, var(--el-color-primary-dark-2) 100%);
+  /* 收敛高饱和中间色，保留品牌识别但避免模板化霓虹渐变 */
+  background: linear-gradient(120deg, var(--brand-green-identity) 0%, var(--brand-green) 58%, var(--brand-green-deep) 100%);
 }
 .fresh-gradient-deep {
   background: linear-gradient(135deg, #0f8a3c 0%, #065f38 60%, #044a2b 100%);
@@ -1097,12 +1130,9 @@ body {
   background: linear-gradient(120deg, #f59e0b 0%, #e64545 100%);
 }
 
-/* 品牌渐变文字 */
+/* 品牌强调文字（纯色；原渐变文字降级为品牌绿，类名保持不变） */
 .text-gradient {
-  background: linear-gradient(120deg, var(--brand-green) 0%, var(--brand-green-deep) 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--brand-green-deep);
 }
 
 /* 页面头部（标题区）：左装饰条 + 标题 + 副标题 */
@@ -1236,19 +1266,9 @@ body {
   box-shadow: var(--shadow-hover);
 }
 
-/* 卡片顶部品牌渐变描边（强调卡） */
+/* 强调卡：整圈 1px 品牌描边（替换顶部 3px 渐变粗条） */
 .card-accent-top {
-  position: relative;
-}
-.card-accent-top::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  border-radius: var(--radius-md) var(--radius-md) 0 0;
-  background: linear-gradient(90deg, var(--brand-green), var(--brand-green-hover), var(--brand-accent));
+  border: 1px solid var(--el-color-primary-light-7);
 }
 
 /* 表格工具栏（筛选 + 操作行） */
@@ -1301,4 +1321,17 @@ body {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* 视觉隐藏但仍可被搜索引擎/读屏读取：用于每页唯一的 h1 */
+.sr-only {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }

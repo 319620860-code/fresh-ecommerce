@@ -1,5 +1,6 @@
 <template>
   <div class="product-list-page page-container">
+    <h1 class="sr-only">{{ crumbName }}</h1>
     <div class="layout">
       <!-- 左侧分类（盒马式：选中一级时仅展示其子类；未选中时展示热门子类，不与顶部一级重复） -->
       <aside class="sidebar custom-card">
@@ -65,7 +66,7 @@
                 ><el-icon><Search /></el-icon
               ></template>
             </el-input>
-            <el-button type="primary" @click="onSearch">搜索</el-button>
+            <el-button type="primary" :loading="loading" @click="onSearch">搜索</el-button>
           </div>
           <div class="toolbar-row filter-row">
             <div v-if="merchantId" class="filter-group">
@@ -76,7 +77,7 @@
             </div>
             <div class="filter-group">
               <span class="filter-label">新鲜度</span>
-              <el-radio-group v-model="freshnessLevel" size="small" @change="reload">
+              <el-radio-group v-model="freshnessLevel" size="small" @change="reload()">
                 <el-radio-button label="">全部</el-radio-button>
                 <el-radio-button label="FRESH">生鲜</el-radio-button>
                 <el-radio-button label="COLD">冰鲜</el-radio-button>
@@ -85,16 +86,17 @@
             </div>
             <div class="filter-group">
               <span class="filter-label">筛选</span>
-              <el-checkbox v-model="coldChain" size="small" @change="reload">仅看冷链</el-checkbox>
-              <el-checkbox v-model="discount" size="small" @change="reload">临期折扣</el-checkbox>
+              <el-checkbox v-model="coldChain" size="small" @change="reload()">仅看冷链</el-checkbox>
+              <el-checkbox v-model="discount" size="small" @change="reload()">临期折扣</el-checkbox>
               <!-- D6 一人食场景：小份量筛选 -->
-              <el-checkbox v-model="servingSmall" size="small" @change="reload">一人份</el-checkbox>
+              <el-checkbox v-model="servingSmall" size="small" @change="reload()">一人份</el-checkbox>
             </div>
             <div class="filter-group sort-group">
               <span class="filter-label">排序</span>
-              <el-radio-group v-model="sort" size="small" @change="reload">
+              <el-radio-group v-model="sort" size="small" @change="reload()">
                 <el-radio-button label="">综合</el-radio-button>
                 <el-radio-button label="sales">销量</el-radio-button>
+                <el-radio-button label="new">新品</el-radio-button>
                 <el-radio-button label="price_asc">价格 <el-icon><Top /></el-icon></el-radio-button>
                 <el-radio-button label="price_desc">价格 <el-icon><Bottom /></el-icon></el-radio-button>
               </el-radio-group>
@@ -102,8 +104,21 @@
           </div>
         </div>
 
+        <div v-if="errorText && !loading" class="load-error" role="alert">
+          <div class="le-main">
+            <div class="le-title">{{ loadErrorTitle }}</div>
+            <div class="le-desc">{{ errorText }}</div>
+          </div>
+          <el-button type="primary" plain :loading="loading" @click="load(true)">重试</el-button>
+        </div>
+
         <!-- 商品网格：首屏加载时容器高度为 0 会导致 v-loading 遮罩不可见，固定最小高度 -->
-        <div v-loading="loading" class="grid-shell" element-loading-text="正在挑选新鲜好物…">
+        <div
+          ref="gridRef"
+          v-loading="loading"
+          class="grid-shell"
+          element-loading-text="正在挑选新鲜好物…"
+        >
           <el-row :gutter="16" v-if="list.length">
             <el-col v-for="item in list" :key="item.id" :xs="12" :sm="8" :md="6" class="card-col">
               <el-card
@@ -164,7 +179,7 @@
             </el-col>
           </el-row>
 
-          <div v-else-if="!loading" class="empty-result">
+          <div v-else-if="!loading && !errorText" class="empty-result">
             <el-empty
               :description="
                 keyword
@@ -222,13 +237,16 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { categoryTree } from '@/api/category'
 import { productList, productSearchSuggest, productHot } from '@/api/product'
 import { recordBehavior } from '@/api/behavior'
 import { useUserStore } from '@/stores/user'
 import LazyImg from '@/components/LazyImg.vue'
+import { scrollToResult } from '@/utils/scrollToResult'
+import { humanError, errorKind } from '@/utils/error'
+import { applyJsonLd, breadcrumbNode, removeJsonLd } from '@/seo/jsonLd'
 
 const route = useRoute()
 const router = useRouter()
@@ -263,6 +281,20 @@ const hotChildren = computed(() =>
 )
 const list = ref([])
 const loading = ref(false)
+// 请求序号：筛选/翻页快速切换时，先发的请求可能后返回，必须丢弃过期响应
+let reqSeq = 0
+const errorText = ref('')
+const loadErrorKind = ref('')
+const LOAD_ERROR_TITLE = {
+  offline: '网络已断开',
+  timeout: '请求超时',
+  server: '服务暂时不可用',
+  network: '网络异常',
+  unauthorized: '登录已过期',
+  forbidden: '没有访问权限'
+}
+const loadErrorTitle = computed(() => LOAD_ERROR_TITLE[loadErrorKind.value] || '商品加载失败')
+const gridRef = ref(null)
 const total = ref(0)
 const page = ref(1)
 const size = ref(12)
@@ -295,12 +327,20 @@ function initFromRoute() {
 }
 
 async function loadCategories() {
-  const res = await categoryTree()
-  categories.value = res.data || []
+  try {
+    const res = await categoryTree()
+    categories.value = res.data || []
+  } catch (e) {
+    // 分类属导航增强：失败时保留「全部商品」入口，不阻塞商品列表加载
+    categories.value = []
+  }
 }
 
-async function load() {
+async function load(shouldScroll = false) {
+  const seq = ++reqSeq
   loading.value = true
+  errorText.value = ''
+  loadErrorKind.value = ''
   try {
     const res = await productList({
       categoryId: activeCategoryId.value || undefined,
@@ -314,6 +354,7 @@ async function load() {
       page: page.value,
       size: size.value
     })
+    if (seq !== reqSeq) return // 过期响应：连列表/loading 都不动
     list.value = res.data?.records || []
     total.value = Number(res.data?.total || 0)
     // 店铺筛选条的店名：直接取列表返回的 merchantName（两套后端都有），不再依赖品牌馆接口
@@ -326,15 +367,26 @@ async function load() {
         productSearchSuggest(keyword.value),
         productHot(8)
       ])
+      if (seq !== reqSeq) return
       searchSuggestions.value = sug.status === 'fulfilled' ? sug.value.data || [] : []
       fallbackHot.value = hot.status === 'fulfilled' ? hot.value.data || [] : []
     } else {
       searchSuggestions.value = []
       fallbackHot.value = []
     }
+  } catch (e) {
+    if (seq !== reqSeq) return
+    loadErrorKind.value = errorKind(e)
+    errorText.value = humanError(e, '商品列表加载失败，请稍后重试')
+    list.value = []
+    total.value = 0
+    searchSuggestions.value = []
+    fallbackHot.value = []
   } finally {
-    loading.value = false
+    if (seq === reqSeq) loading.value = false
   }
+  // 仅用户主动搜索/筛选时滚动到商品网格
+  if (seq === reqSeq && shouldScroll) await scrollToResult(gridRef)
 }
 
 function applySuggestion(s) {
@@ -345,7 +397,7 @@ function applySuggestion(s) {
 
 function reload() {
   page.value = 1
-  load()
+  load(true)
 }
 
 function onSearch() {
@@ -381,11 +433,43 @@ function onPageChange(p) {
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
+// 分类名：从分类树里按 id 找，找不到退「分类商品」
+function findCategoryName(nodes, id) {
+  for (const n of nodes || []) {
+    if (Number(n.id) === Number(id)) return n.name
+    const hit = findCategoryName(n.children, id)
+    if (hit) return hit
+  }
+  return ''
+}
+
+const crumbName = computed(() => {
+  if (keyword.value) return `搜索「${keyword.value}」`
+  if (merchantName.value) return `店铺：${merchantName.value}`
+  if (activeCategoryId.value) return findCategoryName(categories.value, activeCategoryId.value) || '分类商品'
+  return '全部商品'
+})
+
+/** 分类页 BreadcrumbList：首页 → 全部商品（有筛选时）→ 当前分类/搜索词 */
+function updateBreadcrumb() {
+  const items = [{ name: '首页', path: '/' }]
+  if (activeCategoryId.value || keyword.value || merchantId.value) {
+    items.push({ name: '全部商品', path: '/products' })
+  }
+  items.push({ name: crumbName.value, path: route.fullPath })
+  applyJsonLd('breadcrumb', {
+    '@context': 'https://schema.org',
+    '@graph': [breadcrumbNode(items)]
+  })
+}
+
 // 路由查询变化（如顶部导航切换分类）：必须重新从 URL 读取筛选条件，否则列表不刷新
 watch(() => route.query, () => {
   initFromRoute()
   page.value = 1
-  load()
+  updateBreadcrumb()
+  // 站内导航切换分类属于用户主动筛选，结果落在网格区
+  load(true)
 })
 
 // 图片工具：演示数据用 emoji，真实图片以 http(s) 开头
@@ -416,7 +500,12 @@ function formatRate(rate) {
 onMounted(async () => {
   initFromRoute()
   await loadCategories()
+  updateBreadcrumb()
   load()
+})
+
+onUnmounted(() => {
+  removeJsonLd('breadcrumb')
 })
 </script>
 
@@ -517,6 +606,34 @@ onMounted(async () => {
   min-height: 360px;
 }
 
+/* 请求失败：与「搜索无结果」的空状态区分开，并给出重试入口 */
+.load-error {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 12px;
+  padding: 14px 18px;
+  border: 1px solid #f3d6c6;
+  border-radius: 10px;
+  background: #fdf6f0;
+}
+.le-main {
+  flex: 1;
+  min-width: 0;
+}
+.le-title {
+  margin-bottom: 4px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #b45309;
+}
+.le-desc {
+  font-size: 13px;
+  line-height: 1.6;
+  color: #7c5b42;
+  word-break: break-all;
+}
+
 .toolbar {
   padding: 14px 16px;
   margin-bottom: 16px;
@@ -568,6 +685,20 @@ onMounted(async () => {
   transition:
     transform var(--transition-base),
     box-shadow var(--transition-base);
+}
+/* Element Plus 默认给 .el-card__body 设了 overflow: auto：内容略宽时会形成不可聚焦的内部滚动区
+   （axe: scrollable-region-focusable）。商品卡不需要内部滚动，关掉并把超长标签收敛到卡片内。 */
+.product-card :deep(.el-card__body) {
+  overflow: hidden;
+}
+.product-card .product-tags :deep(.el-tag) {
+  max-width: 100%;
+  overflow: hidden;
+}
+.product-tags :deep(.el-tag__content) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .product-card:hover {

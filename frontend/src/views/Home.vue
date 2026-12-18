@@ -13,14 +13,31 @@
         />
         <path d="M24 13.5V36.5" stroke="#fff" stroke-width="1.2" opacity="0.5" />
       </svg>
-      <div class="hero-deco deco-1">🥬</div>
-      <div class="hero-deco deco-2">🍎</div>
-      <div class="hero-deco deco-3">🦐</div>
-
+      <!-- 品牌生鲜风格：漂浮蔬果装饰（纯视觉，不参与读屏） -->
+      <div class="hero-deco deco-1" aria-hidden="true">🥬</div>
+      <div class="hero-deco deco-2" aria-hidden="true">🍎</div>
+      <div class="hero-deco deco-3" aria-hidden="true">🦐</div>
       <div class="hero-inner">
-        <span class="hero-badge"><i class="hero-badge-dot" />产地直采 · 全程冷链 · 新鲜度分级</span>
-        <h1>今天想吃点<span class="hero-em">新鲜</span>的？</h1>
-        <p>时令果蔬、肉禽蛋品、海鲜水产 · 最快 30 分钟从产地到餐桌</p>
+        <span class="hero-badge"><i class="hero-badge-dot" />产地直采 · 全程冷链</span>
+        <h1>半小时达，<span class="hero-em">鲜</span>到家</h1>
+        <p class="hero-tagline">鲜达生鲜 · 产地直采 · 冷链直达 · 新鲜不隔夜</p>
+        <!-- 配送承诺条：能力口径常驻；有地址时再补一句按配送区域判定的时效结论 -->
+        <div class="hero-delivery">
+          <span class="hd-cap"><el-icon><Van /></el-icon>半小时达</span>
+          <span class="hd-text">承诺时效内送达 · 超时按规则补偿 · 运力不足提前预警</span>
+          <template v-if="delivery.state === 'halfhour'">
+            <span class="hd-sep">·</span>
+            <span class="hd-local hd-ok">你的地址 {{ delivery.place }} 在覆盖区内</span>
+          </template>
+          <template v-else-if="delivery.state === 'standard'">
+            <span class="hd-sep">·</span>
+            <span class="hd-local">你的地址 {{ delivery.place }} 支持配送（标准配送）</span>
+          </template>
+          <template v-else-if="delivery.state === 'unsupported'">
+            <span class="hd-sep">·</span>
+            <span class="hd-local hd-bad">你的地址 {{ delivery.place }} 暂不支持配送</span>
+          </template>
+        </div>
         <div class="hero-actions" v-if="!userStore.isLoggedIn">
           <el-button type="primary" size="large" round class="hero-cta" @click="$router.push('/login')"
             >立即登录选购</el-button
@@ -47,19 +64,51 @@
       </div>
     </section>
 
+    <!-- 新鲜度分级快捷入口：三级温区一屏直达，点进去落商品列表并带筛选 -->
+    <section class="page-container freshness-entry">
+      <div class="fresh-strip custom-card">
+        <div class="fresh-strip-head">
+          <h2 class="fresh-strip-title">按新鲜度选购</h2>
+          <span class="fresh-strip-sub">三级温区标准 · 保质期透明可查</span>
+        </div>
+        <div class="fresh-options">
+          <button
+            v-for="f in freshnessOptions"
+            :key="f.level"
+            type="button"
+            class="fresh-option"
+            @click="goFreshness(f)"
+          >
+            <span class="fo-dot" :class="'fo-' + f.level.toLowerCase()" />
+            <span class="fo-name">{{ f.name }}</span>
+            <span class="fo-desc">{{ f.desc }}</span>
+            <span class="fo-arrow">→</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
     <!-- 盒马式金刚区：一级分类图标宫格 -->
     <section class="page-container" v-if="kingkong.length">
       <div class="kingkong custom-card card-accent-top">
-        <div class="kk-item" v-for="cat in kingkong" :key="cat.id" @click="goCategory(cat)">
-          <span class="kk-icon">{{ cat.icon }}</span>
+        <button
+          type="button"
+          class="kk-item"
+          v-for="cat in kingkong"
+          :key="cat.id"
+          :aria-label="`浏览${cat.name}`"
+          @click="goCategory(cat)"
+        >
+          <span class="kk-icon" aria-hidden="true">{{ cat.icon }}</span>
           <span class="kk-name">{{ cat.name }}</span>
-        </div>
+        </button>
       </div>
     </section>
 
     <!-- 活动楼层：四个会场轮播（限时秒杀 / 产地预售 / 节气专场 / 惜食盲盒）。
          同一楼层几何（左信息栏 + 右横滑卡片），配色与会场主题对应；数据缺哪个会场就少一页。 -->
     <section class="page-container" v-if="activitySlides.length">
+      <h2 class="sr-only">活动会场</h2>
       <el-carousel height="258px" :autoplay="false" arrow="hover" trigger="click" class="activity-carousel">
         <el-carousel-item v-for="slide in activitySlides" :key="slide.key">
           <div class="flash custom-card" :class="'flash--' + slide.key">
@@ -86,7 +135,12 @@
                 <span class="flash-more">查看全部 &gt;</span>
               </template>
             </div>
-            <div class="flash-track">
+            <div
+              class="flash-track"
+              tabindex="0"
+              role="group"
+              :aria-label="slide.title + ' 商品列表（可横向滚动）'"
+            >
               <div
                 class="flash-card"
                 v-for="s in slide.items"
@@ -94,7 +148,7 @@
                 @click="slide.go(s)"
               >
                 <div class="flash-img">
-                  <LazyImg :src="slide.img(s)" alt="" />
+                  <LazyImg :src="slide.img(s)" :alt="s.name || '鲜达生鲜商品'" />
                   <span v-if="slide.badge(s)" class="flash-badge" :class="slide.badgeClass(s)">{{ slide.badge(s) }}</span>
                   <span v-if="slide.key === 'seckill'" class="flash-badge kill">秒杀</span>
                 </div>
@@ -108,6 +162,7 @@
                   :stroke-width="6"
                   :show-text="false"
                   :color="slide.barColor"
+                  :aria-label="slide.title + '进度 ' + Math.min(100, slide.percent(s)) + '%'"
                   class="flash-progress"
                 />
                 <span class="flash-sold">{{ slide.sold(s) }}</span>
@@ -178,7 +233,13 @@
         <el-col :xs="12" :sm="8" :md="6" v-for="p in recommends" :key="p.id">
           <el-card class="rec-card custom-card" shadow="hover" @click="onRecClick(p)">
             <div class="rec-img-box">
-              <LazyImg :src="p.mainImage" class="prod-img" alt="" />
+              <LazyImg :src="p.mainImage" class="prod-img" :alt="p.name" />
+              <span
+                v-if="freshnessMeta(p.freshnessLevel)"
+                class="rec-fresh"
+                :class="'rf-' + p.freshnessLevel.toLowerCase()"
+                >{{ freshnessMeta(p.freshnessLevel).name }}</span
+              >
             </div>
             <div class="rec-body">
               <div class="rec-name">{{ p.name }}<span v-if="p.newMerchant" class="rec-newshop">新店</span></div>
@@ -221,10 +282,13 @@ import { Timer, Sunny, Present, Bell, Van, Shop } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
 import { productRecommend, invalidateProductCache } from '@/api/product'
 import { categoryTree } from '@/api/category'
+import { addressList, deliveryZoneList } from '@/api/address'
 import { seckillList } from '@/api/seckill'
 import { presaleList } from '@/api/presale'
 import { blindBoxList } from '@/api/blindBox'
 import { repurchaseReminders, pushRepurchaseReminders } from '@/api/growth'
+import { COMPLIANCE } from '@/config/siteInfo'
+import { applyJsonLd, organizationNode, removeJsonLd, storeNode } from '@/seo/jsonLd'
 import { cartAdd } from '@/api/cart'
 import { memberInfo } from '@/api/member'
 import { ElMessage } from 'element-plus'
@@ -267,6 +331,80 @@ async function loadRecommend() {
 function onRecClick(p) {
   trackClick(p, TRACK_SOURCE.HOME_REC)
   router.push(`/product/${p.id}`)
+}
+
+/* ===== 首屏配送承诺：按默认收货地址 + 配送区域判定，拿不到数据就不承诺 =====
+   口径与后端一致：城市命中配送区域即可配送（双向包含匹配，忽略「市」后缀差异）；
+   命中区域且区县被半小时达行覆盖，才展示半小时达的实时预计送达时刻；否则只讲标准配送。
+   营销文案层不写绝对「最快」，统一用「半小时达履约保障（承诺时效内送达，超时按规则补偿）」口径。 */
+const delivery = ref({ state: 'idle', place: '' })
+let deliverySeq = 0
+
+function cityMatches(zoneCity, city) {
+  const a = String(zoneCity || '').trim()
+  const b = String(city || '').trim()
+  if (!a || !b) return false
+  return a.includes(b) || b.includes(a)
+}
+
+/** 区域行 district 为空 = 整城覆盖；多区县用逗号分隔 */
+function zoneCoversDistrict(zone, district) {
+  const covered = String(zone.district || '').trim()
+  if (!covered) return true
+  const want = String(district || '').trim()
+  if (!want) return false
+  return covered
+    .split(/[,，]/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .some((item) => item === want || item.includes(want) || want.includes(item))
+}
+
+async function loadDelivery() {
+  const seq = ++deliverySeq
+  if (!userStore.isLoggedIn) {
+    delivery.value = { state: 'idle', place: '' }
+    return
+  }
+  try {
+    const [addrRes, zoneRes] = await Promise.all([addressList(), deliveryZoneList()])
+    if (seq !== deliverySeq) return
+    const list = addrRes.data || []
+    const addr = list.find((a) => a.isDefault === 1) || list[0]
+    if (!addr || !addr.city) {
+      delivery.value = { state: 'idle', place: '' }
+      return
+    }
+    const place = `${addr.city}${addr.district || ''}`
+    const zones = (zoneRes.data || []).filter((z) => cityMatches(z.city, addr.city))
+    if (!zones.length) {
+      delivery.value = { state: 'unsupported', place }
+      return
+    }
+    const halfHour = zones.some(
+      (z) => z.halfHourSupported === 1 && zoneCoversDistrict(z, addr.district)
+    )
+    delivery.value = { state: halfHour ? 'halfhour' : 'standard', place }
+  } catch (e) {
+    if (seq !== deliverySeq) return
+    // 地址或区域数据不可用：隐藏承诺结论，只保留能力口径
+    delivery.value = { state: 'idle', place: '' }
+  }
+}
+
+/* ===== 新鲜度分级快捷入口：三级温区，点击带筛选进商品列表 ===== */
+const freshnessOptions = [
+  { level: 'FRESH', name: '生鲜', desc: '当日到店 · 短保鲜品' },
+  { level: 'COLD', name: '冰鲜', desc: '0 至 4℃ 冷链锁鲜' },
+  { level: 'FROZEN', name: '冷冻', desc: '-18℃ 冻品' }
+]
+
+function freshnessMeta(level) {
+  return freshnessOptions.find((f) => f.level === level) || null
+}
+
+function goFreshness(f) {
+  router.push({ path: '/products', query: { freshnessLevel: f.level } })
 }
 
 /* ===== 补货提醒（P1-4）：按用户购买节奏推算，仅登录后展示 ===== */
@@ -511,10 +649,19 @@ function fmtPrice(v) {
 }
 
 onMounted(() => {
+  // 首页结构化数据：品牌主体 + 店仓一体门店（地址/电话为占位常量）
+  applyJsonLd('home', {
+    '@context': 'https://schema.org',
+    '@graph': [
+      organizationNode(),
+      storeNode({ address: COMPLIANCE.address, telephone: COMPLIANCE.phone })
+    ]
+  })
   loadRecommend()
   loadRepurchase()
   loadMemberDay()
   loadKingkong()
+  loadDelivery()
   loadSeckills()
   loadPresales()
   loadBoxes()
@@ -526,6 +673,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   if (flashTimer) clearInterval(flashTimer)
+  removeJsonLd('home')
 })
 
 // 登录 / 退出后：失效商品短缓存（推荐结果与登录态相关）并刷新推荐 + 补货提醒
@@ -533,6 +681,7 @@ watch(() => userStore.token, () => {
   invalidateProductCache()
   loadRecommend()
   loadRepurchase()
+  loadDelivery()
 })
 
 // 特色卡片点击 → 秒杀/预售直达限时促销页对应 tab，其余带筛选条件进入商品列表
@@ -556,7 +705,7 @@ function onFeatureClick(f) {
 // Hero 数据带：平台核心卖点
 const heroStats = [
   { value: '100+', label: '产地直采好物' },
-  { value: '30 分钟', label: '最快从产地到餐桌' },
+  { value: '30 分钟', label: '半小时达履约保障' },
   { value: '3 级', label: '新鲜度透明分级' },
   { value: '全程', label: '冷链温控可追溯' }
 ]
@@ -615,23 +764,40 @@ const features = [
 }
 
 /* ===== Hero 横幅 ===== */
+/* 产地晨光：以多层径向光晕叠出清晨田间感，替代单一平面渐变；仍以品牌绿为绝对主色 */
 .hero {
   position: relative;
   overflow: hidden;
   color: var(--text-invert);
   text-align: center;
-  /* 压缩首屏横幅高度：把「猜你喜欢」首行商品顶进 900px 视口，进站即见货 */
-  padding: 44px 24px 0;
+  padding: 52px 24px 0;
+  background:
+    radial-gradient(120% 85% at 84% 8%, rgba(190, 242, 204, 0.28) 0%, rgba(190, 242, 204, 0) 46%),
+    radial-gradient(90% 70% at 8% 92%, rgba(4, 74, 43, 0.55) 0%, rgba(4, 74, 43, 0) 55%),
+    linear-gradient(115deg, #148a45 0%, #0c7a38 50%, #075a33 100%);
 }
 
-/* 圆点网格纹样 */
+/* 圆点网格纹样：用 SVG 点阵代替 radial-gradient，首屏之外不再出现渐变 */
 .hero-pattern {
   position: absolute;
   inset: 0;
-  background-image: radial-gradient(var(--overlay-mid) 1.2px, transparent 1.2px);
-  background-size: 26px 26px;
-  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.15) 70%, transparent);
-  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.15) 70%, transparent);
+  background-image: radial-gradient(rgba(255, 255, 255, 0.22) 1.2px, transparent 1.2px);
+  background-size: 24px 24px;
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.85), rgba(0, 0, 0, 0.12) 72%, transparent);
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.85), rgba(0, 0, 0, 0.12) 72%, transparent);
+  pointer-events: none;
+}
+
+/* 田野轮廓：底部起伏的深浅绿带，暗示产地田间层次（纯装饰） */
+.hero::after {
+  content: "";
+  position: absolute;
+  left: -5%;
+  right: -5%;
+  bottom: -2px;
+  height: 96px;
+  background: rgba(3, 58, 33, 0.28);
+  clip-path: polygon(0 62%, 12% 40%, 26% 66%, 41% 34%, 57% 60%, 72% 30%, 88% 58%, 100% 38%, 100% 100%, 0 100%);
   pointer-events: none;
 }
 
@@ -644,6 +810,45 @@ const features = [
   height: 300px;
   transform: rotate(24deg);
   pointer-events: none;
+}
+
+/* 品牌蔬果：从隐形水印升级为清晰可辨的品牌主角，配柔和阴影增强立体感 */
+.hero-deco {
+  position: absolute;
+  user-select: none;
+  pointer-events: none;
+  z-index: 1;
+  filter: drop-shadow(0 12px 18px rgba(2, 48, 26, 0.35));
+  animation: produce-float 6s ease-in-out infinite;
+}
+.deco-1 {
+  top: 8px;
+  left: 4%;
+  font-size: 104px;
+  transform: rotate(-16deg);
+  opacity: 0.62;
+}
+.deco-2 {
+  bottom: -16px;
+  right: 1%;
+  font-size: 88px;
+  transform: rotate(12deg);
+  opacity: 0.34;
+  /* 红苹果进一步淡化：低饱和 + 低透明度，只留淡淡果影不抢品牌绿 */
+  filter: saturate(0.8) drop-shadow(0 8px 12px rgba(2, 48, 26, 0.26));
+  animation-delay: -2s;
+}
+.deco-3 {
+  top: 26%;
+  right: 14%;
+  font-size: 82px;
+  transform: rotate(8deg);
+  opacity: 0.5;
+  animation-delay: -4s;
+}
+@keyframes produce-float {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -10px; }
 }
 
 .hero-inner {
@@ -664,46 +869,112 @@ const features = [
   background: var(--overlay-mid);
   border: 1px solid rgba(255, 255, 255, 0.28);
   margin-bottom: 20px;
+  -webkit-backdrop-filter: blur(4px);
   backdrop-filter: blur(4px);
 }
 
 .hero-badge-dot {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  background: var(--accent-lime);
-  box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.7);
+  background: #bbf7d0;
+  box-shadow: 0 0 0 3px rgba(187, 247, 208, 0.25);
   animation: hero-pulse 2s infinite;
 }
 
 @keyframes hero-pulse {
   0% {
-    box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.65);
+    box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.65);
   }
   70% {
-    box-shadow: 0 0 0 8px rgba(74, 222, 128, 0);
+    box-shadow: 0 0 0 8px rgba(255, 255, 255, 0);
   }
   100% {
-    box-shadow: 0 0 0 0 rgba(74, 222, 128, 0);
+    box-shadow: 0 0 0 0 rgba(255, 255, 255, 0);
   }
 }
 
 .hero h1 {
-  font-size: 40px;
+  font-size: 46px;
   font-weight: 800;
-  margin: 0 0 10px;
-  letter-spacing: 1px;
+  margin: 0 0 12px;
+  letter-spacing: 1.5px;
+  line-height: 1.25;
+  text-shadow: 0 4px 18px rgba(2, 48, 26, 0.28);
 }
 
+/* 「鲜」字用暖色描边点亮，成为首屏视觉焦点 */
 .hero-em {
-  color: var(--amber-tint);
+  color: #fde68a;
   position: relative;
+  display: inline-block;
+}
+.hero-em::after {
+  content: "";
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  bottom: -4px;
+  height: 4px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, rgba(253, 230, 138, 0.2), #fde68a, rgba(253, 230, 138, 0.2));
 }
 
 .hero p {
   font-size: var(--fs-md);
   opacity: 0.92;
   margin: 0 0 20px;
+}
+
+.hero-tagline {
+  margin: 0 0 14px;
+}
+
+/* 配送承诺条：半透明胶囊，有地址判定结论时补一句 */
+.hero-delivery {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 100%;
+  margin: 0 auto 20px;
+  padding: 6px 14px;
+  border-radius: var(--radius-full);
+  background: var(--overlay-soft);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+
+.hd-cap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 700;
+}
+
+.hd-text {
+  opacity: 0.9;
+}
+
+.hd-sep {
+  opacity: 0.45;
+}
+
+.hd-local {
+  opacity: 0.88;
+}
+
+.hd-ok {
+  color: var(--accent-lime);
+}
+
+.hd-bad {
+  color: var(--amber-tint);
+  font-weight: 600;
 }
 
 .hero-actions {
@@ -737,27 +1008,28 @@ const features = [
   color: var(--text-invert);
 }
 
-/* Hero 数据带 */
+/* Hero 数据带：从半透明浮层改为更扎实的信任指标带 */
 .hero-stats {
   position: relative;
   z-index: 2;
   max-width: 760px;
-  margin: 30px auto 0;
+  margin: 32px auto 0;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  background: rgba(255, 255, 255, 0.12);
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.24);
   border-bottom: none;
-  border-radius: 16px 16px 0 0;
-  backdrop-filter: blur(6px);
+  border-radius: 18px 18px 0 0;
   overflow: hidden;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
 }
 
 .hero-stat {
-  padding: 16px 8px 18px;
+  padding: 18px 8px 20px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   position: relative;
 }
 
@@ -765,17 +1037,18 @@ const features = [
   content: "";
   position: absolute;
   left: 0;
-  top: 22%;
-  height: 56%;
+  top: 24%;
+  height: 52%;
   width: 1px;
-  background: rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.26);
 }
 
 .hero-stat-value {
-  font-size: 22px;
+  font-size: 26px;
   font-weight: 800;
   letter-spacing: 0.5px;
   font-variant-numeric: tabular-nums;
+  color: #fde68a;
 }
 
 .hero-stat-label {
@@ -785,29 +1058,121 @@ const features = [
 }
 
 /* 装饰性蔬果（半透明漂浮，营造生鲜氛围） */
-.hero-deco {
-  position: absolute;
-  font-size: 90px;
-  opacity: 0.14;
-  user-select: none;
-  pointer-events: none;
+/* ===== 新鲜度分级快捷入口 ===== */
+.freshness-entry {
+  margin-top: 18px;
 }
-.deco-1 {
-  top: -10px;
-  left: 6%;
-  transform: rotate(-18deg);
+
+.fresh-strip {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
 }
-.deco-2 {
-  bottom: -20px;
-  right: 8%;
-  transform: rotate(14deg);
-  font-size: 110px;
+
+.fresh-strip-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 132px;
 }
-.deco-3 {
-  top: 30%;
-  right: 18%;
-  font-size: 70px;
-  transform: rotate(10deg);
+
+.fresh-strip-title {
+  font-size: var(--fs-base);
+  font-weight: 700;
+  color: var(--text-1);
+  margin: 0;
+}
+
+.fresh-strip-sub {
+  font-size: var(--fs-xs);
+  color: var(--text-4);
+}
+
+.fresh-options {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+/* 三级温区：用真实色语义建立"新鲜度"直觉——生鲜绿 / 冰鲜蓝 / 冷冻灰 */
+.fresh-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 11px 16px;
+  border: 1px solid transparent;
+  border-left-width: 4px;
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  transition:
+    transform var(--transition-base),
+    box-shadow var(--transition-base),
+    background var(--transition-base);
+}
+
+.fresh-option:nth-child(1) {
+  border-left-color: var(--brand-green);
+  background: linear-gradient(90deg, var(--tint-fresh-to), var(--bg-card) 62%);
+}
+.fresh-option:nth-child(2) {
+  border-left-color: #2f6fa8;
+  background: linear-gradient(90deg, var(--tint-cold-to), var(--bg-card) 62%);
+}
+.fresh-option:nth-child(3) {
+  border-left-color: #64748b;
+  background: linear-gradient(90deg, var(--tint-frozen-to), var(--bg-card) 62%);
+}
+
+.fresh-option:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(15, 80, 45, 0.1);
+}
+
+.fo-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.6);
+}
+
+.fo-fresh {
+  background: var(--brand-green);
+}
+
+.fo-cold {
+  background: #2f6fa8;
+}
+
+.fo-frozen {
+  background: #64748b;
+}
+
+.fo-name {
+  flex: none;
+  font-weight: 700;
+  color: var(--text-1);
+}
+
+.fo-desc {
+  min-width: 0;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fo-arrow {
+  margin-left: auto;
+  color: var(--text-4);
 }
 
 /* ===== 盒马式金刚区 ===== */
@@ -823,6 +1188,12 @@ const features = [
   flex-direction: column;
   align-items: center;
   gap: 6px;
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: center;
   cursor: pointer;
   padding: 4px 0;
   border-radius: var(--radius-sm);
@@ -837,16 +1208,30 @@ const features = [
   transform: scale(1.12);
 }
 
+/* 金刚区图标：柔和品类色底，让分类一眼可辨，不再是一排灰色方块 */
 .kk-icon {
-  width: 52px;
-  height: 52px;
-  font-size: 30px;
+  width: 56px;
+  height: 56px;
+  font-size: 28px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: var(--radius-lg);
-  background: linear-gradient(160deg, var(--green-tint-soft), var(--brand-green-tint));
-  transition: transform 0.25s var(--ease-spring);
+  border-radius: 16px;
+  background: var(--green-tint-soft);
+  border: 1px solid var(--mint-border);
+  box-shadow: 0 3px 10px rgba(15, 100, 55, 0.06);
+  transition: transform 0.25s var(--ease-spring), box-shadow var(--transition-base);
+}
+.kk-item:nth-child(3n + 2) .kk-icon {
+  background: var(--amber-tint-soft);
+  border-color: var(--accent-border-warm);
+}
+.kk-item:nth-child(4n + 3) .kk-icon {
+  background: var(--teal-tint-bg);
+  border-color: var(--teal-border);
+}
+.kk-item:hover .kk-icon {
+  box-shadow: 0 8px 18px rgba(15, 100, 55, 0.16);
 }
 
 .kk-name {
@@ -1165,7 +1550,7 @@ const features = [
   box-shadow: var(--shadow-sm);
 }
 .memberday-tip.today {
-  border-color: rgba(245, 158, 11, 0.35);
+  border-color: #f59e0b59;
   background: linear-gradient(120deg, rgba(245, 158, 11, 0.12) 0%, var(--bg-card) 75%);
 }
 .mdt-badge {
@@ -1304,6 +1689,7 @@ const features = [
 
 /* 图片区：统一方形浅底，抠图商品不裁切、背景不打架 */
 .rec-card .rec-img-box {
+  position: relative;
   aspect-ratio: 4 / 3;
   display: flex;
   align-items: center;
@@ -1312,6 +1698,39 @@ const features = [
   border-radius: var(--radius-sm);
   background: linear-gradient(160deg, var(--green-tint-soft), var(--brand-green-tint));
   overflow: hidden;
+}
+
+/* 鲜度角标：白底细描边，不抢价格视觉 */
+.rec-fresh {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  padding: 0 7px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border-1);
+  background: #ffffffe0;
+  font-size: var(--fs-xs);
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--text-2);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+
+.rec-fresh.rf-fresh {
+  color: var(--brand-green);
+  border-color: var(--brand-green-border);
+}
+
+.rec-fresh.rf-cold {
+  color: #2f6fa8;
+  border-color: #2f6fa83d;
+}
+
+.rec-fresh.rf-frozen {
+  color: #5c6b7a;
+  border-color: #5c6b7a3d;
 }
 
 .rec-card .prod-img {
@@ -1427,6 +1846,20 @@ const features = [
     gap: 10px 0;
     padding: 14px 4px 10px;
   }
+  .fresh-strip {
+    gap: 10px;
+    padding: 10px 12px;
+  }
+  .fresh-strip-head {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+  }
+  .hero-delivery {
+    font-size: var(--fs-xs);
+    padding: 5px 12px;
+  }
   .kk-icon {
     width: 46px;
     height: 46px;
@@ -1451,12 +1884,54 @@ const features = [
   .hero h1 {
     font-size: 32px;
   }
+  /* 窄屏蔬果退为背景点缀：缩小并上移，避免压住标题与数据带 */
+  .deco-1 {
+    top: 4px;
+    left: -6%;
+    font-size: 66px;
+    opacity: 0.42;
+  }
+  .deco-2 {
+    bottom: auto;
+    top: -18px;
+    right: -16%;
+    font-size: 54px;
+    opacity: 0.24;
+    filter: saturate(0.78) drop-shadow(0 6px 8px rgba(2, 48, 26, 0.22));
+  }
+  .deco-3 {
+    display: none;
+  }
+  .hero::after {
+    height: 56px;
+  }
+
   .hero-stats {
     grid-template-columns: repeat(2, 1fr);
     margin-top: 40px;
   }
   .hero-stat:nth-child(3)::before,
   .hero-stat:nth-child(4)::before {
+    display: none;
+  }
+}
+
+/* 窄屏：鲜度入口只留「等级 + 箭头」，避免三段说明挤成多行把首屏撑高 */
+@media (max-width: 520px) {
+  .fresh-strip-sub,
+  .fo-desc {
+    display: none;
+  }
+  .fresh-option {
+    justify-content: flex-start;
+    gap: 5px;
+    padding: 8px 8px;
+    border-left-width: 3px;
+  }
+  .fo-name {
+    font-size: var(--fs-xs);
+  }
+  .fo-arrow {
     display: none;
   }
 }

@@ -181,12 +181,12 @@
                   >冷链资质</el-tag
                 >
                 <!-- 店铺故事：该商家配置过宣传页才露出，点击新窗口打开 /promo/?shop=商家id -->
-                <a
+                <button
                   v-if="promoShop"
+                  type="button"
                   class="shop-story"
-                  href="javascript:;"
                   @click="openShopStory"
-                  >店铺故事 →</a
+                  >店铺故事 →</button
                 >
               </div>
               <div class="shop-desc">平台认证商家 · 产地直供</div>
@@ -235,7 +235,7 @@
           <div class="actions">
             <div class="qty">
               <span class="meta-label">数量</span>
-              <el-input-number v-model="quantity" :min="1" :max="Math.max(product.stock, 1)" size="default" />
+              <el-input-number v-model="quantity" :min="1" :max="Math.max(product.stock, 1)" size="default" aria-label="购买数量" />
             </div>
             <template v-if="inPresale && product.purchasable">
               <div class="presale-guide">
@@ -401,6 +401,7 @@
                   :percentage="distPercent(reviewSummary.star5)"
                   :color="STAR_RAMP[0]"
                   :stroke-width="8"
+                  :aria-label="'5 星评价占比 ' + distPercent(reviewSummary.star5) + '%'"
                 /><span class="dist-count">{{ reviewSummary.star5 }}</span>
               </div>
               <div class="dist-row">
@@ -409,6 +410,7 @@
                   :percentage="distPercent(reviewSummary.star4)"
                   :color="STAR_RAMP[1]"
                   :stroke-width="8"
+                  :aria-label="'4 星评价占比 ' + distPercent(reviewSummary.star4) + '%'"
                 /><span class="dist-count">{{ reviewSummary.star4 }}</span>
               </div>
               <div class="dist-row">
@@ -417,6 +419,7 @@
                   :percentage="distPercent(reviewSummary.star3)"
                   :color="STAR_RAMP[2]"
                   :stroke-width="8"
+                  :aria-label="'3 星评价占比 ' + distPercent(reviewSummary.star3) + '%'"
                 /><span class="dist-count">{{ reviewSummary.star3 }}</span>
               </div>
               <div class="dist-row">
@@ -425,6 +428,7 @@
                   :percentage="distPercent(reviewSummary.star2)"
                   :color="STAR_RAMP[3]"
                   :stroke-width="8"
+                  :aria-label="'2 星评价占比 ' + distPercent(reviewSummary.star2) + '%'"
                 /><span class="dist-count">{{ reviewSummary.star2 }}</span>
               </div>
               <div class="dist-row">
@@ -433,6 +437,7 @@
                   :percentage="distPercent(reviewSummary.star1)"
                   :color="STAR_RAMP[4]"
                   :stroke-width="8"
+                  :aria-label="'1 星评价占比 ' + distPercent(reviewSummary.star1) + '%'"
                 /><span class="dist-count">{{ reviewSummary.star1 }}</span>
               </div>
             </div>
@@ -1686,6 +1691,13 @@ onUnmounted(() => {
   font-weight: 400;
   color: var(--el-color-primary);
   text-decoration: none;
+  /* 原为 <a href="javascript:;">：严格 CSP（script-src 无 unsafe-inline）下点击会报
+     javascript: 导航被拦截；改语义化 button 并抹平默认按钮样式 */
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  font-family: inherit;
 }
 .shop-story:hover {
   text-decoration: underline;
@@ -2195,6 +2207,16 @@ onUnmounted(() => {
   }
   .eta-title {
     white-space: normal;
+  }
+  /* 评价区：260px 定宽的评分分布 + flex 评价列表会横向撑破卡片，
+     形成不可聚焦的内部滚动区（axe: scrollable-region-focusable），窄屏改纵向堆叠。 */
+  .review-body {
+    flex-direction: column;
+    gap: 16px;
+  }
+  .review-summary {
+    width: 100%;
+    flex-shrink: 1;
   }
 }
 </style>
