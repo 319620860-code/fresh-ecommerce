@@ -1,0 +1,28 @@
+[Unit]
+Description=Node Exporter (Xianda Fresh host metrics)
+Documentation=https://github.com/prometheus/node_exporter
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=prometheus
+Group=prometheus
+ExecStart=/opt/node_exporter/node_exporter \
+    --web.listen-address=127.0.0.1:9100 \
+    --collector.systemd \
+    --no-collector.wifi \
+    --no-collector.bcache
+Restart=on-failure
+RestartSec=5s
+
+# 主机指标守护进程本身很轻（常驻约 15MB），限到 64M 已经很宽松
+MemoryMax=64M
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

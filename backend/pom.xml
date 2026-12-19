@@ -62,6 +62,13 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
+        <!-- Prometheus 指标导出：/actuator/prometheus（Micrometer 官方 registry）。
+             版本由 spring-boot-starter-parent 统管，与 micrometer-core 严格配套。
+             该端点不对公网开放：应用只监听 127.0.0.1，且 cloudflared 隧道对 ^/actuator 直接回 404 -->
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-prometheus</artifactId>
+        </dependency>
         <!-- RocketMQ：支付确认消息化（payment.mq.enabled=true 时启用消费幂等；默认本地同步，零依赖、不连 broker） -->
         <dependency>
             <groupId>org.apache.rocketmq</groupId>

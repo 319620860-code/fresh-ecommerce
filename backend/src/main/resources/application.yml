@@ -7,12 +7,26 @@ server.address: 0.0.0.0
 # 日志：控制台输出带请求链路号（TraceIdFilter 写入 MDC），一条 traceId 可串起整次请求
 logging.pattern.console: "%clr(%d{yyyy-MM-dd HH:mm:ss.SSS}){faint} %clr(%5p) %clr([%15.15t]){faint} %clr(%-40.40logger{39}){cyan} %clr(:){faint} [trace=%X{traceId:-}] %m%n%wEx"
 
-# Actuator：仅暴露健康检查（/actuator/metrics、/actuator/info 属运行指标/版本指纹，匿名可达会成为侦察面）
+# Actuator：只暴露「健康检查 + Prometheus 抓取」两个端点。
+# /actuator/metrics 与 /actuator/info 仍是运行细节/版本指纹，继续不暴露（Prometheus 端点已覆盖 metrics 的取数需求）。
+# /actuator/prometheus 的三道访问控制，缺一不可：
+#   1) 进程只监听 127.0.0.1:8081（server.address 见 deploy 侧 systemd），公网无法直连；
+#   2) cloudflared 隧道 ingress 对 ^/actuator 直接回 404（见 deploy/cloudflared/config.yml）；
+#   3) Prometheus 与 API 同机部署，走回环地址抓取，不经过隧道。
 # Redis 为可选组件（未配置时走内存实现），默认关闭其健康检查，避免 health 因「未部署 Redis」变 DOWN
-management.endpoints.web.exposure.include: health
+management.endpoints.web.exposure.include: health,prometheus
 management.endpoint.health.show-details: never
 management.health.redis.enabled: ${REDIS_HEALTH_ENABLED:false}
 management.info.env.enabled: false
+# 所有指标统一带 application/env 标签：多环境、多实例在 Prometheus 侧可直接按标签聚合
+management.metrics.tags.application: ${spring.application.name}
+management.metrics.tags.env: ${APP_ENV:prod}
+# HTTP 服务端指标开直方图 + SLO 分桶：
+#   percentiles-histogram 让 Prometheus 用 histogram_quantile() 算 P50/P90/P95/P99（而非客户端预聚合的不可聚合分位数）；
+#   slo 桶对应「接口在 100ms/200ms/500ms/1s/2s/5s 内完成的比例」，可直接做可用性看板
+management.metrics.distribution.percentiles-histogram.http.server.requests: true
+management.metrics.distribution.percentiles.http.server.requests: 0.5,0.9,0.95,0.99
+management.metrics.distribution.slo.http.server.requests: 100ms,200ms,500ms,1s,2s,5s
 info.app.name: 鲜达生鲜电商平台
 info.app.description: Spring Boot 3 + Vue 3 生鲜电商系统（毕业设计）
 info.app.version: 1.0.0
@@ -159,6 +173,15 @@ alipay.seller-email: ${ALIPAY_SELLER_EMAIL:}
 # 默认 false：资金类产品要求营业执照认证账号且签约「转账到支付宝账户」，个人账号调用必报权限错误；
 # 关闭时提现走线下打款 + 管理员登记银行流水号，链路完全可用。
 alipay.transfer-online: ${ALIPAY_TRANSFER_ONLINE:false}
+
+# ---------- 站内 AI 问答（智谱 GLM / OpenAI 兼容 chat/completions） ----------
+# 未配置 Key 时不发任何外部请求，AiLlmService 直接回退内置规则口径。
+# 注意：Spring 的 @Value 不做下划线→横杠松散绑定，这里必须显式把 AI_* 环境变量映射到 ai.*。
+ai.enabled: ${AI_ENABLED:true}
+ai.api-key: ${AI_API_KEY:}
+ai.api-base: ${AI_API_BASE:https://open.bigmodel.cn/api/paas/v4}
+ai.model: ${AI_MODEL:glm-4-flash}
+ai.timeout-ms: ${AI_TIMEOUT_MS:8000}
 
 # ---------- 站点外链 ----------
 # 线上站在 sharecode 分享网关后，发给站外的链接（骑手上报页）要自带 sharecode；

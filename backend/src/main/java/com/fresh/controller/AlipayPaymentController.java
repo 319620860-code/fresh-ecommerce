@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fresh.common.PaymentEventPublisher;
+import com.fresh.config.BusinessMetrics;
 import com.fresh.entity.Order;
 import com.fresh.entity.Payment;
 import com.fresh.entity.PaymentNotifyEvent;
@@ -47,6 +48,9 @@ public class AlipayPaymentController {
     private PaymentNotifyEventMapper notifyEventMapper;
     @Autowired
     private PaymentEventPublisher paymentEventPublisher;
+    /** 业务指标埋点（/actuator/prometheus）：支付宝异步通知的成败与原因码 */
+    @Autowired
+    private BusinessMetrics businessMetrics;
 
     @PostMapping(value = "/api/payments/alipay/notify", produces = "text/plain;charset=UTF-8")
     public String notify(HttpServletRequest request) {
@@ -54,33 +58,33 @@ public class AlipayPaymentController {
         try {
             if (!alipayGatewayService.enabled() || !alipayGatewayService.verify(params)) {
                 log.warn("支付宝通知验签失败 notifyId={}", params.get("notify_id"));
-                return "fail";
+                return fail("SIGN_INVALID");
             }
             if (!alipayGatewayService.appId().equals(params.get("app_id"))) {
                 log.warn("支付宝通知 app_id 不匹配 outTradeNo={}", params.get("out_trade_no"));
-                return "fail";
+                return fail("APP_ID_MISMATCH");
             }
             Payment payment = findPayment(params.get("out_trade_no"));
             if (payment == null) {
                 log.warn("支付宝通知未找到支付单 outTradeNo={}", params.get("out_trade_no"));
-                return "fail";
+                return fail("PAYMENT_NOT_FOUND");
             }
             Order order = orderMapper.selectById(payment.getOrderId());
             if (order == null) {
-                return "fail";
+                return fail("ORDER_NOT_FOUND");
             }
             if (!amountEquals(payment.getAmount(), params.get("total_amount"))) {
                 log.warn("支付宝通知金额不一致 outTradeNo={} expected={} actual={}",
                         payment.getPayNo(), payment.getAmount(), params.get("total_amount"));
-                return "fail";
+                return fail("AMOUNT_MISMATCH");
             }
             if (alipayGatewayService.sellerConfigured()
                     && !alipayGatewayService.sellerMatches(params.get("seller_id"), params.get("seller_email"))) {
                 log.warn("支付宝通知收款方不匹配 outTradeNo={}", payment.getPayNo());
-                return "fail";
+                return fail("SELLER_MISMATCH");
             }
             if (isBlank(params.get("notify_id"))) {
-                return "fail";
+                return fail("NOTIFY_ID_MISSING");
             }
             // 已处理过的通知直接确认；事件在处理成功后落库，避免「处理失败但事件已占位 → 重试被误判成功」
             PaymentNotifyEvent existing = notifyEventMapper.selectOne(
@@ -88,6 +92,8 @@ public class AlipayPaymentController {
                             .eq(PaymentNotifyEvent::getNotifyId, params.get("notify_id"))
                             .last("limit 1"));
             if (existing != null) {
+                // 重复通知：支付宝重试会走到这里，单列一个原因码，避免和真实成功混在一起看
+                businessMetrics.paymentNotify("ALIPAY", true, "DUPLICATE");
                 return "success";
             }
             if (isPaidNotification(params)) {
@@ -112,11 +118,21 @@ public class AlipayPaymentController {
             } catch (DuplicateKeyException duplicate) {
                 // 并发同通知：业务处理本身幂等，重复插入按成功处理
             }
+            businessMetrics.paymentNotify("ALIPAY", true, "OK");
             return "success";
         } catch (Exception e) {
             log.warn("支付宝通知处理异常 outTradeNo={}: {}", params.get("out_trade_no"), e.getMessage());
-            return "fail";
+            return fail("EXCEPTION");
         }
+    }
+
+    /**
+     * 通知失败统一出口：返回支付宝要求的 {@code fail} 文本，同时按固定原因码打点。
+     * 原因码必须是有限枚举（不要拼异常 message），否则 Prometheus 标签基数会随请求内容膨胀。
+     */
+    private String fail(String reason) {
+        businessMetrics.paymentNotify("ALIPAY", false, reason);
+        return "fail";
     }
 
     @GetMapping(value = "/api/payments/alipay/return", produces = "text/html;charset=UTF-8")

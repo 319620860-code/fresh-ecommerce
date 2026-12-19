@@ -48,6 +48,9 @@ public class PaymentServiceImpl implements PaymentService {
     private WechatPayGatewayService wechatPayGatewayService;
     @Autowired
     private com.fresh.mapper.OrderGroupMapper orderGroupMapper;
+    /** 业务指标埋点（/actuator/prometheus）：支付发起 / 支付确认 */
+    @Autowired
+    private com.fresh.config.BusinessMetrics businessMetrics;
 
     /** 单轮对账最多核实的支付单数：控制外部渠道调用与单轮耗时，剩余留待下一轮 */
     @Value("${payment.reconcile.batch-limit:50}")
@@ -392,6 +395,9 @@ public class PaymentServiceImpl implements PaymentService {
         } catch (DuplicateKeyException e) {
             throw new BizException("请勿重复提交，请刷新后重试");
         }
+        // 支付发起埋点：单笔下单与跨店合单的所有分支都收敛到本方法，
+        // 因此这里是「发起支付次数（按渠道）」唯一且不会漏计的位置
+        businessMetrics.paymentInitiated(payment.getChannel());
     }
 
     @Override

@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.fresh.common.BizException;
 import com.fresh.common.PaymentConfirmHandler;
+import com.fresh.config.BusinessMetrics;
 import com.fresh.dto.PaymentVO;
 import com.fresh.dto.ColdChainIssueVO;
 import com.fresh.entity.Order;
@@ -59,12 +60,16 @@ public class PaymentConfirmProcessor implements PaymentConfirmHandler {
     private final ProductMapper productMapper;
     private final SalesDailyMapper salesDailyMapper;
     private final OrderService orderService;
+    /** 重复支付自动退款（P1-2）：独立事务，不修改 OrderService 接口契约 */
+    private final RefundService refundService;
     private final ColdChainService coldChainService;
     private final NotificationService notificationService;
     private final GreenService greenService;
     private final AlipayGatewayService alipayGatewayService;
     /** 用于「商品失效取消订单」的独立事务（REQUIRES_NEW），见 {@link #cancelInvalidOrder} */
     private final PlatformTransactionManager transactionManager;
+    /** 业务指标埋点（/actuator/prometheus）：支付确认成功单数与成交金额 */
+    private final BusinessMetrics businessMetrics;
 
     /**
      * 支付确认幂等处理：校验所有权与状态后，以单库原子 CAS（status=PENDING → SUCCESS）
@@ -187,6 +192,8 @@ public class PaymentConfirmProcessor implements PaymentConfirmHandler {
         payment.setStatus("SUCCESS");
         payment.setTransactionId(transactionId);
         payment.setPaidAt(LocalDateTime.now());
+        // 走到这里说明「订单 CAS + 支付单 CAS」双双成功，是本笔支付唯一一次真实入账，计一次指标
+        businessMetrics.paymentConfirmed(payment.getChannel(), payment.getAmount());
         return toVO(payment, order.getOrderNo());
     }
 
@@ -294,6 +301,8 @@ public class PaymentConfirmProcessor implements PaymentConfirmHandler {
 
         Payment latest = paymentMapper.selectOne(new LambdaQueryWrapper<Payment>()
                 .eq(Payment::getPayNo, payment.getPayNo()).last("limit 1"));
+        // 组级 CAS + 支付单 CAS 均已成功：整组订单完成入账，按组总金额计一次指标
+        businessMetrics.paymentConfirmed(payment.getChannel(), payment.getAmount());
         return toVO(latest == null ? payment : latest, group.getGroupNo());
     }
 
@@ -453,6 +462,12 @@ public class PaymentConfirmProcessor implements PaymentConfirmHandler {
         if (latest != null && isPaidOrAfter(latest.getStatus())) {
             Payment current = paymentMapper.selectOne(new LambdaQueryWrapper<Payment>()
                     .eq(Payment::getPayNo, payment.getPayNo()).last("limit 1"));
+            if (current != null && !"SUCCESS".equals(current.getStatus()) && hasOtherSuccessPayment(payment)) {
+                // P1-2：同一订单/合单已有一笔成功支付，本笔是重复扣款 —— 不能再补记 SUCCESS，
+                // 必须原路退回。退款放 afterCompletion，等外层事务回滚释放订单行锁后执行。
+                refundDuplicateAfterCompletion(payment.getPayNo());
+                throw new BizException("检测到重复支付，本笔支付款将原路退回");
+            }
             if (current != null && !"SUCCESS".equals(current.getStatus())) {
                 int repaired = paymentMapper.update(null, new LambdaUpdateWrapper<Payment>()
                         .eq(Payment::getPayNo, payment.getPayNo())
@@ -493,6 +508,34 @@ public class PaymentConfirmProcessor implements PaymentConfirmHandler {
             // 无事务上下文（单测/直接调用）时立即执行
             orderService.refundClosedOrder(orderNo, payNo, "支付确认时订单已关闭");
         }
+    }
+
+    /**
+     * 同一订单（或同一合单）是否已存在其它 SUCCESS 支付单。
+     * 存在即说明本笔是重复扣款，不能再补记成功，必须退款。
+     */
+    private boolean hasOtherSuccessPayment(Payment payment) {
+        LambdaQueryWrapper<Payment> q = new LambdaQueryWrapper<Payment>()
+                .eq(Payment::getStatus, "SUCCESS")
+                .ne(Payment::getPayNo, payment.getPayNo());
+        String groupNo = payment.getGroupNo();
+        if (groupNo != null && !groupNo.isBlank()) {
+            q.eq(Payment::getGroupNo, groupNo);
+        } else {
+            q.eq(Payment::getOrderId, payment.getOrderId());
+        }
+        return !paymentMapper.selectList(q).isEmpty();
+    }
+
+    /** 重复支付退款：等外层事务结束后独立事务执行（幂等） */
+    private void refundDuplicateAfterCompletion(String payNo) {
+        runAfterCompletion(() -> {
+            try {
+                refundService.refundDuplicatePayment(payNo, "检测到同一订单/合单重复支付，自动原路退款");
+            } catch (Exception e) {
+                log.error("重复支付自动退款失败，需人工处理 payNo={}: {}", payNo, e.getMessage(), e);
+            }
+        });
     }
 
     /**
@@ -614,6 +657,10 @@ public class PaymentConfirmProcessor implements PaymentConfirmHandler {
         vo.setMock(p.getMock());
         vo.setTransactionId(p.getTransactionId());
         vo.setCodeUrl(p.getCodeUrl());
+        // 微信 H5 渠道：code_url 即 h5_url，同步回填 mwebUrl 供前端跳转
+        if ("WECHAT_H5".equals(p.getChannel())) {
+            vo.setMwebUrl(p.getCodeUrl());
+        }
         vo.setCreatedAt(p.getCreatedAt());
         vo.setPaidAt(p.getPaidAt());
         vo.setRefundNo(p.getRefundNo());

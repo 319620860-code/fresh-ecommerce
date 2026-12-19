@@ -1,0 +1,33 @@
+# Prometheus 抓取配置（生产形态：与 Spring Boot API 同机部署，只监听 127.0.0.1:9090）
+#
+# 访问控制的思路：指标端点从不出公网——应用只监听回环地址，
+# cloudflared 隧道对 ^/actuator 直接回 404，Prometheus 也只监听回环地址。
+# 需要看板时从本机 ssh -L 9090:127.0.0.1:9090 转发，或用 Grafana 远程连。
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  # 抓取到的所有序列都会带上这两个外部标签，便于日后多机、多环境汇总
+  external_labels:
+    env: prod
+    site: xianda
+
+scrape_configs:
+  # 应用指标：Spring Boot Actuator + Micrometer
+  # （JVM 堆/GC/线程、Tomcat、HikariCP 连接池、HTTP 分位数、支付业务指标）
+  - job_name: xianda-api
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["127.0.0.1:8081"]
+        labels:
+          application: fresh-ecommerce-backend
+
+  # 主机指标：CPU / 内存 / 磁盘 / 网络（node_exporter）
+  - job_name: node
+    static_configs:
+      - targets: ["127.0.0.1:9100"]
+
+  # Prometheus 自身：抓取成功率、写入延迟，用于反查「指标缺失是不是抓取挂了」
+  - job_name: prometheus
+    static_configs:
+      - targets: ["127.0.0.1:9090"]
