@@ -1,4 +1,5 @@
-# 看板自动装载：把同目录下 dashboards/*.json 全部导入到「鲜达生鲜」文件夹
+# 看板自动装载：把 /etc/grafana/dashboards 下的 *.json 全部导入到「鲜达生鲜」文件夹
+# 部署时把仓库 deploy/monitoring/grafana/dashboards/*.json 拷到该目录即可
 apiVersion: 1
 
 providers:
@@ -11,4 +12,4 @@ providers:
     updateIntervalSeconds: 10
     allowUiUpdates: true
     options:
-      path: DASHBOARD_DIR_PLACEHOLDER
+      path: /etc/grafana/dashboards

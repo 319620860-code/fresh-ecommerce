@@ -7,7 +7,7 @@ datasources:
     uid: prometheus
     type: prometheus
     access: proxy
-    # 经 ssh -L 9090:127.0.0.1:9090 隧道访问生产 Prometheus（见 start-grafana.ps1）
+    # Grafana 与 Prometheus 同机部署，走回环地址，不经过任何外部网络
     url: http://127.0.0.1:9090
     isDefault: true
     editable: true

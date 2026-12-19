@@ -1,0 +1,45 @@
+[Unit]
+Description=Grafana (Xianda Fresh metrics dashboard)
+Documentation=https://grafana.com/docs/
+After=network-online.target prometheus.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=grafana
+Group=grafana
+Environment=GF_PATHS_CONFIG=/etc/grafana/grafana.ini
+Environment=GF_PATHS_DATA=/var/lib/grafana
+Environment=GF_PATHS_HOME=/opt/grafana
+Environment=GF_PATHS_LOGS=/var/log/grafana
+Environment=GF_PATHS_PLUGINS=/var/lib/grafana/plugins
+Environment=GF_PATHS_PROVISIONING=/etc/grafana/provisioning
+# 只监听回环：公网必须经 ssh -L 隧道访问，指标与看板都不出网
+Environment=GF_SERVER_HTTP_ADDR=127.0.0.1
+Environment=GF_SERVER_HTTP_PORT=3001
+Environment=GF_SERVER_ROOT_URL=http://127.0.0.1:3001
+Environment=GF_ANALYTICS_REPORTING_ENABLED=false
+Environment=GF_ANALYTICS_CHECK_FOR_UPDATES=false
+Environment=GF_USERS_ALLOW_SIGN_UP=false
+# 匿名只读：演示/答辩时不必卡在登录页，且 Viewer 角色只能看不能改
+Environment=GF_AUTH_ANONYMOUS_ENABLED=true
+Environment=GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer
+ExecStart=/opt/grafana/bin/grafana server \
+    --homepath=/opt/grafana \
+    --config=/etc/grafana/grafana.ini
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=20s
+
+# 2 核 2G 的小机器：硬上限 256M。Grafana 常驻约 100-150M，
+# 超限先被 systemd 回收，绝不挤占 Java 应用的内存。
+MemoryMax=256M
+MemoryHigh=200M
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
