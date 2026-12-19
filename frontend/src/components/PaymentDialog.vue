@@ -82,7 +82,12 @@
         </el-result>
       </div>
 
-      <el-empty v-else-if="!creating && !payment" description="支付单创建失败，请稍后重试" />
+      <div v-else-if="!creating && !payment" class="pay-failed">
+        <el-empty :image-size="80" :description="payError || '支付单创建失败，请稍后重试'" />
+        <div class="pay-failed-action">
+          <el-button type="primary" @click="openDialog">重新获取支付单</el-button>
+        </div>
+      </div>
     </div>
   </el-dialog>
 </template>
@@ -107,6 +112,8 @@ const router = useRouter()
 const payment = ref(null)
 const creating = ref(false)
 const confirming = ref(false)
+/** 建支付单失败的原因：限流与业务错误分开显示，不再一律「支付单创建失败」 */
+const payError = ref('')
 const remainSeconds = ref(0)
 const qrDataUrl = ref('')
 const channels = ref([])
@@ -118,17 +125,21 @@ let alipayPoll = null
 const enabledChannels = computed(() => channels.value.filter((c) => c.enabled))
 
 function submitAlipayForm(html) {
-  if (!html) return
+  if (!html) return false
   // 只接受支付宝官方网关的表单；用 DOM 导入后手动 submit，避免 innerHTML 执行脚本
   const doc = new DOMParser().parseFromString(html, 'text/html')
   const form = doc.querySelector('form')
   const action = form?.getAttribute('action') || ''
   // 沙箱网关是 openapi-sandbox.dl.alipaydev.com，允许网关前的可选子域
-  if (!/^https:\/\/openapi(?:-sandbox)?(?:\.[a-z0-9-]+)*\.(?:alipay|alipaydev)\.com\//i.test(action)) return
+  if (!/^https:\/\/openapi(?:-sandbox)?(?:\.[a-z0-9-]+)*\.(?:alipay|alipaydev)\.com\//i.test(action)) {
+    console.warn('[alipay] 表单 action 不在网关白名单，改为按链接跳转:', action)
+    return false
+  }
   const clone = document.importNode(form, true)
   clone.style.display = 'none'
   document.body.appendChild(clone)
   clone.submit()
+  return true
 }
 
 async function loadChannels() {
@@ -173,15 +184,51 @@ async function renderQr(text) {
   }
 }
 
+/** 命中写频控（429）的自动重试间隔：1s / 2s，最多两次 */
+const RETRY_DELAYS = [1000, 2000]
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+function isRateLimited(e) {
+  return e?.response?.status === 429 || e?.code === 429
+}
+
+/**
+ * 把建支付单失败翻译成可执行文案：
+ * - 限流：明确是「请求过于频繁」，用户知道等会儿重试即可（订单已建成，不会丢）；
+ * - 业务错误（订单状态不支持支付、渠道不支持等）：原样透出后端原因；
+ * - 兜底：通用文案。
+ */
+function payErrorText(e) {
+  if (isRateLimited(e)) return '请求过于频繁，请稍后重试'
+  const msg = e?.response?.data?.message || e?.message || ''
+  if (msg && !/status code \d+|Network Error|timeout of \d+ms|ECONN|ERR_/i.test(msg)) return msg
+  return '支付单创建失败，请稍后重试'
+}
+
 async function createPayment() {
   // 跨店合单：一笔支付覆盖整组（out_trade_no = 组号）；单店铺仍走原单订单支付
   const isGroup = Number(props.order?.merchantCount || 1) > 1 && !!props.order?.groupNo
   if (!isGroup && !props.order?.id) return
   creating.value = true
+  payError.value = ''
   try {
-    const res = isGroup
-      ? await paymentCreateGroup(props.order.groupNo, selectedChannel.value)
-      : await paymentCreate(props.order.id, selectedChannel.value)
+    let res = null
+    // 429 是瞬时可恢复错误（订单已建成），指数退避自动重试；业务错误立即失败
+    for (let attempt = 0; ; attempt++) {
+      try {
+        res = isGroup
+          ? await paymentCreateGroup(props.order.groupNo, selectedChannel.value, { silent: true })
+          : await paymentCreate(props.order.id, selectedChannel.value, { silent: true })
+        break
+      } catch (e) {
+        if (isRateLimited(e) && attempt < RETRY_DELAYS.length) {
+          await sleep(RETRY_DELAYS[attempt])
+          continue
+        }
+        throw e
+      }
+    }
     const data = res.data || {}
     payment.value = data
     selectedChannel.value = data.channel || selectedChannel.value
@@ -200,6 +247,9 @@ async function createPayment() {
     }
   } catch (e) {
     payment.value = null
+    payError.value = payErrorText(e)
+    // 自动重试期间拦截器已静默，这里只弹一次最终原因，避免连续三条相同提示
+    ElMessage.error(payError.value)
     // 向上抛出：changeChannel 依赖它回滚状态；openDialog 自行接住走「创建失败」空态
     throw e
   } finally {
@@ -218,6 +268,7 @@ async function changeChannel(code) {
   }
   selectedChannel.value = code
   payment.value = null
+  payError.value = ''
   alipayHtml.value = ''
   qrDataUrl.value = ''
   stopAlipayPoll()
@@ -228,22 +279,25 @@ async function changeChannel(code) {
     payment.value = prev.payment
     alipayHtml.value = prev.html
     qrDataUrl.value = prev.qr
+    payError.value = ''
     if (prev.channel === 'ALIPAY' && prev.payment?.status === 'PENDING') startAlipayPoll()
   }
 }
 
 function reopenAlipay() {
-  if (alipayHtml.value) {
-    submitAlipayForm(alipayHtml.value)
-    return
-  }
-  // 无表单时降级：codeUrl（page.pay GET 网关链接）直接新开收银台
+  // 优先用支付链接直接导航：线上 CSP 为 form-action 'self'，跨域表单提交会被静默拦截，
+  // 且 form.submit() 被拦截时不抛异常，无法感知失败，因此表单不能作为首选路径。
   const url = payment.value?.codeUrl
   if (url && /^https:\/\//i.test(url)) {
-    window.open(url, '_blank', 'noopener')
+    window.location.href = url
     return
   }
-  ElMessage.warning('支付宝付款链接未就绪，请关闭弹窗后重新打开')
+  if (alipayHtml.value && submitAlipayForm(alipayHtml.value)) return
+  ElMessageBox.alert(
+    '支付宝付款链接未就绪。请关闭弹窗后重新点击「去支付」；若仍打不开，请在电脑浏览器访问本页完成支付。',
+    '无法打开收银台',
+    { type: 'warning' }
+  )
 }
 
 /** 支付宝扫码支付轮询：每 3 秒查一次支付单状态（后端会顺带向支付宝主动查询补偿） */
@@ -341,6 +395,7 @@ function goHome() {
 
 async function openDialog() {
   payment.value = null
+  payError.value = ''
   alipayHtml.value = ''
   qrDataUrl.value = ''
   stopAlipayPoll()
@@ -348,7 +403,7 @@ async function openDialog() {
   try {
     await createPayment()
   } catch (e) {
-    // 错误消息已由请求拦截器统一弹出，这里保留「创建失败」空态即可
+    // 最终失败原因已写入 payError 并弹一次提示，这里保留空态与「重新获取支付单」入口
   }
 }
 
@@ -371,6 +426,16 @@ onMounted(() => {
 <style scoped>
 .pay-dialog {
   min-height: 320px;
+}
+
+/* 建支付单失败：空态 + 可点的重新获取入口（限流属于瞬时可恢复错误） */
+.pay-failed {
+  text-align: center;
+}
+
+.pay-failed-action {
+  margin-top: -10px;
+  padding-bottom: 12px;
 }
 
 .pay-channel {

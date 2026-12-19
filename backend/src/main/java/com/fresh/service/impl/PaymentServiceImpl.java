@@ -13,14 +13,17 @@ import com.fresh.mapper.PaymentMapper;
 import com.fresh.service.AlipayGatewayService;
 import com.fresh.service.OrderService;
 import com.fresh.service.PaymentService;
+import com.fresh.service.WechatPayGatewayService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -42,6 +45,8 @@ public class PaymentServiceImpl implements PaymentService {
     @Autowired
     private AlipayGatewayService alipayGatewayService;
     @Autowired
+    private WechatPayGatewayService wechatPayGatewayService;
+    @Autowired
     private com.fresh.mapper.OrderGroupMapper orderGroupMapper;
 
     /** 单轮对账最多核实的支付单数：控制外部渠道调用与单轮耗时，剩余留待下一轮 */
@@ -57,6 +62,12 @@ public class PaymentServiceImpl implements PaymentService {
     @Override
     @Transactional
     public PaymentVO create(Long userId, Long orderId, String channel) {
+        return create(userId, orderId, channel, null);
+    }
+
+    @Override
+    @Transactional
+    public PaymentVO create(Long userId, Long orderId, String channel, String clientIp) {
         Order order = orderMapper.selectById(orderId);
         if (order == null || !order.getUserId().equals(userId)) {
             throw new BizException("订单不存在");
@@ -64,17 +75,20 @@ public class PaymentServiceImpl implements PaymentService {
         if (!"CREATED".equals(order.getStatus())) {
             throw new BizException("订单当前状态不可支付");
         }
-        // 未显式指定渠道时落到演示渠道：缺省绝不能是支付宝，否则漏参的调用方会直接建出真实扣款单
+        // 未显式指定渠道时落到微信：微信未配置时自动 mock，不会建出真实扣款单
         String want = channel == null || channel.isBlank()
                 ? "WECHAT" : channel.trim().toUpperCase(java.util.Locale.ROOT);
         boolean wantAlipay = "ALIPAY".equals(want);
-        boolean wantDemo = "WECHAT".equals(want) || "UNIONPAY".equals(want);
-        if (!wantAlipay && !wantDemo) {
-            throw new BizException("不支持的支付方式（可选：支付宝 / 微信（演示）/ 云闪付（演示））");
+        boolean wantWechat = "WECHAT".equals(want);
+        boolean wantWechatH5 = "WECHAT_H5".equals(want);
+        if (!wantAlipay && !wantWechat && !wantWechatH5 && !"UNIONPAY".equals(want)) {
+            throw new BizException("不支持的支付方式（可选：支付宝 / 微信扫码 / 微信H5 / 云闪付）");
         }
         if (wantAlipay && !alipayGatewayService.enabled()) {
-            throw new BizException("支付宝支付尚未开通，请选择微信/云闪付演示通道或联系管理员配置");
+            throw new BizException("支付宝支付尚未开通，请选择微信/云闪付通道或联系管理员配置");
         }
+        // 微信凭证齐全才走真实 APIv3；否则自动进入 mock 模式（假二维码，不发真实请求）
+        boolean realWechat = (wantWechat || wantWechatH5) && wechatPayGatewayService.enabled();
 
         // 复用同渠道待支付单；切换演示渠道可作废旧模拟单。
         // 若旧单是支付宝，绝不能在未关单的情况下切走，否则用户可能在旧收银台付款造成重复扣款。
@@ -84,17 +98,31 @@ public class PaymentServiceImpl implements PaymentService {
                 .last("limit 1"));
         if (exist != null) {
             String existing = exist.getChannel();
-            if (want.equals(existing)) {
+            // 已切换真实微信后，不复用历史 mock 单（否则商家配置好了用户仍看到假二维码）
+            if (want.equals(existing) && !(realWechat && Integer.valueOf(1).equals(exist.getMock()))) {
                 PaymentVO vo = PaymentConfirmProcessor.toVO(exist, order.getOrderNo());
                 if (wantAlipay) {
                     // 复用待支付单时重新取扫码链接：当面付短链优先，未签约当面付降级 page.pay 网关链接；
-                    // paymentHtml 一并补齐，保证「浏览器打开付款页」兜底按钮重开弹窗后仍可用
+                    // paymentHtml 一并补齐，保证「浏览器打开付款页」兜底按钮重开弹窗后仍可用。
+                    // 链接必须落库，否则用户关闭弹窗后再查询支付单拿到 code_url=NULL，按钮点击无反应。
                     String subject = "鲜达生鲜订单 " + order.getOrderNo();
                     String qr = alipayGatewayService.precreate(exist.getPayNo(), exist.getAmount(), subject);
-                    vo.setCodeUrl(qr.isBlank()
+                    String codeUrl = qr.isBlank()
                             ? alipayGatewayService.pagePayUrl(exist.getPayNo(), exist.getAmount(), subject)
-                            : qr);
+                            : qr;
+                    vo.setCodeUrl(codeUrl);
                     vo.setPaymentHtml(alipayGatewayService.pagePay(exist.getPayNo(), exist.getAmount(), subject));
+                    paymentMapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<Payment>()
+                            .eq(Payment::getId, exist.getId())
+                            .set(Payment::getCodeUrl, codeUrl));
+                } else if (realWechat && !Integer.valueOf(1).equals(exist.getMock())) {
+                    // 复用待支付单时重新取微信支付链接（code_url 有效期 2 小时，过期后需重新下单）
+                    String url = realWechatPayUrl(exist.getPayNo(), exist.getAmount(),
+                            order.getOrderNo(), wantWechatH5, clientIp);
+                    applyWechatUrl(vo, url, wantWechatH5);
+                    paymentMapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<Payment>()
+                            .eq(Payment::getId, exist.getId())
+                            .set(Payment::getCodeUrl, url));
                 }
                 return vo;
             }
@@ -115,6 +143,21 @@ public class PaymentServiceImpl implements PaymentService {
                 if (!safeVoid) {
                     throw new BizException("支付宝订单暂时无法关闭（可能正在支付中），请完成支付或稍后再试");
                 }
+            } else if (isWechatChannel(existing) && wechatPayGatewayService.enabled()
+                    && !Integer.valueOf(1).equals(exist.getMock())) {
+                // 切走前必须确保旧微信支付单不可再付，否则用户可能在旧二维码继续付款造成重复扣款
+                WechatPayGatewayService.QueryResult q = wechatPayGatewayService.query(exist.getPayNo());
+                if (q.paid()) {
+                    paymentEventPublisher.publishConfirmed(userId, exist.getPayNo());
+                    throw new BizException("该微信支付订单已完成支付，请刷新订单状态");
+                }
+                boolean closed = wechatPayGatewayService.close(exist.getPayNo());
+                boolean safeVoid = closed
+                        || "ORDER_NOT_EXIST".equals(q.subCode())
+                        || "ORDER_CLOSED".equals(q.tradeState());
+                if (!safeVoid) {
+                    throw new BizException("微信支付订单暂时无法关闭（可能正在支付中），请完成支付或稍后再试");
+                }
             }
             paymentMapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<Payment>()
                     .eq(Payment::getId, exist.getId())
@@ -131,32 +174,64 @@ public class PaymentServiceImpl implements PaymentService {
         if (wantAlipay) {
             payment.setChannel("ALIPAY");
             payment.setMock(0);
-            paymentMapper.insert(payment);
             String subject = "鲜达生鲜订单 " + order.getOrderNo();
             String html = alipayGatewayService.pagePay(payment.getPayNo(), payment.getAmount(), subject);
-            PaymentVO vo = PaymentConfirmProcessor.toVO(payment, order.getOrderNo());
-            vo.setPaymentHtml(html);
             // 扫码付款：当面付官方短链优先（qr.alipay.com/...，二维码稀疏易扫）；
             // 应用未签约当面付时降级为 page.pay GET 网关链接（链接长，二维码稠密但同样可扫）。
-            String qr = alipayGatewayService.precreate(payment.getPayNo(), payment.getAmount(), subject);
-            if (!qr.isBlank()) {
-                vo.setCodeUrl(qr);
-            } else {
-                vo.setCodeUrl(alipayGatewayService.pagePayUrl(payment.getPayNo(), payment.getAmount(), subject));
+            // 关键：code_url 必须先于入库写入。旧实现在 insert 之后只设置到返回对象，未落库，
+            // 用户关闭支付弹窗后再次查询支付单会拿到 code_url=NULL，前端「在浏览器打开」按钮点击无反应。
+            String codeUrl = alipayGatewayService.precreate(payment.getPayNo(), payment.getAmount(), subject);
+            if (codeUrl.isBlank()) {
+                codeUrl = alipayGatewayService.pagePayUrl(payment.getPayNo(), payment.getAmount(), subject);
             }
+            payment.setCodeUrl(codeUrl);
+            insertPayment(payment);
+            PaymentVO vo = PaymentConfirmProcessor.toVO(payment, order.getOrderNo());
+            vo.setPaymentHtml(html);
+            vo.setCodeUrl(codeUrl);
+            return vo;
+        }
+
+        if (realWechat) {
+            payment.setChannel(want);
+            payment.setMock(0);
+            String url = realWechatPayUrl(payment.getPayNo(), payment.getAmount(),
+                    order.getOrderNo(), wantWechatH5, clientIp);
+            payment.setCodeUrl(url);
+            insertPayment(payment);
+            PaymentVO vo = PaymentConfirmProcessor.toVO(payment, order.getOrderNo());
+            applyWechatUrl(vo, url, wantWechatH5);
             return vo;
         }
 
         payment.setChannel(want);
         payment.setMock(1);
+        if (wantWechat || wantWechatH5) {
+            // 微信未配置：返回可辨识的假二维码（mockwechat://），日志已由网关标注 [mock]
+            Map<String, Object> mockParams = wechatPayGatewayService.mockPrepay(
+                    payment.getPayNo(), payment.getAmount(), wantWechatH5);
+            String mockCodeUrl = String.valueOf(mockParams.get("codeUrl"));
+            payment.setCodeUrl(mockCodeUrl);
+            insertPayment(payment);
+            PaymentVO vo = PaymentConfirmProcessor.toVO(payment, order.getOrderNo());
+            vo.setCodeUrl(mockCodeUrl);
+            vo.setMock(1);
+            return vo;
+        }
         payment.setCodeUrl("mockpay://pay/" + payment.getPayNo() + "?channel=" + want);
-        paymentMapper.insert(payment);
+        insertPayment(payment);
         return PaymentConfirmProcessor.toVO(payment, order.getOrderNo());
     }
 
     @Override
     @Transactional
     public PaymentVO createForGroup(Long userId, String groupNo, String channel) {
+        return createForGroup(userId, groupNo, channel, null);
+    }
+
+    @Override
+    @Transactional
+    public PaymentVO createForGroup(Long userId, String groupNo, String channel, String clientIp) {
         OrderGroup group = orderGroupMapper.selectOne(new LambdaQueryWrapper<OrderGroup>()
                 .eq(OrderGroup::getGroupNo, groupNo).last("limit 1"));
         if (group == null || !group.getUserId().equals(userId)) {
@@ -180,13 +255,15 @@ public class PaymentServiceImpl implements PaymentService {
         String want = channel == null || channel.isBlank()
                 ? "WECHAT" : channel.trim().toUpperCase(java.util.Locale.ROOT);
         boolean wantAlipay = "ALIPAY".equals(want);
-        boolean wantDemo = "WECHAT".equals(want) || "UNIONPAY".equals(want);
-        if (!wantAlipay && !wantDemo) {
-            throw new BizException("不支持的支付方式（可选：支付宝 / 微信（演示）/ 云闪付（演示））");
+        boolean wantWechat = "WECHAT".equals(want);
+        boolean wantWechatH5 = "WECHAT_H5".equals(want);
+        if (!wantAlipay && !wantWechat && !wantWechatH5 && !"UNIONPAY".equals(want)) {
+            throw new BizException("不支持的支付方式（可选：支付宝 / 微信扫码 / 微信H5 / 云闪付）");
         }
         if (wantAlipay && !alipayGatewayService.enabled()) {
-            throw new BizException("支付宝支付尚未开通，请选择微信/云闪付演示通道或联系管理员配置");
+            throw new BizException("支付宝支付尚未开通，请选择微信/云闪付通道或联系管理员配置");
         }
+        boolean realWechat = (wantWechat || wantWechatH5) && wechatPayGatewayService.enabled();
 
         // 复用同渠道的组支付单；切换渠道时与单订单口径一致，先确保旧支付宝单不可再付
         Payment exist = paymentMapper.selectOne(new LambdaQueryWrapper<Payment>()
@@ -195,15 +272,26 @@ public class PaymentServiceImpl implements PaymentService {
                 .last("limit 1"));
         if (exist != null) {
             String existing = exist.getChannel();
-            if (want.equals(existing)) {
+            if (want.equals(existing) && !(realWechat && Integer.valueOf(1).equals(exist.getMock()))) {
                 PaymentVO vo = PaymentConfirmProcessor.toVO(exist, groupNo);
                 if (wantAlipay) {
                     String subject = "鲜达生鲜合单 " + groupNo;
                     String qr = alipayGatewayService.precreate(exist.getPayNo(), exist.getAmount(), subject);
-                    vo.setCodeUrl(qr.isBlank()
+                    String codeUrl = qr.isBlank()
                             ? alipayGatewayService.pagePayUrl(exist.getPayNo(), exist.getAmount(), subject)
-                            : qr);
+                            : qr;
+                    vo.setCodeUrl(codeUrl);
                     vo.setPaymentHtml(alipayGatewayService.pagePay(exist.getPayNo(), exist.getAmount(), subject));
+                    // 与单笔支付同口径：链接落库，避免重开弹窗后查不到 code_url
+                    paymentMapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<Payment>()
+                            .eq(Payment::getId, exist.getId())
+                            .set(Payment::getCodeUrl, codeUrl));
+                } else if (realWechat && !Integer.valueOf(1).equals(exist.getMock())) {
+                    String url = realWechatPayUrl(exist.getPayNo(), exist.getAmount(), groupNo, wantWechatH5, clientIp);
+                    applyWechatUrl(vo, url, wantWechatH5);
+                    paymentMapper.update(null, new LambdaUpdateWrapper<Payment>()
+                            .eq(Payment::getId, exist.getId())
+                            .set(Payment::getCodeUrl, url));
                 }
                 return vo;
             }
@@ -219,6 +307,20 @@ public class PaymentServiceImpl implements PaymentService {
                         || "TRADE_CLOSED".equals(q.tradeStatus());
                 if (!safeVoid) {
                     throw new BizException("支付宝账单暂时无法关闭（可能正在支付中），请完成支付或稍后再试");
+                }
+            } else if (isWechatChannel(existing) && wechatPayGatewayService.enabled()
+                    && !Integer.valueOf(1).equals(exist.getMock())) {
+                WechatPayGatewayService.QueryResult q = wechatPayGatewayService.query(exist.getPayNo());
+                if (q.paid()) {
+                    paymentEventPublisher.publishConfirmed(userId, exist.getPayNo());
+                    throw new BizException("该账单已完成微信支付，请刷新账单状态");
+                }
+                boolean closed = wechatPayGatewayService.close(exist.getPayNo());
+                boolean safeVoid = closed
+                        || "ORDER_NOT_EXIST".equals(q.subCode())
+                        || "ORDER_CLOSED".equals(q.tradeState());
+                if (!safeVoid) {
+                    throw new BizException("微信支付账单暂时无法关闭（可能正在支付中），请完成支付或稍后再试");
                 }
             }
             paymentMapper.update(null, new LambdaUpdateWrapper<Payment>()
@@ -239,21 +341,57 @@ public class PaymentServiceImpl implements PaymentService {
         if (wantAlipay) {
             payment.setChannel("ALIPAY");
             payment.setMock(0);
-            paymentMapper.insert(payment);
             String html = alipayGatewayService.pagePay(payment.getPayNo(), payment.getAmount(), subject);
+            // 与单笔支付同口径：code_url 先写入再入库，避免重开弹窗后查不到链接
+            String qr = alipayGatewayService.precreate(payment.getPayNo(), payment.getAmount(), subject);
+            String codeUrl = qr.isBlank()
+                    ? alipayGatewayService.pagePayUrl(payment.getPayNo(), payment.getAmount(), subject)
+                    : qr;
+            payment.setCodeUrl(codeUrl);
+            insertPayment(payment);
             PaymentVO vo = PaymentConfirmProcessor.toVO(payment, groupNo);
             vo.setPaymentHtml(html);
-            String qr = alipayGatewayService.precreate(payment.getPayNo(), payment.getAmount(), subject);
-            vo.setCodeUrl(qr.isBlank()
-                    ? alipayGatewayService.pagePayUrl(payment.getPayNo(), payment.getAmount(), subject)
-                    : qr);
+            vo.setCodeUrl(codeUrl);
+            return vo;
+        }
+        if (realWechat) {
+            payment.setChannel(want);
+            payment.setMock(0);
+            String url = realWechatPayUrl(payment.getPayNo(), payment.getAmount(), groupNo, wantWechatH5, clientIp);
+            payment.setCodeUrl(url);
+            insertPayment(payment);
+            PaymentVO vo = PaymentConfirmProcessor.toVO(payment, groupNo);
+            applyWechatUrl(vo, url, wantWechatH5);
             return vo;
         }
         payment.setChannel(want);
         payment.setMock(1);
+        if (wantWechat || wantWechatH5) {
+            Map<String, Object> mockParams = wechatPayGatewayService.mockPrepay(
+                    payment.getPayNo(), payment.getAmount(), wantWechatH5);
+            String mockCodeUrl = String.valueOf(mockParams.get("codeUrl"));
+            payment.setCodeUrl(mockCodeUrl);
+            insertPayment(payment);
+            PaymentVO vo = PaymentConfirmProcessor.toVO(payment, groupNo);
+            vo.setCodeUrl(mockCodeUrl);
+            vo.setMock(1);
+            return vo;
+        }
         payment.setCodeUrl("mockpay://pay/" + payment.getPayNo() + "?channel=" + want);
-        paymentMapper.insert(payment);
+        insertPayment(payment);
         return PaymentConfirmProcessor.toVO(payment, groupNo);
+    }
+
+    /**
+     * 插入支付单：由数据库唯一索引 {@code uk_payment_pending} 兜底「同一订单/合单只能有一张待支付单」。
+     * 并发重复提交时第二次插入会撞唯一键，转成可展示的业务提示，避免同一笔业务生成两张可支付的 PENDING 单。
+     */
+    private void insertPayment(Payment payment) {
+        try {
+            paymentMapper.insert(payment);
+        } catch (DuplicateKeyException e) {
+            throw new BizException("请勿重复提交，请刷新后重试");
+        }
     }
 
     @Override
@@ -262,6 +400,10 @@ public class PaymentServiceImpl implements PaymentService {
                 .eq(Payment::getPayNo, payNo).last("limit 1"));
         if (payment != null && "ALIPAY".equals(payment.getChannel())) {
             throw new BizException("支付宝订单请完成支付宝收银台支付，平台将按异步通知/查询结果确认");
+        }
+        if (payment != null && isWechatChannel(payment.getChannel())
+                && !Integer.valueOf(1).equals(payment.getMock())) {
+            throw new BizException("微信支付订单请完成扫码/微信内支付，平台将按异步通知/查询结果确认");
         }
         // 路由到支付事件发布器：默认本地同步处理（行为与改造前一致）；
         // 若 payment.mq.enabled=true，则由 RocketMQ 消费者异步以消费幂等方式处理。
@@ -300,14 +442,55 @@ public class PaymentServiceImpl implements PaymentService {
                 payment = paymentMapper.selectById(payment.getId());
             }
         }
+        // 微信待支付单：主动查单补偿（本地无公网 notify_url 或通知丢失时）
+        if (isWechatChannel(payment.getChannel()) && "PENDING".equals(payment.getStatus())
+                && wechatPayGatewayService.enabled() && !Integer.valueOf(1).equals(payment.getMock())) {
+            WechatPayGatewayService.QueryResult query = wechatPayGatewayService.query(payment.getPayNo());
+            if (query.paid()) {
+                paymentMapper.update(null, new LambdaUpdateWrapper<Payment>()
+                        .eq(Payment::getId, payment.getId())
+                        .eq(Payment::getStatus, "PENDING")
+                        .set(Payment::getTransactionId,
+                                StringUtils.hasText(query.transactionId())
+                                        ? query.transactionId() : payment.getTransactionId()));
+                try {
+                    paymentEventPublisher.publishConfirmed(userId, payment.getPayNo());
+                } catch (BizException e) {
+                    log.warn("微信查单已支付但本地确认失败 payNo={}: {}", payment.getPayNo(), e.getMessage());
+                }
+                payment = paymentMapper.selectById(payment.getId());
+            }
+        }
         return PaymentConfirmProcessor.toVO(payment,
                 payment.getGroupNo() != null ? payment.getGroupNo() : order.getOrderNo());
     }
 
     @Override
     public Map<String, Object> reconcilePendingAlipay() {
+        return reconcilePending("ALIPAY", List.of("ALIPAY"), alipayGatewayService.enabled(), p -> {
+            AlipayGatewayService.QueryResult q = alipayGatewayService.query(p.getPayNo());
+            return new ChannelPaid(q.paid(), q.tradeNo());
+        });
+    }
+
+    @Override
+    public Map<String, Object> reconcilePendingWechat() {
+        return reconcilePending("WECHAT", List.of("WECHAT", "WECHAT_H5"),
+                wechatPayGatewayService.enabled(), p -> {
+                    WechatPayGatewayService.QueryResult q = wechatPayGatewayService.query(p.getPayNo());
+                    return new ChannelPaid(q.paid(), q.transactionId());
+                });
+    }
+
+    /**
+     * 真实渠道待支付单对账（支付宝 / 微信共用）。
+     *
+     * <p>近 24h 的 FAILED 也纳入：取消时会把支付单置失败，若关单失败而用户仍完成付款，
+     * 只能靠渠道查询发现这笔钱，再由确认处理器按订单状态补确认或原路退款。</p>
+     */
+    private Map<String, Object> reconcilePending(String label, List<String> channels, boolean enabled,
+                                                 java.util.function.Function<Payment, ChannelPaid> queryFn) {
         Map<String, Object> out = new LinkedHashMap<>();
-        boolean enabled = alipayGatewayService.enabled();
         out.put("enabled", enabled);
         int checked = 0;
         int settled = 0;
@@ -316,17 +499,20 @@ public class PaymentServiceImpl implements PaymentService {
             out.put("settled", 0);
             return out;
         }
-        // 近 24h 的 FAILED 也纳入：取消时会把支付单置失败，若关单失败而用户仍完成付款，
-        // 只能靠渠道查询发现这笔钱，再由确认处理器按订单状态补确认或原路退款。
         LocalDateTime since = LocalDateTime.now().minusHours(24);
         int limit = Math.max(1, Math.min(reconcileBatchLimit, 200));
-        List<Payment> pendings = paymentMapper.selectList(new LambdaQueryWrapper<Payment>()
-                .eq(Payment::getChannel, "ALIPAY")
+        LambdaQueryWrapper<Payment> wrapper = new LambdaQueryWrapper<Payment>()
+                .in(Payment::getChannel, channels)
                 .in(Payment::getStatus, "PENDING", "FAILED")
                 .ge(Payment::getCreatedAt, since)
                 .orderByAsc(Payment::getCreatedAt)
                 .orderByAsc(Payment::getId)
-                .last("limit " + limit));
+                .last("limit " + limit);
+        if ("WECHAT".equals(label)) {
+            // mock 支付单没有真实资金，绝不查渠道
+            wrapper.and(w -> w.isNull(Payment::getMock).or().eq(Payment::getMock, 0));
+        }
+        List<Payment> pendings = paymentMapper.selectList(wrapper);
         for (Payment p : pendings) {
             Order order = orderMapper.selectById(p.getOrderId());
             if (order == null) {
@@ -344,11 +530,10 @@ public class PaymentServiceImpl implements PaymentService {
                     continue;
                 }
             } else if ("PENDING".equals(p.getStatus()) && !"CREATED".equals(order.getStatus())) {
-                // PENDING 维持旧口径（只处理待支付订单）；FAILED 必须交给渠道核实后分流
                 continue;
             }
             checked++;
-            AlipayGatewayService.QueryResult query = alipayGatewayService.query(p.getPayNo());
+            ChannelPaid query = queryFn.apply(p);
             if (!query.paid()) {
                 continue;
             }
@@ -360,13 +545,35 @@ public class PaymentServiceImpl implements PaymentService {
             try {
                 paymentEventPublisher.publishConfirmed(order.getUserId(), p.getPayNo());
                 settled++;
-                log.info("支付对账入账成功 payNo={} bizNo={} tradeNo={}", p.getPayNo(), bizNo, query.tradeNo());
+                log.info("{}对账入账成功 payNo={} bizNo={} tradeNo={}", label, p.getPayNo(), bizNo, query.tradeNo());
             } catch (BizException e) {
-                log.error("支付对账查询已支付但本地确认失败 payNo={}: {}", p.getPayNo(), e.getMessage());
+                log.error("{}对账查询已支付但本地确认失败 payNo={}: {}", label, p.getPayNo(), e.getMessage());
             }
         }
         out.put("checked", checked);
         out.put("settled", settled);
         return out;
+    }
+
+    private record ChannelPaid(boolean paid, String tradeNo) {
+    }
+
+    /** 真实微信支付链接：Native 返回 code_url，H5 返回 h5_url */
+    private String realWechatPayUrl(String payNo, BigDecimal amount, String orderNo,
+                                    boolean h5, String clientIp) {
+        String subject = "鲜达生鲜订单 " + orderNo;
+        return h5 ? wechatPayGatewayService.h5Pay(payNo, amount, subject, clientIp)
+                : wechatPayGatewayService.nativePay(payNo, amount, subject);
+    }
+
+    private static void applyWechatUrl(PaymentVO vo, String url, boolean h5) {
+        vo.setCodeUrl(url);
+        if (h5) {
+            vo.setMwebUrl(url);
+        }
+    }
+
+    private static boolean isWechatChannel(String channel) {
+        return "WECHAT".equals(channel) || "WECHAT_H5".equals(channel);
     }
 }
