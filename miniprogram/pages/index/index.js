@@ -100,6 +100,9 @@ Page({
   },
 
   onSearch() {
+    // 搜索是全局动作：先清掉分类筛选再查。
+    // 否则「选了时令水果 → 搜鸡蛋」会得到 0 条，用户只会以为没货，而不会想到是分类在过滤。
+    this.setData({ activeCategoryId: null })
     this.loadProducts(true)
   },
 
