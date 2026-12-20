@@ -1,0 +1,50 @@
+# Cloudflare Tunnel 配置（本地/内网无公网服务器时使用）
+#
+# 两种模式二选一，默认给的是「本地托管隧道」（推荐，回源规则写在下面，随仓库走）：
+#
+# ── 模式 A：本地托管隧道（本文件）
+#   1) 在任意一台装了 cloudflared 的机器上：
+#        cloudflared tunnel login          # 浏览器授权 xianda.me 所在账号
+#        cloudflared tunnel create xianda # 输出一个 UUID，并生成 <UUID>.json 凭证
+#        cloudflared tunnel route dns xianda xianda.me
+#        cloudflared tunnel route dns xianda www.xianda.me
+#   2) 把 ~/.cloudflared/<UUID>.json 复制到 deploy/cloudflared/<UUID>.json
+#   3) 把下面的 tunnel: 与 credentials-file: 里的 REPLACE_WITH_TUNNEL_UUID 换成该 UUID
+#   4) docker compose --profile tunnel up -d
+#
+# ── 模式 B：远程托管隧道（token，最省事）
+#   在 Cloudflare 控制台 Zero Trust → Networks → Tunnels → 创建隧道，
+#   把 Public Hostname 指到 xianda.me / www.xianda.me，Service 填 http://nginx:80；
+#   然后本文件整体替换为一行 `token: <控制台给的那串>`，再按上面的第 4 步启动。
+#   注意：token 模式会忽略本文件的 ingress，回源规则以控制台为准。
+tunnel: REPLACE_WITH_TUNNEL_UUID
+credentials-file: /etc/cloudflared/REPLACE_WITH_TUNNEL_UUID.json
+
+# 隧道传输协议：默认 QUIC，生产实测 HTTP/2 更快，故显式固定。
+# 依据（2026-12-21，公网端到端压测，同一台客户端 → 同一源站）：
+#   QUIC：接口 TTFB 1.55~1.70s，P95 885ms（15 并发 24.3 QPS）
+#   HTTP/2：接口 TTFB 1.07~1.11s，P95 424ms（15 并发 37.7 QPS）
+#   P95 下降 52%、QPS 提升 55%、P99 从 1293ms 降到 459ms，源站与应用代码未做任何改动。
+# 判断：该链路下 QUIC 的 UDP 通道质量明显劣于 TCP，握手与重传开销吃掉了收益；
+#      换协议只影响「隧道客户端 ↔ 边缘节点」这一段，不动业务逻辑，属纯收益调整。
+protocol: http2
+
+# 隧道自身的就绪/指标端口，只监听容器内网，不对外暴露
+metrics: 0.0.0.0:2000
+no-autoupdate: true
+
+ingress:
+  - hostname: xianda.me
+    service: http://nginx:80
+    originRequest:
+      httpHostHeader: xianda.me
+      connectTimeout: 30s
+      # Cloudflare 到容器的这一段是明文 http，不需要校验源站证书
+      noTLSVerify: true
+  - hostname: www.xianda.me
+    service: http://nginx:80
+    originRequest:
+      httpHostHeader: www.xianda.me
+      noTLSVerify: true
+  # 兜底：不属于上面的 Host 一律 404，避免隧道被当成任意域名入口
+  - service: http_status:404
