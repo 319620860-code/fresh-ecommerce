@@ -125,3 +125,11 @@ echarts.registerTheme('freshBrand', {
 export function initBrandChart(el) {
   return echarts.init(el, 'freshBrand')
 }
+
+/**
+ * 导出 echarts 命名空间本身。
+ * 供数据大屏这类「深色全屏」场景使用：品牌主题是浅色口径（白色 tooltip / 深色文字），
+ * 直接套在深色底上会出现文字与背景同色。这类页面需要自己声明深色 option，
+ * 但仍要复用本文件按需注册的系列与组件，避免再打一份全量 echarts 进包体。
+ */
+export { echarts }
