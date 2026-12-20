@@ -1,0 +1,53 @@
+<view class="container">
+  <block wx:if="{{showForm}}">
+    <view class="card">
+      <view class="sec-title">新增收货地址</view>
+      <view class="field">
+        <text class="label">收货人</text>
+        <input class="input" placeholder="请输入真实姓名" data-field="receiver" value="{{form.receiver}}" bindinput="onInput" />
+      </view>
+      <view class="field">
+        <text class="label">手机号</text>
+        <input class="input" type="number" maxlength="11" placeholder="11 位手机号" data-field="phone" value="{{form.phone}}" bindinput="onInput" />
+      </view>
+      <view class="field">
+        <text class="label">所在地区</text>
+        <picker mode="region" bindchange="onRegionChange" value="{{form.region}}">
+          <view class="input {{form.region.length ? '' : 'placeholder'}}">
+            {{form.region.length ? form.region[0] + ' ' + form.region[1] + ' ' + form.region[2] : '请选择省 / 市 / 区'}}
+          </view>
+        </picker>
+      </view>
+      <view class="field">
+        <text class="label">详细地址</text>
+        <input class="input" placeholder="街道、门牌号、楼栋单元" data-field="detail" value="{{form.detail}}" bindinput="onInput" />
+      </view>
+      <view class="field row-between">
+        <text class="label">设为默认</text>
+        <switch checked="{{form.isDefault}}" color="#0d8036" bindchange="onDefaultChange" />
+      </view>
+      <view class="btn" style="margin-top: 20rpx" bindtap="onSubmit">保存地址</view>
+      <view class="btn ghost" style="margin-top: 16rpx" bindtap="onToggleForm">取消</view>
+    </view>
+  </block>
+
+  <block wx:else>
+    <view wx:if="{{pickMode}}" class="tip muted">点击任意地址即可用于本次下单</view>
+
+    <view class="card addr-item" wx:for="{{list}}" wx:key="id" data-index="{{index}}" bindtap="onPick">
+      <view class="row-between">
+        <view>
+          <text class="receiver">{{item.receiver}}</text>
+          <text class="muted" style="margin-left: 16rpx">{{item.phone}}</text>
+          <text wx:if="{{item.isDefault === 1}}" class="tag" style="margin-left: 12rpx">默认</text>
+        </view>
+        <text class="muted">{{pickMode ? '选择 ›' : (item.isDefault === 1 ? '' : '设为默认')}}</text>
+      </view>
+      <view class="addr-text">{{item.province}}{{item.city}}{{item.district}}{{item.detail}}</view>
+    </view>
+
+    <view wx:if="{{!list.length && !loading}}" class="empty">还没有收货地址</view>
+
+    <view class="btn" style="margin-top: 24rpx" bindtap="onToggleForm">+ 新增收货地址</view>
+  </block>
+</view>

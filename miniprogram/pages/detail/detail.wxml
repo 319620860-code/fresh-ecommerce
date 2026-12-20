@@ -1,0 +1,48 @@
+<view wx:if="{{loading}}" class="empty">加载中…</view>
+
+<block wx:elif="{{product}}">
+  <image class="hero" src="{{product.image}}" mode="aspectFill" />
+
+  <view class="card hero-card">
+    <view class="row-between">
+      <text class="price price-lg">¥{{product.price}}</text>
+      <text wx:if="{{product.originalPrice}}" class="origin">¥{{product.originalPrice}}</text>
+    </view>
+    <view class="name">{{product.name}}</view>
+    <view class="tags">
+      <text wx:if="{{product.freshnessLevel}}" class="tag">{{product.freshnessLevel}}</text>
+      <text wx:if="{{product.unit}}" class="tag">{{product.unit}}</text>
+      <text wx:if="{{product.coldChainRequired}}" class="tag warn">冷链</text>
+      <text class="muted">库存 {{product.stock}}</text>
+    </view>
+  </view>
+
+  <view class="card">
+    <view class="row-between">
+      <text>购买数量</text>
+      <view class="stepper">
+        <text class="step {{quantity <= 1 ? 'off' : ''}}" bindtap="onMinus">−</text>
+        <text class="qty">{{quantity}}</text>
+        <text class="step {{quantity >= product.stock ? 'off' : ''}}" bindtap="onPlus">+</text>
+      </view>
+    </view>
+  </view>
+
+  <view class="card" wx:if="{{product.description || product.origin || product.shelfLife}}">
+    <view class="sec-title">商品信息</view>
+    <view wx:if="{{product.origin}}" class="kv"><text class="k">产地</text><text class="v">{{product.origin}}</text></view>
+    <view wx:if="{{product.shelfLife}}" class="kv"><text class="k">保质期</text><text class="v">{{product.shelfLife}}</text></view>
+    <view wx:if="{{product.description}}" class="desc">{{product.description}}</view>
+  </view>
+
+  <view class="bottom-placeholder"></view>
+
+  <view class="bottom-bar">
+    <view class="btn plain grow" style="margin-right: 16rpx" bindtap="onAddCart">加入购物车</view>
+    <view class="btn grow {{product.stock <= 0 ? 'disabled' : ''}}" bindtap="onBuyNow">
+      {{product.stock > 0 ? '立即购买' : '已售罄'}}
+    </view>
+  </view>
+</block>
+
+<view wx:else class="empty">商品不存在或已下架</view>

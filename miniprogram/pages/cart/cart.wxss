@@ -1,0 +1,23 @@
+.item { display: flex; align-items: center; position: relative; padding-right: 24rpx; }
+.check {
+  width: 44rpx;
+  height: 44rpx;
+  border-radius: 50%;
+  border: 1rpx solid #c9d5ce;
+  color: #fff;
+  font-size: 24rpx;
+  line-height: 42rpx;
+  text-align: center;
+  flex-shrink: 0;
+}
+.check.on { background: var(--brand); border-color: var(--brand); }
+.check.disabled { background: #f0f3f1; border-color: #e0e6e2; }
+.thumb { width: 150rpx; height: 150rpx; border-radius: 14rpx; margin-left: 18rpx; background: #eef3f0; flex-shrink: 0; }
+.name { font-size: 28rpx; font-weight: 600; margin-bottom: 6rpx; }
+.remove { position: absolute; top: 16rpx; right: 16rpx; font-size: 22rpx; color: var(--ink-3); }
+
+.stepper { display: flex; align-items: center; }
+.step { width: 52rpx; height: 52rpx; line-height: 48rpx; text-align: center; border-radius: 50%; background: var(--brand-bg); color: var(--brand-dark); font-size: 30rpx; }
+.qty { min-width: 60rpx; text-align: center; font-size: 28rpx; font-weight: 600; }
+
+.all-text { margin-left: 12rpx; font-size: 26rpx; color: var(--ink-2); }

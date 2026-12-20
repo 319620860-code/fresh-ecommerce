@@ -1,0 +1,45 @@
+<view wx:if="{{!items.length && !loading}}" class="empty">
+  <view>购物车还是空的</view>
+  <view class="btn plain" style="width: 280rpx; margin: 32rpx auto 0" bindtap="onGoShopping">去逛逛</view>
+  <view class="btn ghost" style="width: 280rpx; margin: 20rpx auto 0" bindtap="onTapLogin">登录账号</view>
+</view>
+
+<block wx:else>
+  <view class="container">
+    <view class="card item" wx:for="{{items}}" wx:key="id">
+      <view class="check {{selected[item.id] ? 'on' : ''}} {{item.invalid || item.soldOut ? 'disabled' : ''}}"
+            data-id="{{item.id}}" bindtap="onToggle">
+        <text wx:if="{{selected[item.id]}}">✓</text>
+      </view>
+      <image class="thumb" src="{{item.image}}" mode="aspectFill" />
+      <view class="grow" style="margin-left: 18rpx">
+        <view class="name ellipsis">{{item.name}}</view>
+        <view class="muted" wx:if="{{item.merchantName}}">{{item.merchantName}}</view>
+        <view wx:if="{{item.invalid}}" class="tag warn">{{item.invalidReason || '已失效'}}</view>
+        <view wx:elif="{{item.soldOut}}" class="tag warn">已售罄</view>
+        <view class="row-between" style="margin-top: 12rpx">
+          <text class="price">¥{{item.price}}</text>
+          <view class="stepper">
+            <text class="step" data-id="{{item.id}}" data-delta="-1" bindtap="onStep">−</text>
+            <text class="qty">{{item.quantity}}</text>
+            <text class="step" data-id="{{item.id}}" data-delta="1" bindtap="onStep">+</text>
+          </view>
+        </view>
+      </view>
+      <text class="remove" data-id="{{item.id}}" bindtap="onRemove">删除</text>
+    </view>
+    <view class="bottom-placeholder"></view>
+  </view>
+
+  <view class="bottom-bar">
+    <view class="check {{allSelected ? 'on' : ''}}" bindtap="onToggleAll">
+      <text wx:if="{{allSelected}}">✓</text>
+    </view>
+    <text class="all-text">全选</text>
+    <view class="grow" style="text-align: right; margin-right: 20rpx">
+      <text class="muted">合计 </text>
+      <text class="price price-lg">¥{{totalAmount}}</text>
+    </view>
+    <view class="btn sm {{totalQty === 0 ? 'disabled' : ''}}" bindtap="onCheckout">结算({{totalQty}})</view>
+  </view>
+</block>

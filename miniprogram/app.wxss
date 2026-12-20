@@ -1,0 +1,86 @@
+/* 全局样式：与 Web 端同一套品牌色，保证跨端视觉一致 */
+page {
+  --brand: #0d8036;
+  --brand-dark: #0a6b2d;
+  --brand-bg: #eef7f1;
+  --ink: #12211a;
+  --ink-2: #3d5148;
+  --ink-3: #8a9a91;
+  --line: #e3ebe6;
+  --danger: #c2410c;
+  background: #f4f8f5;
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  font-size: 28rpx;
+  line-height: 1.6;
+}
+
+.container { padding: 24rpx; }
+
+.card {
+  background: #fff;
+  border-radius: 20rpx;
+  padding: 24rpx;
+  margin-bottom: 20rpx;
+  box-shadow: 0 4rpx 18rpx rgba(13, 60, 35, 0.05);
+}
+
+.row { display: flex; align-items: center; }
+.row-between { display: flex; align-items: center; justify-content: space-between; }
+.grow { flex: 1; min-width: 0; }
+
+.price { color: var(--danger); font-weight: 700; }
+.price-lg { font-size: 40rpx; }
+.muted { color: var(--ink-3); font-size: 24rpx; }
+.ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 84rpx;
+  border-radius: 999rpx;
+  background: var(--brand);
+  color: #fff;
+  font-size: 30rpx;
+  font-weight: 600;
+}
+.btn.plain { background: var(--brand-bg); color: var(--brand-dark); }
+.btn.ghost { background: #fff; color: var(--ink-2); border: 1rpx solid var(--line); }
+.btn.disabled { background: #cfd8d3; color: #fff; }
+.btn.sm { height: 64rpx; font-size: 26rpx; padding: 0 28rpx; }
+
+.tag {
+  display: inline-block;
+  font-size: 22rpx;
+  padding: 2rpx 14rpx;
+  border-radius: 999rpx;
+  background: var(--brand-bg);
+  color: var(--brand-dark);
+  margin-right: 10rpx;
+}
+.tag.warn { background: #fdf3ec; color: var(--danger); }
+
+.empty {
+  padding: 140rpx 0;
+  text-align: center;
+  color: var(--ink-3);
+  font-size: 26rpx;
+}
+
+.divider { height: 1rpx; background: var(--line); margin: 20rpx 0; }
+
+/* 底部固定操作条（购物车/确认订单页） */
+.bottom-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 18rpx 24rpx calc(18rpx + env(safe-area-inset-bottom));
+  background: #fff;
+  border-top: 1rpx solid var(--line);
+  display: flex;
+  align-items: center;
+  z-index: 20;
+}
+.bottom-placeholder { height: 150rpx; }

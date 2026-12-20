@@ -1,0 +1,17 @@
+.sec-title { font-size: 28rpx; font-weight: 700; margin-bottom: 16rpx; }
+
+.field {
+  display: flex;
+  align-items: center;
+  padding: 20rpx 0;
+  border-bottom: 1rpx solid var(--line);
+}
+.field:last-of-type { border-bottom: none; }
+.label { width: 160rpx; color: var(--ink-2); font-size: 27rpx; flex-shrink: 0; }
+.input { flex: 1; font-size: 27rpx; }
+.input.placeholder { color: var(--ink-3); }
+
+.addr-item { position: relative; }
+.receiver { font-size: 29rpx; font-weight: 700; }
+.addr-text { margin-top: 8rpx; font-size: 26rpx; color: var(--ink-2); line-height: 1.6; }
+.tip { font-size: 24rpx; padding: 0 8rpx 16rpx; }

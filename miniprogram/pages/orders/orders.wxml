@@ -1,0 +1,36 @@
+<view wx:if="{{!logged}}" class="empty">
+  <view>登录后查看订单</view>
+  <view class="btn plain" style="width: 280rpx; margin: 32rpx auto 0" bindtap="onLoginTap">去登录</view>
+</view>
+
+<block wx:else>
+  <view class="container">
+    <view class="card order" wx:for="{{list}}" wx:key="orderNo">
+      <view class="row-between head">
+        <text class="muted">{{item.createdAt}}</text>
+        <text class="status {{item.payable ? 'wait' : ''}}">{{item.statusText}}</text>
+      </view>
+      <view class="merchant" wx:if="{{item.merchantName}}">{{item.merchantName}}</view>
+      <view class="summary" wx:if="{{item.itemSummary}}">{{item.itemSummary}}</view>
+      <view class="row-between foot">
+        <view>
+          <text class="muted">实付 </text>
+          <text class="price">¥{{item.amount}}</text>
+        </view>
+        <view class="actions">
+          <text wx:if="{{item.payable}}" class="act primary" data-no="{{item.orderNo}}" bindtap="onPay">去支付</text>
+          <text wx:if="{{item.payable}}" class="act" data-no="{{item.orderNo}}" bindtap="onCancel">取消</text>
+          <text wx:else class="act" data-no="{{item.orderNo}}" bindtap="onTapOrder">复制单号</text>
+        </view>
+      </view>
+    </view>
+
+    <view wx:if="{{!list.length && !loading}}" class="empty">
+      <view>还没有订单</view>
+      <view class="btn plain" style="width: 280rpx; margin: 32rpx auto 0" bindtap="onGoShopping">去下单</view>
+    </view>
+
+    <view wx:if="{{loading}}" class="loading">加载中…</view>
+    <view wx:elif="{{finished && list.length}}" class="loading">没有更多了</view>
+  </view>
+</block>

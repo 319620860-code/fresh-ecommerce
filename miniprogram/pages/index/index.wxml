@@ -1,0 +1,54 @@
+<view class="container">
+  <view class="search">
+    <input
+      class="search-input"
+      placeholder="搜索生鲜商品"
+      value="{{keyword}}"
+      confirm-type="search"
+      bindinput="onSearchInput"
+      bindconfirm="onSearch"
+    />
+    <text wx:if="{{keyword}}" class="search-clear" bindtap="onClearSearch">×</text>
+    <text class="search-btn" bindtap="onSearch">搜索</text>
+  </view>
+
+  <scroll-view wx:if="{{categories.length}}" class="cats" scroll-x enable-flex>
+    <view
+      class="cat {{activeCategoryId === item.id ? 'active' : ''}}"
+      wx:for="{{categories}}"
+      wx:key="id"
+      data-id="{{item.id}}"
+      bindtap="onSelectCategory"
+    >{{item.name}}</view>
+  </scroll-view>
+
+  <view class="grid">
+    <view class="prod" wx:for="{{products}}" wx:key="id" data-id="{{item.id}}" bindtap="onTapProduct">
+      <image class="prod-img" src="{{item.mainImage}}" mode="aspectFill" lazy-load />
+      <view wx:if="{{item.soldOut}}" class="prod-mask">已售罄</view>
+      <view class="prod-body">
+        <view class="prod-name ellipsis">{{item.name}}</view>
+        <view class="prod-tags">
+          <text wx:if="{{item.freshnessLevel}}" class="tag">{{item.freshnessLevel}}</text>
+          <text wx:if="{{item.unit}}" class="tag">{{item.unit}}</text>
+        </view>
+        <view class="row-between">
+          <view>
+            <text class="price">¥{{item.price}}</text>
+            <text wx:if="{{item.originalPrice}}" class="origin">¥{{item.originalPrice}}</text>
+          </view>
+          <text class="muted">库存 {{item.stock}}</text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <view wx:if="{{!products.length && !loading}}" class="empty">
+    没有找到相关商品<block wx:if="{{keyword}}">，换个词试试</block>
+  </view>
+
+  <view wx:if="{{loading}}" class="loading">加载中…</view>
+  <view wx:elif="{{finished && products.length}}" class="loading">已经到底了</view>
+
+  <view class="bottom-placeholder"></view>
+</view>

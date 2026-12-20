@@ -1,0 +1,56 @@
+<view class="container">
+  <view class="card addr" bindtap="onChooseAddress">
+    <block wx:if="{{address}}">
+      <view class="row-between">
+        <text class="receiver">{{address.receiver}}</text>
+        <text class="muted">{{address.phone}}</text>
+      </view>
+      <view class="addr-text">{{address.province}}{{address.city}}{{address.district}}{{address.detail}}</view>
+    </block>
+    <block wx:else>
+      <view class="addr-empty">+ 添加收货地址</view>
+    </block>
+    <text class="arrow">›</text>
+  </view>
+
+  <view class="card">
+    <view class="sec-title">商品清单</view>
+    <view class="line" wx:for="{{items}}" wx:key="id">
+      <image class="thumb" src="{{item.image}}" mode="aspectFill" />
+      <view class="grow" style="margin-left: 16rpx">
+        <view class="ellipsis">{{item.name}}</view>
+        <view class="row-between muted" style="margin-top: 8rpx">
+          <text>¥{{item.price}}</text>
+          <text>× {{item.quantity}}</text>
+        </view>
+      </view>
+    </view>
+    <view class="divider"></view>
+    <view class="row-between">
+      <text>合计</text>
+      <text class="price price-lg">¥{{totalAmount}}</text>
+    </view>
+  </view>
+
+  <view class="card">
+    <view class="sec-title">订单备注</view>
+    <textarea class="remark" placeholder="口味、送达时间等特殊要求（选填）" maxlength="200"
+              value="{{remark}}" bindinput="onRemarkInput" />
+  </view>
+
+  <view class="tip muted">
+    提交后请在我的订单中完成支付。生鲜商品出库后不支持无理由退货，质量问题可申请极速赔。
+  </view>
+
+  <view class="bottom-placeholder"></view>
+</view>
+
+<view class="bottom-bar">
+  <view class="grow">
+    <text class="muted">应付 </text>
+    <text class="price price-lg">¥{{totalAmount}}</text>
+  </view>
+  <view class="btn" style="width: 300rpx" bindtap="onSubmit">
+    {{submitting ? '提交中…' : '提交订单'}}
+  </view>
+</view>

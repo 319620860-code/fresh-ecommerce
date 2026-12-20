@@ -1,0 +1,35 @@
+{
+  "description": "鲜达生鲜 · 微信小程序端（原生框架，零第三方依赖）",
+  "packOptions": { "ignore": [], "include": [] },
+  "setting": {
+    "urlCheck": false,
+    "es6": true,
+    "enhance": true,
+    "postcss": true,
+    "minified": true,
+    "newFeature": true,
+    "coverView": true,
+    "nodeModules": false,
+    "autoAudits": false,
+    "showShadowRootInWxmlPanel": true,
+    "scopeDataCheck": false,
+    "useCompilerModule": true,
+    "userConfirmedUseCompilerModuleSwitch": false
+  },
+  "compileType": "miniprogram",
+  "libVersion": "3.5.5",
+  "appid": "touristappid",
+  "projectname": "xianda-fresh-miniprogram",
+  "miniprogramRoot": "./",
+  "condition": {
+    "miniprogram": {
+      "list": [
+        { "name": "首页", "pathName": "pages/index/index", "query": "", "scene": null },
+        { "name": "商品详情", "pathName": "pages/detail/detail", "query": "id=1", "scene": null },
+        { "name": "购物车", "pathName": "pages/cart/cart", "query": "", "scene": null },
+        { "name": "我的订单", "pathName": "pages/orders/orders", "query": "", "scene": null },
+        { "name": "登录", "pathName": "pages/login/login", "query": "", "scene": null }
+      ]
+    }
+  }
+}

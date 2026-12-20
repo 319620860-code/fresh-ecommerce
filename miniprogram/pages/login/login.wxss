@@ -1,0 +1,37 @@
+.brand { text-align: center; padding: 60rpx 0 40rpx; }
+.brand-name { font-size: 46rpx; font-weight: 800; color: var(--brand-dark); letter-spacing: 2rpx; }
+.brand .muted { margin-top: 10rpx; }
+
+.field { display: flex; align-items: center; padding: 22rpx 0; border-bottom: 1rpx solid var(--line); }
+.field:last-of-type { border-bottom: none; }
+.label { width: 120rpx; color: var(--ink-2); font-size: 27rpx; flex-shrink: 0; }
+.input { flex: 1; font-size: 28rpx; }
+
+.tip { font-size: 23rpx; line-height: 1.75; padding: 8rpx 12rpx; }
+
+.profile { display: flex; align-items: center; }
+.avatar {
+  width: 110rpx;
+  height: 110rpx;
+  border-radius: 50%;
+  background: var(--brand);
+  color: #fff;
+  font-size: 40rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.uname { font-size: 32rpx; font-weight: 700; margin-bottom: 4rpx; }
+
+.cell {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 24rpx 0;
+  border-bottom: 1rpx solid var(--line);
+  font-size: 28rpx;
+}
+.cell:last-child { border-bottom: none; }
+.arrow { color: var(--ink-3); font-size: 36rpx; }

@@ -1,0 +1,25 @@
+.hero { width: 100%; height: 620rpx; background: #eef3f0; display: block; }
+.hero-card { margin-top: -40rpx; position: relative; border-radius: 24rpx; }
+.name { font-size: 34rpx; font-weight: 700; margin: 12rpx 0 10rpx; line-height: 1.45; }
+.origin { color: var(--ink-3); font-size: 26rpx; text-decoration: line-through; }
+.tags { display: flex; align-items: center; flex-wrap: wrap; gap: 10rpx; }
+
+.stepper { display: flex; align-items: center; }
+.step {
+  width: 60rpx;
+  height: 60rpx;
+  line-height: 56rpx;
+  text-align: center;
+  border-radius: 50%;
+  background: var(--brand-bg);
+  color: var(--brand-dark);
+  font-size: 34rpx;
+}
+.step.off { background: #f0f3f1; color: #c2cdc7; }
+.qty { min-width: 70rpx; text-align: center; font-size: 30rpx; font-weight: 600; }
+
+.sec-title { font-size: 28rpx; font-weight: 700; margin-bottom: 14rpx; }
+.kv { display: flex; font-size: 26rpx; margin: 8rpx 0; }
+.kv .k { width: 130rpx; color: var(--ink-3); }
+.kv .v { flex: 1; color: var(--ink-2); }
+.desc { margin-top: 12rpx; font-size: 26rpx; color: var(--ink-2); line-height: 1.75; }
