@@ -1,5 +1,6 @@
 package com.fresh.config;
 
+import com.fresh.interceptor.EvidenceAccessInterceptor;
 import com.fresh.interceptor.JwtInterceptor;
 import com.fresh.interceptor.OptionalAuthInterceptor;
 import com.fresh.interceptor.RoleInterceptor;
@@ -62,8 +63,20 @@ public class WebMvcConfig implements WebMvcConfigurer {
     @Autowired
     private EnumerationRateLimitInterceptor enumerationRateLimitInterceptor;
 
+    /** 写接口频控（POST/PUT/DELETE/PATCH，按用户/IP；上传与设备上报豁免） */
+    @Autowired
+    private WriteRateLimitInterceptor writeRateLimitInterceptor;
+
+    /** 售后凭证静态资源不经过 /api/**，单独注册「登录 + 工单归属」校验。 */
+    @Autowired
+    private EvidenceAccessInterceptor evidenceAccessInterceptor;
+
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
+        // 凭证访问控制：静态资源映射也必须校验登录态与归属
+        registry.addInterceptor(evidenceAccessInterceptor)
+                .addPathPatterns("/evidence/**")
+                .order(-2);
         // 枚举限流：先于鉴权执行（公开端点也要限流）
         registry.addInterceptor(enumerationRateLimitInterceptor)
                 .addPathPatterns("/api/products/scan", "/api/products/compare", "/api/geo/geocode")
@@ -89,12 +102,16 @@ public class WebMvcConfig implements WebMvcConfigurer {
                         "/api/auth/captcha",            // 图形验证码（登录前公开获取）
                         "/api/payments/alipay/notify",  // 支付宝异步通知（支付宝服务器 POST，验签鉴权）
                         "/api/payments/alipay/return",  // 支付宝同步回跳结果页（GET，验签+查询）
+                        "/api/payments/wechat/notify",  // 微信支付回调（微信服务器 POST，验签+解密）
+                        "/api/payments/wechat/refund-notify", // 微信退款回调（同上）
                         // 设备上报通道：骑手端 H5 与车载温控探针无账号体系，凭订单级 HMAC 令牌放行
                         "/api/delivery/**",
                         "/api/cold-chain/report",
                         "/api/categories",      // 分类树（公开浏览）
                         "/api/categories/**",
+                        "/api/delivery-zones",  // 配送区域（公开只读，结算页展示运费/起送价）
                         "/api/products",        // 商品列表（公开浏览）
+                        "/api/products/search-suggest", // 搜索联想（公开，游客可用）
                         "/api/products/hot",    // 热销榜（公开）
                         "/api/products/recommend", // 智能推荐（公开；登录则个性化）
                         "/api/products/{id}",   // 商品详情（公开）
@@ -106,6 +123,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
                         // 这里必须放行——否则访客的 POST 在拦截器层就吃 401，
                         // 前端会清登录态并把首页跳成登录页（演示站镜像一直是放行的，两侧同口径）。
                         "/api/behaviors",
+                        "/api/behaviors/batch",  // 批量曝光上报：与单条同口径（未登录静默忽略，不在这里 401）
                         "/api/presales",        // 预售活动列表（公开）
                         "/api/presales/{id}",   // 预售活动详情（公开；预约 /reserve 仍需登录）
                         "/api/blind-boxes",      // 惜食盲盒列表（公开）
@@ -113,6 +131,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
                         "/api/reviews/product/**", // 商品评价（公开）
                         "/api/config/**",          // 公开配置（满额免邮门槛等，无需登录）
                         "/api/public/promo-shops", // 品牌馆过审店铺（公开只读）
+                        "/api/public/shops/**",    // 到店营业时段查询（公开只读）
                         "/api/public/promo-qr",    // 宣传页页尾二维码图片（公开分享页使用）
                         "/api/public/promo-img",   // 宣传页自定义图片（公开分享页使用）
                         "/api/internal/**",        // 内部告警入口：X-Alert-Token 共享密钥鉴权，不依赖登录态
@@ -130,7 +149,11 @@ public class WebMvcConfig implements WebMvcConfigurer {
                         "/api/auth/email/config", "/api/auth/email/send", "/api/auth/email/login",
                         "/api/auth/captcha",
                         "/api/payments/alipay/notify", "/api/payments/alipay/return",
+                        "/api/payments/wechat/notify", "/api/payments/wechat/refund-notify",
+                        "/api/delivery-zones",     // 公开只读，无用户角色概念
+                        "/api/products/search-suggest", // 公开只读，无用户角色概念
                         "/api/public/promo-shops", // 公开只读，无用户角色概念
+                        "/api/public/shops/**",    // 到店营业时段查询，无用户角色概念
                         "/api/public/promo-qr",    // 公开图片，无用户角色概念
                         "/api/public/promo-img",   // 公开图片，无用户角色概念
                         "/api/internal/**",   // 内部告警入口：无用户角色概念
@@ -142,10 +165,14 @@ public class WebMvcConfig implements WebMvcConfigurer {
         // 秒杀/预售列表同理：公开浏览，但登录后要回填「我已抢 / 我已预约」，
         // 少注册这几个路径会让 myKilledCount / myReservedCount 对登录用户恒为 0。
         registry.addInterceptor(optionalAuthInterceptor)
-                .addPathPatterns("/api/products/recommend", "/api/behaviors",
+                .addPathPatterns("/api/products/recommend", "/api/behaviors", "/api/behaviors/batch",
                         "/api/seckills", "/api/seckills/{id}", "/api/seckills/solar-term",
                         "/api/presales", "/api/presales/{id}")
                 .order(3);
+        // 写接口频控：排在鉴权之后，优先按登录用户维度；公开写接口按 IP（上传/设备上报在拦截器内豁免）
+        registry.addInterceptor(writeRateLimitInterceptor)
+                .addPathPatterns("/api/**")
+                .order(4);
     }
 
     /**
