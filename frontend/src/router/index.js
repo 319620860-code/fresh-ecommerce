@@ -1,4 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { reactive } from 'vue'
+import { SITE_NAME, SITE_TITLE_SUFFIX } from '@/config/siteInfo'
 
 /**
  * 路由规划：
@@ -76,6 +78,14 @@ const routes = [
         name: 'BrandHall',
         component: () => import('@/views/BrandHall.vue'),
         meta: { title: '品牌馆' }
+      },
+      {
+        // 线上历史坏链兼容：/promo/?shop=xxx → 品牌馆；有 shop 时原样透传
+        path: 'promo',
+        redirect: (to) => ({
+          path: '/brand-hall',
+          query: to.query.shop ? { shop: to.query.shop } : {}
+        })
       },
       {
         // 旧入口：限时秒杀 → 聚合页（默认选中进行中的场次）
@@ -268,6 +278,16 @@ const routes = [
     ]
   },
 
+  // 数据大屏（仅 ADMIN）。刻意放在 AdminLayout 之外：
+  // 大屏是投屏/答辩用的全屏页面，带上侧边栏与页头就不再是「大屏」；
+  // 但仍复用 meta.role 校验，未登录跳登录、非管理员跳 403。
+  {
+    path: '/screen',
+    name: 'AdminScreen',
+    component: () => import('@/views/admin/Screen.vue'),
+    meta: { role: 'ADMIN', title: '数据大屏' }
+  },
+
   // 平台管理端（仅 ADMIN 角色可进入）
   {
     path: '/admin',
@@ -280,6 +300,24 @@ const routes = [
         name: 'AdminDashboard',
         component: () => import('@/views/admin/Dashboard.vue'),
         meta: { role: 'ADMIN', title: '平台总览' }
+      },
+      {
+        path: 'products',
+        name: 'AdminProducts',
+        component: () => import('@/views/admin/Products.vue'),
+        meta: { role: 'ADMIN', title: '商品管理' }
+      },
+      {
+        path: 'orders',
+        name: 'AdminOrders',
+        component: () => import('@/views/admin/Orders.vue'),
+        meta: { role: 'ADMIN', title: '订单管理' }
+      },
+      {
+        path: 'inventory',
+        name: 'AdminInventory',
+        component: () => import('@/views/admin/Inventory.vue'),
+        meta: { role: 'ADMIN', title: '库存总览' }
       },
       {
         path: 'users',
@@ -318,6 +356,12 @@ const routes = [
         meta: { role: 'ADMIN', title: '配送区域' }
       },
       {
+        path: 'capacity-risks',
+        name: 'AdminCapacityRisks',
+        component: () => import('@/views/admin/CapacityRisks.vue'),
+        meta: { role: 'ADMIN', title: '运力风险' }
+      },
+      {
         path: 'analytics',
         name: 'AdminAnalytics',
         component: () => import('@/views/admin/Analytics.vue'),
@@ -340,6 +384,36 @@ const routes = [
         name: 'AdminCardKeys',
         component: () => import('@/views/admin/CardKeys.vue'),
         meta: { role: 'ADMIN', title: '卡密管理' }
+      },
+      {
+        path: 'competitor',
+        name: 'AdminCompetitorSnapshots',
+        component: () => import('@/views/admin/CompetitorSnapshots.vue'),
+        meta: { role: 'ADMIN', title: '竞品快照' }
+      },
+      {
+        path: 'risk-events',
+        name: 'AdminRiskEvents',
+        component: () => import('@/views/admin/RiskEvents.vue'),
+        meta: { role: 'ADMIN', title: '风控事件' }
+      },
+      {
+        path: 'price-logs',
+        name: 'AdminPriceLogs',
+        component: () => import('@/views/admin/PriceLogs.vue'),
+        meta: { role: 'ADMIN', title: '价格变更记录' }
+      },
+      {
+        path: 'data-quality',
+        name: 'AdminDataQuality',
+        component: () => import('@/views/admin/DataQualityEvents.vue'),
+        meta: { role: 'ADMIN', title: '数据质量事件' }
+      },
+      {
+        path: 'seckill-reconcile',
+        name: 'AdminSeckillReconcile',
+        component: () => import('@/views/admin/SeckillReconcile.vue'),
+        meta: { role: 'ADMIN', title: '秒杀对账日报' }
       }
     ]
   },
@@ -373,13 +447,99 @@ const router = createRouter({
   }
 })
 
+// ==================== 路由资源加载失败兜底 ====================
+// 断网或部署更新后，懒加载 chunk / 组件 CSS 预加载会失败（Vite 报
+// "Unable to preload CSS for ..." 或 "Failed to fetch dynamically imported module"）。
+// 没有这一层兜底时 router-view 会渲染为空，表现为整页白屏，且用户没有任何提示。
+// 注意：必须在 app.use(router) 触发首次导航之前注册，否则首屏 /products 失败时监听还没生效。
+const CHUNK_LOAD_ERROR_RE =
+  /preload CSS|dynamically imported module|Importing a module script|error loading dynamically|Loading chunk|ChunkLoadError/i
+
+export const routeLoadError = reactive({
+  active: false,
+  offline: false,
+  message: '',
+  path: '',
+  detail: ''
+})
+
+function isChunkLoadError(err) {
+  const text = typeof err === 'string' ? err : (err && err.message) || ''
+  return CHUNK_LOAD_ERROR_RE.test(text)
+}
+
+function markRouteLoadError(error, to) {
+  routeLoadError.active = true
+  routeLoadError.offline = typeof navigator !== 'undefined' && navigator.onLine === false
+  routeLoadError.path = (to && to.fullPath) || `${location.pathname}${location.search}`
+  routeLoadError.message = routeLoadError.offline
+    ? '当前网络已断开，页面资源没有加载出来'
+    : '页面资源加载失败，可能是网络不稳定或服务暂时不可用'
+  routeLoadError.detail = (error && (error.message || String(error))) || ''
+}
+
+router.onError((error, to) => {
+  if (isChunkLoadError(error) || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+    markRouteLoadError(error, to)
+    return
+  }
+  console.error('[router] 导航失败', error)
+})
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('offline', () => {
+    if (!routeLoadError.active) return
+    routeLoadError.offline = true
+    routeLoadError.message = '当前网络已断开，页面资源没有加载出来'
+  })
+  window.addEventListener('online', () => {
+    if (!routeLoadError.active) return
+    routeLoadError.offline = false
+    routeLoadError.message = '网络已恢复，点击「重试」重新加载页面'
+  })
+  // 动态 import 失败还会以未处理 Promise 拒绝的形式再抛一次（Chrome 记为 pageerror），
+  // 已识别的资源加载错误在此拦截，避免重复上报；其它拒绝照常抛出。
+  window.addEventListener('unhandledrejection', (e) => {
+    if (isChunkLoadError(e.reason)) e.preventDefault()
+  })
+}
+
+/** 重试：失败的动态 import 可能被浏览器缓存，整页刷新比重新导航更可靠 */
+export function retryRouteLoad() {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    routeLoadError.active = true
+    routeLoadError.offline = true
+    routeLoadError.message = '仍处于断网状态，请连接网络后再重试'
+    return false
+  }
+  // 导航失败时 vue-router 不会提交 URL，location 仍停在上一页；
+  // 必须回到失败目标地址，否则「重试」只会把用户留在原页面。
+  const target = routeLoadError.path
+  const current = `${window.location.pathname}${window.location.search}${window.location.hash}`
+  if (target && target !== current) {
+    window.location.assign(target)
+  } else {
+    window.location.reload()
+  }
+  return true
+}
+
+export function dismissRouteLoadError() {
+  routeLoadError.active = false
+  routeLoadError.detail = ''
+  routeLoadError.path = ''
+}
+
+
 // 全局前置守卫：设置页面标题；已登录用户访问 /login 时重定向回首页；
 // 带 role 元信息的路由做角色校验，越权访问跳 403 页（说明原因，而非静默回首页）
 import { useUserStore } from '@/stores/user'
 import { safeInternalPath, roleAllows, roleHome } from '@/utils/safeRedirect'
 
 router.beforeEach((to, from, next) => {
-  document.title = to.meta.title ? `${to.meta.title} - 鲜达生鲜` : '鲜达生鲜'
+  // 首页（/ 会重定向到 /home）用完整站点标题，其余页面「页面名 - 品牌」
+  document.title =
+    to.name === 'Home' ? SITE_TITLE_SUFFIX : to.meta.title ? `${to.meta.title} - ${SITE_NAME}` : SITE_NAME
   const token = localStorage.getItem('fresh_token')
   const userStore = useUserStore()
 
@@ -412,6 +572,12 @@ router.beforeEach((to, from, next) => {
     }
   }
   next()
+})
+
+// 导航成功后自动收起资源加载失败页：浏览器前进/后退或点「返回首页」时
+// 不应继续停留在错误提示上；导航失败（failure 非空）则保持提示。
+router.afterEach((to, from, failure) => {
+  if (!failure && routeLoadError.active) dismissRouteLoadError()
 })
 
 export default router
