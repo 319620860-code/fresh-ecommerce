@@ -340,9 +340,12 @@ function renderTrend() {
 /* ---------------- 数据加载 ---------------- */
 async function loadAll() {
   try {
-    const [overview, stats] = await Promise.all([adminOverview(), adminAnalytics()])
-    ov.value = overview || {}
-    analytics.value = stats || {}
+    const [overviewRes, statsRes] = await Promise.all([adminOverview(), adminAnalytics()])
+    // 注意：请求拦截器解包的是「HTTP 响应」，返回的仍是 Result 信封 { code, message, data }，
+    // 真正的业务数据在 .data 里。这里少写一层 .data 会静默拿到信封对象，
+    // 所有字段读出来都是 undefined，页面表现为「全是 0」却不报错（视觉验证时踩到过）。
+    ov.value = (overviewRes && overviewRes.data) || {}
+    analytics.value = (statsRes && statsRes.data) || {}
     loadFailed.value = false
     const d = new Date()
     const p = (x) => (x < 10 ? '0' + x : '' + x)

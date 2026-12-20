@@ -98,7 +98,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(rate(http_server_requests_seconds_count{job=\"xianda-api\",uri!~\"/actuator.*\"}[1m]))",
+          "expr": "sum(rate(http_server_requests_seconds_count{job=\"xianda-api\",uri!~\"/actuator.*\"}[1m])) or vector(0)",
           "instant": true,
           "range": false
         }
@@ -215,7 +215,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "topk(8, sum by (uri) (rate(http_server_requests_seconds_count{job=\"xianda-api\",uri!~\"/actuator.*\"}[1m])))",
+          "expr": "topk(8, sum by (uri) (rate(http_server_requests_seconds_count{job=\"xianda-api\",uri!~\"/actuator.*\"}[1m]))) or vector(0)",
           "legendFormat": "{{uri}}"
         }
       ],
