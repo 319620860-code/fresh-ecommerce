@@ -79,3 +79,39 @@ docs/_ui_check/
 
 # 本地核对脚本与临时备份（不入库）
 _docwork/
+
+# 本机工具数据：_img_work 是 Chrome 用户目录副本（含 Cookies/IndexedDB，近 900MB），
+# .llmdeploy 是外部工具缓存（1.5GB），均与本项目源码无关，任何情况下不入库
+_img_work/
+.llmdeploy/
+
+# 临时排查工作区：jstack / 探针脚本 / 数据库备份，属过程产物，不进仓库
+lab/
+tmp_lattice/
+
+# 交付打包工作区：pkg 与 shots 是本地生成的交付包（最大单文件 127MB）与截图，
+# login.json 含登录凭据，均不入库；同目录的解析脚本保留
+delivery_update/pkg/
+delivery_update/shots/
+delivery_update/login.json
+
+# 临时二进制与备份文件
+*.bin
+*.bak-thin-proxy
+*.log.err
+.tmp_*
+_probe_*.py
+
+# 竞品 APK 逆向解包产物：56420 个文件 / 878MB，仓库无法承载，
+# 只保留 audit/ 下的结论性报告；解包目录本身可随时重新生成
+audit/competitor-apk-20261108/
+
+# 视觉走查产出的静态快照（构建产物，可重新生成）
+frontend/dist-visual/
+
+# 测试报告中的截图与运行日志：报告正文（md/json/py）保留入库，
+# 截图属本机留证，单个目录累计约 39MB，不入库
+docs/test-report/**/*.png
+docs/test-report/**/*.jpg
+docs/test-report/**/*.log
+docs/test-report/**/*.pyc
