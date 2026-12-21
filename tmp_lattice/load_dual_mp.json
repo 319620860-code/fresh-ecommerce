@@ -1,1 +1,0 @@
-{"target": "127.0.0.1:8081,127.0.0.1:8082/api/products?page=1&size=10", "procs": 4, "threads_each": 20, "duration_s": 25.8, "requests_ok": 19654, "errors": 0, "qps": 760.7, "avg_ms": 102.1, "p50_ms": 37.8, "p90_ms": 278.1, "p95_ms": 420.5, "p99_ms": 758.4, "max_ms": 2179.6}
