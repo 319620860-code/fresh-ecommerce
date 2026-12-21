@@ -3,12 +3,34 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>鲜达生鲜 - 产地直采 · 冷链直达 · 新鲜不隔夜</title>
+    <!--
+      缓存策略：入口 HTML 不落盘，保证发版后立即生效（响应头由
+      WebMvcConfig#addResourceHandlers 的 noCache 兜底，这里显式声明一次）。
+    -->
+    <meta http-equiv="Cache-Control" content="no-store" />
+    <!--
+      安全说明：线上由后端 SecurityHeadersFilter 下发
+      Content-Security-Policy: script-src 'self' ...（仅额外放行高德地图 SDK）。
+      Cloudflare Web Analytics 由边缘自动注入 static.cloudflareinsights.com/beacon.min.js，
+      该脚本不在 script-src 白名单内，会被 CSP 拦截。
+      这是预期行为，勿为统计数据放开 script-src；需要访问统计请走同源自建埋点。
+    -->
+    <title>鲜达生鲜 - 半小时达 · 产地直采 · 冷链直达 · 新鲜不隔夜</title>
     <meta
       name="description"
-      content="鲜达生鲜 B2C 电商平台：时令果蔬、肉禽蛋品、海鲜水产产地直采，全程冷链配送，新鲜度分级，临期折扣提醒，最快 30 分钟从产地到餐桌。"
+      content="鲜达生鲜 B2C 电商平台：时令果蔬、肉禽蛋品、海鲜水产产地直采，全程冷链配送，新鲜度分级，临期折扣提醒；半小时达履约保障：承诺时效内送达，超时按规则补偿，运力不足提前预警。"
     />
     <meta name="theme-color" content="#0f8a3c" />
+    <!--
+      首屏接口预取（public/prefetch/home.js）：下载完立即把首页 5 个公开 GET 发出去，
+      与入口 JS 并行，省掉「等入口 JS 下载执行完才发请求」这一整跳。
+      async：不等 HTML 解析完、也不等样式表，下载到就执行；
+      普通脚本而非 module：vite 不会把带 async 的 module script 当入口，产物里会丢失。
+      后端对 /prefetch/** 下一年 immutable 缓存，热态零请求；改动脚本时递增 query 即可失效
+      （不要把文件挪回 public 根目录，那会落到 /** 的 no-cache，每次多一次 304 往返）。
+      脚本只负责发请求，失败由 src/api/request.js 自动回退到真实网络请求。
+    -->
+    <script async src="/prefetch/home.js?v=1"></script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   </head>
   <body>

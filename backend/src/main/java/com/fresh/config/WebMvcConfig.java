@@ -191,6 +191,14 @@ public class WebMvcConfig implements WebMvcConfigurer {
         registry.addResourceHandler("/assets/**")
                 .addResourceLocations("classpath:/static/assets/")
                 .setCacheControl(CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable());
+        // 首屏预取脚本（frontend/public/prefetch/）：内容稳定、不含用户数据，与 /assets/** 同口径按年缓存。
+        // 必须与 /** 的 no-cache 分开：预取的意义就是抢在入口 JS 之前发请求，
+        // 若每次访问还要多一次 304 校验往返，反而比主 JS 发得更晚。
+        // 该目录有独立 pattern（带 /**），PathResourceResolver 能正常解析到叶子文件；
+        // 改动脚本时在 index.html 的引用上递增 ?v= 即可让客户端取新版本。
+        registry.addResourceHandler("/prefetch/**")
+                .addResourceLocations("classpath:/static/prefetch/")
+                .setCacheControl(CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable());
         // 注意：资源映射匹配后 pattern 前缀会被剥离（/products/** + /products/a.pdf → 相对名 a.pdf），
         // 因此 location 必须直接指向叶子目录；再补 classpath 兜底以继续服务打进 jar 的种子商品图。
         registry.addResourceHandler("/products/**")

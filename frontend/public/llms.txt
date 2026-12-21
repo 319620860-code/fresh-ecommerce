@@ -1,0 +1,37 @@
+# 鲜达生鲜
+
+> 鲜达生鲜 B2C 电商平台：时令果蔬、肉禽蛋品、海鲜水产产地直采，全程冷链配送，新鲜度分级，临期折扣提醒；半小时达履约保障：承诺时效内送达，超时按规则补偿，运力不足提前预警。
+
+站点定位：生鲜电商 · 店仓一体。配送时效按收货地址与商家营业时段实时判定，
+半小时达履约保障：承诺时效内送达，超时按规则补偿；覆盖范围具体口径以商品页与结算页展示为准。
+
+站点首页：https://xianda.me/
+站点地图：https://xianda.me/sitemap.xml
+robots：https://xianda.me/robots.txt
+
+## 主要栏目
+- 首页：https://xianda.me/ — 今日推荐、新鲜度分级与活动会场
+- 全部商品：https://xianda.me/products — 时令果蔬、肉禽蛋品、海鲜水产分类浏览
+- 活动：https://xianda.me/promotion — 限时秒杀与产地预售场次
+- 节气秒杀专场：https://xianda.me/solar-term — 当季时令商品专场
+- 惜食盲盒：https://xianda.me/blind-box — 临期批次打包低价，减少到期报废
+- 品牌馆：https://xianda.me/brand-hall — 认证入驻商家与店铺品牌故事
+- 扫码购：https://xianda.me/scan — 按包装条码直达商品
+
+## 商品页
+- 山东烟台红富士苹果 5kg 礼盒装：https://xianda.me/product/1
+- 泰国金枕榴莲 1个（约3-4斤）：https://xianda.me/product/2
+- 丹东 99 草莓 2盒装：https://xianda.me/product/3
+- 云南蓝莓 12盒（中大果）：https://xianda.me/product/4
+- 新疆库尔勒香梨 5kg：https://xianda.me/product/5
+- 内蒙古草原羔羊腿 2kg：https://xianda.me/product/6
+- 散养土鸡蛋 30枚：https://xianda.me/product/7
+- 清远鸡 1只（约2.2斤）：https://xianda.me/product/8
+- 厄瓜多尔冻白虾 2kg（40/50规格）：https://xianda.me/product/9
+- 阳澄湖大闸蟹 8只礼盒（公3.5母2.5）：https://xianda.me/product/10
+- 手工虾饺皇 1袋（24只）：https://xianda.me/product/11
+- 有机菠菜 300g：https://xianda.me/product/12
+- 有机西红柿 2kg：https://xianda.me/product/13
+- 低温鲜牛奶 2提（12盒）：https://xianda.me/product/14
+- 智利车厘子 JJ 级 2kg 新店尝鲜：https://xianda.me/product/15
+- 山西运城富士苹果 3kg 新店特惠：https://xianda.me/product/16
