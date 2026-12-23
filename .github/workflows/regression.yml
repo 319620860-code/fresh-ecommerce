@@ -222,7 +222,23 @@ jobs:
       - name: 分层回归
         id: regression
         shell: bash
-        run: python tests/run_all.py --tier "${{ steps.tier.outputs.TIER }}" --save-baseline
+        run: |
+          # 失败时把「哪个套件、多少条断言」写进 annotation：日志只在网页端可看，
+          # annotation 可以直接通过 API 读到，省掉反复登录翻日志。
+          set -o pipefail
+          python tests/run_all.py --tier "${{ steps.tier.outputs.TIER }}" --save-baseline 2>&1 | tee /tmp/reg.log
+          rc=$?
+          if [ "$rc" -ne 0 ]; then
+            LATEST=$(ls -dt docs/test-report/runs/*/ 2>/dev/null | head -1)
+            echo "::error::分层回归失败 rc=$rc，报告目录：$LATEST"
+            if [ -f "${LATEST}summary.json" ]; then
+              # 单行 -c：heredoc 在 YAML 块里对缩进极敏感，保持简单
+              LATEST="$LATEST" python -c "import json,os;p=os.path.join(os.environ['LATEST'],'summary.json');d=json.load(open(p,encoding='utf-8'));bad=[s for s in d.get('suites',[]) if s.get('verdict')!='PASS'];print('::error::失败套件：'+';'.join('%s=%s(P%s/F%s)'%(s.get('name'),s.get('verdict'),s.get('pass_count'),s.get('fail_count')) for s in bad) if bad else '::warning::summary 无失败套件，可能是环境问题')" || true
+            fi
+            echo '=== 回归日志尾部 ==='
+            tail -50 /tmp/reg.log
+          fi
+          exit $rc
 
       - name: 基线对比（与上次同层级结果）
         # 原来 if: always() 会在「分层回归」被跳过/失败时照跑，compare_baseline 拿不到新结果就
