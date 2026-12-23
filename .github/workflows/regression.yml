@@ -25,6 +25,17 @@ jobs:
   regression:
     name: 分层回归
     runs-on: windows-latest
+    # 后端 application.yml 里 DB_PASSWORD / JWT_SECRET 无默认值，缺失即启动失败；
+    # 其余键与 ci.yml 的 e2e 对齐，保证两条流水线的运行口径一致。
+    env:
+      SERVER_PORT: 8081
+      DB_URL: jdbc:mysql://127.0.0.1:3306/fresh_ecommerce?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+      DB_USERNAME: root
+      SEED_DEFAULT_PASSWORD: "123456"
+      SMS_ECHO_CODE: "true"
+      STOCK_EXPIRY_WRITEOFF_INTERVAL_MS: 10000
+      SUPPLIER_QUALIFICATION_SCAN_INTERVAL_MS: 10000
+      COLD_CHAIN_IOT_INTERVAL_MS: 5000
     steps:
       - uses: actions/checkout@v4
 
@@ -47,20 +58,60 @@ jobs:
       - name: 启动 MySQL
         shell: bash
         run: |
-          net start MySQL80
+          # runner 镜像从 windows-2022 迁到 windows-2025 后，预装 Databases 只剩 PostgreSQL / MongoDB，
+          # MySQL 仅保留客户端工具（Database tools → MySQL 8.4），服务端 MySQL80 已不存在。
+          # 原写法 `net start MySQL80` 会因「服务名无效」立即返回 exit 2，0 秒内打死整个 job
+          # （2026-12-23 那次 26 秒红灯就死在这一行，后面 8 步全部 skipped）。
+          svc=""
+          for s in MySQL80 MySQL; do
+            if sc.exe query "$s" > /dev/null 2>&1; then svc="$s"; break; fi
+          done
+          if [ -z "$svc" ]; then
+            echo "::notice::runner 未预装 MySQL 服务端，改用 Chocolatey 安装"
+            choco install mysql -y --no-progress
+            for s in MySQL80 MySQL; do
+              if sc.exe query "$s" > /dev/null 2>&1; then svc="$s"; break; fi
+            done
+          fi
+          if [ -z "$svc" ]; then echo "::error::MySQL 服务端未注册，无法继续"; exit 1; fi
+          sc.exe query "$svc" | grep -q RUNNING || net start "$svc"
+
+          # 口令归一：镜像/choco 两种来源的 root 可能是空口令或 root，统一改成 123456
+          # （与 ci.yml 的 mysql service、本地 start.bat 一致），后续步骤只用 MYSQL_PWD。
+          ok=0
+          for cand in "" root 123456; do
+            if MYSQL_PWD="$cand" mysql --protocol=tcp -h127.0.0.1 -P3306 -uroot -e "select 1" > /dev/null 2>&1; then
+              ok=1; pw="$cand"; break
+            fi
+          done
+          if [ "$ok" != 1 ]; then echo "::error::MySQL 已启动但 root 无法连接"; exit 1; fi
+          if [ "$pw" != "123456" ]; then
+            MYSQL_PWD="$pw" mysql --protocol=tcp -h127.0.0.1 -P3306 -uroot \
+              -e "ALTER USER 'root'@'localhost' IDENTIFIED BY '123456';" || true
+            pw=123456
+          fi
+          echo "MYSQL_PWD=$pw" >> "$GITHUB_ENV"
+          echo "MYSQL_CI=1" >> "$GITHUB_ENV"
+          echo "MySQL 就绪：服务名=$svc，root 口令已归一"
           # 显式 utf8mb4：客户端默认字符集不对时 schema.sql 的中文 DEFAULT 会报 ERROR 1067
-          mysql -uroot -proot --default-character-set=utf8mb4 -e "CREATE DATABASE IF NOT EXISTS fresh_ecommerce CHARACTER SET utf8mb4;"
+          mysql --protocol=tcp -h127.0.0.1 -P3306 -uroot --default-character-set=utf8mb4 \
+            -e "CREATE DATABASE IF NOT EXISTS fresh_ecommerce CHARACTER SET utf8mb4;"
 
       - name: 导入库表
         shell: bash
         run: |
-          mysql -uroot -proot --default-character-set=utf8mb4 < sql/schema.sql
+          mysql --protocol=tcp -h127.0.0.1 -P3306 -uroot --default-character-set=utf8mb4 < sql/schema.sql
           # 与 ci.yml 一致：通配跑全部迁移，未做守卫的重复列报错不阻断
           for f in sql/migration_*.sql; do
             [ -f "$f" ] || continue
-            mysql -uroot -proot --default-character-set=utf8mb4 fresh_ecommerce < "$f" 2>/dev/null \
+            mysql --protocol=tcp -h127.0.0.1 -P3306 -uroot --default-character-set=utf8mb4 fresh_ecommerce < "$f" 2>/dev/null \
               || echo "  [skip] $(basename "$f")"
           done
+          # 非 migration_* 前缀的补丁脚本（seed.bat 第 2 步里单独列出的那条）不能漏
+          [ -f sql/migrate_product_images.sql ] \
+            && mysql --protocol=tcp -h127.0.0.1 -P3306 -uroot --default-character-set=utf8mb4 fresh_ecommerce \
+                 < sql/migrate_product_images.sql 2>/dev/null \
+            || echo "  [skip] migrate_product_images.sql"
 
       - name: 构建后端
         working-directory: backend
@@ -69,16 +120,27 @@ jobs:
       - name: 启动后端（后台）
         shell: bash
         run: |
+          # application.yml 里 DB_PASSWORD / JWT_SECRET 都没有默认值，不注入则 Spring 启动即退出。
+          # 口令沿用上一步归一后的 123456；JWT 每次运行随机，不落仓库。
+          export DB_PASSWORD="123456"
+          export JWT_SECRET="$(openssl rand -hex 32)"
           java -jar backend/target/fresh-ecommerce-backend-*.jar > backend.log 2>&1 &
           for i in $(seq 1 45); do
             sleep 2
-            code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8081/api/products || true)
+            code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8081/api/products || true)
             if [ "$code" = "200" ]; then echo "backend ready"; exit 0; fi
           done
           echo "backend failed to start"; cat backend.log; exit 1
 
       - name: 灌种子数据
-        run: cmd /c seed.bat auto
+        shell: bash
+        run: |
+          # 原写法 `cmd /c seed.bat auto`：seed.bat 把 root 口令硬编码为 123456 且只认 Windows 路径，
+          # 建库/迁移已由上面两步完成，这里只补 seed.bat 的第 3 步，口令走 MYSQL_PWD。
+          mysql --protocol=tcp -h127.0.0.1 -P3306 -uroot --default-character-set=utf8mb4 fresh_ecommerce \
+            < sql/seed_demo_data.sql
+          mysql --protocol=tcp -h127.0.0.1 -P3306 -uroot --default-character-set=utf8mb4 fresh_ecommerce -t -e \
+            "SELECT (SELECT COUNT(*) FROM product) AS products, (SELECT COUNT(*) FROM user WHERE role='USER') AS consumers;"
 
       - name: 确定回归层级
         id: tier
@@ -97,11 +159,14 @@ jobs:
           echo ">>> tier=$TIER"
 
       - name: 分层回归
+        id: regression
         shell: bash
         run: python tests/run_all.py --tier "${{ steps.tier.outputs.TIER }}" --save-baseline
 
       - name: 基线对比（与上次同层级结果）
-        if: always()
+        # 原来 if: always() 会在「分层回归」被跳过/失败时照跑，compare_baseline 拿不到新结果就
+        # 打出「检出回归劣化」的假警告（2026-12-23 那次 annotation 里就有这条）。
+        if: steps.regression.outcome == 'success'
         shell: bash
         run: |
           python tests/compare_baseline.py || echo "::warning::检出回归劣化，详见上方报告"
