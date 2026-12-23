@@ -82,55 +82,80 @@ jobs:
           path: C:/mysql-8.4.6-winx64.zip
           key: mysql-8.4.6-winx64-zip
 
-      - name: 启动 MySQL
+      - name: 准备 MySQL 免安装包
+        if: env.NEED_LOCAL_MYSQL == '1'
         shell: bash
         run: |
           ZIP="C:/mysql-8.4.6-winx64.zip"
-          MHOME="C:/mysql-8.4.6"
-          # Chocolatey 的 mysql 包已不可靠（首次修复实测 99 秒后 exit 1），改用官方归档包，
-          # 地址来自 dev.mysql.com/get 的 302 落点，实测 HEAD 200（260 MB）。
-          if [ "$NEED_LOCAL_MYSQL" = "1" ]; then
-            if [ ! -f "$ZIP" ]; then
-              echo "下载 MySQL 8.4.6 免安装包"
-              curl -fL --retry 3 --retry-delay 5 -o "$ZIP" \
-                "https://cdn.mysql.com//archives/mysql-8.4/mysql-8.4.6-winx64.zip"
-            fi
+          # Chocolatey 的 mysql 包不可用（首次修复实测 99 秒后 exit 1）；
+          # 地址取自 dev.mysql.com/get 的 302 落点，实测 HEAD 200、260 MB。
+          if [ ! -f "$ZIP" ]; then
+            echo "下载 mysql-8.4.6-winx64.zip"
+            curl -fL --retry 3 --retry-delay 5 --connect-timeout 20 -o "$ZIP" \
+              "https://cdn.mysql.com//archives/mysql-8.4/mysql-8.4.6-winx64.zip"
+          fi
+          SIZE=$(stat -c %s "$ZIP" 2>/dev/null || echo 0)
+          echo "zip 字节数：$SIZE"
+          if [ "$SIZE" -lt 200000000 ]; then echo "::error::ZIP 不完整（$SIZE 字节）"; exit 1; fi
+          rm -rf C:/mysql_unzip C:/mysql-8.4.6
+          mkdir -p C:/mysql_unzip
+          if [ -x /c/Windows/System32/tar.exe ]; then
+            # bsdtar 原生支持 zip，比 7z/Expand-Archive 稳，且系统自带
+            MSYS_NO_PATHCONV=1 /c/Windows/System32/tar.exe -xf "$ZIP" -C C:/mysql_unzip \
+              || { echo "::error::bsdtar 解压失败"; exit 1; }
+          else
             SEVENZIP=$(command -v 7z || echo "/c/Program Files/7-Zip/7z.exe")
-            "$SEVENZIP" x "$ZIP" -o"C:/mysql_unzip" -y > /dev/null
-            mv "C:/mysql_unzip/mysql-8.4.6-winx64" "$MHOME"
+            "$SEVENZIP" x "$ZIP" -o"C:/mysql_unzip" -y > /dev/null \
+              || { echo "::error::7z 解压失败"; exit 1; }
+          fi
+          TOP=$(ls -d C:/mysql_unzip/mysql-* 2>/dev/null | head -1)
+          if [ -z "$TOP" ]; then echo "::error::解压后无 mysql-* 目录"; ls -la C:/mysql_unzip; exit 1; fi
+          echo "解压顶层目录：$TOP"
+          mv "$TOP" C:/mysql-8.4.6 || { echo "::error::移动解压目录失败"; exit 1; }
+          test -x C:/mysql-8.4.6/bin/mysqld.exe || { echo "::error::mysqld.exe 不存在"; ls C:/mysql-8.4.6; exit 1; }
+
+      - name: 初始化并启动 MySQL
+        shell: bash
+        run: |
+          if [ "$NEED_LOCAL_MYSQL" = "1" ]; then
+            MHOME="C:/mysql-8.4.6"
+            rm -rf "$MHOME/data"
             "$MHOME/bin/mysqld.exe" --initialize-insecure --basedir="$MHOME" \
-              --datadir="$MHOME/data" --console > /tmp/mysql-init.log 2>&1 || {
-                echo "::error::mysqld --initialize-insecure 失败"; tail -30 /tmp/mysql-init.log; exit 1; }
+              --datadir="$MHOME/data" --console > /tmp/mysql-init.log 2>&1
+            rc=$?
+            if [ $rc -ne 0 ]; then echo "::error::初始化失败 rc=$rc"; tail -40 /tmp/mysql-init.log; exit 1; fi
             nohup "$MHOME/bin/mysqld.exe" --basedir="$MHOME" --datadir="$MHOME/data" \
               --port=3306 --bind-address=127.0.0.1 --console > /tmp/mysqld.log 2>&1 &
             echo "$MHOME/bin" >> "$GITHUB_PATH"
-            ok=0
-            for i in $(seq 1 30); do
-              if mysql --protocol=tcp -h127.0.0.1 -P3306 -uroot -e "select 1" > /dev/null 2>&1; then ok=1; break; fi
-              sleep 2
-            done
-            if [ "$ok" != 1 ]; then echo "::error::mysqld 60 秒内未就绪"; tail -40 /tmp/mysqld.log; exit 1; fi
+            MYSQL_CLI="$MHOME/bin/mysql.exe"
             pw=""
           else
             sc.exe query "$MYSQL_SVC" | grep -q RUNNING || net start "$MYSQL_SVC"
+            MYSQL_CLI="mysql"
             ok=0
             for cand in "" root 123456; do
-              if MYSQL_PWD="$cand" mysql --protocol=tcp -h127.0.0.1 -P3306 -uroot -e "select 1" > /dev/null 2>&1; then
+              if MYSQL_PWD="$cand" "$MYSQL_CLI" --protocol=tcp -h127.0.0.1 -P3306 -uroot -e "select 1" > /dev/null 2>&1; then
                 ok=1; pw="$cand"; break
               fi
             done
             if [ "$ok" != 1 ]; then echo "::error::MySQL 服务已启动但 root 无法连接"; exit 1; fi
           fi
+          ok=0
+          for i in $(seq 1 30); do
+            if MYSQL_PWD="$pw" "$MYSQL_CLI" --protocol=tcp -h127.0.0.1 -P3306 -uroot -e "select 1" > /dev/null 2>&1; then ok=1; break; fi
+            sleep 2
+          done
+          if [ "$ok" != 1 ]; then echo "::error::MySQL 60 秒内不可连"; tail -40 /tmp/mysqld.log; exit 1; fi
           # root 口令归一为 123456（与 ci.yml 的 mysql service、本地 start.bat 一致），
           # 后续步骤一律只靠 MYSQL_PWD，不再出现 -p 明文
           if [ "$pw" != "123456" ]; then
-            MYSQL_PWD="$pw" mysql --protocol=tcp -h127.0.0.1 -P3306 -uroot \
+            MYSQL_PWD="$pw" "$MYSQL_CLI" --protocol=tcp -h127.0.0.1 -P3306 -uroot \
               -e "ALTER USER 'root'@'localhost' IDENTIFIED BY '123456';" || true
           fi
           echo "MYSQL_PWD=123456" >> "$GITHUB_ENV"
           echo "MySQL 就绪（$([ "$NEED_LOCAL_MYSQL" = "1" ] && echo 免安装实例 || echo 系统服务 $MYSQL_SVC)）"
           # 显式 utf8mb4：客户端默认字符集不对时 schema.sql 的中文 DEFAULT 会报 ERROR 1067
-          mysql --protocol=tcp -h127.0.0.1 -P3306 -uroot --default-character-set=utf8mb4 \
+          MYSQL_PWD=123456 mysql --protocol=tcp -h127.0.0.1 -P3306 -uroot --default-character-set=utf8mb4 \
             -e "CREATE DATABASE IF NOT EXISTS fresh_ecommerce CHARACTER SET utf8mb4;"
 
       - name: 导入库表
