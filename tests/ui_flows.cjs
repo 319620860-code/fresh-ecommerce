@@ -19,6 +19,11 @@ async function login(page, u, p) {
   await page.goto(BASE + '/login', { waitUntil: 'domcontentloaded' })
   await page.evaluate(() => localStorage.clear())
   await page.goto(BASE + '/login', { waitUntil: 'domcontentloaded' })
+  // 页面没渲染出登录框时，先把现场打出来（CI 上曾出现 fill 30s 超时、却看不到任何线索）
+  if (process.env.UI_DUMP === '1') {
+    const html = await page.content().catch(() => '')
+    console.log('[login] url=' + page.url() + ' htmlLen=' + html.length + ' title=' + (await page.title().catch(() => '')))
+  }
   await page.fill('input[placeholder^="用户名"]', u)
   await page.fill('input[placeholder="密码"]', p)
   await page.click('button.submit-btn')
@@ -80,6 +85,9 @@ const LAUNCH_OPTS = BUNDLED
   // 不再忽略 WebGLRender / unsafe-eval —— 那正是 2026-12-18 底图空白事故（CSP 拦 AMap 2.0）的报错，
   // 必须暴露为失败，否则测试会瞎。
   const isThirdPartySdkNoise = (t) => /Running the JavaScript URL violates/i.test(t) && /amap/i.test(t)
+  page.on('requestfailed', (r) => {
+    console.log('[reqfail] ' + r.url().replace(BASE, '').slice(0, 140) + ' :: ' + (r.failure() && r.failure().errorText))
+  })
   page.on('pageerror', (e) => {
     const t = e.message || ''
     if (isThirdPartySdkNoise(t)) return

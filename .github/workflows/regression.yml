@@ -274,6 +274,7 @@ jobs:
         if: always()
         env:
           BASE: http://127.0.0.1:8081
+          UI_DUMP: '1'
         shell: bash
         run: |
           set -o pipefail
