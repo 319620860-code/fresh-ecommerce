@@ -332,8 +332,8 @@ jobs:
             sed -e 's/\x1b\[[0-9;]*m//g' /tmp/reg-api.log 2>/dev/null | grep -n "FAIL" | head -20 || echo '(无 FAIL 命中)'
             echo '--- api_e2e 结果行 ---'
             sed -e 's/\x1b\[[0-9;]*m//g' /tmp/reg-api.log 2>/dev/null | grep -E "结果：" | tail -2 || true
-            echo '--- ui_flows FAIL 行（去色码）---'
-            sed -e 's/\x1b\[[0-9;]*m//g' /tmp/reg.log 2>/dev/null | grep -n -A3 -E "FAIL|未捕获异常|TimeoutError|Error:" | head -40 || echo '(无 reg.log)'
+            echo '--- ui_flows 尾部 80 行（原样）---'
+            tail -80 /tmp/reg.log 2>/dev/null || echo '(无 reg.log)'
           } > ci-failure.txt 2>&1 || true
           git config user.name "ci-diagnostics" || true
           git config user.email "ci@diagnostics.local" || true
