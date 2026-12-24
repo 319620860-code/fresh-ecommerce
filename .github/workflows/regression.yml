@@ -272,12 +272,18 @@ jobs:
         id: reg_ui
         # 不等 api_e2e 成功：两套互不依赖，一轮里同时验证，避免一步红就整轮丢信息
         if: always()
+        env:
+          BASE: http://127.0.0.1:8081
         shell: bash
         run: |
           set -o pipefail
-          python tests/run_all.py --tier "${{ steps.tier.outputs.TIER }}" --only ui_flows \
-            --base http://127.0.0.1:8081 --save-baseline 2>&1 | tee /tmp/reg.log
-          rc=$?
+          # 直连 node 而不是经 run_all：编排器只转发子进程 stdout，Playwright 的启动错误在 stderr 上，
+          # 经它转一层就会变成「零输出 + PASS=0 FAIL=0」，什么都看不到（2026-12-24 实测）。
+          node tests/ui_flows.cjs 2>&1 | tee /tmp/reg.log
+          rc=${PIPESTATUS[0]}
+          if [ "$rc" -ne 0 ]; then exit 1; fi
+          grep -q "FAIL=0" /tmp/reg.log || exit 1
+          exit 0
           LATEST=$(ls -dt docs/test-report/runs/*/ 2>/dev/null | head -1)
           # commit status 是公开可读的，先发一条摘要；响应体一并落盘，便于判断是否被拒
           SHORT=""
