@@ -188,6 +188,21 @@ jobs:
                  < sql/migrate_product_images.sql 2>/dev/null \
             || echo "  [skip] migrate_product_images.sql"
 
+      # 前端产物不进 git（static 被 .gitignore 排除），本地能跑是因为磁盘上留着历史构建结果。
+      # CI 上 checkout 没有这些文件 → 后端只返回 42 字节占位页 → UI 全白屏、登录框不存在
+      # （2026-12-24 实测：GET /login 返回 <html><body>Fresh E-commerce</body></html>）。
+      # 所以回归前必须自己构建一次前端并灌进 backend static。
+      - name: 构建前端产物到后端 static
+        shell: bash
+        run: |
+          cd frontend
+          npm ci --no-audit --no-fund
+          npm run build
+          rm -rf ../backend/src/main/resources/static
+          mkdir -p ../backend/src/main/resources/static
+          cp -r dist/. ../backend/src/main/resources/static/
+          ls -l ../backend/src/main/resources/static/index.html
+
       - name: 构建后端
         working-directory: backend
         run: mvn -B -q package -DskipTests
