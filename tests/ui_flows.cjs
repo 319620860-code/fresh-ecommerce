@@ -16,9 +16,9 @@ function log(name, ok, extra = '') {
 }
 
 async function login(page, u, p) {
-  await page.goto(BASE + '/login', { waitUntil: 'networkidle' })
+  await page.goto(BASE + '/login', { waitUntil: 'domcontentloaded' })
   await page.evaluate(() => localStorage.clear())
-  await page.goto(BASE + '/login', { waitUntil: 'networkidle' })
+  await page.goto(BASE + '/login', { waitUntil: 'domcontentloaded' })
   await page.fill('input[placeholder^="用户名"]', u)
   await page.fill('input[placeholder="密码"]', p)
   await page.click('button.submit-btn')
@@ -26,8 +26,10 @@ async function login(page, u, p) {
   // 登录后落地页（商家是 /merchant/dashboard）会并行拉库存/新鲜度/损耗/SLA/图片审计等多个楼层。
   // 不等它安静就 goto 下一个路由，组件卸载与仍在回来的异步 patch 撞车，Vue 会抛
   // 「insertBefore ... is not a child of this node」——手动慢慢点完全复现不到（2026-12-24 实测），
-  // 纯粹是脚本导航太快造成的假红。这里等到网络空闲再继续（超时兜底不阻断）。
-  await page.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {})
+  // 纯粹是脚本导航太快造成的假红。
+  // 用 load 而不是 networkidle：页面含地图/埋点等长连接，networkidle 在 CI runner 上永远等不到，
+  // 只会换来 30 秒超时的 TimeoutError（2026-12-24 CI 实测）。
+  await page.waitForLoadState('load', { timeout: 15000 }).catch(() => {})
   await page.waitForTimeout(500)
 }
 
@@ -110,7 +112,7 @@ async function main() {
   await shot(page, '01-search')
 
   // 2) 筛选：新鲜度 + 排序
-  await page.goto(BASE + '/products', { waitUntil: 'networkidle' })
+  await page.goto(BASE + '/products', { waitUntil: 'domcontentloaded' })
   await page.waitForTimeout(1200)
   const before = await page.locator('.product-card').count()
   await page.locator('.filter-row .el-radio-button:has-text("生鲜")').first().click().catch(() => {})
@@ -163,7 +165,7 @@ async function main() {
     console.log(`\n===== 流程：PASS=${passed} FAIL=${results.length - passed} 控制台错误=${errors.length} 资源404=${notFound.length} =====`)
     return
   }
-  await page.goto(BASE + '/product/' + pick.id, { waitUntil: 'networkidle' })
+  await page.goto(BASE + '/product/' + pick.id, { waitUntil: 'domcontentloaded' })
   await page.waitForTimeout(1200)
   const qtyInput = page.locator('.el-input-number input').first()
   await qtyInput.fill('2')
@@ -241,7 +243,7 @@ async function main() {
   await shot(page, '06-paid')
 
   // 7) 订单列表能看到刚下的单
-  await page.goto(BASE + '/orders', { waitUntil: 'networkidle' })
+  await page.goto(BASE + '/orders', { waitUntil: 'domcontentloaded' })
   await page.waitForTimeout(1500)
   const listText = await page.locator('.order-card, .el-card').first().innerText().catch(() => '')
   log('订单列表可访问', listText.length > 0)
@@ -253,7 +255,7 @@ async function main() {
   //    关键修正：按 createdOrderNo 精确定位本单行，且每次迭代都重新定位——商家列表是服务端分页、
   //    点一次履约按钮就 reload 整张表，旧口径用「首行」+ 一次性 row 引用会漂移，点到别的单或定位失效。
   await login(page, 'shop_b', '123456')
-  await page.goto(BASE + '/merchant/orders', { waitUntil: 'networkidle' })
+  await page.goto(BASE + '/merchant/orders', { waitUntil: 'domcontentloaded' })
   await page.waitForTimeout(1500)
   // 把每页条数拉到 500，确保本单落在第 1 页（shop_b 名下单子虽少，历轮回归也会累积）
   const sizeInput = page.locator('.el-input-number input').first()
@@ -290,7 +292,7 @@ async function main() {
 
   // 9) 用户确认收货：直接进订单详情页（/order/<no>），不再靠「列表首卡」猜本单
   await login(page, 'user', '123456')
-  await page.goto(BASE + '/order/' + createdOrderNo, { waitUntil: 'networkidle' })
+  await page.goto(BASE + '/order/' + createdOrderNo, { waitUntil: 'domcontentloaded' })
   await page.waitForTimeout(1500)
   const receiveBtn = page.locator('button:has-text("确认收货")').first()
   const recCnt = await receiveBtn.count()
@@ -305,7 +307,7 @@ async function main() {
   await shot(page, '09-received')
 
   // 10) 评价入口（订单详情页按单号直达，逐商品「评价」按钮）——不再点「第一条订单卡」
-  await page.goto(BASE + '/order/' + createdOrderNo, { waitUntil: 'networkidle' })
+  await page.goto(BASE + '/order/' + createdOrderNo, { waitUntil: 'domcontentloaded' })
   await page.waitForTimeout(1500)
   const reviewBtn = page.locator('button:has-text("评价")').first()
   const revCnt = await reviewBtn.count()
