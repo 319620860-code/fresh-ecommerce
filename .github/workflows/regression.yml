@@ -370,6 +370,8 @@ jobs:
             echo '--- /login 响应体前 200 字节 ---'
             curl -s http://127.0.0.1:8081/login | head -c 200
             echo ''
+            echo '--- backend.log 尾部 30 行 ---'
+            tail -30 backend.log 2>/dev/null || echo '(无 backend.log)'
             echo '--- ui_flows 尾部 80 行（原样）---'
             tail -80 /tmp/reg.log 2>/dev/null || echo '(无 reg.log)'
           } > ci-failure.txt 2>&1 || true

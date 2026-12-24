@@ -150,7 +150,7 @@ const LAUNCH_OPTS = BUNDLED
   const prices = await page.locator('.product-card .price').allInnerTexts()
   const nums = prices.map((t) => parseFloat(String(t).replace(/[^\d.]/g, ''))).filter((n) => !isNaN(n))
   const sorted = nums.every((v, i) => i === 0 || nums[i - 1] <= v)
-  log('价格升序排序生效', nums.length > 1 && sorted, nums.slice(0, 5).join(','))
+  log('价格升序排序生效', nums.length > 1 && sorted, nums.slice(0, 20).join(','))
   await shot(page, '02-filter')
 
   // 3) 详情 → 加购
