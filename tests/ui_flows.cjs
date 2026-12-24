@@ -51,14 +51,18 @@ async function orderState(page, no) {
 }
 
 async function main() {
-  // Windows Server（CI runner）没有 GPU：--disable-gpu 之后必须给一个可用的软件渲染后端，
-  // 否则渲染进程直接白屏，首个 fill 卡满 30s 默认超时（2026-12-24 CI 实测 35s、PASS=0）。
-  // 注意别再叠加 --disable-software-rasterizer —— 那会把唯一的软件后端也关掉。
-  const browser = await chromium.launch({
-    executablePath: EDGE,
-    headless: true,
-    args: ['--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--use-gl=swiftshader']
-  })
+// CI（Windows Server）上系统 Edge 起不来：编排器日志里 ui_flows 段完全空白、33.9s 直接退，
+// 连一行 script 输出都没有 —— 卡死在 chromium.launch()。CI 用 Playwright 自带 chromium，
+// 本地仍走系统 Edge（有 GPU、启动正常）。
+const BUNDLED = process.env.UI_BUNDLED === '1'
+const LAUNCH_OPTS = BUNDLED
+  ? { headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] }
+  : {
+      executablePath: EDGE,
+      headless: true,
+      args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-gl=swiftshader']
+    }
+  const browser = await chromium.launch(LAUNCH_OPTS)
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
   const page = await ctx.newPage()
   const errors = []

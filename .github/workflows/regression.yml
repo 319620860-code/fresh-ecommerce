@@ -60,6 +60,15 @@ jobs:
         working-directory: tests
         run: npm install --no-audit --no-fund
 
+      # Windows Server 上系统 Edge 在 CI 里起不来（ui_flows 段零输出、33.9s 直接退，卡死在 launch），
+      # 改用 Playwright 自带 chromium；本地仍走系统 Edge。
+      - name: 安装 Playwright Chromium
+        working-directory: tests
+        shell: bash
+        run: |
+          npx playwright-core install chromium
+          echo "UI_BUNDLED=1" >> "$GITHUB_ENV"
+
       - name: 探测 MySQL 服务
         shell: bash
         run: |
