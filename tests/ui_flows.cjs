@@ -23,6 +23,12 @@ async function login(page, u, p) {
   await page.fill('input[placeholder="密码"]', p)
   await page.click('button.submit-btn')
   await page.waitForTimeout(1800)
+  // 登录后落地页（商家是 /merchant/dashboard）会并行拉库存/新鲜度/损耗/SLA/图片审计等多个楼层。
+  // 不等它安静就 goto 下一个路由，组件卸载与仍在回来的异步 patch 撞车，Vue 会抛
+  // 「insertBefore ... is not a child of this node」——手动慢慢点完全复现不到（2026-12-24 实测），
+  // 纯粹是脚本导航太快造成的假红。这里等到网络空闲再继续（超时兜底不阻断）。
+  await page.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {})
+  await page.waitForTimeout(500)
 }
 
 /**
@@ -72,7 +78,9 @@ async function main() {
     // 资源加载失败（404 等）由 response handler 精确记录 URL，console 里这条无 URL 的是重复噪声
     if (/Failed to load resource/i.test(t)) return
     if (isThirdPartySdkNoise(t)) return
-    errors.push('console: ' + t)
+    // 记上出错时的页面：Vue 的 patch 报错（insertBefore NotFoundError 之类）不带 URL，
+    // 没有上下文就只能靠猜是哪一页（2026-12-24 实测：L0 的 17 条断言全过、仅这条顶红）。
+    errors.push('console @' + page.url().replace(BASE, '') + ': ' + t)
   })
   // 记录 404 响应及其 URL：资源缺失只表现为 "Failed to load resource: 404"，
   // 不带 URL 就无法定位是哪个图片/接口——曾因商品图 404 排查半天，这里补上可诊断性
@@ -139,12 +147,23 @@ async function main() {
       const s = await (await fetch('/api/presales')).json()
       presaleIds = (s.data || []).map((a) => a.productId)
     } catch (e) { /* 预售接口不可用时按无预售处理 */ }
-    const hit = rows.find((p) => (p.stock || 0) >= 6 && presaleIds.indexOf(p.id) < 0)
+    // 只买 2 件，门槛压到 2：旧口径要 stock>=6，本地库被历轮回归扣到 5 后直接选空，
+    // 再兜底去 /product/1（属于 PLATFORM 商家）→ 商家订单里根本没有本单 → 履约/收货/评价连锁假红。
+    const hit = rows.find((p) => (p.stock || 0) >= 2 && presaleIds.indexOf(p.id) < 0)
     return hit ? { id: hit.id, name: hit.name, stock: hit.stock } : null
   })
   log('目录里选到可加购的有库存非预售商品', !!pick,
-      pick ? `#${pick.id} ${pick.name} 库存${pick.stock}` : '目录内无符合条件商品')
-  await page.goto(BASE + '/product/' + (pick ? pick.id : 1), { waitUntil: 'networkidle' })
+      pick ? `#${pick.id} ${pick.name} 库存${pick.stock}` : '商家 #3 无可购商品（库存已被历轮回归扣光）')
+  if (!pick) {
+    // 不兜底到别家商品：商家手动履约→收货→评价这条链只对 SELF 商家成立，
+    // 用 PLATFORM 商品跑只会再造四条假红。这里直接收口，暴露一条真实原因。
+    await browser.close()
+    const passed = results.filter((r) => r.ok).length
+    fs.writeFileSync('docs/test-report/ui-flows.json', JSON.stringify({ results, errors }, null, 2))
+    console.log(`\n===== 流程：PASS=${passed} FAIL=${results.length - passed} 控制台错误=${errors.length} 资源404=${notFound.length} =====`)
+    return
+  }
+  await page.goto(BASE + '/product/' + pick.id, { waitUntil: 'networkidle' })
   await page.waitForTimeout(1200)
   const qtyInput = page.locator('.el-input-number input').first()
   await qtyInput.fill('2')
@@ -176,7 +195,12 @@ async function main() {
     }
     await page.waitForTimeout(2000)
   }
-  const payDialog = await page.locator('.el-dialog:visible').count()
+  // 支付弹窗的打开不是瞬时的：真实支付宝通道下首单要请求支付宝网关（page.pay），
+  // 固定 sleep 2s 后 count 会读到 0 → 整个支付段被跳过，后面履约/评价连锁假红。
+  // 这里按标题精确定位「订单支付」弹窗并最多等 20s。
+  const payDialogEl = page.locator('.el-dialog:visible').filter({ hasText: '订单支付' })
+  await payDialogEl.first().waitFor({ state: 'visible', timeout: 20000 }).catch(() => {})
+  const payDialog = await payDialogEl.count()
   const orderUrl = page.url()
   log('提交订单成功', payDialog > 0 || orderUrl.includes('/order/'), `弹窗=${payDialog} url=${orderUrl.replace(BASE, '')}`)
   await shot(page, '05-submit')

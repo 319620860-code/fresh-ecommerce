@@ -178,20 +178,11 @@ jobs:
         working-directory: backend
         run: mvn -B -q package -DskipTests
 
-      - name: 启动后端（后台）
-        shell: bash
-        run: |
-          # application.yml 里 DB_PASSWORD / JWT_SECRET 都没有默认值，不注入则 Spring 启动即退出。
-          # 口令沿用上一步归一后的 123456；JWT 每次运行随机，不落仓库。
-          export DB_PASSWORD="123456"
-          export JWT_SECRET="$(openssl rand -hex 32)"
-          nohup java -jar backend/target/fresh-ecommerce-backend-*.jar > backend.log 2>&1 &
-          for i in $(seq 1 45); do
-            sleep 2
-            code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8081/api/products || true)
-            if [ "$code" = "200" ]; then echo "backend ready"; exit 0; fi
-          done
-          echo "backend failed to start"; cat backend.log; exit 1
+      # 后端不再由 workflow 手工拉起：改由 tests/run_all.py --start-backend 托管，
+      # 直接复用编排器里已有的「回归环境规避」——剥离 ALIPAY_*/WECHATPAY_* 真实支付密钥、
+      # 强制 SMS_PROVIDER=mock、UPLOAD_DIR 绝对路径等。手工启动会绕过这些规避，
+      # 导致支付弹窗停在真实支付宝扫码页（支付→发货→收货→评价四条连锁假红），
+      # 商品图也会因 ./uploads 解析错目录而 404。
 
       - name: 灌种子数据
         shell: bash
@@ -226,7 +217,7 @@ jobs:
           # 失败时把「哪个套件、多少条断言」写进 annotation：日志只在网页端可看，
           # annotation 可以直接通过 API 读到，省掉反复登录翻日志。
           set -o pipefail
-          python tests/run_all.py --tier "${{ steps.tier.outputs.TIER }}" --save-baseline 2>&1 | tee /tmp/reg.log
+          python tests/run_all.py --tier "${{ steps.tier.outputs.TIER }}" --start-backend --save-baseline 2>&1 | tee /tmp/reg.log
           rc=$?
           if [ "$rc" -ne 0 ]; then
             LATEST=$(ls -dt docs/test-report/runs/*/ 2>/dev/null | head -1)

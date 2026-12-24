@@ -253,8 +253,16 @@ class ManagedBackend:
         # ui_flows 的支付→商家发货→确认收货→评价会连锁假红（2026-12-18 实测）。
         # 线上由 systemd 独立注入密钥，不受此处影响。
         for _k in list(env):
-            if _k.startswith(("ALIPAY_", "WECHATPAY_")):
+            if _k.startswith(("ALIPAY_", "WECHATPAY_", "SMS_TENCENT_", "SMS_CLOUD_", "DASHSCOPE_")):
                 env.pop(_k, None)
+        # 大模型 / AI 修图同样按次计费：残留 AI_API_KEY 会让智能文案、主图修图走真实额度。
+        # 回归只验证链路与降级，不消耗生产调用次数（与支付密钥同一条规避原则）。
+        env.pop("AI_API_KEY", None)
+        env.pop("AI_API_BASE", None)
+        # 即使将来有人只注入部分微信支付变量，也强制走 mock 建单，避免真实下单
+        env["WECHATPAY_FORCE_MOCK"] = "true"
+        env["IMAGE_PROVIDER"] = "local"
+        env["EMAIL_PROVIDER"] = "mock"
         # 回归固定短信 mock + 演示回显：shell 里残留 SMS_PROVIDER=cloud 时后端会走
         # CloudServiceSmsService（云端生成验证码，脚本拿不到码），auth_register_captcha
         # 等整套会失败；这里强制覆盖，不受外部环境影响。
