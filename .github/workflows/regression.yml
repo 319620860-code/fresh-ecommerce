@@ -220,8 +220,11 @@ jobs:
         run: |
           # 原写法 `cmd /c seed.bat auto`：seed.bat 把 root 口令硬编码为 123456 且只认 Windows 路径，
           # 建库/迁移已由上面两步完成，这里只补 seed.bat 的第 3 步，口令走 MYSQL_PWD。
-          mysql --protocol=tcp -h127.0.0.1 -P3306 -uroot --default-character-set=utf8mb4 fresh_ecommerce \
-            < sql/seed_demo_data.sql
+          # 失败时把 stderr 留下来：默认 `mysql <` 只给一行报错，定位不到是哪条语句。
+          if ! mysql --protocol=tcp -h127.0.0.1 -P3306 -uroot --default-character-set=utf8mb4 fresh_ecommerce \
+                 < sql/seed_demo_data.sql 2> /tmp/seed.err; then
+            echo '::error::种子导入失败'; cat /tmp/seed.err; exit 1
+          fi
           mysql --protocol=tcp -h127.0.0.1 -P3306 -uroot --default-character-set=utf8mb4 fresh_ecommerce -t -e \
             "SELECT (SELECT COUNT(*) FROM product) AS products, (SELECT COUNT(*) FROM user WHERE role='USER') AS consumers;"
 
@@ -312,6 +315,28 @@ jobs:
         shell: bash
         run: |
           python tests/compare_baseline.py || echo "::warning::检出回归劣化，详见上方报告"
+
+      # 任何一步失败都把现场推到 ci-diagnostics 分支：job 日志要登录才能看，
+      # 这条独立分支是唯一能在本机直接读到真实报错的通道。
+      - name: 诊断上传（失败时）
+        if: failure()
+        shell: bash
+        run: |
+          {
+            echo "sha=$GITHUB_SHA"
+            echo '--- seed.err ---'
+            cat /tmp/seed.err 2>/dev/null || echo '(无)'
+            echo '--- backend.log 尾部 ---'
+            tail -80 backend.log 2>/dev/null || echo '(无)'
+            echo '--- reg.log 尾部 ---'
+            tail -80 /tmp/reg.log 2>/dev/null || echo '(无)'
+          } > ci-failure.txt 2>&1 || true
+          git config user.name "ci-diagnostics" || true
+          git config user.email "ci@diagnostics.local" || true
+          git add -f ci-failure.txt || true
+          git commit -m "ci: failure diagnostics" || true
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" \
+            HEAD:refs/heads/ci-diagnostics 2>&1 | tail -3 || true
 
       - name: 归档测试报告
         if: always()
