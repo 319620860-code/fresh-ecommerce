@@ -178,11 +178,37 @@ jobs:
         working-directory: backend
         run: mvn -B -q package -DskipTests
 
-      # 后端不再由 workflow 手工拉起：改由 tests/run_all.py --start-backend 托管，
-      # 直接复用编排器里已有的「回归环境规避」——剥离 ALIPAY_*/WECHATPAY_* 真实支付密钥、
-      # 强制 SMS_PROVIDER=mock、UPLOAD_DIR 绝对路径等。手工启动会绕过这些规避，
-      # 导致支付弹窗停在真实支付宝扫码页（支付→发货→收货→评价四条连锁假红），
-      # 商品图也会因 ./uploads 解析错目录而 404。
+      # 后端在这里手工拉起，与 run_all.py 自带 BackendManager 保持同一套「回归环境规避」：
+      # 不清这几个量，真实支付/AI/短信通道会被判为已开通并排第一，ui_flows 会撞上真实收银台。
+      - name: 启动后端（后台）
+        shell: bash
+        run: |
+          # application.yml 的 DB_PASSWORD / JWT_SECRET 无默认值，不注入则 Spring 启动即退出
+          export DB_PASSWORD="123456"
+          export JWT_SECRET="$(openssl rand -hex 32)"
+          # 上传目录：cwd 是仓库根，缺省 ./uploads 会落到 <根>/uploads（不存在）
+          # → 种子商品图 /products/*.avif 全 404 →「商品图零 404」判红
+          export UPLOAD_DIR="backend/uploads"
+          # 真实生产接入一律走 mock：回归只验链路，不消耗真实调用次数
+          unset ALIPAY_APP_ID ALIPAY_GATEWAY ALIPAY_PRIVATE_KEY ALIPAY_PRIVATE_KEY_PATH \
+                ALIPAY_ALIPAY_PUBLIC_KEY ALIPAY_ALIPAY_PUBLIC_KEY_PATH \
+                WECHATPAY_MCH_ID WECHATPAY_APP_ID WECHATPAY_API_V3_KEY WECHATPAY_MERCHANT_SERIAL \
+                WECHATPAY_PRIVATE_KEY WECHATPAY_PRIVATE_KEY_PATH \
+                WECHATPAY_PLATFORM_CERT WECHATPAY_PLATFORM_CERT_PATH \
+                AI_API_KEY AI_API_BASE DASHSCOPE_API_KEY \
+                SMS_TENCENT_SECRET_ID SMS_TENCENT_SECRET_KEY SMS_CLOUD_PUBLISHABLE_KEY
+          export SMS_PROVIDER="mock"
+          export SMS_ECHO_CODE="true"
+          export EMAIL_PROVIDER="mock"
+          export IMAGE_PROVIDER="local"
+          export WECHATPAY_FORCE_MOCK="true"
+          nohup java -jar backend/target/fresh-ecommerce-backend-*.jar > backend.log 2>&1 &
+          for i in $(seq 1 60); do
+            sleep 2
+            code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8081/api/products || true)
+            if [ "$code" = "200" ]; then echo "backend ready"; exit 0; fi
+          done
+          echo "::error::backend failed to start"; tail -60 backend.log; exit 1
 
       - name: 灌种子数据
         shell: bash
@@ -220,7 +246,7 @@ jobs:
           # --base 显式用 127.0.0.1：runner 上 localhost 可能先解析到 ::1，而后端只监听 IPv4 0.0.0.0，
           # 健康检查会一路 connect refused（本地 Windows 会回退 IPv4，所以本地复现不到）。
           python tests/run_all.py --tier "${{ steps.tier.outputs.TIER }}" \
-            --base http://127.0.0.1:8081 --start-backend --save-baseline 2>&1 | tee /tmp/reg.log
+            --base http://127.0.0.1:8081 --save-baseline 2>&1 | tee /tmp/reg.log
           rc=$?
           if [ "$rc" -ne 0 ]; then
             LATEST=$(ls -dt docs/test-report/runs/*/ 2>/dev/null | head -1)
