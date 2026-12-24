@@ -241,14 +241,27 @@ jobs:
           echo "TIER=$TIER" >> "$GITHUB_OUTPUT"
           echo ">>> tier=$TIER"
 
-      - name: 分层回归
-        id: regression
+      # 拆成两步：job 日志要登录才能看，但「哪个 step 红」是公开可读的，
+      # 用 step 结构承载诊断信息，比任何回写通道都可靠。
+      # --base 显式用 127.0.0.1：runner 上 localhost 可能先解析到 ::1，而后端只监听 IPv4 0.0.0.0，
+      # 健康检查会一路 connect refused（本地 Windows 会回退 IPv4，所以本地复现不到）。
+      - name: 回归 · 接口层 api_e2e
+        id: reg_api
         shell: bash
         run: |
           set -o pipefail
-          # --base 显式用 127.0.0.1：runner 上 localhost 可能先解析到 ::1，而后端只监听 IPv4 0.0.0.0，
-          # 健康检查会一路 connect refused（本地 Windows 会回退 IPv4，所以本地复现不到）。
-          python tests/run_all.py --tier "${{ steps.tier.outputs.TIER }}" \
+          python tests/run_all.py --tier "${{ steps.tier.outputs.TIER }}" --only api_e2e \
+            --base http://127.0.0.1:8081 2>&1 | tee /tmp/reg-api.log
+          rc=$?
+          tail -25 /tmp/reg-api.log
+          exit $rc
+
+      - name: 回归 · UI 流程 ui_flows
+        id: reg_ui
+        shell: bash
+        run: |
+          set -o pipefail
+          python tests/run_all.py --tier "${{ steps.tier.outputs.TIER }}" --only ui_flows \
             --base http://127.0.0.1:8081 --save-baseline 2>&1 | tee /tmp/reg.log
           rc=$?
           LATEST=$(ls -dt docs/test-report/runs/*/ 2>/dev/null | head -1)
@@ -293,9 +306,9 @@ jobs:
           exit $rc
 
       - name: 基线对比（与上次同层级结果）
-        # 原来 if: always() 会在「分层回归」被跳过/失败时照跑，compare_baseline 拿不到新结果就
+        # 原来 if: always() 会在回归被跳过/失败时照跑，compare_baseline 拿不到新结果就
         # 打出「检出回归劣化」的假警告（2026-12-23 那次 annotation 里就有这条）。
-        if: steps.regression.outcome == 'success'
+        if: steps.reg_ui.outcome == 'success' && steps.reg_api.outcome == 'success'
         shell: bash
         run: |
           python tests/compare_baseline.py || echo "::warning::检出回归劣化，详见上方报告"
