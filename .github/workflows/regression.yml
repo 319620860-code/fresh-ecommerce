@@ -261,6 +261,8 @@ jobs:
 
       - name: 回归 · UI 流程 ui_flows
         id: reg_ui
+        # 不等 api_e2e 成功：两套互不依赖，一轮里同时验证，避免一步红就整轮丢信息
+        if: always()
         shell: bash
         run: |
           set -o pipefail
@@ -326,12 +328,12 @@ jobs:
             echo "sha=$GITHUB_SHA"
             echo '--- seed.err ---'
             tail -20 /tmp/seed.err 2>/dev/null || echo '(无)'
-            echo '--- api_e2e FAIL 行（含上下文）---'
-            grep -n -B3 -A1 "FAIL" /tmp/reg-api.log 2>/dev/null | head -60 || echo '(无 reg-api.log)'
+            echo '--- api_e2e FAIL 行（去色码）---'
+            sed -e 's/\x1b\[[0-9;]*m//g' /tmp/reg-api.log 2>/dev/null | grep -n "FAIL" | head -20 || echo '(无 FAIL 命中)'
             echo '--- api_e2e 结果行 ---'
-            grep -E "结果：" /tmp/reg-api.log 2>/dev/null | tail -3 || true
-            echo '--- ui_flows FAIL 行 ---'
-            grep -n -B3 -A1 "FAIL" /tmp/reg.log 2>/dev/null | head -60 || echo '(无 reg.log)'
+            sed -e 's/\x1b\[[0-9;]*m//g' /tmp/reg-api.log 2>/dev/null | grep -E "结果：" | tail -2 || true
+            echo '--- ui_flows FAIL 行（去色码）---'
+            sed -e 's/\x1b\[[0-9;]*m//g' /tmp/reg.log 2>/dev/null | grep -n -A2 "FAIL" | head -40 || echo '(无 reg.log)'
           } > ci-failure.txt 2>&1 || true
           git config user.name "ci-diagnostics" || true
           git config user.email "ci@diagnostics.local" || true
