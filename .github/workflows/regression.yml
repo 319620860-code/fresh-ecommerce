@@ -24,6 +24,7 @@ on:
 # 诊断出口需要把 ci-failure.txt 推到 ci-diagnostics 分支
 permissions:
   contents: write
+  statuses: write
 
 jobs:
   regression:
@@ -273,9 +274,13 @@ jobs:
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" \
             HEAD:refs/heads/ci-diagnostics || true
           if [ "$rc" -ne 0 ]; then
-            # warning 级别：failure 级别的 annotation 会被系统生成的
-            # 「Process completed with exit code 1」挤掉
-            echo "::warning::分层回归失败 rc=$rc，报告目录：$LATEST"
+            # job 日志要登录才能看，commit status 是公开可读的：把失败摘要压到 140 字内发一条
+            SHORT=$(LATEST="$LATEST" python -c "import json,os;p=os.path.join(os.environ['LATEST'],'summary.json');d=json.load(open(p,encoding='utf-8'));bad=[s for s in d.get('suites',[]) if s.get('verdict')!='PASS'];print(('; '.join('%s P%s/F%s'%(s.get('name'),s.get('pass_count'),s.get('fail_count')) for s in bad))[:120] if bad else 'summary all pass')" 2>/dev/null || echo 'startup-failed-no-summary')
+            curl -s -X POST -H "Authorization: token ${{ github.token }}" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${{ github.repository }}/statuses/$GITHUB_SHA" \
+              -d "{\"state\":\"failure\",\"context\":\"regression-detail\",\"description\":\"$SHORT\"}" > /dev/null || true
+            echo "::warning::分层回归失败 rc=$rc，摘要：$SHORT（见 commit status regression-detail）"
             echo '=== 回归日志尾部 ==='
             tail -50 /tmp/reg.log
             if [ -f docs/test-report/runs/.managed-backend.log ]; then
