@@ -51,13 +51,13 @@ async function orderState(page, no) {
 }
 
 async function main() {
-  // Windows Server（CI runner）没有 GPU、且容器化沙箱受限：不带这几个参数时 Edge headless
-  // 渲染进程会起不来，页面白屏 → 第一个 fill/click 卡满 30 秒默认超时抛 TimeoutError
-  // （2026-12-24 CI 实测：PASS=0、33.4s 即退，本地有 GPU 完全复现不到）。
+  // Windows Server（CI runner）没有 GPU：--disable-gpu 之后必须给一个可用的软件渲染后端，
+  // 否则渲染进程直接白屏，首个 fill 卡满 30s 默认超时（2026-12-24 CI 实测 35s、PASS=0）。
+  // 注意别再叠加 --disable-software-rasterizer —— 那会把唯一的软件后端也关掉。
   const browser = await chromium.launch({
     executablePath: EDGE,
     headless: true,
-    args: ['--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--disable-software-rasterizer']
+    args: ['--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--use-gl=swiftshader']
   })
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
   const page = await ctx.newPage()
