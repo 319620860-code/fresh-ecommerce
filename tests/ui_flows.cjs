@@ -51,7 +51,14 @@ async function orderState(page, no) {
 }
 
 async function main() {
-  const browser = await chromium.launch({ executablePath: EDGE, headless: true })
+  // Windows Server（CI runner）没有 GPU、且容器化沙箱受限：不带这几个参数时 Edge headless
+  // 渲染进程会起不来，页面白屏 → 第一个 fill/click 卡满 30 秒默认超时抛 TimeoutError
+  // （2026-12-24 CI 实测：PASS=0、33.4s 即退，本地有 GPU 完全复现不到）。
+  const browser = await chromium.launch({
+    executablePath: EDGE,
+    headless: true,
+    args: ['--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--disable-software-rasterizer']
+  })
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
   const page = await ctx.newPage()
   const errors = []
@@ -350,4 +357,4 @@ async function main() {
   if (errors.length) errors.slice(0, 6).forEach((e) => console.log('  ! ' + e))
 }
 
-main().catch((e) => { console.error(e); process.exit(1) })
+main().catch((e) => { console.error('[ui_flows] 未捕获异常：' + (e && e.message ? e.message : e)); console.error(e && e.stack ? e.stack.split('\n').slice(0, 6).join('\n') : ''); process.exit(1) })
