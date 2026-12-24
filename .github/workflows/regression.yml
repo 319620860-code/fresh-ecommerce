@@ -217,17 +217,29 @@ jobs:
           # 失败时把「哪个套件、多少条断言」写进 annotation：日志只在网页端可看，
           # annotation 可以直接通过 API 读到，省掉反复登录翻日志。
           set -o pipefail
-          python tests/run_all.py --tier "${{ steps.tier.outputs.TIER }}" --start-backend --save-baseline 2>&1 | tee /tmp/reg.log
+          # --base 显式用 127.0.0.1：runner 上 localhost 可能先解析到 ::1，而后端只监听 IPv4 0.0.0.0，
+          # 健康检查会一路 connect refused（本地 Windows 会回退 IPv4，所以本地复现不到）。
+          python tests/run_all.py --tier "${{ steps.tier.outputs.TIER }}" \
+            --base http://127.0.0.1:8081 --start-backend --save-baseline 2>&1 | tee /tmp/reg.log
           rc=$?
           if [ "$rc" -ne 0 ]; then
             LATEST=$(ls -dt docs/test-report/runs/*/ 2>/dev/null | head -1)
-            echo "::error::分层回归失败 rc=$rc，报告目录：$LATEST"
+            # 用 warning 级别：failure 级别的 annotation 会被系统生成的
+            # 「Process completed with exit code 1」挤掉，warning 才能稳定出现在 check-runs 里
+            echo "::warning::分层回归失败 rc=$rc，报告目录：$LATEST"
             if [ -f "${LATEST}summary.json" ]; then
               # 单行 -c：heredoc 在 YAML 块里对缩进极敏感，保持简单
-              LATEST="$LATEST" python -c "import json,os;p=os.path.join(os.environ['LATEST'],'summary.json');d=json.load(open(p,encoding='utf-8'));bad=[s for s in d.get('suites',[]) if s.get('verdict')!='PASS'];print('::error::失败套件：'+';'.join('%s=%s(P%s/F%s)'%(s.get('name'),s.get('verdict'),s.get('pass_count'),s.get('fail_count')) for s in bad) if bad else '::warning::summary 无失败套件，可能是环境问题')" || true
+              LATEST="$LATEST" python -c "import json,os;p=os.path.join(os.environ['LATEST'],'summary.json');d=json.load(open(p,encoding='utf-8'));bad=[s for s in d.get('suites',[]) if s.get('verdict')!='PASS'];print('::warning::失败套件：'+';'.join('%s=%s(P%s/F%s)'%(s.get('name'),s.get('verdict'),s.get('pass_count'),s.get('fail_count')) for s in bad) if bad else '::warning::summary 无失败套件，可能是环境问题')" || true
+            else
+              echo "::warning::未生成 summary.json，回归在启动阶段就失败了"
             fi
             echo '=== 回归日志尾部 ==='
             tail -50 /tmp/reg.log
+            # 编排器托管的那个后端如果起不来，真正原因只在这份日志里
+            if [ -f docs/test-report/runs/.managed-backend.log ]; then
+              echo '=== 托管后端日志尾部 ==='
+              tail -40 docs/test-report/runs/.managed-backend.log
+            fi
           fi
           exit $rc
 
