@@ -389,6 +389,12 @@ jobs:
             tail -20 /tmp/seed.err 2>/dev/null || echo '(无)'
             echo '--- api_e2e FAIL 行（去色码）---'
             sed -e 's/\x1b\[[0-9;]*m//g' /tmp/reg-api.log 2>/dev/null | grep -n "FAIL" | head -20 || echo '(无 FAIL 命中)'
+            echo '--- api_e2e 全量断言（去色码，仅断言行）---'
+            sed -e 's/\x1b\[[0-9;]*m//g' /tmp/reg-api.log 2>/dev/null | grep -E '^[[:space:]]*(PASS|FAIL)' | tail -60 || echo '(无断言行)'
+            echo '--- api_e2e 日志尾部 30 行 ---'
+            sed -e 's/\x1b\[[0-9;]*m//g' /tmp/reg-api.log 2>/dev/null | tail -30 || true
+            echo '--- 运行目录套件清单 ---'
+            ls -1 docs/test-report/runs/*/ 2>/dev/null | tail -20 || true
             echo '--- api_e2e 结果行 ---'
             sed -e 's/\x1b\[[0-9;]*m//g' /tmp/reg-api.log 2>/dev/null | grep -E "结果：" | tail -2 || true
             echo '--- 静态资源探测 ---'
