@@ -1,0 +1,98 @@
+sha=76b639a74b3f25f7f719a68059332523e9f91f50
+--- seed.err ---
+--- api_e2e FAIL 行（去色码）---
+20:    结果：PASS=46  FAIL=1
+21:  FAIL api_e2e  PASS=46 FAIL=1  （14.7s）
+23:【FAIL】层级 L1 汇总：断言 PASS=46 FAIL=1，失败套件：api_e2e
+--- api_e2e 结果行 ---
+    结果：PASS=46  FAIL=1
+--- 静态资源探测 ---
+GET / -> 200 size=2592
+GET /login -> 200 size=2592
+-rw-r--r-- 1 runneradmin 197121 2592 Dec 24 22:23 backend/src/main/resources/static/index.html
+--- /login 响应体前 200 字节 ---
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!--
+      缓存策略：入口 HTML �
+--- backend.log 尾部 30 行 ---
+2026-12-24 22:24:55.937  INFO [           main] com.fresh.config.DemoDataInitializer     : [trace=] 骑手端账号已开通：rider06（骑手冷锋）
+[DemoDataInitializer] ?????????: FDEMO0002CREA
+2026-12-24 22:25:04.503  WARN [   scheduling-3] com.fresh.config.ScheduledLockAspect     : [trace=] Redis 不可用，定时任务锁降级为单实例执行（后续同类告警已折叠）: key=fresh:sched:lock:platform-delivery, cause=Unable to connect to Redis
+2026-12-24 22:25:04.507  WARN [   scheduling-2] com.fresh.config.ScheduledLockAspect     : [trace=] Redis 不可用，定时任务锁降级为单实例执行（后续同类告警已折叠）: key=fresh:sched:lock:sla-alert, cause=Unable to connect to Redis
+2026-12-24 22:25:04.507 ERROR [   scheduling-2] com.fresh.config.ScheduledLockAspect     : [trace=] Redis 不可用，资金类定时任务跳过本轮: key=fresh:sched:lock:sla-alert
+2026-12-24 22:25:05.662 ERROR [   scheduling-4] com.fresh.config.ScheduledLockAspect     : [trace=] Redis 不可用，资金类定时任务跳过本轮: key=fresh:sched:lock:expiry-writeoff
+2026-12-24 22:25:06.010  INFO [isfire-recovery] c.fresh.task.ScheduledMisfireRecovery    : [trace=] 定时任务 misfire 补跑: store-data-quality（今日触发点 2026-12-25T03:30 已过且无完成证据）
+2026-12-24 22:25:06.012  WARN [isfire-recovery] com.fresh.config.ScheduledLockAspect     : [trace=] Redis 不可用，定时任务锁降级为单实例执行（后续同类告警已折叠）: key=fresh:sched:lock:store-data-quality, cause=Unable to connect to Redis
+2026-12-24 22:25:06.059  INFO [isfire-recovery] c.fresh.service.StoreDataQualityService  : [trace=] 门店主数据巡检完成: 扫描 3 家, 阻断 0 家, 自动纠正坐标 0 家, 失败 0 家
+2026-12-24 22:25:06.066  INFO [isfire-recovery] c.fresh.task.ScheduledMisfireRecovery    : [trace=] 定时任务 misfire 补跑: seckill-reconcile（今日触发点 2026-12-25T02:10 已过且无完成证据）
+2026-12-24 22:25:06.069  WARN [isfire-recovery] com.fresh.config.ScheduledLockAspect     : [trace=] Redis 不可用，定时任务锁降级为单实例执行（后续同类告警已折叠）: key=fresh:sched:lock:seckill-stock-reconcile, cause=Unable to connect to Redis
+2026-12-24 22:25:06.246  INFO [isfire-recovery] c.f.s.impl.SeckillReconcileServiceImpl   : [trace=] 秒杀库存对账完成：扫描 8 个活动，OK 8 / WARN 0 / BLOCK 0，新增事件 8 条
+2026-12-24 22:25:14.751  INFO [0.0-8081-exec-1] c.f.s.impl.RiderCapacityServiceImpl      : [trace=7ed4f4d0f1dd4148] 派单命中 riderId=7 在途 1/3 距离 0.00 km
+2026-12-24 22:25:14.854  INFO [0.0-8081-exec-3] c.fresh.service.WechatPayGatewayService  : [trace=bdb0a66391634d2a] [mock] 微信支付统一下单（未发起真实请求）: payNo=P20261225062514BE0F6B08, amount=49.22, mode=Native
+2026-12-24 22:25:15.672 ERROR [   scheduling-3] com.fresh.config.ScheduledLockAspect     : [trace=] Redis 不可用，资金类定时任务跳过本轮: key=fresh:sched:lock:expiry-writeoff
+2026-12-24 22:25:25.682 ERROR [   scheduling-1] com.fresh.config.ScheduledLockAspect     : [trace=] Redis 不可用，资金类定时任务跳过本轮: key=fresh:sched:lock:expiry-writeoff
+2026-12-24 22:25:34.496  WARN [   scheduling-2] com.fresh.config.ScheduledLockAspect     : [trace=] Redis 不可用，定时任务锁降级为单实例执行（后续同类告警已折叠）: key=fresh:sched:lock:refund-audit-timeout, cause=Unable to connect to Redis
+2026-12-24 22:25:34.497 ERROR [   scheduling-2] com.fresh.config.ScheduledLockAspect     : [trace=] Redis 不可用，资金类定时任务跳过本轮: key=fresh:sched:lock:refund-audit-timeout
+2026-12-24 22:25:34.498  WARN [   scheduling-3] com.fresh.config.ScheduledLockAspect     : [trace=] Redis 不可用，定时任务锁降级为单实例执行（后续同类告警已折叠）: key=fresh:sched:lock:delivery-capacity-risk, cause=Unable to connect to Redis
+2026-12-24 22:25:34.501  WARN [   scheduling-1] com.fresh.config.ScheduledLockAspect     : [trace=] Redis 不可用，定时任务锁降级为单实例执行（后续同类告警已折叠）: key=fresh:sched:lock:auto-receive, cause=Unable to connect to Redis
+2026-12-24 22:25:34.501  WARN [   scheduling-4] com.fresh.config.ScheduledLockAspect     : [trace=] Redis 不可用，定时任务锁降级为单实例执行（后续同类告警已折叠）: key=fresh:sched:lock:merchant-withdraw-confirm, cause=Unable to connect to Redis
+2026-12-24 22:25:34.505  WARN [   scheduling-3] com.fresh.config.ScheduledLockAspect     : [trace=] Redis 不可用，定时任务锁降级为单实例执行（后续同类告警已折叠）: key=fresh:sched:lock:self-dispatch-retry, cause=Unable to connect to Redis
+2026-12-24 22:25:34.505 ERROR [   scheduling-4] com.fresh.config.ScheduledLockAspect     : [trace=] Redis 不可用，资金类定时任务跳过本轮: key=fresh:sched:lock:merchant-withdraw-confirm
+2026-12-24 22:25:34.507  WARN [   scheduling-2] com.fresh.config.ScheduledLockAspect     : [trace=] Redis 不可用，定时任务锁降级为单实例执行（后续同类告警已折叠）: key=fresh:sched:lock:alipay-reconcile, cause=Unable to connect to Redis
+2026-12-24 22:25:34.507 ERROR [   scheduling-2] com.fresh.config.ScheduledLockAspect     : [trace=] Redis 不可用，资金类定时任务跳过本轮: key=fresh:sched:lock:alipay-reconcile
+2026-12-24 22:25:34.510  WARN [   scheduling-4] com.fresh.config.ScheduledLockAspect     : [trace=] Redis 不可用，定时任务锁降级为单实例执行（后续同类告警已折叠）: key=fresh:sched:lock:undispatched-timeout, cause=Unable to connect to Redis
+2026-12-24 22:25:34.510 ERROR [   scheduling-4] com.fresh.config.ScheduledLockAspect     : [trace=] Redis 不可用，资金类定时任务跳过本轮: key=fresh:sched:lock:undispatched-timeout
+2026-12-24 22:25:34.512  INFO [   scheduling-3] com.fresh.service.impl.DeliveryService   : [trace=] 自有运力自动补派: 扫描 2 单，补派 0 单，跳过 0 单（坐标/时效不全），结构性不可派 2 单（降级平台运力 0 单，其余留给超时终态）
+2026-12-24 22:25:35.646 ERROR [   scheduling-2] com.fresh.config.ScheduledLockAspect     : [trace=] Redis 不可用，资金类定时任务跳过本轮: key=fresh:sched:lock:order-timeout
+2026-12-24 22:25:35.694 ERROR [   scheduling-4] com.fresh.config.ScheduledLockAspect     : [trace=] Redis 不可用，资金类定时任务跳过本轮: key=fresh:sched:lock:expiry-writeoff
+--- ui_flows 尾部 80 行（原样）---
+[reqfail] /assets/toNumber-a5HEWqRp.js :: net::ERR_ABORTED
+[reqfail] /assets/el-tab-pane-2ADk_QMg.js :: net::ERR_ABORTED
+[reqfail] /assets/_plugin-vue_export-helper-DlAUqK2U.js :: net::ERR_ABORTED
+[reqfail] /assets/index-Cy2iI4Ao.js :: net::ERR_ABORTED
+[reqfail] /assets/index-X23OuWh4.js :: net::ERR_ABORTED
+[reqfail] /assets/vnode-DZUy8tZZ.js :: net::ERR_ABORTED
+[reqfail] /assets/BrandLogo-CRN_4QzO.js :: net::ERR_ABORTED
+[reqfail] /assets/refs-D6FW0B1r.js :: net::ERR_ABORTED
+[reqfail] /assets/use-dialog-B24G70w0.js :: net::ERR_ABORTED
+[reqfail] /assets/clamp-C0m9rMEN.js :: net::ERR_ABORTED
+[reqfail] /assets/strings-BnzrK77N.js :: net::ERR_ABORTED
+[reqfail] /assets/index-BpyNHPlx.js :: net::ERR_ABORTED
+[reqfail] /assets/isUndefined-DCTLXrZ8.js :: net::ERR_ABORTED
+[reqfail] /assets/index-HRFyFx-g.js :: net::ERR_ABORTED
+[reqfail] /assets/scroll-XNMRVmvA.js :: net::ERR_ABORTED
+[reqfail] /assets/numbers-CXlhhiiX.js :: net::ERR_ABORTED
+[login] url=http://127.0.0.1:8081/login htmlLen=33830 title=登录 / 注册 - 鲜达生鲜
+PASS  登录进入首页
+PASS  搜索「苹果」返回商品  — 卡片=2
+PASS  新鲜度筛选生效  — 12 → 10
+PASS  价格升序控件存在  — 命中 2 个「价格」按钮
+PASS  点击价格升序控件
+PASS  价格升序排序生效  — 9.9,19.9,25.9,25.9,29.9,35.8,39.9,69.9,55.93,89.9｜逆序对=1
+PASS  目录里选到可加购的有库存非预售商品  — #1 冷鲜鸡胸肉 500g 库存200
+PASS  加入购物车成功  — 已加入购物车：冷鲜鸡胸肉 500g x2
+PASS  立即购买进入结算页  — /order/confirm?productId=1&quantity=2
+PASS  提交订单成功  — 弹窗=1 url=/order/confirm?productId=1&quantity=2
+PASS  支付完成
+PASS  订单列表可访问
+[reqfail] /api/addresses :: net::ERR_ABORTED
+[reqfail] /api/presales :: net::ERR_ABORTED
+[reqfail] /api/seckills :: net::ERR_ABORTED
+[reqfail] /api/products/recommend?limit=8 :: net::ERR_ABORTED
+[reqfail] /api/member/info :: net::ERR_ABORTED
+[reqfail] /api/blind-boxes :: net::ERR_ABORTED
+[reqfail] /api/repurchase/reminders :: net::ERR_ABORTED
+[login] url=http://127.0.0.1:8081/login htmlLen=33853 title=登录 / 注册 - 鲜达生鲜
+PASS  商家发货/物流推进可执行  — 点击序列=推进配送→推进配送
+[reqfail] /api/merchant/images/audit :: net::ERR_ABORTED
+[login] url=http://127.0.0.1:8081/login htmlLen=34047 title=登录 / 注册 - 鲜达生鲜
+PASS  确认收货操作可执行  — 按钮=1
+PASS  评价弹窗可打开
+PASS  提交评价成功  — 评价发布成功
+PASS  商品图零 404
+
+===== 流程：PASS=17 FAIL=0 控制台错误=0 资源404=0 =====
