@@ -251,42 +251,44 @@ jobs:
           python tests/run_all.py --tier "${{ steps.tier.outputs.TIER }}" \
             --base http://127.0.0.1:8081 --save-baseline 2>&1 | tee /tmp/reg.log
           rc=$?
-          # 诊断出口：匿名 API 读不到 job 日志，annotation 又只有寥寥几条，
-          # 这里把完整上下文推到独立分支 ci-diagnostics（不在 on.push 的 main/dev 范围，不会自触发）。
           LATEST=$(ls -dt docs/test-report/runs/*/ 2>/dev/null | head -1)
+          # commit status 是公开可读的，先发一条摘要；响应体一并落盘，便于判断是否被拒
+          SHORT=""
+          if [ "$rc" -ne 0 ]; then
+            SHORT=$(LATEST="$LATEST" python -c "import json,os;p=os.path.join(os.environ['LATEST'],'summary.json');d=json.load(open(p,encoding='utf-8'));bad=[s for s in d.get('suites',[]) if s.get('verdict')!='PASS'];print(('; '.join('%s P%s/F%s'%(s.get('name'),s.get('pass_count'),s.get('fail_count')) for s in bad))[:120] if bad else 'summary all pass')" 2>/dev/null || echo 'startup-failed-no-summary')
+            curl -s -X POST -H "Authorization: token ${{ github.token }}" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${{ github.repository }}/statuses/$GITHUB_SHA" \
+              -d "{\"state\":\"failure\",\"context\":\"regression-detail\",\"description\":\"$SHORT\"}" \
+              > /tmp/status.json 2>&1 || true
+          fi
+          # 完整上下文推到 ci-diagnostics 分支（不在 on.push 的 main/dev 范围，不会自触发），
+          # 本地 git fetch 即可读，绕开「job 日志要登录 / annotation 只剩系统几条」的死结。
           {
             echo "sha=$GITHUB_SHA rc=$rc tier=${{ steps.tier.outputs.TIER }} report=$LATEST"
-            echo '--- summary.json 失败套件 ---'
+            echo "short=$SHORT"
+            echo '--- status api 响应 ---'
+            cat /tmp/status.json 2>/dev/null || echo '(未调用)'
+            echo '--- summary.json 各套件 ---'
             if [ -f "${LATEST}summary.json" ]; then
               LATEST="$LATEST" python -c "import json,os;p=os.path.join(os.environ['LATEST'],'summary.json');d=json.load(open(p,encoding='utf-8'));print('\n'.join('%s %s P%s/F%s exit=%s'%(s.get('name'),s.get('verdict'),s.get('pass_count'),s.get('fail_count'),s.get('exit_code')) for s in d.get('suites',[])))" 2>&1 || true
             else
               echo '(无 summary.json，回归在启动阶段失败)'
             fi
             echo '--- reg.log 尾部 ---'
-            tail -100 /tmp/reg.log 2>/dev/null || true
+            tail -200 /tmp/reg.log 2>/dev/null || true
             echo '--- 托管后端日志尾部 ---'
-            tail -60 docs/test-report/runs/.managed-backend.log 2>/dev/null || true
+            tail -80 docs/test-report/runs/.managed-backend.log 2>/dev/null || true
           } > ci-failure.txt 2>&1 || true
           git config user.name "ci-diagnostics" || true
           git config user.email "ci@diagnostics.local" || true
           git add -f ci-failure.txt || true
           git commit -m "ci: regression diagnostics" || true
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" \
-            HEAD:refs/heads/ci-diagnostics || true
+            HEAD:refs/heads/ci-diagnostics 2>&1 | tail -3 || true
           if [ "$rc" -ne 0 ]; then
-            # job 日志要登录才能看，commit status 是公开可读的：把失败摘要压到 140 字内发一条
-            SHORT=$(LATEST="$LATEST" python -c "import json,os;p=os.path.join(os.environ['LATEST'],'summary.json');d=json.load(open(p,encoding='utf-8'));bad=[s for s in d.get('suites',[]) if s.get('verdict')!='PASS'];print(('; '.join('%s P%s/F%s'%(s.get('name'),s.get('pass_count'),s.get('fail_count')) for s in bad))[:120] if bad else 'summary all pass')" 2>/dev/null || echo 'startup-failed-no-summary')
-            curl -s -X POST -H "Authorization: token ${{ github.token }}" \
-              -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/${{ github.repository }}/statuses/$GITHUB_SHA" \
-              -d "{\"state\":\"failure\",\"context\":\"regression-detail\",\"description\":\"$SHORT\"}" > /dev/null || true
-            echo "::warning::分层回归失败 rc=$rc，摘要：$SHORT（见 commit status regression-detail）"
-            echo '=== 回归日志尾部 ==='
+            echo "::warning::分层回归失败 rc=$rc，摘要：$SHORT"
             tail -50 /tmp/reg.log
-            if [ -f docs/test-report/runs/.managed-backend.log ]; then
-              echo '=== 托管后端日志尾部 ==='
-              tail -40 docs/test-report/runs/.managed-backend.log
-            fi
           fi
           exit $rc
 
