@@ -326,10 +326,12 @@ jobs:
             echo "sha=$GITHUB_SHA"
             echo '--- seed.err ---'
             tail -20 /tmp/seed.err 2>/dev/null || echo '(无)'
-            echo '--- api_e2e 关键行 ---'
-            grep -E "PASS|FAIL|结果|Error|Timeout|Traceback|ERROR" /tmp/reg-api.log 2>/dev/null | tail -40 || echo '(无 reg-api.log)'
-            echo '--- ui_flows 关键行 ---'
-            grep -E "PASS|FAIL|结果|Error|Timeout|Traceback|ERROR" /tmp/reg.log 2>/dev/null | tail -40 || echo '(无 reg.log)'
+            echo '--- api_e2e FAIL 行（含上下文）---'
+            grep -n -B3 -A1 "FAIL" /tmp/reg-api.log 2>/dev/null | head -60 || echo '(无 reg-api.log)'
+            echo '--- api_e2e 结果行 ---'
+            grep -E "结果：" /tmp/reg-api.log 2>/dev/null | tail -3 || true
+            echo '--- ui_flows FAIL 行 ---'
+            grep -n -B3 -A1 "FAIL" /tmp/reg.log 2>/dev/null | head -60 || echo '(无 reg.log)'
           } > ci-failure.txt 2>&1 || true
           git config user.name "ci-diagnostics" || true
           git config user.email "ci@diagnostics.local" || true
