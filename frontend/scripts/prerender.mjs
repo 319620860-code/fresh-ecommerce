@@ -214,8 +214,12 @@ async function main() {
         console.warn(`[prerender] ${route} 抓取失败，跳过`)
         continue
       }
+      // 根路由（/ 会重定向到 /home）的预渲染产物必须写到 /home/index.html。
+      // 不能覆盖 dist/index.html —— 它是所有「未预渲染路由」的 SPA 回退壳：
+      // 一旦塞入首页内容，/products、/product/:id 等页面会先渲染首页再整页替换成目标页，
+      // 实测产生 CLS 0.2220（列表页）/ 0.8810（详情页），远超声学阈值 0.25。
       const target =
-        route === '/' ? SHELL : resolve(DIST, `.${route}`, 'index.html')
+        route === '/' ? resolve(DIST, './home', 'index.html') : resolve(DIST, `.${route}`, 'index.html')
       mkdirSync(dirname(target), { recursive: true })
       writeFileSync(target, `<!DOCTYPE html>\n${html}`, 'utf8')
       const hasH1 = /<h1[\s>]/i.test(html)

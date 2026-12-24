@@ -551,6 +551,12 @@ html.large-font .font-toggle {
 .layout-main {
   flex: 1;
   padding: 0;
+  /* CLS 修复：.user-layout 用的是 min-height: 100vh，min-height 在 flexbox 里
+     不构成确定高度，flex-grow 分不到这部分空间——loading 态 main 实测只有 81px，
+     footer 紧贴 header 下方（y≈141）进入视口，数据到达后被推到 y≈2848，
+     单次位移 2707px，即 CLS 0.8810 的来源。
+     显式给 main 兜底高度，让 footer 初始就落在视口下方，位移移出视口即不计入 CLS。 */
+  min-height: calc(100vh - 60px);
 }
 
 /* ===== 页脚：品牌深绿渐变 ===== */
