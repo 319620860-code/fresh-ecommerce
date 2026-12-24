@@ -981,6 +981,40 @@ SELECT p.id, p.price, 0.70, ROUND(p.price * 0.70, 2),
  ORDER BY ISNULL(p.expiry_date), p.expiry_date ASC, p.id ASC
  LIMIT 1;
 
+-- ---------- 回归夹具：SELF 渠道商家（ui_flows 履约链路） ----------
+-- 背景：DemoDataInitializer 只造 PLATFORM 渠道的两个商家，全新库上没有任何 SELF 商家，
+--      ui_flows 的「商家手动履约 → 用户确认收货 → 评价」三条断言必然假红（2026-12-24 实测：
+--      CI 全新库只有 merchant 1/2 且都是 PLATFORM）。
+--      merchant 不写死 id：此刻表里只有 2 条种子商家，自增正好给出 3，与 ui_flows 的固定口径一致。
+INSERT INTO `user` (`username`, `password`, `nickname`, `phone`, `role`, `status`, `member_level_id`, `created_at`, `updated_at`)
+SELECT 'shop_b', '$2a$10$LrkZJzBGCm85xEUYjlmcouiwVeChS9w3KCKYz0BUUYjpnwMdrmwFq', '绿色冷鲜坊', '13800000098',
+       'MERCHANT', 1, (SELECT `id` FROM `member_level` ORDER BY `id` LIMIT 1), NOW(), NOW()
+ WHERE NOT EXISTS (SELECT 1 FROM `user` WHERE `username` = 'shop_b');
+
+INSERT INTO `merchant`
+  (`user_id`, `shop_name`, `description`, `contact_name`, `contact_phone`, `address`,
+   `cold_chain_certified`, `half_hour_enabled`, `business_start`, `business_end`,
+   `latitude`, `longitude`, `delivery_radius_km`, `audit_status`, `balance`, `frozen_balance`,
+   `delivery_channel`, `coord_status`, `created_at`, `updated_at`)
+SELECT u.`id`, '绿色冷鲜坊', '演示用第二商家：冷鲜类目小店（答辩演示夹具）', '李老板', '13800000098',
+       '四川省成都市高新区演示路 98 号', 1, 1, '00:00:00', '23:59:59',
+       30.586900, 103.955600, 30.00, 'APPROVED', 0.00, 0.00,
+       'SELF', 'OK', NOW(), NOW()
+  FROM `user` u
+ WHERE u.`username` = 'shop_b'
+   AND NOT EXISTS (SELECT 1 FROM `merchant` m WHERE m.`user_id` = u.`id`);
+
+INSERT INTO `product`
+  (`merchant_id`, `category_id`, `name`, `subtitle`, `main_image`, `price`, `cost_price`, `original_price`,
+   `stock`, `unit`, `origin_place`, `shelf_life_days`, `freshness_level`, `cold_chain_required`,
+   `temp_zone`, `status`, `description`, `alert_threshold`, `fulfillment_mode`, `created_at`, `updated_at`)
+SELECT m.`id`, (SELECT `id` FROM `category` ORDER BY `id` LIMIT 1), '冷鲜鸡胸肉 500g', '冷链直配 每日新鲜',
+       '/products/chicken.jpg', 25.90, 18.00, 29.90, 200, '盒', '四川成都', 5, 'FRESH', 1, 'COLD', 1,
+       '演示用商品：归商家B（绿色冷鲜坊）所有，用于跨商家越权演示。', 10, 'HOLD', NOW(), NOW()
+  FROM `merchant` m
+ WHERE m.`delivery_channel` = 'SELF' AND m.`shop_name` = '绿色冷鲜坊'
+   AND NOT EXISTS (SELECT 1 FROM `product` p WHERE p.`merchant_id` = m.`id`);
+
 -- ---------- 批次库存回填（种子商品库存 → INIT 批次） ----------
 INSERT INTO `product_batch`
   (`merchant_id`, `product_id`, `batch_no`, `quantity`, `available_qty`,
