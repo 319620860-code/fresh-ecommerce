@@ -283,6 +283,34 @@ jobs:
           tail -25 /tmp/reg-api.log
           exit $rc
 
+      # 后端可能中途自行退出：backend.log 实证过一段 MyBatis insert 异常后紧接
+      # 「Commencing graceful shutdown」→ 进程结束 → ui_flows 报 ERR_CONNECTION_REFUSED。
+      # 这里做保活：探到不可用就用同一套环境重启一次，避免整轮 UI 回归因进程生命周期报废。
+      - name: 确保后端在线（必要时重启）
+        if: always()
+        shell: bash
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8081/api/products || true)
+          echo "backend health=$code"
+          if [ "$code" = "200" ]; then exit 0; fi
+          echo "::warning::后端不可用（$code），重启一次并保留崩溃现场"
+          grep -n -A6 "Exception" backend.log 2>/dev/null | head -40 || true
+          export DB_PASSWORD="123456"
+          export JWT_SECRET="$(openssl rand -hex 32)"
+          export UPLOAD_DIR="backend/uploads"
+          export SMS_PROVIDER="mock"
+          export SMS_ECHO_CODE="true"
+          export EMAIL_PROVIDER="mock"
+          export IMAGE_PROVIDER="local"
+          export WECHATPAY_FORCE_MOCK="true"
+          nohup java -jar backend/target/fresh-ecommerce-backend-*.jar >> backend.log 2>&1 &
+          for i in $(seq 1 45); do
+            sleep 2
+            c=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8081/api/products || true)
+            if [ "$c" = "200" ]; then echo "backend restarted"; exit 0; fi
+          done
+          echo "::error::重启后后端仍不可用"; tail -40 backend.log; exit 1
+
       - name: 回归 · UI 流程 ui_flows
         id: reg_ui
         # 不等 api_e2e 成功：两套互不依赖，一轮里同时验证，避免一步红就整轮丢信息
